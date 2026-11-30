@@ -81,7 +81,8 @@ function InformeModalHost() {
 function InformeIframeUI({ params, onCerrar }) {
   const iframeRef = useRefIF(null);
 
-  const src = INFORME_PATH + '?' + _toQuery(params);
+  // Una sola vez por apertura: cada render no debe dejar otra copia guardada.
+  const src = React.useMemo(function() { return _urlInforme(params); }, [params]);
 
   return (
     <div onClick={function(e) {
@@ -149,6 +150,56 @@ function _toQuery(obj) {
   return qs.toString();
 }
 
+// La URL no puede llevar los textos largos de la visita: con una descripción
+// extensa GitHub Pages respondía «Error: URI Too Long» (414) en vez del
+// generador (caso 20251095297, 2026-11-30). Los valores largos viajan por
+// localStorage (misma origen: sirve al marco y a la pestaña nueva) y la URL
+// lleva solo `qsid` + lo corto (fila, radicado, sesión), para que un enlace
+// sin la copia guardada siga identificando la visita.
+// informe/index.html los vuelve a juntar en `_INFORME_QS`.
+const INFORME_QS_MAX = 2000;        // caracteres de query; GitHub corta cerca de 8 KB
+const INFORME_VALOR_LARGO = 120;    // un valor más largo que esto va al almacenamiento
+const INFORME_QS_PREFIJO = 'cu_informe_qs_';
+const INFORME_QS_VIGENCIA_MS = 7 * 24 * 3600 * 1000;
+
+function _purgarQsInforme() {
+  try {
+    const ahora = Date.now();
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k || k.indexOf(INFORME_QS_PREFIJO) !== 0) continue;
+      let ts = 0;
+      try { ts = JSON.parse(localStorage.getItem(k)).ts || 0; } catch (e) {}
+      if (ahora - ts > INFORME_QS_VIGENCIA_MS) localStorage.removeItem(k);
+    }
+  } catch (e) {}
+}
+
+function _urlInforme(params) {
+  const completa = _toQuery(params);
+  if (completa.length <= INFORME_QS_MAX) return INFORME_PATH + '?' + completa;
+  const cortos = {};
+  const largos = {};
+  Object.keys(params || {}).forEach(function(k) {
+    const v = params[k];
+    if (v == null || v === '') return;
+    const s = String(v);
+    if (encodeURIComponent(s).length > INFORME_VALOR_LARGO) largos[k] = s;
+    else cortos[k] = s;
+  });
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  try {
+    _purgarQsInforme();
+    localStorage.setItem(INFORME_QS_PREFIJO + id, JSON.stringify({ ts: Date.now(), valores: largos }));
+  } catch (e) {
+    // Sin almacenamiento no hay otra vía: queda la URL completa (puede dar 414).
+    console.error('[informe] no se pudo guardar los datos largos de la visita:', e);
+    return INFORME_PATH + '?' + completa;
+  }
+  cortos.qsid = id;
+  return INFORME_PATH + '?' + _toQuery(cortos);
+}
+
 // extraerIdCarpetaDrive() vive en utils.js (compartida con buscar.jsx).
 
 // API global. Estrategia:
@@ -202,7 +253,7 @@ window.abrirInformeF43 = function(params, opts) {
     _pushInforme(paramsConSesion);
     return;
   }
-  const url = INFORME_PATH + '?' + _toQuery(paramsConSesion);
+  const url = _urlInforme(paramsConSesion);
   if (ventana && !ventana.closed) {
     ventana.location.href = url;
     return;

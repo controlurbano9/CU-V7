@@ -983,7 +983,28 @@ var WH = (typeof CU_WEBHOOK_URL !== 'undefined' ? CU_WEBHOOK_URL : 'https://scri
 // AP1 (auditoría 2026-07): esta página corre fuera de api.js (iframe o
 // pestaña nueva) y no comparte su auto-adjunto de credenciales de sesión.
 // informe-modal.jsx las pasa por query string al abrir esta página.
-var _SESION_QS = new URLSearchParams(window.location.search);
+// Parámetros de la visita: la URL más los valores largos que informe-modal.jsx
+// guardó en localStorage bajo `qsid` (la URL con la descripción entera daba
+// «URI Too Long», 2026-11-30). Toda lectura de parámetros pasa por aquí.
+var _INFORME_QS = (function() {
+  var p = new URLSearchParams(window.location.search);
+  var id = p.get('qsid');
+  if (!id) return p;
+  try {
+    var raw = localStorage.getItem('cu_informe_qs_' + id);
+    var o = raw ? JSON.parse(raw) : null;
+    if (o && o.valores) {
+      Object.keys(o.valores).forEach(function(k) {
+        if (!p.has(k)) p.set(k, o.valores[k]);
+      });
+    } else {
+      console.warn('[informe] no están los datos guardados de la visita (qsid ' + id + ')');
+    }
+  } catch (e) { console.warn('[informe] no se pudieron leer los datos de la visita:', e); }
+  p.delete('qsid');
+  return p;
+})();
+var _SESION_QS = _INFORME_QS;
 var SESION_USUARIO = _SESION_QS.get('sesionUsuario') || '';
 var SESION_HASH    = _SESION_QS.get('sesionHash') || '';
 
@@ -4009,7 +4030,7 @@ function _idEfimeroInforme() {
 // Esto permite que cada visita tenga sus propios checkboxes (comportamientos
 // Art. 135, hallazgos, modalidades) persistidos independientemente.
 function _storageKey() {
-  var p = new URLSearchParams(window.location.search);
+  var p = new URLSearchParams(_INFORME_QS.toString());
   var fila = p.get('fila');
   return 'fggo43_datos_' + (fila || _idEfimeroInforme());
 }
@@ -4865,7 +4886,7 @@ function setSelectByText(id, valor) {
 }
 
 function prefillDesdeURL() {
-  var p = new URLSearchParams(window.location.search);
+  var p = new URLSearchParams(_INFORME_QS.toString());
   if (!p.toString()) return;
 
   // Contexto para subir el docx después
