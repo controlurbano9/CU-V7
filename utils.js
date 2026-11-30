@@ -7208,6 +7208,61 @@ function fotosParaVisor(fotos) {
   }).filter(function (f) { return f.id; });
 }
 
+// ── Elegir fotos del registro fotográfico (2026-11-30, decisión del usuario) ──
+// La plantilla del RF trae 15 tablas de 2 fotos: 30 con recuadro. Las que pasan
+// van al final del documento, dos por página y sin recuadro (insertarFotosEnDoc).
+// Con más de 30 en la carpeta se elige primero en una rejilla y solo se
+// describen las elegidas; con 30 o menos entran todas, como antes.
+var RF_FOTOS_CON_RECUADRO = 30;
+
+function rfNecesitaElegir(total) {
+  return (total || 0) > RF_FOTOS_CON_RECUADRO;
+}
+
+// Ids marcados al abrir la rejilla. `previa` = lo que ya estaba elegido (al
+// volver desde el registro): se conserva lo que siga en la carpeta. Sin previa,
+// con más de 30 arranca sin ninguna (tocar 30 es más rápido que quitar 75).
+function rfSeleccionInicial(ids, previa) {
+  ids = ids || [];
+  if (previa) {
+    var en = {};
+    previa.forEach(function (id) { en[id] = true; });
+    return ids.filter(function (id) { return en[id]; });
+  }
+  return rfNecesitaElegir(ids.length) ? [] : ids.slice();
+}
+
+// Shift + clic: el tramo entre `ancla` e `i` (índices en `ids`) toma el estado
+// de la ancla. Devuelve la selección nueva en el orden de la carpeta.
+function rfAplicarTramo(elegidas, ids, ancla, i) {
+  var en = {};
+  (elegidas || []).forEach(function (id) { en[id] = true; });
+  var valor = !!en[ids[ancla]];
+  var a = Math.min(ancla, i), z = Math.max(ancla, i);
+  for (var k = a; k <= z; k++) {
+    if (ids[k] == null) continue;
+    if (valor) en[ids[k]] = true; else delete en[ids[k]];
+  }
+  return ids.filter(function (id) { return en[id]; });
+}
+
+// Fotos que pasan al registro. `lista` = todas las de la carpeta (en su orden);
+// `actuales` = las del registro abierto, si se vuelve a elegir con él abierto:
+// conservan su orden y el pie editado, y las recién elegidas van al final en el
+// orden de la carpeta.
+function rfFotosElegidas(lista, elegidas, actuales) {
+  var en = {};
+  (elegidas || []).forEach(function (id) { en[id] = true; });
+  var salida = [], ya = {};
+  (actuales || []).forEach(function (f) {
+    if (en[f.id] && !ya[f.id]) { salida.push(f); ya[f.id] = true; }
+  });
+  (lista || []).forEach(function (f) {
+    if (en[f.id] && !ya[f.id]) { salida.push(f); ya[f.id] = true; }
+  });
+  return salida;
+}
+
 // ── Escalera de espera (propuesta de esperas, 2026-11-04) ──────
 // Los mismos peldaños para toda la app. Antes de 0,4 s no se pinta nada (una
 // respuesta rápida no hace parpadear ningún indicador); desde 0,4 s se ve la
@@ -7604,6 +7659,11 @@ var _cuUtilsExports = {
   historialEvidenciasPorMes: historialEvidenciasPorMes,
   idFotoDrive: idFotoDrive,
   fotosParaVisor: fotosParaVisor,
+  RF_FOTOS_CON_RECUADRO: RF_FOTOS_CON_RECUADRO,
+  rfNecesitaElegir: rfNecesitaElegir,
+  rfSeleccionInicial: rfSeleccionInicial,
+  rfAplicarTramo: rfAplicarTramo,
+  rfFotosElegidas: rfFotosElegidas,
   tieneVisitasPropias: tieneVisitasPropias,
   pendientesMisVisitas: pendientesMisVisitas,
   atencionInicio: atencionInicio,

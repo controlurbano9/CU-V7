@@ -384,7 +384,7 @@ function VisorFotoRF({ foto, idx, n, onElegir }) {
   );
 }
 
-function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onGenerar, puedeGenerar, etiquetaGenerar }) {
+function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onElegir, onGenerar, puedeGenerar, etiquetaGenerar }) {
   const [sel, setSel] = React.useState(0);
   const [cols, setCols] = React.useState(0);
   const [quitada, setQuitada] = React.useState(null);   // { foto, idx } para «Deshacer»
@@ -530,7 +530,14 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onGener
         <button type="button" className="btn-icono" onClick={onCancelar} aria-label="Cerrar sin generar">
           <Icon.Close size={20} />
         </button>
-        <h2 id="rfm-titulo" className="rfm-titulo">Registro fotográfico</h2>
+        {onElegir ? (
+          <div className="rfe-tit">
+            <h2 id="rfm-titulo" className="rfm-titulo">Registro fotográfico</h2>
+            <button type="button" className="rfe-cambiar" onClick={onElegir}>Elegir fotos</button>
+          </div>
+        ) : (
+          <h2 id="rfm-titulo" className="rfm-titulo">Registro fotográfico</h2>
+        )}
         <button type="button" className="btn-principal rfm-generar" onClick={onGenerar} disabled={!puedeGenerar}>
           {etiquetaGenerar}
         </button>
@@ -600,6 +607,216 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onGener
         <div className="rfm-toast" role="status">
           <span>Foto quitada del registro</span>
           <button type="button" onClick={deshacer}>Deshacer</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Elegir las fotos del registro antes de describirlas (2026-11-30, decisión
+// del usuario; maqueta propuesta-elegir-fotos.html). Con 105 fotos el modal
+// describía todas al abrir y quitar era de a una. Tocar alterna; con el mouse,
+// arrastrar marca varias y Shift + clic un tramo; con el dedo, deslizar de lado
+// marca varias (de arriba abajo sigue siendo recorrer) y mantener presionada
+// abre la foto grande. Lógica de selección en utils.js (rf*).
+function ElegirFotosRF({ fotos, elegidas, onCambiar, onContinuar, onCancelar }) {
+  const [verIdx, setVerIdx] = React.useState(null);
+  const gestoRef = React.useRef(null);
+  const sinClicRef = React.useRef(false);
+  const anclaRef = React.useRef(null);
+  const elegidasRef = React.useRef(elegidas);
+  elegidasRef.current = elegidas;
+
+  const ids = React.useMemo(function() { return fotos.map(function(f) { return f.id; }); }, [fotos]);
+  const pos = {};
+  elegidas.forEach(function(id) { pos[id] = true; });
+  // Número en el registro = orden de la carpeta entre las elegidas.
+  const numero = {};
+  let k = 0;
+  ids.forEach(function(id) { if (pos[id]) numero[id] = ++k; });
+  const total = fotos.length;
+  const pasa = k > RF_FOTOS_CON_RECUADRO;
+  const tactil = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+
+  function poner(id, on) {
+    const en = {};
+    elegidasRef.current.forEach(function(x) { en[x] = true; });
+    if (on) en[id] = true; else delete en[id];
+    const next = ids.filter(function(x) { return en[x]; });
+    elegidasRef.current = next;
+    onCambiar(next);
+  }
+
+  React.useEffect(function() {
+    return function() {
+      const g = gestoRef.current;
+      if (g) clearTimeout(g.timer);
+      window.removeEventListener('pointermove', _mover);
+      window.removeEventListener('pointerup', _soltar);
+      window.removeEventListener('pointercancel', _soltar);
+    };
+  }, []);
+
+  function _soltar() {
+    const g = gestoRef.current;
+    gestoRef.current = null;
+    window.removeEventListener('pointermove', _mover);
+    window.removeEventListener('pointerup', _soltar);
+    window.removeEventListener('pointercancel', _soltar);
+    if (!g) return;
+    clearTimeout(g.timer);
+    if (g.activo) {
+      anclaRef.current = g.i;
+      sinClicRef.current = true;
+      setTimeout(function() { sinClicRef.current = false; }, 0);
+    }
+  }
+  function _mover(e) {
+    const g = gestoRef.current; if (!g) return;
+    const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
+    if (!g.activo) {
+      if (dx + dy < 10) return;
+      // Con el dedo, en vertical es recorrer la rejilla: no marca nada.
+      if (g.tipo !== 'mouse' && dy > dx) { _soltar(); return; }
+      clearTimeout(g.timer);
+      g.activo = true;
+      poner(ids[g.i], g.valor);
+    }
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const b = el && el.closest && el.closest('[data-rfe]');
+    if (b) {
+      const i = +b.dataset.rfe;
+      if (!g.vistos[i]) { g.vistos[i] = true; poner(ids[i], g.valor); }
+    }
+  }
+  function abajo(e, i) {
+    if (e.button > 0) return;
+    const g = { i: i, x: e.clientX, y: e.clientY, tipo: e.pointerType, activo: false,
+      valor: !pos[ids[i]], vistos: {}, timer: null };
+    g.vistos[i] = true;
+    if (e.pointerType !== 'mouse') {
+      // Mantener presionada (sin deslizar) abre la foto grande.
+      g.timer = setTimeout(function() {
+        if (gestoRef.current !== g || g.activo) return;
+        _soltar();
+        sinClicRef.current = true;
+        if (navigator.vibrate) navigator.vibrate(15);
+        setVerIdx(i);
+      }, 450);
+    }
+    gestoRef.current = g;
+    window.addEventListener('pointermove', _mover);
+    window.addEventListener('pointerup', _soltar);
+    window.addEventListener('pointercancel', _soltar);
+  }
+  function clic(e, i) {
+    if (sinClicRef.current) { sinClicRef.current = false; return; }
+    if (e.shiftKey && anclaRef.current != null) {
+      const next = rfAplicarTramo(elegidasRef.current, ids, anclaRef.current, i);
+      elegidasRef.current = next;
+      onCambiar(next);
+    } else {
+      poner(ids[i], !pos[ids[i]]);
+    }
+    anclaRef.current = i;
+  }
+
+  // Ver grande: flechas cambian de foto, Enter/espacio elige o quita, Esc vuelve.
+  React.useEffect(function() {
+    if (verIdx == null) return;
+    function tecla(e) {
+      if (e.key === 'Escape') { e.preventDefault(); setVerIdx(null); }
+      else if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target && e.target.tagName === 'BUTTON') return;
+        e.preventDefault();
+        poner(ids[verIdx], !elegidasRef.current.includes(ids[verIdx]));
+      }
+    }
+    window.addEventListener('keydown', tecla);
+    return function() { window.removeEventListener('keydown', tecla); };
+  }, [verIdx, ids]);
+
+  const fotoVer = verIdx != null ? fotos[verIdx] : null;
+  const verElegida = fotoVer ? !!pos[fotoVer.id] : false;
+
+  return (
+    <div className="rfm rfe" role="dialog" aria-modal="true" aria-labelledby="rfe-titulo">
+      <header className="rfm-top">
+        <button type="button" className="btn-icono" onClick={onCancelar} aria-label="Cerrar sin generar">
+          <Icon.Close size={20} />
+        </button>
+        <div className="rfe-tit">
+          <h2 id="rfe-titulo" className="rfm-titulo">Elegir fotos</h2>
+          <p className="rfe-sub">{total + ' fotos en la carpeta'}<span className="rfe-solo-esc"> · toca las que van en el registro</span></p>
+        </div>
+        <button type="button" className="btn-principal rfm-generar" disabled={k === 0} onClick={onContinuar}>
+          {k === 0 ? 'Elige fotos' : 'Continuar con ' + k}
+        </button>
+      </header>
+
+      <div className={'rfe-barra' + (pasa ? ' pasa' : '')}>
+        <div className="rfe-cuenta">
+          <strong aria-live="polite">{k + (k === 1 ? ' elegida' : ' elegidas')}<span>{' de ' + RF_FOTOS_CON_RECUADRO + ' con recuadro'}</span></strong>
+          <div className="rfe-medidor" aria-hidden="true"><i style={{ width: Math.min(100, k / RF_FOTOS_CON_RECUADRO * 100) + '%' }} /></div>
+          <span className="rfe-aviso">
+            {pasa
+              ? 'Las ' + (k - RF_FOTOS_CON_RECUADRO) + ' que pasan de ' + RF_FOTOS_CON_RECUADRO + ' van al final del documento, dos por página y sin recuadro'
+              : tactil
+                ? 'Desliza de lado para marcar varias · mantén presionada para verla'
+                : 'Shift + clic elige un tramo seguido · arrastra el mouse para marcar varias'}
+          </span>
+        </div>
+        <div className="rfe-atajos">
+          <button type="button" className="btn-accion" onClick={function() { elegidasRef.current = ids.slice(); onCambiar(ids.slice()); }}>Todas</button>
+          <button type="button" className="btn-accion" onClick={function() { elegidasRef.current = []; onCambiar([]); }}>Ninguna</button>
+        </div>
+      </div>
+
+      <div className="rfe-wrap">
+        <div className={'rfe-rej' + (k > 0 && k < total ? ' hay-sel' : '')} role="group" aria-label="Fotos de la visita">
+          {fotos.map(function(f, i) {
+            const on = !!pos[f.id];
+            return (
+              <div key={f.id} className={'rfe-ft' + (on ? ' on' : '')}>
+                <button type="button" className="rfe-sel" data-rfe={i}
+                  aria-pressed={on} aria-label={'Foto ' + (i + 1) + (on ? ', elegida, número ' + numero[f.id] + ' en el registro' : '')}
+                  onPointerDown={function(e) { abajo(e, i); }}
+                  onContextMenu={function(e) { e.preventDefault(); }}
+                  onClick={function(e) { clic(e, i); }}>
+                  <img src={_rfmThumb(f.id, 320)} alt="" draggable={false} loading="lazy" />
+                  <span className="rfe-n">{i + 1}</span>
+                  <span className="rfe-marca" aria-hidden="true">{on ? numero[f.id] : ''}</span>
+                </button>
+                <button type="button" className="rfe-lupa" aria-label={'Ver foto ' + (i + 1) + ' grande'}
+                  onClick={function() { setVerIdx(i); }}>
+                  <Icon.Search size={18} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {fotoVer && (
+        <div className="rfm rfm-ver rfe-ver" role="dialog" aria-modal="true" aria-labelledby="rfe-ver-titulo">
+          <header className="rfm-top">
+            <button type="button" className="btn-icono" onClick={function() { setVerIdx(null); }} aria-label="Volver a las fotos">
+              <Icon.ArrowLeft size={20} />
+            </button>
+            <div className="rfe-tit">
+              <h2 id="rfe-ver-titulo" className="rfm-titulo">{'Foto ' + (verIdx + 1) + ' de ' + total}</h2>
+              <p className="rfe-sub">{verElegida ? 'Elegida · número ' + numero[fotoVer.id] + ' en el registro' : 'No elegida'}</p>
+            </div>
+          </header>
+          <div className="rfm-foto">
+            <VisorFotoRF foto={fotoVer} idx={verIdx} n={total} onElegir={setVerIdx} />
+            <div className="rfe-ver-pie">
+              <button type="button" className={verElegida ? 'btn-accion' : 'btn-principal'}
+                onClick={function() { poner(fotoVer.id, !verElegida); }}>
+                {verElegida ? 'Quitar del registro' : 'Elegir esta foto'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -3085,6 +3302,10 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   // vez y no se recalcula: la lista se va modificando al quitar fotos y el botón
   // de confirmar necesita el total original para avisar cuántas se excluyeron.
   const [modalFotosTotal, setModalFotosTotal] = React.useState(0);
+  // Elegir fotos antes del registro (2026-11-30): todas las de la carpeta y los
+  // ids elegidos mientras la rejilla está abierta (null = cerrada).
+  const [fotosCarpeta, setFotosCarpeta] = React.useState(null);
+  const [elegirFotos, setElegirFotos] = React.useState(null);
   const [cargandoFotos, setCargandoFotos] = React.useState(false);
   const [busyGeo, setBusyGeo]   = React.useState(false);
   const [gpsAccuracy, setGpsAccuracy] = React.useState(null); // precisión en metros
@@ -6120,18 +6341,53 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       });
       // Nueva sesión: las descripciones en vuelo de una apertura anterior se descartan.
       _modalFotosSesionRef.current++;
-      setModalFotos(lista);
+      setFotosCarpeta(lista);
       setModalFotosTotal(lista.length);
       setCargandoFotos(false);
-      // Las fotos sin pie se describen solas al abrir (2026-10-26): el
-      // inspector edita la sugerencia en vez de pedirla. Si la pre-descripción
-      // de la última subida sigue corriendo, describirFotosModal la espera.
-      const idsVacias = lista.filter(function(f) { return !f.descripcion; }).map(function(f) { return f.id; });
-      if (idsVacias.length) describirFotosModal(idsVacias, false);
+      // Con más de 30 se eligen primero (2026-11-30): describir las 105 al
+      // abrir tardaba y gastaba en fotos que no iban a salir.
+      if (rfNecesitaElegir(lista.length)) {
+        setModalFotos(null);
+        setElegirFotos(rfSeleccionInicial(lista.map(function(f) { return f.id; })));
+        return;
+      }
+      _abrirRegistroConFotos(lista);
     } catch (e) {
       await appAlert('Error cargando fotos: ' + e.message, { tono: 'error', titulo: 'Error' });
       setCargandoFotos(false);
     }
+  }
+
+  // Abre el registro con `fotos` y describe las que no tienen pie (2026-10-26:
+  // el inspector edita la sugerencia en vez de pedirla). Si la pre-descripción
+  // de la última subida sigue corriendo, describirFotosModal la espera.
+  function _abrirRegistroConFotos(fotos) {
+    setElegirFotos(null);
+    setModalFotos(fotos);
+    const idsVacias = fotos.filter(function(f) { return !f.descripcion && !f.descBusy; }).map(function(f) { return f.id; });
+    if (idsVacias.length) describirFotosModal(idsVacias, false);
+  }
+
+  // Volver del registro a la rejilla: los pies escritos pasan a la lista de la
+  // carpeta, así una foto que se quita y se vuelve a elegir no pierde el suyo.
+  function volverAElegirFotos() {
+    const actuales = modalFotos || [];
+    const porId = {};
+    actuales.forEach(function(f) { porId[f.id] = f; });
+    setFotosCarpeta(function(prev) {
+      return (prev || []).map(function(f) {
+        const m = porId[f.id];
+        return m ? Object.assign({}, f, { descripcion: m.descripcion || '', descManual: !!m.descManual }) : f;
+      });
+    });
+    setElegirFotos(rfSeleccionInicial((fotosCarpeta || []).map(function(f) { return f.id; }),
+      actuales.map(function(f) { return f.id; })));
+  }
+
+  function cerrarFotos() {
+    setModalFotos(null);
+    setElegirFotos(null);
+    setFotosCarpeta(null);
   }
 
   // Por id, no por posición: el inspector puede reordenar o quitar mientras tanto.
@@ -6245,7 +6501,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     if (_docOcupadoRef.current) return;
     _docOcupadoRef.current = true;
     setGRF(true);
-    setModalFotos(null);
+    cerrarFotos();
     try {
       // seleccionExplicita: un humano revisó esta lista en el modal y la confirmó;
       // el backend la toma como definitiva y NO vuelve a recorrer la carpeta de
@@ -7539,8 +7795,18 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
         </>)}
       </div>
 
+      {/* Elegir fotos antes del registro (más de 30 en la carpeta, o desde el registro) */}
+      {elegirFotos && fotosCarpeta && (
+        <ElegirFotosRF
+          fotos={fotosCarpeta}
+          elegidas={elegirFotos}
+          onCambiar={setElegirFotos}
+          onCancelar={cerrarFotos}
+          onContinuar={function() { _abrirRegistroConFotos(rfFotosElegidas(fotosCarpeta, elegirFotos, modalFotos)); }} />
+      )}
+
       {/* Revisión de fotos antes de generar el RF (ModalRegistroFotos) */}
-      {modalFotos && (function() {
+      {modalFotos && !elegirFotos && (function() {
         const faltan = _fotosSinDescripcion(modalFotos);
         const describiendo = modalFotos.some(function(f) { return f.descBusy; });
         return (
@@ -7548,7 +7814,8 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
             fotos={modalFotos}
             onCambiar={setModalFotos}
             onDescribir={describirFotosModal}
-            onCancelar={function() { setModalFotos(null); }}
+            onCancelar={cerrarFotos}
+            onElegir={fotosCarpeta && fotosCarpeta.length > 1 ? volverAElegirFotos : null}
             onGenerar={confirmarYGenerarRF}
             puedeGenerar={modalFotos.length > 0 && faltan === 0}
             etiquetaGenerar={modalFotos.length === 0 ? 'Sin fotos'

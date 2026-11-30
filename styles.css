@@ -4353,6 +4353,60 @@ tr.clic:hover td { background: var(--surface-2); }
 .rfm-ver .rfm-nav { display: flex; }
 .rfm-ver-pie { margin: 0; padding: 10px 16px; max-height: 30vh; overflow-y: auto; background: var(--surface); border-top: 1px solid var(--line); font-size: var(--fs-2); line-height: 1.4; color: var(--ink); }
 
+/* Elegir fotos del registro (ElegirFotosRF, 2026-11-30; maqueta
+   propuesta-elegir-fotos.html). Rejilla grande: elegir es mirar. La elegida
+   lleva tinta + círculo amarillo con su número en el registro (la firma es
+   selección); las demás se aclaran cuando hay alguna elegida. */
+.rfe { grid-template-rows: auto auto 1fr; }
+.rfe-tit { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.rfe-tit .rfm-titulo { flex: none; line-height: 1.15; }
+.rfe-sub { margin: 2px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
+.rfe-cambiar { min-height: 32px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-1); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rfe-barra { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.rfe-cuenta { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
+.rfe-cuenta strong { font-size: var(--fs-3); font-weight: 700; color: var(--ink); }
+.rfe-cuenta strong span { font-weight: 500; color: var(--ink-3); }
+.rfe-medidor { position: relative; height: 6px; max-width: 360px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.rfe-medidor i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--ink); transition: width .15s; }
+.rfe-aviso { font-size: var(--fs-1); color: var(--ink-3); }
+.rfe-barra.pasa .rfe-medidor i { background: var(--amber); }
+.rfe-barra.pasa .rfe-aviso { color: var(--amber); font-weight: 600; }
+.rfe-atajos { display: flex; gap: 8px; }
+.rfe-atajos .btn-accion { width: auto; margin: 0; min-height: 44px; padding: 0 16px; }
+.rfe-wrap { overflow-y: auto; padding: 16px; background: var(--carril); }
+.rfe-rej { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-width: 1600px; margin: 0 auto; user-select: none; }
+.rfe-ft { position: relative; aspect-ratio: 4 / 3; border-radius: var(--r-card); overflow: hidden; background: var(--surface-3); }
+.rfe-sel { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--r-card); background: none; cursor: pointer; touch-action: pan-y; -webkit-touch-callout: none; }
+.rfe-sel img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; transition: opacity .12s; }
+.rfe-ft::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-card); box-shadow: inset 0 0 0 3px transparent; pointer-events: none; }
+.rfe-ft.on::after { box-shadow: inset 0 0 0 3px var(--ink); }
+.rfe-sel:focus-visible { outline: 3px solid var(--valla); outline-offset: -3px; }
+.rfe-rej.hay-sel .rfe-ft:not(.on) img { opacity: .55; }
+.rfe-n { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 99px; background: rgba(21,20,15,.72); color: #fff; font-size: var(--fs-1); font-weight: 600; pointer-events: none; }
+.rfe-marca { position: absolute; right: 6px; top: 6px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; background: rgba(21,20,15,.28); box-shadow: 0 0 0 1px rgba(21,20,15,.25); display: flex; align-items: center; justify-content: center; font-size: var(--fs-1); font-weight: 700; color: var(--valla-ink); pointer-events: none; }
+.rfe-ft.on .rfe-marca { background: var(--valla); border-color: var(--valla); }
+.rfe-lupa { position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-ctl); background: rgba(21,20,15,.62); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.rfe-lupa:hover { background: rgba(21,20,15,.85); }
+.rfe-ver { z-index: 10001; }
+.rfe-ver-pie { display: flex; justify-content: center; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--line); }
+.rfe-ver-pie button { width: auto; min-width: 220px; margin: 0; }
+@media (pointer: coarse) {
+  .rfe-lupa { display: none; }            /* con el dedo: mantener presionada = ver grande */
+  .rfe-cambiar { min-height: 44px; }
+}
+@media (max-width: 899px) {
+  .rfe-solo-esc { display: none; }
+  .rfe-barra { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 8px; padding: 8px 12px; }
+  .rfe-cuenta { min-width: 0; }
+  .rfe-aviso { grid-column: 1 / -1; }
+  .rfe-atajos .btn-accion { padding: 0 12px; }
+  .rfe-wrap { padding: 8px 8px calc(16px + env(safe-area-inset-bottom)); }
+  .rfe-rej { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .rfe-marca { width: 26px; height: 26px; right: 4px; top: 4px; }
+  .rfe-n { left: 4px; bottom: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .rfe-medidor i, .rfe-sel img { transition: none; } }
+
 /* ── Tarjeta única de visita (arquitectura 2026-10-27, decisión 1) ──
    TarjetaVisita (visita-card.jsx) en Semana, Alertas, Mis visitas y Buscar.
    Estado = anillo + palabra (el color solo no basta; 2026-10-30, reemplaza la
