@@ -792,6 +792,14 @@ function AppV6() {
   // formulario con los datos fijos clonados, sin pasar por el panel de
   // inspectores. La visita nace PENDIENTE y sin visitador; asignarla es la
   // otra acción, la de al lado.
+  // «Abrir caso de oficio aquí» desde Buscar (2026-12-01): el formulario de
+  // oficio en blanco, sin pasar por el modal, con la dirección ya escrita.
+  // key nueva: no recicla un formulario que estuviera montado.
+  function irNuevoOficio(direccion) {
+    setContextoNueva({ fila: null, datos: { '_oficio': true, 'DIRECCION INFRACCION': direccion || '' }, k: Date.now() });
+    navegar('nueva-visita');
+  }
+
   function irNuevaVisitaRadicado(filaBase, nVisita) {
     if (!filaBase) return;
     setContextoNueva({ fila: null, datos: clonarParaSeguimiento(filaBase, nVisita) });
@@ -948,7 +956,7 @@ function AppV6() {
           {pantalla === 'home' && <HomeScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'mis-visitas' && <MisVisitasScreen usuario={usuario} onContinuar={irContinuar} />}
           {pantalla === 'buscar' && <BuscarScreen usuario={usuario}
-            onContinuar={irContinuar} onNuevaVisita={irNuevaVisitaRadicado} />}
+            onContinuar={irContinuar} onNuevaVisita={irNuevaVisitaRadicado} onNuevoOficio={irNuevoOficio} />}
           {pantalla === 'agenda' && <AgendaScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'audiencias' && <AudienciasScreen usuario={usuario} />}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}

@@ -589,6 +589,19 @@ function casosRelacionados(filas, opts) {
   });
 }
 
+// Buscar sin resultados con una dirección (2026-12-01, decisión del usuario):
+// se ofrece abrir un caso de oficio en esa dirección. Solo si lo tecleado es
+// una dirección con placa completa (vía, número y placa) y ningún caso de la
+// base cae en ella. `casos`: los de la misma placa con otra unidad (AP, IN…),
+// que la búsqueda por texto no encuentra; solo se avisan. null si no aplica.
+function oficioDesdeBuscar(texto, filas) {
+  if (tipoBusquedaCaso(texto) !== 'direccion') return null;
+  var dir = normalizarDireccion(String(texto)).toUpperCase().replace(/\s+/g, ' ').trim();
+  if (!claveDireccionCatastro(dir)) return null;
+  if (buscarCasos(filas, texto).casos.length) return null;
+  return { direccion: dir, casos: casosRelacionados(filas, { direccion: dir }) };
+}
+
 function borradorEsDeLaFila(borrador, radicadoFila) {
   var actual = _normRadicado(radicadoFila);
   if (!borrador || !actual) return true;
@@ -7897,6 +7910,7 @@ var _cuUtilsExports = {
   tipoBusquedaCaso: tipoBusquedaCaso,
   buscarCasos: buscarCasos,
   casosRelacionados: casosRelacionados,
+  oficioDesdeBuscar: oficioDesdeBuscar,
   puedeDiligenciar: puedeDiligenciar,
   visitaSinIniciar: visitaSinIniciar,
   veTodasLasVisitas: veTodasLasVisitas,

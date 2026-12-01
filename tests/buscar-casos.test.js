@@ -12,7 +12,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { tipoBusquedaCaso, buscarCasos, casosRelacionados } = require('../utils.js');
+const { tipoBusquedaCaso, buscarCasos, casosRelacionados, oficioDesdeBuscar } = require('../utils.js');
 
 const FILAS = [
   { _idx: 10, 'RADICADO': '20251143210', 'N° VISITA': '1', 'DIRECCION': 'CALLE 50 # 32-10', 'N° ORDEN DE POLICIA': '2025-09-015', 'ESTADO VISITA': 'COMPLETADO' },
@@ -210,4 +210,31 @@ test('casosRelacionados: un «radicado» propio sin número no esconde otras fil
   const otra = { _idx: 64, 'RADICADO': 'OPERATIVO', 'N° VISITA': '1', 'DIRECCION': 'CL 40 # 50-10', 'ESTADO VISITA': 'COMPLETADO' };
   const c = casosRelacionados(FILAS.concat(V2, [otra]), { direccion: 'CL 40 # 50-10', radicadoPropio: 'OPERATIVO', filaPropia: 60 });
   assert.deepEqual(c.map(x => x.ultima._idx), [64, 63]);
+});
+
+// Buscar sin resultados con una dirección (2026-12-01): atajo para abrir un
+// caso de oficio ahí, y aviso de los casos de la misma placa con otra unidad.
+test('oficioDesdeBuscar: dirección sin casos → ofrece el oficio con la dirección normalizada', () => {
+  const r = oficioDesdeBuscar('dg 56 21a-04', FILAS);
+  assert.equal(r.direccion, 'DG 56 # 21A-04');
+  assert.deepEqual(r.casos, []);
+});
+
+test('oficioDesdeBuscar: no se ofrece si la dirección ya tiene caso (en cualquier formato)', () => {
+  assert.equal(oficioDesdeBuscar('calle 50 32 10', FILAS), null);
+  assert.equal(oficioDesdeBuscar('CR 68C 59E-51', FILAS), null);
+});
+
+test('oficioDesdeBuscar: misma placa con otra unidad → ofrece y avisa los casos de la placa', () => {
+  const r = oficioDesdeBuscar('CR 68C # 59E-51 AP 302', FILAS);
+  assert.ok(r);
+  assert.deepEqual(r.casos.map(c => c.radicado).sort(), ['20261099999', 'OFICIO-2026-09-239']);
+});
+
+test('oficioDesdeBuscar: sin placa completa, radicado u orden → no aplica', () => {
+  assert.equal(oficioDesdeBuscar('niquia', FILAS), null);
+  assert.equal(oficioDesdeBuscar('CL 50', FILAS), null);
+  assert.equal(oficioDesdeBuscar('20261012345', FILAS), null);
+  assert.equal(oficioDesdeBuscar('2026-09-15', FILAS), null);
+  assert.equal(oficioDesdeBuscar('', FILAS), null);
 });

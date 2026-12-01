@@ -251,7 +251,7 @@ function _initSBQ(usuario) {
 // ═══════════════════════════════════════════════════════════════
 // BuscarScreen
 // ═══════════════════════════════════════════════════════════════
-function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
+function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
   const [datos, setDatos]       = useStateB([]);
   const [cargando, setCargando] = useStateB(true);
   const [error, setError]       = useStateB('');
@@ -444,6 +444,13 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   // decirle al inspector a quién pedírselo.
   const noEstaEnBase = useMemoB(() => puedeRegistrarRadicado(S.q, datos, 'ADMIN'), [S.q, datos]);
   const puedeRegistrar = noEstaEnBase && puedeRegistrarRadicado(S.q, datos, usuario.rol);
+  // Una dirección que no tiene ningún caso (2026-12-01, decisión del usuario):
+  // se ofrece abrir un caso de oficio ahí y, a admin y supervisores, registrar
+  // la PQR con esa dirección. Mira toda la base, no solo lo que pasa los chips.
+  const sinCasoEnDir = useMemoB(
+    () => (!noEstaEnBase && S.q ? oficioDesdeBuscar(S.q, datos) : null),
+    [S.q, datos, noEstaEnBase]);
+  const puedeRegistrarDir = !!sinCasoEnDir && (usuario.rol === 'ADMIN' || usuario.rol === 'SUPERVISOR');
   useEffectB(() => { setRegistrando(false); }, [S.q]);
   function alRegistrar(rad) {
     setRegistrando(false);
@@ -650,6 +657,13 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
     window.abrirVisitaDetail && window.abrirVisitaDetail(f, gestionDe({ f, todas }), extraVD(todas));
   };
   const verDatos = (rep) => verDatosFila(rep.f, rep.todas);
+  // Un caso de la misma placa (avisos de «Registrar radicado» y del oficio):
+  // la hoja de «Ver datos», encima de lo que se está escribiendo.
+  const verCasoFila = (f) => {
+    const c = universo.find(x => x.f._idx === f._idx);
+    if (c) verDatosFila(c.f, universo.filter(x => x.clave === c.clave));
+    else if (window.abrirVisitaDetail) window.abrirVisitaDetail(f);   // de otro inspector: solo lectura
+  };
   // «Ver datos» guarda una copia de la fila y de la gestión: sin esto, tras
   // completar o asignar desde ahí seguía mostrando el estado de antes, y el
   // panel de inspectores no abría (sus props quedaban congeladas).
@@ -1006,7 +1020,9 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
           )}
           {error && <ErrorCarga titulo="No se pudieron cargar los registros." detalle={error} onReintentar={() => cargar(true)} />}
           {listo && lista.length === 0 && registrando && (
-            <RegistrarRadicadoBQ radicado={claveRadicado(S.q)} idxBarrios={idxBarrios}
+            <RegistrarRadicadoBQ radicado={noEstaEnBase ? claveRadicado(S.q) : ''}
+              direccion={sinCasoEnDir ? sinCasoEnDir.direccion : ''}
+              filas={datos} rol={usuario.rol} onVerCaso={verCasoFila} idxBarrios={idxBarrios}
               onCancelar={() => setRegistrando(false)} onRegistrado={alRegistrar}
               onRecargar={() => { setRegistrando(false); invalidarCache('visitas'); cargar(true); }} />
           )}
@@ -1028,7 +1044,31 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
               )}
             </div>
           )}
-          {listo && lista.length === 0 && !registrando && !noEstaEnBase && (
+          {listo && lista.length === 0 && !registrando && sinCasoEnDir && (
+            <div className="bq-vacio">
+              <b>Ningún caso en {sinCasoEnDir.direccion}</b>
+              {sinCasoEnDir.casos.length > 0 && (
+                <div className="rr-placa rr-placa-vacio" role="status">
+                  <p>Sí hay {sinCasoEnDir.casos.length === 1 ? 'un caso' : sinCasoEnDir.casos.length + ' casos'} en la misma placa, con otra unidad:</p>
+                  <CasosEnPlacaBQ casos={sinCasoEnDir.casos} onVer={verCasoFila} />
+                </div>
+              )}
+              Si vas a visitarla sin PQR, abre un caso de oficio con esta dirección.
+              <div className="rr-acc">
+                <button type="button" className="btn btn-primary"
+                  onClick={() => onNuevoOficio && onNuevoOficio(sinCasoEnDir.direccion)}>
+                  Abrir caso de oficio aquí
+                </button>
+                <span className="rr-nota">Solo la primera visita: el caso toma el número de la orden de policía</span>
+                {puedeRegistrarDir && (
+                  <button type="button" className="bq-volver" onClick={() => setRegistrando(true)}>
+                    ¿Tiene PQR? Registrar el radicado con esta dirección
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {listo && lista.length === 0 && !registrando && !noEstaEnBase && !sinCasoEnDir && (
             <div className="bq-vacio">
               <b>Ningún caso con estos filtros</b>
               Quita alguno de los chips de arriba o <button type="button" className="bq-volver" onClick={limpiarTodo}>limpia todo</button>.
@@ -1694,10 +1734,42 @@ window.BuscarScreen = BuscarScreen;
 // cambiar. El punto del predio se guarda como ubicación aproximada: el
 // inspector la confirma en la visita. Maqueta: propuesta-registrar-radicado.html.
 const _RR_SIN_UBIC = { estado: '', barrio: '', comuna: '', punto: null };
-function RegistrarRadicadoBQ({ radicado, idxBarrios, onCancelar, onRegistrado, onRecargar }) {
+// Casos de otro radicado en la misma placa (casosRelacionados, utils.js), con
+// «Ver» para abrir su hoja. Solo informa: dos obras en el mismo predio son dos
+// casos (decisión del usuario 2026-09-30).
+const BQ_EST_1 = {
+  PENDIENTE: 'pendiente', ASIGNADO: 'asignada', INICIADO: 'iniciada',
+  COMPLETADO: 'completada', CERRADO: 'cerrada sin visita',
+};
+function CasosEnPlacaBQ({ casos, onVer }) {
+  if (!casos || !casos.length) return null;
+  return (
+    <ul className="rr-placa-lista">
+      {casos.slice(0, 3).map(c => {
+        const u = c.ultima;
+        const est = BQ_EST_1[estadoBuscarDe(u)];
+        return (
+          <li key={c.clave || c.radicado}>
+            <span className="rr-placa-txt">
+              <b>{c.radicado}</b>
+              {' · ' + direccionVisible(_dirFilaBQ(u)) + (est ? ' · ' + est : '')}
+            </span>
+            {!c.sinRadicado && (
+              <button type="button" className="vc-btn rr-placa-ver" onClick={() => onVer(u)}>Ver</button>
+            )}
+          </li>
+        );
+      })}
+      {casos.length > 3 && <li className="rr-placa-mas">y {casos.length - 3} más</li>}
+    </ul>
+  );
+}
+function _dirFilaBQ(f) { return String((f && (f['DIRECCION INFRACCION'] || f['DIRECCION'])) || ''); }
+
+function RegistrarRadicadoBQ({ radicado, direccion, filas, rol, onVerCaso, idxBarrios, onCancelar, onRegistrado, onRecargar }) {
   const [rad, setRad] = useStateB(radicado);
   const [fecha, setFecha] = useStateB('');       // aaaa-mm-dd del <input type="date">
-  const [dir, setDir] = useStateB('');
+  const [dir, setDir] = useStateB(direccion || '');
   const [referencia, setReferencia] = useStateB(''); // opcional, no entra a catastro
   const [den, setDen] = useStateB('');
   // estado: '' (sin dirección) · 'buscando' · 'pot' · 'vereda' · 'lista' (elegido a mano o sin predio)
@@ -1708,10 +1780,17 @@ function RegistrarRadicadoBQ({ radicado, idxBarrios, onCancelar, onRegistrado, o
   const [guardando, setGuardando] = useStateB(false);
   const consultaRef = useRefB(0);
   const fechaRef = useRefB(null);
+  const radRef = useRefB(null);
   // normalizarDireccion deja lo rural como se escribió; en la BD va en mayúsculas.
   const dirNorm = normalizarDireccion(dir).toUpperCase();
+  // ¿La placa ya tiene caso? (2026-12-01, decisión del usuario.) Solo avisa:
+  // puede ser la misma queja (va como reiterado) u otra obra (caso aparte).
+  const enPlaca = useMemoB(
+    () => (dirNorm.length >= 5 ? casosRelacionados(filas || [], { direccion: dirNorm, radicadoPropio: rad }) : []),
+    [dirNorm, filas, rad]);
 
-  useEffectB(() => { fechaRef.current && fechaRef.current.focus(); }, []);
+  // Llega desde una dirección sin radicado: el cursor va al radicado.
+  useEffectB(() => { const el = radicado ? fechaRef.current : radRef.current; el && el.focus(); }, []);
 
   // Dirección → predio → barrio. Con pausa: se consulta cuando deja de escribir.
   useEffectB(() => {
@@ -1826,7 +1905,7 @@ function RegistrarRadicadoBQ({ radicado, idxBarrios, onCancelar, onRegistrado, o
         )}
         <div className="rr-campo">
           <label htmlFor="rr-rad">Radicado</label>
-          <input id="rr-rad" className="input-campo" value={rad} inputMode="numeric" autoComplete="off"
+          <input id="rr-rad" ref={radRef} className="input-campo" value={rad} inputMode="numeric" autoComplete="off"
             onChange={e => setRad(e.target.value)} aria-invalid={!!msgCampo('radicado')}
             aria-describedby={describe('radicado')} />
           {campoErr('radicado')}
@@ -1855,6 +1934,17 @@ function RegistrarRadicadoBQ({ radicado, idxBarrios, onCancelar, onRegistrado, o
             title="Lo que no es dirección. Apto o interior van en la dirección."
             placeholder="Ej.: portón verde" />
         </div>
+
+        {enPlaca.length > 0 && (
+          <div className="rr-placa rr-ancho" role="status">
+            <p>
+              <b>{enPlaca.length === 1 ? 'Esta placa ya tiene un caso.' : 'Esta placa ya tiene ' + enPlaca.length + ' casos.'}</b>
+              {' '}Si es la misma queja, va como reiterado de ese caso
+              {rol === 'ADMIN' ? ' (en «Ver», Radicados reiterados)' : ' (lo agrega el administrador)'}; si es otra obra, regístrala aparte.
+            </p>
+            <CasosEnPlacaBQ casos={enPlaca} onVer={onVerCaso} />
+          </div>
+        )}
 
         <div className="rr-ubic rr-ancho" aria-live="polite">
           <span className="rr-lbl">{ubic.estado === 'vereda' ? 'Vereda' : 'Barrio y comuna'}</span>

@@ -3663,6 +3663,18 @@ button.sv-col-head {
 .rr-banda { background: var(--red-bg); border-radius: var(--r-card); padding: 10px 12px; font-size: var(--fs-1); color: var(--ink);
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .rr-banda p { margin: 0; flex: 1 1 220px; }
+/* Casos de otro radicado en la misma placa (2026-12-01): aviso que no bloquea. */
+.rr-placa { background: var(--amber-bg); border-radius: var(--r-card); padding: 10px 12px;
+  font-size: var(--fs-1); color: var(--ink); text-align: left; }
+.rr-placa p { margin: 0 0 6px; }
+.rr-placa-vacio { margin: 10px auto 12px; max-width: 520px; }
+.rr-placa-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rr-placa-lista li { display: flex; align-items: center; gap: 10px; }
+.rr-placa-txt { flex: 1 1 auto; min-width: 0; }
+.rr-placa-txt b { font-weight: 600; }
+.rr-placa-ver { flex: 0 0 auto; }
+.rr-placa-mas { color: var(--ink-3); }
+@media (pointer: coarse) { .rr-placa-ver { min-height: 44px; min-width: 56px; } }
 .rr-pie { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
   margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--line); }
 .rr-pie .rr-nota { max-width: 420px; }
