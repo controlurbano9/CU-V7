@@ -6604,6 +6604,39 @@ function planGuardadoHoja(f, cambio, datos, rol) {
   return { payload: payload, deshacer: deshacer };
 }
 
+// Quitar la asignación de una visita ASIGNADA (vuelve a PENDIENTE), desde el
+// menú de su celda Fecha: sirve de «Deshacer» cuando el aviso ya se fue.
+// `vio` = lo que se ve de la fila (por defecto, lo de la BD). Deshacer = volver
+// a asignarla igual. → { payload, deshacer } o null si no está asignada.
+function planQuitarAsignacionHoja(f, vio) {
+  if (!f || esInspeccionHoja(f)) return null;
+  var v = vio || conocidoDeFila(f);
+  var e = _normEstadoVisitaBD(v.estado);
+  if ((e !== 'ASIGNADO' && e !== 'ASIGNADA') || !v.visitador) return null;
+  var rad = String(f['RADICADO'] || ''), idv = String(f['ID_VISITA'] || '');
+  return {
+    payload: { accion: 'desasignarRadicado', fila: f._idx, radicadoConocido: rad, idVisita: idv, conocido: v },
+    deshacer: { accion: 'asignarRadicado', fila: f._idx, inspector: v.visitador, fechaAsignacion: v.fecha,
+      radicadoConocido: rad, idVisita: idv, conocido: { estado: 'PENDIENTE', visitador: '', fecha: '' } }
+  };
+}
+
+// ¿Los datos de la fila ya traen lo que se guardó? (`cambio` = { fecha,
+// inspector, hora }; inspector '' = se quitó la asignación). Mientras no, la
+// pantalla sigue mostrando lo guardado: un refresco con la copia de antes no
+// debe hacer que la fila «vuelva» a verse como estaba.
+function filaRefleja(f, cambio) {
+  if (!f || !cambio) return false;
+  var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+  var asignada = e === 'ASIGNADO' || e === 'ASIGNADA';
+  if (!cambio.inspector) return !asignada || (!esInspeccionLugar(f) && !!String(f['INSPECCION_DECRETADA'] || '').trim());
+  if (!asignada) return false;
+  if (_primerNombreInsp(primerVisitador(visitadoresBD(f))) !== _primerNombreInsp(cambio.inspector)) return false;
+  if (formatearFecha(f['FECHA ASIGNACION VISITA'] || '') !== cambio.fecha) return false;
+  if (cambio.hora && horaAudienciasMin(horaProgramadaDe(f)) !== horaAudienciasMin(cambio.hora)) return false;
+  return true;
+}
+
 // Pedido para devolver una inspección programada a «Por programar» (backend @174).
 function planDevolverInspeccionHoja(f) {
   if (!f || !esInspeccionLugar(f)) return null;
@@ -8461,7 +8494,7 @@ var _cuUtilsExports = {
   bloqueoEdicionHoja: bloqueoEdicionHoja,
   faltaGuardadoHoja: faltaGuardadoHoja,
   planGuardadoHoja: planGuardadoHoja,
-  planDevolverInspeccionHoja: planDevolverInspeccionHoja,
+  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, filaRefleja: filaRefleja,
   opcionesFechaHoja: opcionesFechaHoja,
   horasOcupadasHoja: horasOcupadasHoja,
   CONTRAVENCION_GRUPOS: CONTRAVENCION_GRUPOS,

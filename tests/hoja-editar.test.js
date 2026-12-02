@@ -144,3 +144,31 @@ test('separar: la cambiada vuelve a por copiar, primero', () => {
   assert.equal(s.pendientes[0].filaAntes, FILA('3:00PM', 'X'));
   assert.deepEqual(s.pegadas.map(r => r.idCupo), ['C']);
 });
+
+// ── Quitar la asignación y datos al día (revisión en producción, 2026-12-02) ──
+const { planQuitarAsignacionHoja, filaRefleja } = require('../utils.js');
+
+test('quitar la asignación: desasignar con lo visto; deshacer = asignar igual', () => {
+  const f = V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH, 'FECHA ASIGNACION VISITA': '03/12/2026' });
+  const p = planQuitarAsignacionHoja(f);
+  assert.equal(p.payload.accion, 'desasignarRadicado');
+  assert.deepEqual(p.payload.conocido, { estado: 'ASIGNADO', visitador: AH, fecha: '03/12/2026' });
+  assert.equal(p.deshacer.accion, 'asignarRadicado');
+  assert.equal(p.deshacer.inspector, AH);
+  assert.deepEqual(p.deshacer.conocido, { estado: 'PENDIENTE', visitador: '', fecha: '' });
+  // Con datos aún viejos, lo visto en pantalla manda.
+  const p2 = planQuitarAsignacionHoja(V(), { estado: 'ASIGNADO', visitador: MH, fecha: '04/12/2026' });
+  assert.equal(p2.payload.conocido.visitador, MH);
+  assert.equal(planQuitarAsignacionHoja(V()), null, 'pendiente: no hay nada que quitar');
+  assert.equal(planQuitarAsignacionHoja(V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, DILIGENCIA: 'INSPECCION AL LUGAR' })), null);
+});
+
+test('filaRefleja: la copia de antes no cuenta como guardado', () => {
+  const asig = { fecha: '03/12/2026', inspector: AH, hora: '' };
+  assert.equal(filaRefleja(V(), asig), false);
+  assert.equal(filaRefleja(V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH, 'FECHA ASIGNACION VISITA': '3/12/2026' }), asig), true);
+  assert.equal(filaRefleja(V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, 'FECHA ASIGNACION VISITA': '03/12/2026' }), asig), false);
+  const quitada = { fecha: '', inspector: '', hora: '' };
+  assert.equal(filaRefleja(V(), quitada), true);
+  assert.equal(filaRefleja(V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH }), quitada), false);
+});

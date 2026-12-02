@@ -616,11 +616,20 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         // Sin reglas (o sin permiso para leerlas) se usan las de fábrica, como la Agenda.
         leerConfigAgenda({ onActualizado: setCfg }).catch(function () { return null; })
       ]);
-      setDatos(((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []));
-      // Lo guardado ya viene en los datos: su marca local sobra.
+      const nuevos = ((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []);
+      setDatos(nuevos);
+      // Lo guardado sale de la marca local cuando los datos ya lo traen. Un
+      // refresco con la copia de antes del cambio no la quita (la fila
+      // «volvía» a verse sin asignar unos segundos); tope de 90 s por si acaso.
+      const porFila = {};
+      nuevos.forEach(function (f) { if (f && f._idx != null) porFila[f._idx] = f; });
       setOv(function (o) {
         const n = {};
-        Object.keys(o).forEach(function (k) { if (o[k].estado !== 'ok') n[k] = o[k]; });
+        Object.keys(o).forEach(function (k) {
+          const x = o[k];
+          if (x.estado === 'ok' && (filaRefleja(porFila[k], x) || Date.now() - (x.en || 0) > 90000)) return;
+          n[k] = x;
+        });
         return n;
       });
       setActivos(lista || []);
@@ -637,7 +646,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // El aviso de abajo se va solo (salvo el de un lote, que espera a que se cierre).
   useEffectPR(function () {
     if (!aviso || aviso.fijo) return undefined;
-    const t = setTimeout(function () { setAviso(null); }, 8000);
+    // Con «Deshacer» se queda más (y luego se puede quitar desde la celda Fecha).
+    const t = setTimeout(function () { setAviso(null); }, aviso.deshacer ? 15000 : 8000);
     return function () { clearTimeout(t); };
   }, [aviso]);
   // Otra vista: las tocadas dejan de quedarse a la vista y se quitan las marcas.
@@ -788,15 +798,15 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       : dirDe(f) + ' asignada a ' + nombreCorto(c.inspector) + ' para el ' + dia.toLowerCase() + '. Guardado.';
   }
   // Guarda la fila. «Guardado» y «Deshacer» solo cuando el servidor confirma.
-  function guardarFila(f, cambio, plan, silencioso) {
+  function guardarFila(f, cambio, plan, silencioso, texto) {
     retener(f);
     ponerOv(f._idx, Object.assign({}, cambio, { estado: 'guardando' }));
     return encolar(f._idx, async function () {
       try {
         await enviar(plan.payload);
-        ponerOv(f._idx, Object.assign({}, cambio, { estado: 'ok' }));
+        ponerOv(f._idx, Object.assign({}, cambio, { estado: 'ok', en: Date.now() }));
         if (!silencioso) {
-          setAviso({ texto: textoGuardado(f, cambio),
+          setAviso({ texto: texto || textoGuardado(f, cambio),
             deshacer: plan.deshacer ? function () { deshacerFila(f, plan.deshacer); } : null });
         }
         invalidarCache('visitas');
@@ -825,7 +835,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     return encolar(f._idx, async function () {
       try {
         await enviar(payload);
-        ponerOv(f._idx, null);
+        // Lo que queda tras deshacer, hasta que el refresco lo traiga.
+        const queda = payload.accion === 'asignarRadicado'
+          ? { fecha: payload.fechaAsignacion, inspector: payload.inspector, hora: '' } : { fecha: '', inspector: '', hora: '' };
+        ponerOv(f._idx, Object.assign(queda, { estado: 'ok', en: Date.now() }));
         setAviso({ texto: 'Deshecho: ' + dirDe(f) + ' volvió como estaba.' });
         invalidarCache('visitas');
         cargar();
@@ -850,6 +863,16 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       return;
     }
     guardarFila(ff, cambio, plan);
+  }
+  // Quitar la asignación de una visita (vuelve a «Por agendar»): el «Deshacer»
+  // que queda en la celda Fecha cuando el aviso ya se fue.
+  function quitarAsignacion(f) {
+    const ff = fresca(f);
+    const o = ov[ff._idx];
+    const vio = o && o.estado === 'ok' && o.inspector ? { estado: 'ASIGNADO', visitador: o.inspector, fecha: o.fecha } : null;
+    const pl = planQuitarAsignacionHoja(ff, vio);
+    if (!pl) return;
+    guardarFila(ff, { fecha: '', inspector: '', hora: '' }, pl, false, dirDe(ff) + ' volvió a «Por agendar». Guardado.');
   }
   async function devolver(f) {
     const ff = fresca(f);
@@ -896,6 +919,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         out.push({ valor: o.fecha, texto: o.dia, nota: o.zona + (o.fecha === v.fecha ? ' · actual' : '') });
       });
       if (esInspeccionLugar(f) && planDevolverInspeccionHoja(f)) out.push({ accion: 'devolver', texto: 'Devolver a «Por programar»' });
+      else if (v.inspector && rol === 'ADMIN' && !esInspeccionHoja(f)) out.push({ accion: 'quitar', texto: 'Quitar la asignación (vuelve a «Por agendar»)' });
       return out;
     }
     if (m.campo === 'inspector') {
@@ -925,6 +949,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const m = menu;
     cerrarMenu(true);
     if (o.accion === 'devolver') { devolver(m.f); return; }
+    if (o.accion === 'quitar') { quitarAsignacion(m.f); return; }
     poner(m.f, m.campo, o.valor);
   }
 
@@ -1005,6 +1030,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     if (o && o.estado === 'medias') return <span className="ph-estv e-medias dos"><i aria-hidden="true"></i><span>A medias<small>falta {o.falta === 'fecha' ? 'la fecha' : o.falta === 'inspector' ? 'el inspector' : 'la hora'}; aún no se guarda</small></span></span>;
     if (o && o.estado === 'error') return <span className="ph-estv e-error dos"><i aria-hidden="true"></i><span>No se guardó<small>{o.motivo}</small></span></span>;
     if (o && o.estado === 'prop') return <span className="ph-estv e-prop"><i aria-hidden="true"></i>Propuesta</span>;
+    if (o && o.estado === 'ok') return _prEstadoVisita(o.inspector ? 'asignada' : '', tipo);
     if (estadoGuardado) return _prEstadoVisita(estadoGuardado, tipo);
     const e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
     const decretada = !esInspeccionLugar(f) && !!String(f['INSPECCION_DECRETADA'] || '').trim();
@@ -1064,7 +1090,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             <th>Barrio · comuna</th><th>Prioridad · por qué</th><th>Espera</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
           <tbody>
             {[['insp', 'Inspecciones al lugar decretadas, sin hora'], ['vencida', 'Vencidas · pasaron el plazo de su prioridad'],
-              ['antiguedad', 'Por antigüedad'], ['tocadas', 'Ya asignadas en esta sesión']].map(function (g) {
+              ['antiguedad', 'Por antigüedad'], ['tocadas', 'Cambiadas en esta sesión']].map(function (g) {
               const fs = filasPendTodas.filter(function (r) { return r.grupo === g[0]; });
               if (!fs.length) return null;
               return (
