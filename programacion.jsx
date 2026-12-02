@@ -134,7 +134,7 @@ function SemanaHojaAU({ semana, hoyTxt, onAbrir, puedeAbrir }) {
         <div className="ph-sem-h esq" role="columnheader"></div>
         {semana.dias.map(function (d) {
           const hoy = d.fecha === hoyTxt;
-          const resumen = d.sinCupos && !d.citas ? (d.delDespacho ? 'Del despacho' : 'Sin cupos cargados')
+          const resumen = d.festivo && !d.citas ? 'Festivo' : d.sinCupos && !d.citas ? (d.delDespacho ? 'Del despacho' : 'Sin cupos cargados')
             : (d.citas + (d.citas === 1 ? ' cita' : ' citas')) + (d.libres ? ' · ' + d.libres + (d.libres === 1 ? ' libre' : ' libres') : '');
           return (
             <div key={d.fecha} className={'ph-sem-h' + (hoy ? ' hoy' : '')} role="columnheader">
@@ -184,7 +184,7 @@ function MesHojaAU({ mes, hoyTxt, onDia }) {
             const hoy = d.fecha === hoyTxt;
             const sus = Object.keys(d.porSus);
             const nada = !d.citas && !d.libres && !d.bloqueados && !d.inspecciones;
-            const etiqueta = _prDiaCorto(d.fecha) + ': ' + (nada ? (d.delDespacho ? 'del despacho' : d.sinCupos ? 'sin cupos cargados' : 'sin citas') :
+            const etiqueta = _prDiaCorto(d.fecha) + ': ' + (nada ? (d.festivo ? 'festivo' : d.delDespacho ? 'del despacho' : d.sinCupos ? 'sin cupos cargados' : 'sin citas') :
               [d.citas ? d.citas + ' citas' : '', d.libres ? d.libres + ' libres' : ''].filter(Boolean).join(', '));
             return (
               <button type="button" key={d.fecha} role="gridcell" aria-label={etiqueta}
@@ -200,7 +200,7 @@ function MesHojaAU({ mes, hoyTxt, onDia }) {
                 {d.inspecciones > 0 && <span className="ph-mes-l insp">{d.inspecciones} {d.inspecciones === 1 ? 'inspección' : 'inspecciones'}</span>}
                 {d.libres > 0 && <span className="ph-mes-l libre">{d.libres} {d.libres === 1 ? 'libre' : 'libres'}</span>}
                 {d.bloqueados > 0 && <span className="ph-mes-l bloq">{d.bloqueados} {d.bloqueados === 1 ? 'bloqueado' : 'bloqueados'}</span>}
-                {nada && d.sinCupos && !d.fuera && <span className="ph-mes-l desp">{d.delDespacho ? 'Del despacho' : 'Sin cupos cargados'}</span>}
+                {nada && (d.festivo || d.sinCupos) && !d.fuera && <span className="ph-mes-l desp">{d.festivo ? 'Festivo' : d.delDespacho ? 'Del despacho' : 'Sin cupos cargados'}</span>}
               </button>
             );
           });
@@ -656,9 +656,13 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const kPlan = (function () { const d = diaPlan.getDay(); return d >= 1 && d <= 5 ? d - 1 : 0; })();
   const rowsPend = useMemoPR(function () { return filasPorAgendarHoja(d0, candidatas, { fecha: diaPlan, soloZona: soloZona, q: q }); },
     [datos, candidatas, diaPlan, soloZona, q]);
+  // Vencidas de todas las zonas y, de ellas, las de la zona de mañana (la
+  // tabla arranca filtrada por zona: sin el desglose la frase no cuadraba).
   const nVencidas = useMemoPR(function () {
-    return filasPorAgendarHoja(d0, candidatas, { soloZona: false }).filter(function (r) { return r.grupo === 'vencida'; }).length;
-  }, [datos, candidatas]);
+    const venc = function (r) { return r.grupo === 'vencida'; };
+    return { todas: filasPorAgendarHoja(d0, candidatas, { soloZona: false }).filter(venc).length,
+      zona: filasPorAgendarHoja(d0, candidatas, { fecha: diaPlan, soloZona: true }).filter(venc).length };
+  }, [datos, candidatas, diaPlan]);
   const filtraQ = function (r) {
     const t = String(q || '').trim().toUpperCase();
     return !t || (String(r.direccion) + ' ' + String(r.barrio) + ' ' + String(r.inspector)).toUpperCase().indexOf(t) !== -1;
@@ -709,7 +713,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const totSemana = semana.filas.reduce(function (t, f) { return t + f.dias.reduce(function (a, d) { return a + d.total; }, 0); }, 0);
   const hechasSemana = semana.filas.reduce(function (t, f) { return t + f.dias.reduce(function (a, d) { return a + d.hechas; }, 0); }, 0);
   const frase = 'Esta semana van ' + hechasSemana + ' de ' + totSemana + ' hechas' +
-    (nVencidas ? '; ' + nVencidas + (nVencidas === 1 ? ' vencida sigue' : ' vencidas siguen') + ' sin agendar' : '') +
+    (nVencidas.todas ? '; ' + nVencidas.todas + (nVencidas.todas === 1 ? ' vencida sigue' : ' vencidas siguen') + ' sin agendar' +
+      ' (' + (nVencidas.zona || 'ninguna') + ' en la zona de mañana)' : '') +
     '. Mañana, ' + planTxt.toLowerCase() + ', lleva ' + cuposPlan.usados + ' de ' + cuposPlan.total + '.';
 
   const moverSemana = function (k) { setLunes(function (l) { return new Date(l.getFullYear(), l.getMonth(), l.getDate() + 7 * k); }); };
@@ -927,15 +932,22 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // del día, un barrio por inspector hasta la meta), en amarillo pálido hasta
   // que se confirme. Solo visitas: las inspecciones piden hora.
   function llenar() {
-    const pa = porAgendarDia(d0, candidatas, diaPlan).visitas;
+    // Mismo orden que «Proponer» de la Agenda: las vencidas primero (gruposUrgenciaAgenda).
+    const gu = gruposUrgenciaAgenda(porAgendarDia(d0, candidatas, diaPlan).visitas);
+    const pa = gu.vencidas.concat(gu.resto);
     const ocupados = {};
     semanaPlan.filas.forEach(function (fila) {
       const c = fila.dias[kPlan];
       ocupados[fila.inspector] = { n: c ? c.total : 0,
         barrios: c ? c.items.map(function (it) { return String(it.f['BARRIO/VEREDA'] || ''); }) : [] };
     });
-    const props = proponerDiaAgenda(pa, ocupados, visitadores, meta);
-    if (!props.length) { setAviso({ texto: 'Mañana ya llega a la meta: no hay nada que proponer.' }); return; }
+    // Y los mismos visitadores: quien ese día tiene inspección en otra zona no recibe.
+    const elegibles = visitadores.filter(function (n) { return !choqueZonaDia(d0, n, diaPlan); });
+    const props = proponerDiaAgenda(pa, ocupados, elegibles, meta);
+    if (!props.length) {
+      setAviso({ texto: pa.length ? 'Los visitadores ya tienen su meta de mañana.' : 'No quedan visitas por agendar en la zona de mañana.' });
+      return;
+    }
     setOv(function (o) {
       const n = Object.assign({}, o);
       props.forEach(function (x) {

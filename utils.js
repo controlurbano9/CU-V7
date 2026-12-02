@@ -6302,6 +6302,8 @@ function semanaHojaAudiencias(filas, cupos, dias, opts) {
       return {
         fecha: d, celdas: celdas, sinHora: sinHora,
         // Jueves y viernes son del despacho; un lunes a miércoles sin cupos es que faltan cargarlos.
+        // Un festivo entre semana no es ninguna de las dos cosas.
+        festivo: !!parsearFecha(d) && dow >= 1 && dow <= 5 && !esDiaHabil(parsearFecha(d)),
         sinCupos: !conCupos[d], delDespacho: !conCupos[d] && (dow === 4 || dow === 5),
         citas: delDia.filter(function (r) { return r.tipo === 'cita'; }).length,
         libres: delDia.filter(function (r) { return r.tipo === 'libre'; }).length
@@ -6345,7 +6347,8 @@ function mesHojaAudiencias(filas, cupos, anio, mes, opts) {
         libres: delDia.filter(function (r) { return r.tipo === 'libre'; }).length,
         bloqueados: delDia.filter(function (r) { return r.tipo === 'bloqueado'; }).length,
         inspecciones: delDia.filter(function (r) { return r.tipo === 'inspeccion'; }).length,
-        porSus: porSus, sinCupos: !conCupos[d], delDespacho: !conCupos[d] && !!f && (f.getDay() === 4 || f.getDay() === 5)
+        porSus: porSus, festivo: !!f && f.getDay() >= 1 && f.getDay() <= 5 && !esDiaHabil(f),
+        sinCupos: !conCupos[d], delDespacho: !conCupos[d] && !!f && (f.getDay() === 4 || f.getDay() === 5)
       };
     });
   });

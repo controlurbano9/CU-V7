@@ -143,3 +143,14 @@ test('mesHojaAudiencias: semanas de lunes a viernes, resumen por día y días de
   assert.equal(m[1][3].citas, 1, 'la cita a mano del jueves cuenta');
   assert.equal(m[m.length - 1][4].fecha, '30/04/2027');
 });
+
+test('festivos entre semana: ni «del despacho» ni «sin cupos cargados»', () => {
+  const { mesHojaAudiencias, semanaHojaAudiencias, diasSemanaHoja } = require('../utils.js');
+  const mes = mesHojaAudiencias([], [], 2026, 11);
+  const dia = f => mes.flat().find(d => d.fecha === f);
+  assert.equal(dia('08/12/2026').festivo, true, 'Inmaculada Concepción');
+  assert.equal(dia('25/12/2026').festivo, true, 'Navidad, viernes');
+  assert.equal(dia('09/12/2026').festivo, false);
+  const sem = semanaHojaAudiencias([], [], diasSemanaHoja(new Date(2026, 11, 7)));
+  assert.equal(sem.dias.find(d => d.fecha === '08/12/2026').festivo, true);
+});
