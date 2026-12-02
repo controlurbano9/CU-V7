@@ -295,7 +295,7 @@ function MesHojaAU({ mes, hoyTxt, onDia }) {
 // ── La hoja Audiencias ─────────────────────────────────────────
 function HojaAudiencias(p) {
   const { usuario, esAdmin, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
-    pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, decreto, onCopiarFila, copiadoApartar, onCopiarApartar,
+    pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, decreto, onCopiarFila, onMarcarCopiadas, copiadoApartar, onCopiarApartar,
     onConfirmarApartar, onNovedades, onNavegar, onHoja, cuposEl } = p;
   const soySus = esSup && sustanciadores.some(function (s) { return s.norm === yo; });
   // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
@@ -307,7 +307,6 @@ function HojaAudiencias(p) {
   const [q, setQ] = useStatePR('');
   const [lunes, setLunes] = useStatePR(function () { return _auSemanaInicial().lunes; });
   const [mesRef, setMesRef] = useStatePR(function () { const h = _auHoy(); return { anio: h.getFullYear(), mes: h.getMonth() }; });
-  const [verCopiadas, setVerCopiadas] = useStatePR(false);
   // La tabla completa vive en una caja con su propio desplazamiento (la
   // cabecera queda fija); al entrar se coloca en hoy y se queda en hoy hasta
   // que la persona la mueve (`tocoRef`).
@@ -344,8 +343,10 @@ function HojaAudiencias(p) {
   }
   // Alto de la caja: hasta el borde de abajo de la ventana (menos la barra de
   // pestañas del celular), para que se vea toda la hoja sin bajar la página.
+  const conCaja = modo === 'tabla' && (vista === 'agenda' || vista === 'copiar');
   useEffectPR(function () {
-    if (!enAgenda) { tocoRef.current = false; return undefined; }
+    if (!enAgenda) tocoRef.current = false;
+    if (!conCaja) return undefined;
     function medir() {
       const el = cajaRef.current;
       if (!el) return;
@@ -356,7 +357,7 @@ function HojaAudiencias(p) {
     medir();
     window.addEventListener('resize', medir);
     return function () { window.removeEventListener('resize', medir); };
-  }, [enAgenda, rowsAgenda.length > 0]);
+  }, [conCaja, vista, rowsAgenda.length > 0, completadas.length > 0]);
   // Al entrar y cada vez que cambian las filas, otra vez en hoy, mientras la
   // persona no haya movido la tabla: las visitas llegan después que los cupos
   // y agregan filas encima de hoy (sin esto, «hoy» quedaba unas filas más
@@ -380,7 +381,13 @@ function HojaAudiencias(p) {
   const filaAntesDe = function (r) { return filaCopiadaAntes(r, marcaDe(r.idCupo)); };
   const porCopiar = completadas.filter(function (r) { return !copiada(r.idCupo); });
   const cambiadas = completadas.filter(function (r) { return !!filaAntesDe(r); });
-  const yaCopiadas = completadas.filter(function (r) { return copiada(r.idCupo) && !filaAntesDe(r); });
+  // La tabla del Excel (2026-12-02, decisión del usuario): todas las citaciones
+  // de visitas completadas en una sola tabla, en su orden; copiar cambia el
+  // estado de la fila (Por copiar → Copiada) sin sacarla, con «Copiar otra
+  // vez». «Cambiaron tras copiar» es un estado más de la fila. El buscador la filtra.
+  const filasExcel = completadas.filter(function (r) {
+    return coincideTextoAudiencias([r.citado, r.radicado, r.ordenPolicia, r.expediente, r.direccion, r.sustanciador, r.fecha], q);
+  });
   const porApartar = cupos.filter(function (c) { return c.estado === 'POR_APARTAR'; });
   const pedidas = esAdmin ? _auPedidasTodas(cupos, pendientes, hoyTxt) : [];
   const idsCompletadas = {};
@@ -447,13 +454,14 @@ function HojaAudiencias(p) {
   // Sin las vistas Hoy · Esta semana · Cupos libres · Todas (2026-12-02): la
   // tabla es una sola. «Agenda» solo sirve para volver de las vistas del Excel.
   const vistas = [['agenda', 'Agenda']];
-  // Para el Excel: «Por copiar» siempre; las demás solo si tienen algo (o están elegidas).
-  const vistasExcel = esAdmin ? [['copiar', 'Por copiar', porCopiar.length, ''],
-    ['cambiaron', 'Cambiaron tras copiar', cambiadas.length, 'Citaciones que cambiaron después de copiarlas al Excel'],
-    ['pedidas', 'Pedidas hoy', pedidas.length, 'Citas que pidieron hoy los inspectores'],
+  // Para el Excel: solo si tienen algo (o están elegidas). «Por copiar» es un
+  // botón al lado de «Administrar cupos» (2026-12-02, decisión del usuario).
+  const vistasExcel = esAdmin ? [['pedidas', 'Pedidas hoy', pedidas.length, 'Citas que pidieron hoy los inspectores'],
     ['apartar', 'Por apartar', porApartar.length, 'Cupos nuevos por apartar en el Excel']].filter(function (v) {
-    return v[0] === 'copiar' || v[2] > 0 || vista === v[0];
+    return v[2] > 0 || vista === v[0];
   }) : [];
+  const nCopiar = porCopiar.length + cambiadas.length;
+  const enCopiar = modo === 'tabla' && vista === 'copiar';
   const conSemanaNav = modo === 'semana';
 
   return (
@@ -496,6 +504,12 @@ function HojaAudiencias(p) {
           </div>
         )}
         <span className="sp"></span>
+        {esAdmin && (
+          <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (enCopiar ? ' on' : '')}
+            aria-pressed={enCopiar ? 'true' : 'false'} title="Citaciones de visitas completadas para pegar en el Excel"
+            onClick={function () { if (modo !== 'tabla') setModo('tabla'); setVista(enCopiar ? 'agenda' : 'copiar'); }}>
+            Por copiar{nCopiar > 0 && <span className="ph-seg-n ph-btn-n">{nCopiar}</span>}</button>
+        )}
         {cuposEl && (
           <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (modo === 'tabla' && vista === 'cupos' ? ' on' : '')}
             aria-pressed={modo === 'tabla' && vista === 'cupos' ? 'true' : 'false'}
@@ -518,19 +532,47 @@ function HojaAudiencias(p) {
       )}
       {modo === 'tabla' && vista === 'copiar' && (
         <React.Fragment>
-          {porCopiar.length ? (
-            <div className="ph-hoja">
+          {/* Las que ya están en el Excel (la app no lo sabía): se marcan de una vez. */}
+          {porCopiar.length > 0 && onMarcarCopiadas && (
+            <p className="ph-meta">
+              <b>{porCopiar.length}</b> {porCopiar.length === 1 ? 'citación por copiar.' : 'citaciones por copiar.'} ¿Ya están en el Excel?{' '}
+              <button type="button" className="ph-enlace-osc" disabled={ocupado} onClick={function () { onMarcarCopiadas(porCopiar); }}>
+                Marcar {porCopiar.length === 1 ? 'la' : 'las ' + porCopiar.length} como copiadas</button>
+            </p>
+          )}
+          {filasExcel.length ? (
+            <div className="ph-hoja ph-caja" ref={cajaRef}>
               <table className="ph-tabla ph-excel">
-                <caption className="ph-cap">Las mismas columnas y el mismo orden del Excel del despacho: se pega desde la columna A. «NUEVO» = el caso aún no tiene expediente. Se copian de a una.</caption>
-                <thead><tr><th><span className="sr-only">Copiar</span></th>{COLUMNAS_EXCEL_AUDIENCIAS.map(function (c) { return <th key={c}>{c}</th>; })}</tr></thead>
+                <caption className="ph-cap">Las mismas columnas y el mismo orden del Excel del despacho: se pega desde la columna A. «NUEVO» = el caso aún no tiene expediente. Se copian de a una; al copiarla, la fila queda «Copiada». Si cambió después de copiarla, lo que cambió va marcado con lo de antes debajo.</caption>
+                <thead><tr><th>Estado</th><th><span className="sr-only">Copiar</span></th>{COLUMNAS_EXCEL_AUDIENCIAS.map(function (c) { return <th key={c}>{c}</th>; })}</tr></thead>
                 <tbody>
-                  {porCopiar.map(function (r) {
+                  {filasExcel.map(function (r) {
+                    const antes = filaAntesDe(r);
+                    const m = marcaDe(r.idCupo);
+                    const est = antes ? 'cambio' : m ? 'copiada' : 'pendiente';
                     const c = celdasFilaExcel(r.filaTSV);
+                    const ch = {};
+                    if (antes) cambiosFilaExcel(antes, r.filaTSV).forEach(function (x) { ch[x.i] = x; });
+                    const quien = m && m.por ? ' · ' + _prPrimerNombre(m.por) : '';
                     return (
-                      <tr key={r.idCupo}>
-                        <td><button type="button" className="btn-neutro btn-chico ph-copiar" onClick={function () { onCopiarFila(r); }}>Copiar fila</button></td>
+                      <tr key={r.idCupo} className={est === 'cambio' ? 'ph-cambio' : est === 'copiada' ? 'ph-copiada-fila' : ''}>
+                        <td className="ph-est-excel">
+                          {est === 'pendiente' && <b>Por copiar</b>}
+                          {est === 'copiada' && <span className="ph-est ok"><i aria-hidden="true"></i>Copiada</span>}
+                          {est === 'cambio' && <b className="ph-falta">Cambió después de copiar</b>}
+                          {m && <small className="ph-cambio-en">{est === 'cambio' ? 'Copiada ' : ''}{m.en || ''}{quien}</small>}
+                        </td>
+                        {/* Lo copiado lleva un enlace, no un botón: así resalta lo que falta. */}
+                        <td><button type="button" className={est === 'copiada' ? 'ph-enlace-osc' : 'btn-neutro btn-chico ph-copiar'}
+                          onClick={function () { onCopiarFila(r); }}>
+                          {est === 'pendiente' ? 'Copiar' : est === 'cambio' ? 'Copiar corregida' : 'Copiar otra vez'}</button></td>
                         {c.map(function (v, i) {
-                          return <td key={i}>{i === 7 && !v ? <span className="ph-falta">Por asignar en el Excel</span> : (v || <span className="ph-gris">—</span>)}</td>;
+                          return (
+                            <td key={i} className={ch[i] ? 'ph-cambio-celda' : ''}>
+                              {i === 7 && !v ? <span className="ph-falta">Por asignar en el Excel</span> : (v || <span className="ph-gris">—</span>)}
+                              {ch[i] && <small className="ph-cambio-antes">Antes: {ch[i].antes || 'vacío'}</small>}
+                            </td>
+                          );
                         })}
                       </tr>
                     );
@@ -538,50 +580,8 @@ function HojaAudiencias(p) {
                 </tbody>
               </table>
             </div>
-          ) : <p className="ph-vacio">No hay citaciones por copiar: el Excel está al día.</p>}
-          {yaCopiadas.length > 0 && (
-            <button type="button" className="au-cl-texto ph-ver" onClick={function () { setVerCopiadas(!verCopiadas); }}>
-              {verCopiadas ? 'Ocultar' : 'Ver'} las {yaCopiadas.length} ya copiadas
-            </button>
-          )}
-          {verCopiadas && yaCopiadas.map(function (r) {
-            const m = pegadas[r.idCupo] || copiadasLocal[r.idCupo] || {};
-            return <p key={r.idCupo} className="ph-copiada">{r.fecha} · {horaBonitaAudiencias(r.hora)} · {r.citado} — copiada {m.en || ''}{m.por ? ' por ' + _prPrimerNombre(m.por) : ''}
-              <button type="button" className="au-cl-texto" onClick={function () { onCopiarFila(r); }}>Copiar otra vez</button></p>;
-          })}
+          ) : <p className="ph-vacio">{buscando ? 'Nada coincide con «' + q.trim() + '».' : 'No hay citaciones de visitas completadas.'}</p>}
         </React.Fragment>
-      )}
-      {modo === 'tabla' && vista === 'cambiaron' && (
-        cambiadas.length ? (
-          <div className="ph-hoja">
-            <table className="ph-tabla ph-excel">
-              <caption className="ph-cap">Ya se copiaron al Excel, pero después cambió algo (la hora, el citado, el sustanciador…). Copia la fila corregida y reemplázala en el Excel. Lo que cambió va marcado, con lo que se había copiado debajo.</caption>
-              <thead><tr><th><span className="sr-only">Copiar</span></th>{COLUMNAS_EXCEL_AUDIENCIAS.map(function (c) { return <th key={c}>{c}</th>; })}</tr></thead>
-              <tbody>
-                {cambiadas.map(function (r) {
-                  const c = celdasFilaExcel(r.filaTSV);
-                  const ch = {};
-                  cambiosFilaExcel(filaAntesDe(r), r.filaTSV).forEach(function (x) { ch[x.i] = x; });
-                  const m = marcaDe(r.idCupo) || {};
-                  return (
-                    <tr key={r.idCupo} className="ph-cambio">
-                      <td><button type="button" className="btn-neutro btn-chico ph-copiar" onClick={function () { onCopiarFila(r); }}>Copiar corregida</button>
-                        <small className="ph-gris ph-cambio-en">Copiada {m.en || ''}</small></td>
-                      {c.map(function (v, i) {
-                        return (
-                          <td key={i} className={ch[i] ? 'ph-cambio-celda' : ''}>
-                            {v || <span className="ph-gris">—</span>}
-                            {ch[i] && <small className="ph-cambio-antes">Antes: {ch[i].antes || 'vacío'}</small>}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : <p className="ph-vacio">Nada cambió después de copiar: el Excel coincide con la app.</p>
       )}
       {modo === 'tabla' && vista === 'cupos' && cuposEl && <div className="ph-cupos">{cuposEl}</div>}
       {modo === 'tabla' && vista === 'apartar' && (

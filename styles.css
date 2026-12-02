@@ -7051,3 +7051,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-tabla tr.ph-hoy-fila > td { background: var(--valla-bg); }
 .ph-tabla tr.ph-dia-ini > td { border-top: 2px solid var(--line-2); }
 .ph-hoja.ph-caja { overscroll-behavior: contain; }
+/* Tabla del Excel: lo ya copiado en gris (lo por copiar resalta) y el número del botón «Por copiar». */
+.ph-tabla tr.ph-copiada-fila > td { color: var(--ink-3); }
+.ph-tabla td.ph-est-excel { white-space: nowrap; height: auto; padding-top: 6px; padding-bottom: 6px; }
+.ph-btn-n { margin-left: 6px; }

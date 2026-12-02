@@ -2423,6 +2423,38 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     });
   }
 
+  // Las que ya están en el Excel y la app no lo sabía (2026-12-02, decisión del
+  // usuario): quedan como copiadas sin copiar nada. Misma marca que «Copiar»
+  // (con la fila, para avisar si cambian después); optimista, y si el servidor
+  // falla se quitan y se avisa.
+  async function marcarCopiadasExcel(rs) {
+    if (!rs || !rs.length) return;
+    const ok = await appConfirm((rs.length === 1 ? 'La citación queda' : 'Las ' + rs.length + ' citaciones quedan') +
+      ' como copiadas, sin copiar nada. Hazlo solo si ya están en el Excel del despacho.',
+      { titulo: 'Marcar como copiadas', btnOk: 'Marcar ' + (rs.length === 1 ? 'la citación' : 'las ' + rs.length), btnCancel: 'Volver' });
+    if (!ok) return;
+    const ahora = new Date();
+    const en = formatearFecha(ahora) + ' ' +
+      String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0');
+    const filasTSV = {};
+    rs.forEach(function (r) { filasTSV[r.idCupo] = r.filaTSV; });
+    const ids = Object.keys(filasTSV);
+    setCopiadasLocal(function (p) {
+      const n = Object.assign({}, p);
+      ids.forEach(function (id) { n[id] = { en: en, por: usuario.usuario, fila: filasTSV[id] }; });
+      return n;
+    });
+    setAvisoCopia(ids.length + ' citaciones marcadas como copiadas');
+    try { await marcarPegadasExcelAudiencias(ids, true, filasTSV); } catch (e) {
+      setCopiadasLocal(function (p) {
+        const n = Object.assign({}, p);
+        ids.forEach(function (id) { delete n[id]; });
+        return n;
+      });
+      await appAlert('No se pudo guardar que ya están copiadas: ' + (e && e.message ? e.message : e), { tono: 'error' });
+    }
+  }
+
   function clicableCita(c) {
     if (esAdmin || esSup) return true;
     return normNombreAudiencias(c.reservadoPor) === yo;
@@ -2571,7 +2603,8 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           pegadas={(excel && excel.pegadas) || {}} copiadasLocal={copiadasLocal} pendientes={pendientes}
           ocupado={ocupado} sinConexion={sinConexion} clicableCita={clicableCita} onAbrirCita={abrirCita}
           decreto={decretoDe}
-          onCopiarFila={copiarFilaExcel} copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar}
+          onCopiarFila={copiarFilaExcel} onMarcarCopiadas={esAdmin ? marcarCopiadasExcel : null}
+          copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar}
           onConfirmarApartar={confirmarApartar} onNovedades={function () { setHoja({ t: 'novedades' }); }}
           onNavegar={onNavegar || function () {}} onHoja={onHoja}
           cuposEl={(esAdmin || esSup) ? (
