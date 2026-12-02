@@ -598,7 +598,10 @@ function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLib
         {c.sustanciador && <p className="s">Audiencia ante <b>{titleCaseNombre(c.sustanciador)}</b></p>}
       </div>
       <dl className="au-cita-datos">
-        <dt>Caso</dt><dd>{_auCaso(c)}{c.expediente && c.radicado ? ' · ' + c.radicado : ''}</dd>
+        <dt>Caso</dt><dd>{(function () {
+          const k = casoHoja(fila, c);
+          return k.arriba ? [k.linea, k.fecha ? 'rad. ' + k.fecha : ''].filter(Boolean).join(' · ') : _auCaso(c);
+        })()}</dd>
         {c.citado && <><dt>Citado</dt><dd>{c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</dd></>}
         {c.direccion && <><dt>Dirección</dt><dd>{c.direccion}</dd></>}
         <dt>Pedida por</dt><dd>{titleCaseNombre(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</dd>

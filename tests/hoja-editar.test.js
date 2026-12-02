@@ -237,3 +237,28 @@ test('filasProgramadasDesdeHoja: asignadas e iniciadas desde hoy, por fecha y ho
   assert.equal(r[0].tipo, 'inspeccion');
   assert.equal(r[2].estado, 'asignada');
 });
+
+// ── Nombre del caso en Programación: expediente o radicado con su fecha (2026-12-02) ──
+const { casoHoja } = require('../utils.js');
+
+test('casoHoja: expediente arriba y radicado con fecha debajo', () => {
+  const c = casoHoja(V({ EXPEDIENTE: '2201', 'FECHA RADICADO': '22/1/2025' }));
+  assert.equal(c.arriba, 'Exp. 2201');
+  assert.equal(c.abajo, '20261000010 · rad. 22/01/2025');
+  assert.equal(c.linea, 'Exp. 2201 · 20261000010');
+  assert.match(c.texto, /22\/01\/2025/);
+  assert.match(c.texto, /exp 2201/);
+});
+
+test('casoHoja: sin expediente (o NUEVO), el radicado arriba', () => {
+  const c = casoHoja(V({ EXPEDIENTE: 'NUEVO', 'FECHA RADICADO': '05/03/2026' }));
+  assert.equal(c.arriba, '20261000010');
+  assert.equal(c.abajo, 'rad. 05/03/2026 · sin expediente');
+  assert.equal(c.linea, '20261000010');
+});
+
+test('casoHoja: una cita sin fila usa lo que trae', () => {
+  assert.equal(casoHoja(null, { radicado: '20271000001', expediente: '2312' }).linea, 'Exp. 2312 · 20271000001');
+  assert.equal(casoHoja(null, { ordenPolicia: '2027-09-031' }).arriba, 'Orden 2027-09-031');
+  assert.equal(casoHoja(null, {}).arriba, '');
+});

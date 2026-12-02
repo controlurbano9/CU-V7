@@ -90,7 +90,7 @@ function TablaHojaAU({ rows, filas, conFecha, esAdmin, estadoExcel, onAbrir, pue
                 <td>{_prEstado(r)}</td>
                 <td className="ph-citado">{r.citado || (r.tipo === 'inspeccion' ? <span className="ph-gris">—</span> : '')}</td>
                 <td>{esCita ? _prCedula(r, fila) : ''}</td>
-                <td>{esCita ? _auCaso(r.caso || {}) : ''}</td>
+                <td className="ph-caso-td">{esCita ? <CasoPR f={fila} extra={r.caso} /> : ''}</td>
                 <td className="ph-dir">{r.direccion}</td>
                 <td>{r.inspector ? _prPrimerNombre(r.inspector) : ''}</td>
                 <td>{esCita ? _prDocumentos(fila) : ''}</td>
@@ -118,6 +118,7 @@ function _prBloque(r, onAbrir, puedeAbrir) {
         <span>{r.tipo === 'inspeccion'
           ? [r.direccion, r.inspector ? _prPrimerNombre(r.inspector) : ''].filter(Boolean).join(' · ')
           : (nombreSus ? 'ante ' + nombreSus : 'sustanciador por asignar')}</span>
+        {r.tipo === 'cita' && casoHoja(null, r.caso).linea && <small className="ph-bq-caso">{casoHoja(null, r.caso).linea}</small>}
       </button>
     );
   }
@@ -487,6 +488,25 @@ function HojasFilaPR({ hoja, onHoja, modo, setModo }) {
   );
 }
 
+// El caso como se ubica el proceso (2026-12-02, decisión del usuario):
+// expediente arriba si lo hay; debajo el radicado y su fecha de radicación
+// (casoHoja, utils.js). Igual en las dos hojas.
+function CasoPR({ f, extra }) {
+  const c = casoHoja(f, extra);
+  if (!c.arriba) return <span className="ph-gris">—</span>;
+  return (
+    <span className="ph-caso">
+      {c.expediente ? <span className="exp-tag">Exp. {c.expediente}</span> : <b>{c.arriba}</b>}
+      {c.abajo && <small>{c.abajo}</small>}
+    </span>
+  );
+}
+// En una línea (tarjetas, lista, panel): «Exp. 2201 · 20251096000 · rad. 22/01/2025».
+function _prCasoLinea(f, extra, sinFecha) {
+  const c = casoHoja(f, extra);
+  return [c.linea, c.fecha && !sinFecha ? 'rad. ' + c.fecha : ''].filter(Boolean).join(' · ');
+}
+
 // Vistas de una hoja como un solo control segmentado (el mismo de «Tabla ·
 // Semana · Mes»): menos peso que una pastilla por vista, y el número va aparte
 // y en gris. `opciones` = [{ k, texto, n?, titulo? }].
@@ -800,7 +820,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   }, [datos, candidatas, diaPlan]);
   const filtraQ = function (r) {
     const t = String(q || '').trim().toUpperCase();
-    return !t || (String(r.direccion) + ' ' + String(r.barrio) + ' ' + String(r.inspector)).toUpperCase().indexOf(t) !== -1;
+    return !t || (String(r.direccion) + ' ' + String(r.barrio) + ' ' + String(r.inspector) + ' ' + (r.f ? casoHoja(r.f).texto : ''))
+      .toUpperCase().indexOf(t) !== -1;
   };
   const rowsPlan = useMemoPR(function () { return filasProgramadasHoja(semanaPlan, kPlan).filter(filtraQ); }, [semanaPlan, kPlan, q]);
   const rowsSemana = useMemoPR(function () { return filasProgramadasHoja(semana).filter(filtraQ); }, [semana, q]);
@@ -1093,6 +1114,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       <PopoverPR rect={pm.rect} etiqueta={(pm.agendar ? 'Agendar ' : 'Mover ') + (caso.direccion || '')} onCerrar={cerrarPanelMov}>
         <div className="ph-mov-cab">
           <b>{caso.direccion || 'Visita'}</b>
+          <span className="ph-mov-caso">{_prCasoLinea(f)}</span>
           <span>{[insp ? 'Inspección' : 'Visita', titleCaseNombre(caso.barrio), pm.agendar ? '' : 'ahora ' + actualTxt].filter(Boolean).join(' · ')}</span>
         </div>
         <div className="ph-mov-g">
@@ -1389,12 +1411,23 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const filasPendTodas = rowsPend.concat(tocadas);
   const puedeMarcar = esAdmin;
 
+  // Dirección con el barrio y la comuna debajo, y la etiqueta «Inspección»:
+  // así cabe la columna «Caso» sin ensanchar la tabla.
+  const celdaDir = function (r) {
+    return (
+      <td className="ph-dir pc-dir">
+        <span className="ph-dir-l">{r.direccion}{r.tipo === 'inspeccion' && <span className="ph-tipo-tag">Inspección</span>}</span>
+        <small>{[titleCaseNombre(r.barrio), r.comuna ? (r.comuna === 'RURAL' ? 'Rural' : 'C' + r.comuna) : ''].filter(Boolean).join(' · ')}</small>
+      </td>
+    );
+  };
+
   const tablaPend = (
     filasPendTodas.length ? (
       <div className="ph-hoja ph-hoja-ed">
         <table className={'ph-tabla ph-ed' + (puedeMarcar ? ' con-ck' : '')}>
-          <thead><tr>{puedeMarcar && <th className="ph-ck"><span className="sr-only">Marcar</span></th>}<th>Tipo</th><th>Dirección</th>
-            <th>Barrio · comuna</th><th>Prioridad · por qué</th><th>Espera</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
+          <thead><tr>{puedeMarcar && <th className="ph-ck"><span className="sr-only">Marcar</span></th>}<th>Caso</th><th>Dirección</th>
+            <th>Prioridad · espera</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
           <tbody>
             {[['insp', 'Inspecciones al lugar decretadas, sin hora'], ['vencida', 'Vencidas · pasaron el plazo de su prioridad'],
               ['antiguedad', 'Por antigüedad'], ['tocadas', 'Cambiadas en esta sesión']].map(function (g) {
@@ -1402,7 +1435,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               if (!fs.length) return null;
               return (
                 <React.Fragment key={g[0]}>
-                  <tr className="ph-grupo"><td colSpan={puedeMarcar ? 10 : 9}>{g[1]}<span>{fs.length}</span></td></tr>
+                  <tr className="ph-grupo"><td colSpan={puedeMarcar ? 8 : 7}>{g[1]}<span>{fs.length}</span></td></tr>
                   {fs.map(function (r, i) {
                     const k = r.f ? r.f._idx : null;
                     const marcable = puedeMarcar && r.f && !esInspeccionHoja(r.f) && !bloqueoEdicionHoja(fresca(r.f), rol);
@@ -1412,11 +1445,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                           {marcable && <input type="checkbox" checked={!!sel[k]} aria-label={'Marcar ' + r.direccion}
                             onChange={function (e) { const on = e.target.checked; setSel(function (s0) { const n = Object.assign({}, s0); n[k] = on; return n; }); }} />}
                         </td>}
-                        <td className="pc-tipo">{r.tipo === 'inspeccion' ? <span className="ph-tipo-insp">Inspección</span> : 'Visita'}</td>
-                        <td className="ph-dir pc-dir">{r.direccion}</td>
-                        <td className="pc-barrio">{[titleCaseNombre(r.barrio), r.comuna ? (r.comuna === 'RURAL' ? 'Rural' : 'C' + r.comuna) : ''].filter(Boolean).join(' · ')}</td>
-                        <td className="ph-wrap pc-prio">{r.nivel ? <b>{r.nivel}</b> : null}{r.porque ? ' · ' + r.porque : ''}</td>
-                        <td className="ph-gris ph-wrap ph-wrap-c pc-esp">{r.espera}</td>
+                        <td className="pc-caso"><CasoPR f={r.f} extra={{ radicado: r.radicado }} /></td>
+                        {celdaDir(r)}
+                        <td className="ph-wrap pc-prio">{r.nivel ? <b>{r.nivel}</b> : null}{r.porque ? ' · ' + r.porque : ''}
+                          {r.espera && <small className="ph-esp">{r.espera}</small>}</td>
                         <td className="pc-est">{r.f ? estadoFila(fresca(r.f), r.tipo) : null}</td>
                         {r.f ? celdas(r.f) : <React.Fragment><td></td><td></td><td></td></React.Fragment>}
                       </React.Fragment>
@@ -1435,13 +1467,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     return (
       <div className="ph-hoja ph-hoja-ed">
         <table className="ph-tabla ph-ed">
-          <thead><tr><th>Tipo</th><th>Dirección</th><th>Barrio · comuna</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
+          <thead><tr><th>Caso</th><th>Dirección</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
           <tbody>{rows.map(function (r, i) {
             return _prFilaAbrible(r.f, (
               <React.Fragment>
-                <td className="pc-tipo">{r.tipo === 'inspeccion' ? <span className="ph-tipo-insp">Inspección</span> : 'Visita'}</td>
-                <td className="ph-dir pc-dir">{r.direccion}</td>
-                <td className="pc-barrio">{[titleCaseNombre(r.barrio), r.comuna ? (r.comuna === 'RURAL' ? 'Rural' : 'C' + r.comuna) : ''].filter(Boolean).join(' · ')}</td>
+                <td className="pc-caso"><CasoPR f={r.f} /></td>
+                {celdaDir(r)}
                 <td className="pc-est">{estadoFila(fresca(r.f), r.tipo, ov[r.f._idx] ? null : r.estado)}</td>
                 {celdas(r.f)}
               </React.Fragment>
@@ -1634,6 +1665,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                     onClick={function (e) { if (mov) abrirPanelMov(e, rw.f, true); else _prAbrirFicha(rw.f); }}>
                     <b>{rw.direccion}</b>
                     <span>{[rw.tipo === 'inspeccion' ? 'Inspección' : '', titleCaseNombre(rw.barrio), rw.comuna ? (rw.comuna === 'RURAL' ? 'Rural' : 'C' + rw.comuna) : ''].filter(Boolean).join(' · ')}</span>
+                    <span className="ph-tv-caso">{_prCasoLinea(rw.f, { radicado: rw.radicado })}</span>
                     {(rw.nivel || rw.espera) && <span className={rw.grupo === 'vencida' ? 'ph-pend-urg' : ''}>{rw.nivel || ''}{rw.nivel && rw.espera ? ' · ' : ''}{rw.espera}</span>}
                     {ov[rw.f._idx] && ov[rw.f._idx].estado === 'guardando' && <span className="ph-estv e-guarda"><i aria-hidden="true"></i>Guardando…</span>}
                   </button>
@@ -1696,6 +1728,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                               onClick={function (e) { if (mov) abrirPanelMov(e, it.f, false); else _prAbrirFicha(it.f); }}>
                               <b>{it.tipo === 'insp' && it.hora ? horaBonitaAudiencias(it.hora) + ' · ' : ''}{caso.direccion}</b>
                               <span>{titleCaseNombre(caso.barrio)}{it.tipo === 'insp' ? ' · inspección' : ''}</span>
+                              <span className="ph-tv-caso">{_prCasoLinea(it.f, null, true)}</span>
                               {o && o.estado === 'guardando' ? <span className="ph-estv e-guarda"><i aria-hidden="true"></i>Guardando…</span>
                                 : o && o.estado === 'error' ? <span className="ph-estv e-error"><i aria-hidden="true"></i>No se guardó</span>
                                 : _prEstadoVisita(it.estado, it.tipo === 'insp' ? 'inspeccion' : 'visita')}

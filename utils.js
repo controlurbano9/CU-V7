@@ -6402,11 +6402,42 @@ function diaDeComunaHoja(comuna) {
   return g ? ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie'][g] : '';
 }
 
+// Cómo se nombra un caso en Programación (2026-12-02, decisión del usuario):
+// para ubicar el proceso hace falta el expediente o el radicado con su fecha
+// de radicación. Arriba el expediente si lo hay; debajo el radicado y
+// «rad. DD/MM/AAAA». Sin expediente: arriba el radicado y debajo la fecha y
+// «sin expediente». `f` = fila de BD (puede faltar); `extra` = lo que trae
+// una cita ({ radicado, expediente, ordenPolicia }).
+//   → { expediente, radicado, fecha, arriba, abajo, linea, texto }
+//   linea = «Exp. 2201 · 20251096000» (tarjetas angostas); texto = para buscar.
+function casoHoja(f, extra) {
+  var x = extra || {};
+  var exp = f ? expedienteDe(f) : '';
+  var xe = String(x.expediente || '').trim();
+  if (!exp && xe && xe.toUpperCase() !== 'NUEVO') exp = xe;
+  var rad = String((f && f['RADICADO']) || x.radicado || '').trim();
+  var orden = String(x.ordenPolicia || '').trim();
+  var id = rad || (orden ? 'Orden ' + orden : '');
+  var d = f ? parsearFecha(f['FECHA RADICADO'] || '') : null;
+  var fecha = d ? formatearFecha(d) : '';
+  var arriba, abajo;
+  if (exp) {
+    arriba = 'Exp. ' + exp;
+    abajo = [id, fecha ? 'rad. ' + fecha : ''].filter(Boolean).join(' · ');
+  } else {
+    arriba = id;
+    abajo = [fecha ? 'rad. ' + fecha : '', id ? 'sin expediente' : ''].filter(Boolean).join(' · ');
+  }
+  return { expediente: exp, radicado: rad, fecha: fecha, arriba: arriba, abajo: abajo,
+    linea: [exp ? 'Exp. ' + exp : '', id].filter(Boolean).join(' · '),
+    texto: [exp, exp ? 'exp ' + exp : '', rad, orden, fecha].filter(Boolean).join(' ') };
+}
+
 // «Por agendar» como renglones de la hoja, en tres grupos (las inspecciones
 // decretadas primero; luego las visitas vencidas; luego por antigüedad).
 //   opts.fecha     → el día que se planea (para la zona)
 //   opts.soloZona  → solo la zona de ese día (como la Agenda); si no, todas
-//   opts.q         → búsqueda en dirección, barrio y radicado
+//   opts.q         → búsqueda en dirección, barrio, radicado, expediente y fecha de radicación
 // Cada renglón: { grupo, tipo, f, direccion, barrio, comuna, nivel, porque,
 //   vencida, espera, suDia }. `f` es la fila de BD (para abrir su ficha).
 function filasPorAgendarHoja(datos, candidatas, opts) {
@@ -6431,20 +6462,21 @@ function filasPorAgendarHoja(datos, candidatas, opts) {
     visitas.sort(function (a, b) { return b.score - a.score; });
   }
   var q = String(opts.q || '').trim().toUpperCase();
-  var pasa = function (dir, bar, rad) {
-    return !q || (String(dir) + ' ' + String(bar) + ' ' + String(rad)).toUpperCase().indexOf(q) !== -1;
+  var pasa = function (dir, bar, rad, f) {
+    return !q || (String(dir) + ' ' + String(bar) + ' ' + String(rad) + ' ' + (f ? casoHoja(f).texto : ''))
+      .toUpperCase().indexOf(q) !== -1;
   };
   var out = [];
   inspecciones.forEach(function (it) {
     var f = it.f, caso = casoDeVisitaAudiencias(f);
-    if (!pasa(caso.direccion, caso.barrio, caso.radicado)) return;
+    if (!pasa(caso.direccion, caso.barrio, caso.radicado, f)) return;
     var hace = (function () {
       var d = parsearFecha(it.fecha);
       if (!d) return '';
       var n = Math.floor((_soloFecha(new Date()) - _soloFecha(d)) / 86400000);
       return n === 0 ? 'decretada hoy' : n > 0 ? 'decretada hace ' + n + (n === 1 ? ' día' : ' días') : '';
     })();
-    out.push({ grupo: 'insp', tipo: 'inspeccion', f: f, direccion: caso.direccion, barrio: caso.barrio,
+    out.push({ grupo: 'insp', tipo: 'inspeccion', f: f, radicado: caso.radicado, direccion: caso.direccion, barrio: caso.barrio,
       comuna: claveComunaAgenda(f['COMUNA']), nivel: 'Decretada',
       porque: (it.fecha ? it.fecha : '') + (it.quien ? ' · ' + titleCaseNombre(it.quien) : ''),
       vencida: false, espera: hace, suDia: diaDeComunaHoja(f['COMUNA']) });
@@ -6452,9 +6484,9 @@ function filasPorAgendarHoja(datos, candidatas, opts) {
   var g = gruposUrgenciaAgenda(visitas);
   [['vencida', g.vencidas], ['antiguedad', g.resto]].forEach(function (par) {
     par[1].forEach(function (v) {
-      if (!pasa(v.direccion, v.barrio, v.radicado)) return;
+      if (!pasa(v.direccion, v.barrio, v.radicado, porIdx[v.fila])) return;
       var m = motivoPrioridad(v);
-      out.push({ grupo: par[0], tipo: 'visita', f: porIdx[v.fila] || null, direccion: v.direccion, barrio: v.barrio,
+      out.push({ grupo: par[0], tipo: 'visita', f: porIdx[v.fila] || null, radicado: v.radicado || '', direccion: v.direccion, barrio: v.barrio,
         comuna: claveComunaAgenda(v.comuna), nivel: m.nivel, porque: m.vencida ? m.texto : '',
         vencida: m.vencida, espera: typeof v.dias === 'number' ? 'radicada hace ' + v.dias + (v.dias === 1 ? ' día' : ' días') : '',
         suDia: diaDeComunaHoja(v.comuna) });
@@ -8582,7 +8614,7 @@ var _cuUtilsExports = {
   bloqueoEdicionHoja: bloqueoEdicionHoja,
   faltaGuardadoHoja: faltaGuardadoHoja,
   planGuardadoHoja: planGuardadoHoja,
-  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, filaRefleja: filaRefleja,
+  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, casoHoja: casoHoja, filaRefleja: filaRefleja,
   opcionesFechaHoja: opcionesFechaHoja,
   horasOcupadasHoja: horasOcupadasHoja,
   CONTRAVENCION_GRUPOS: CONTRAVENCION_GRUPOS,

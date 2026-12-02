@@ -6998,3 +6998,28 @@ button.au-ped-r { cursor: pointer; }
 .ph-nav-dia b small { font-weight: 500; color: var(--ink-3); }
 .ph-tabla.ph-ed .ph-celda { max-width: 150px; }
 @media (min-width: 900px) { .ph-tabla.ph-ed td.pc-dir { white-space: normal; min-width: 130px; max-width: 190px; line-height: 1.25; } }
+
+/* El caso en Programación (2026-12-02): expediente arriba, radicado y fecha de
+   radicación debajo, en gris; igual en las dos hojas. */
+.ph-caso { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.2; }
+.ph-caso b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+.ph-caso small { font-size: 12px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ph-tabla td.pc-caso, .ph-tabla td.ph-caso-td { height: auto; padding-top: 6px; padding-bottom: 6px; min-width: 140px; }
+.ph-tabla.ph-ed td.pc-dir { height: auto; padding-top: 6px; padding-bottom: 6px; }
+.ph-dir small, .pc-prio small.ph-esp { display: block; margin-top: 2px; font-weight: 400; font-size: 12px; color: var(--ink-3); }
+.ph-tipo-tag { margin-left: 6px; font-family: var(--font-sans); font-size: 11px; font-weight: 600; color: var(--info); white-space: nowrap; }
+.ph-tv-caso, .ph-mov-caso, .ph-bq-caso { display: block; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ph-mov-caso { font-size: 12px; }
+@media (max-width: 899px) {
+  .ph-tabla.ph-ed tr:not(.ph-grupo) { grid-template-areas: "ck dir dir est" "ck caso caso caso" "ck prio prio prio" "ck fecha ins hora"; }
+  .ph-tabla.ph-ed tr:not(.ph-grupo):has(td.pc-est .dos) {
+    grid-template-areas: "ck dir dir dir" "ck est est est" "ck caso caso caso" "ck prio prio prio" "ck fecha ins hora"; }
+  .ph-tabla.ph-ed td.pc-caso { grid-area: caso; min-width: 0; padding: 2px 0 !important; }
+  .ph-tabla.ph-ed td.pc-caso .ph-caso { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .ph-tabla.ph-ed td.pc-dir { padding: 0 !important; }
+  .ph-tabla.ph-ed td.pc-prio .ph-esp { display: inline; margin-left: 6px; }
+}
+@media (min-width: 900px) {
+  .ph-tabla.ph-ed td.pc-dir { min-width: 170px; }
+  .ph-tabla.ph-ed td.pc-est { max-width: 190px; white-space: normal; }
+}
