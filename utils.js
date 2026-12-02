@@ -6637,6 +6637,54 @@ function filaRefleja(f, cambio) {
   return true;
 }
 
+// Los datos con lo que se está guardando ya aplicado (Semana de la hoja
+// Visitas): una tarjeta que se arrastra queda en su nuevo día e inspector
+// apenas se suelta, sin esperar el refresco. `ov` = { fila: { fecha,
+// inspector, hora, estado } }; solo cuentan 'guardando' y 'ok' (lo «a medias»
+// y la propuesta no se han guardado). inspector '' = asignación quitada.
+function aplicarCambiosHoja(datos, ov) {
+  var hay = ov && Object.keys(ov).some(function (k) { return ov[k].estado === 'guardando' || ov[k].estado === 'ok'; });
+  if (!hay) return datos || [];
+  return (datos || []).map(function (f) {
+    var o = f && ov[f._idx];
+    if (!o || (o.estado !== 'guardando' && o.estado !== 'ok') || o.fecha === undefined) return f;
+    var c = Object.assign({}, f);
+    if (!o.inspector) {
+      c['ESTADO VISITA'] = 'PENDIENTE'; c['VISITADOR(ES)'] = ''; c['FECHA ASIGNACION VISITA'] = '';
+      return c;
+    }
+    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    if (e !== 'INICIADO' && e !== 'INICIADA') c['ESTADO VISITA'] = 'ASIGNADO';
+    c['VISITADOR(ES)'] = o.inspector;
+    c['FECHA ASIGNACION VISITA'] = o.fecha;
+    if (o.hora && esInspeccionHoja(f)) { c.HORA_PROGRAMADA = o.hora; if (!esInspeccionLugar(f)) c.DILIGENCIA = 'INSPECCIÓN AL LUGAR'; }
+    return c;
+  });
+}
+
+// Vista «Todas» de la hoja Visitas: lo programado de `desde` en adelante, en
+// cualquier fecha (asignadas e iniciadas), por fecha y hora. Mismo renglón que
+// filasProgramadasHoja.
+function filasProgramadasDesdeHoja(datos, desde) {
+  var d0 = _soloFecha(desde instanceof Date ? desde : (parsearFecha(desde) || new Date()));
+  var out = [];
+  (datos || []).forEach(function (f) {
+    if (!f) return;
+    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    var est = (e === 'ASIGNADO' || e === 'ASIGNADA') ? 'asignada' : (e === 'INICIADO' || e === 'INICIADA') ? 'iniciada' : '';
+    if (!est) return;
+    var d = fechaAgendaVisita(f);
+    if (!d || d < d0) return;
+    var caso = casoDeVisitaAudiencias(f);
+    out.push({ fecha: formatearFecha(d), _t: d.getTime(), inspector: primerVisitador(visitadoresBD(f)),
+      tipo: esInspeccionLugar(f) ? 'inspeccion' : 'visita', hora: esInspeccionLugar(f) ? horaProgramadaDe(f) : '',
+      estado: est, f: f, direccion: caso.direccion, barrio: caso.barrio, comuna: claveComunaAgenda(f['COMUNA']) });
+  });
+  return out.sort(function (a, b) {
+    return a._t - b._t || (horaAudienciasMin(a.hora) || 0) - (horaAudienciasMin(b.hora) || 0);
+  });
+}
+
 // Pedido para devolver una inspección programada a «Por programar» (backend @174).
 function planDevolverInspeccionHoja(f) {
   if (!f || !esInspeccionLugar(f)) return null;
@@ -6998,6 +7046,46 @@ function inspeccionesDecretadas(datos) {
     if (k && !out[k]) out[k] = marca;
   });
   return out;
+}
+
+// Casos (claveCasoInspeccion) con una inspección al lugar ya programada y
+// viva (pendiente o asignada, con fecha): la cita en Audiencias dice
+// «Inspección: jue 10/12 · 9:00 · Alejandro» en lugar de ofrecer decretarla.
+//   → { '20261102233': { fecha: 'DD/MM/YYYY', hora: '9:00AM', inspector }, … }
+function inspeccionesProgramadasCaso(datos) {
+  var out = {};
+  (datos || []).forEach(function (f) {
+    if (!f || !esInspeccionLugar(f)) return;
+    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    if (e !== 'ASIGNADO' && e !== 'ASIGNADA' && !_PENDIENTE_BUSCAR[e]) return;
+    var d = parsearFecha(f['FECHA ASIGNACION VISITA'] || '');
+    var k = claveCasoInspeccion(f);
+    if (!k || !d || out[k]) return;
+    out[k] = { fecha: formatearFecha(d), hora: horaProgramadaDe(f), inspector: primerVisitador(visitadoresBD(f)) };
+  });
+  return out;
+}
+
+// Decretar y programar en un solo paso (2026-12-02, decisión del usuario: la
+// inspección se programa en la misma audiencia en que se decreta). Mismo
+// pedido que la Agenda (programarInspecciones, modo de inspeccionDelCaso).
+// `c` = { fecha, inspector, hora, expediente }.
+//   → { payload, plan } | { falta: 'fecha'|'inspector'|'hora' } | { bloqueo }
+function planDecretarYProgramar(visitas, rol, c) {
+  var plan = inspeccionDelCaso(visitas, rol);
+  if (!plan.puede) return { bloqueo: plan.motivo || 'Solo admin y supervisores programan inspecciones.' };
+  var x = c || {};
+  if (!x.fecha) return { falta: 'fecha' };
+  if (!x.inspector) return { falta: 'inspector' };
+  if (!x.hora) return { falta: 'hora' };
+  var pc = '';
+  if (plan.actual) {
+    var d = parsearFecha(plan.actual.fecha);
+    pc = ((d ? formatearFecha(d) : '') + ' ' + (plan.actual.hora || '')).trim();
+  }
+  return { plan: plan, payload: { accion: 'programarInspecciones', items: [{ modo: plan.modo, fila: plan.fila,
+    radicadoConocido: plan.radicado, inspector: x.inspector, fecha: x.fecha, hora: x.hora,
+    expediente: String(x.expediente || '').trim(), programadaConocida: pc }] } };
 }
 
 // Bandeja «Por programar»: casos con la inspección decretada en Audiencias
@@ -8203,7 +8291,7 @@ var _cuUtilsExports = {
   HORAS_INSPECCION: HORAS_INSPECCION,
   horaCortaInspeccion: horaCortaInspeccion,
   diaGrupoInspeccion: diaGrupoInspeccion,
-  sugerenciasInspeccion: sugerenciasInspeccion,
+  sugerenciasInspeccion: sugerenciasInspeccion, inspeccionesProgramadasCaso: inspeccionesProgramadasCaso, planDecretarYProgramar: planDecretarYProgramar,
   lunesInspecciones: lunesInspecciones,
   semanaInspecciones: semanaInspecciones,
   horaLibreInspeccion: horaLibreInspeccion,
@@ -8494,7 +8582,7 @@ var _cuUtilsExports = {
   bloqueoEdicionHoja: bloqueoEdicionHoja,
   faltaGuardadoHoja: faltaGuardadoHoja,
   planGuardadoHoja: planGuardadoHoja,
-  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, filaRefleja: filaRefleja,
+  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, filaRefleja: filaRefleja,
   opcionesFechaHoja: opcionesFechaHoja,
   horasOcupadasHoja: horasOcupadasHoja,
   CONTRAVENCION_GRUPOS: CONTRAVENCION_GRUPOS,

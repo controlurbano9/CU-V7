@@ -400,6 +400,167 @@ function ReprogramarHoja({ cita, onCerrar, onListo }) {
   );
 }
 
+// ── Hoja «Decretar inspección al lugar» (2026-12-02) ─────────────
+// Decisión del usuario: la inspección se programa en la misma audiencia en
+// que se decreta, no después. Día (los de la zona del caso, con los 3 días
+// hábiles para citar, como la ficha), inspector (lo elige quien decreta; se
+// muestra quién hizo la visita anterior) y hora (las ocupadas de ese
+// inspector apagadas). Un solo pedido, el de la Agenda (programarInspecciones,
+// planDecretarYProgramar). Al terminar, la confirmación con fecha, hora e
+// inspector para decirla en la audiencia. Si el caso no deja programar (una
+// visita iniciada), se puede solo decretar: queda en «Por programar».
+function _auInspTxt(info) {
+  return 'Inspección: ' + _auDiaCorto(info.fecha) + ' · ' + horaCortaInspeccion(info.hora) +
+    (info.inspector ? ' · ' + nombrePila(info.inspector) : '');
+}
+function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecretar, soloProgramar }) {
+  const [activos, setActivos] = useStateAU(null);
+  const [fecha, setFecha] = useStateAU('');
+  const [otro, setOtro] = useStateAU(false);
+  const [inspector, setInspector] = useStateAU('');
+  const [hora, setHora] = useStateAU('');
+  const [expediente, setExpediente] = useStateAU(expedienteDe(fila) || (cita && cita.expediente !== 'NUEVO' ? cita.expediente || '' : ''));
+  const [enviando, setEnviando] = useStateAU(false);
+  const [error, setError] = useStateAU('');
+  const [hecho, setHecho] = useStateAU(null);
+  useEffectAU(function () {
+    listarInspectoresActivos().then(function (l) { setActivos(l || []); }).catch(function () { setActivos([]); });
+  }, []);
+  const delCaso = useMemoAU(function () { return visitasDelCaso(visitas, fila); }, [visitas, fila]);
+  const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, rol); }, [delCaso, rol]);
+  const inspectores = useMemoAU(function () {
+    return inspectoresAsignables(activos || []).map(function (i) { return i.nombre; });
+  }, [activos]);
+  const sugeridas = useMemoAU(function () { return sugerenciasInspeccion(fila, visitas, inspector, new Date()); },
+    [fila, visitas, inspector]);
+  const otros = useMemoAU(function () {
+    const ya = {}; sugeridas.forEach(function (s0) { ya[s0.fecha] = 1; });
+    return opcionesFechaHoja(fila, new Date(), 15).filter(function (o) { return !ya[o.fecha]; });
+  }, [fila, sugeridas]);
+  const ocupadas = fecha && inspector ? horasOcupadasHoja(visitas, fecha, inspector) : {};
+  const nEse = function (n) {
+    return fecha ? visitasDelDia(visitas, parsearFecha(fecha), n, true).filter(esInspeccionLugar).length : 0;
+  };
+  // Una hora que deja de estar libre al cambiar día o inspector se suelta.
+  useEffectAU(function () { if (hora && ocupadas[horaAudienciasMin(hora)]) setHora(''); }, [fecha, inspector]);
+  const caso = casoDeVisitaAudiencias(fila);
+  // El radicado (el expediente va en su propio renglón); sin radicado, lo de la cita.
+  const casoTxt = caso.radicado || (cita ? _auCaso(cita) : '');
+  const completo = !!(fecha && inspector && hora);
+
+  async function confirmar() {
+    const pl = planDecretarYProgramar(delCaso, rol, { fecha: fecha, inspector: inspector, hora: hora, expediente: expediente });
+    if (!pl.payload) { setError(pl.bloqueo || 'Falta elegir ' + (pl.falta === 'fecha' ? 'el día' : pl.falta === 'inspector' ? 'el inspector' : 'la hora') + '.'); return; }
+    setEnviando(true); setError('');
+    try {
+      const r = await gasPost(pl.payload);
+      const x = (r && r.resultados || [])[0] || {};
+      if (!x.ok) throw new Error(x.error || 'No se pudo programar la inspección.');
+      const info = { fecha: fecha, hora: hora, inspector: inspector };
+      setHecho(info);
+      onListo(info);
+    } catch (e) {
+      setError(e.message || 'No se pudo programar la inspección.');
+    }
+    setEnviando(false);
+  }
+
+  if (hecho) {
+    return (
+      <HojaAU titulo="Inspección al lugar" clase="au-pedir au-decretar" onCerrar={onCerrar}>
+        <div className="au-pconf ok">
+          <p className="est">✓ Inspección programada</p>
+          <p className="f">{_auMayus(fechaLargaConAnio(hecho.fecha))}</p>
+          <p className="h">{horaLargaInspeccion(hecho.hora)}</p>
+          <p className="s">Inspector <b>{titleCaseNombre(hecho.inspector)}</b></p>
+        </div>
+        <dl className="au-cita-datos">
+          <dt>Caso</dt><dd>{casoTxt}</dd>
+          {expediente && <><dt>Expediente</dt><dd>{expediente}</dd></>}
+          {caso.direccion && <><dt>Dirección</dt><dd>{caso.direccion}</dd></>}
+        </dl>
+        <button type="button" className="btn-principal au-preservar" onClick={onCerrar}>Listo</button>
+      </HojaAU>
+    );
+  }
+  return (
+    <HojaAU titulo={soloProgramar ? 'Programar inspección al lugar' : 'Decretar inspección al lugar'} clase="au-pedir au-decretar" onCerrar={onCerrar}>
+      <p className="au-cl-info">{casoTxt}{caso.direccion ? ' · ' + caso.direccion : ''}
+        {plan.inspector && plan.fijo && <><br /><span className="au-sindoc">Visita anterior: {titleCaseNombre(plan.inspector)}</span></>}</p>
+      {!plan.puede ? (
+        <>
+          <p className="au-perror">{plan.motivo || 'Este caso no deja programar la inspección todavía.'}</p>
+          {onSoloDecretar && <p className="au-sindoc">Se puede dejar decretada: queda en «Por programar» y se programa cuando se pueda.</p>}
+          {onSoloDecretar && <button type="button" className="btn-neutro au-preservar" disabled={enviando}
+            onClick={async function () {
+              setEnviando(true); setError('');
+              try { await onSoloDecretar(); } catch (e) { setError(e.message || 'No se pudo decretar.'); setEnviando(false); }
+            }}>{enviando ? 'Enviando…' : 'Solo decretar'}</button>}
+          {error && <p className="au-perror">{error}</p>}
+        </>
+      ) : (
+        <>
+          <div className="au-pgrupo">
+            <b className="au-pleg">Día</b>
+            <div className="au-dec-ops">
+              {sugeridas.map(function (o) {
+                return <ChipAU key={o.fecha} on={fecha === o.fecha} onClick={function () { setFecha(o.fecha); }}>
+                  {_auDiaCorto(o.fecha)}{o.n ? ' · ' + o.n + (o.n === 1 ? ' inspección' : ' inspecciones') : ''}</ChipAU>;
+              })}
+              <ChipAU on={otro} onClick={function () { setOtro(!otro); }}>Otro día</ChipAU>
+            </div>
+            {otro && (
+              <div className="au-dec-ops">
+                {otros.map(function (o) {
+                  return <ChipAU key={o.fecha} on={fecha === o.fecha} onClick={function () { setFecha(o.fecha); }}>
+                    {o.dia} · {o.zona}</ChipAU>;
+                })}
+              </div>
+            )}
+            <p className="au-sindoc">Primero los días de su zona, con 3 días hábiles para citar a las partes.</p>
+          </div>
+          <div className="au-pgrupo">
+            <b className="au-pleg">Inspector</b>
+            <div className="au-dec-ops">
+              {activos === null ? <span className="au-sindoc">Cargando…</span> : inspectores.map(function (n) {
+                const k = nEse(n);
+                return <ChipAU key={n} on={inspector === n} onClick={function () { setInspector(n); }}>
+                  {nombreCorto(n)}{fecha ? ' · ' + k + ' ese día' : ''}</ChipAU>;
+              })}
+            </div>
+          </div>
+          <div className="au-pgrupo">
+            <b className="au-pleg">Hora</b>
+            <div className="au-dec-ops">
+              {HORAS_INSPECCION.map(function (h) {
+                const oc = !!ocupadas[horaAudienciasMin(h)];
+                return (
+                  <button type="button" key={h} className={'au-chip' + (hora === h ? ' on' : '')} disabled={oc}
+                    aria-pressed={hora === h ? 'true' : 'false'} title={oc ? 'Ocupada' : ''}
+                    onClick={function () { setHora(h); }}>{horaCortaInspeccion(h)}</button>
+                );
+              })}
+            </div>
+            {!(fecha && inspector) && <p className="au-sindoc">Con el día y el inspector se apagan las horas que ya tiene.</p>}
+          </div>
+          <div className="au-cl-campo">
+            <label htmlFor="au-dec-exp">Expediente</label>
+            <input id="au-dec-exp" type="text" inputMode="numeric" value={expediente} placeholder="Vacío si aún no tiene"
+              onChange={function (e) { setExpediente(e.target.value); }} />
+          </div>
+          {completo && (
+            <p className="au-dec-resumen">{_auMayus(fechaLargaConAnio(fecha))} a las {horaLargaInspeccion(hora)}, con {titleCaseNombre(inspector)}.</p>
+          )}
+          {error && <p className="au-perror" role="alert">{error}</p>}
+          <button type="button" className="btn-principal au-preservar" disabled={!completo || enviando} onClick={confirmar}>
+            {enviando ? 'Programando…' : soloProgramar ? 'Programar' : 'Decretar y programar'}
+          </button>
+        </>
+      )}
+    </HojaAU>
+  );
+}
+
 // ── Detalle de una cita ────────────────────────────────────────
 // Lo que se toca en Agenda, Cupos o Lista. Es el único lugar desde donde el
 // admin libera una cita (antes estaba a un toque en cada fila). El
@@ -407,27 +568,29 @@ function ReprogramarHoja({ cita, onCerrar, onListo }) {
 // Una cita de un día ya pasado no dice «Cita confirmada»: dice que ya pasó.
 // Una audiencia pasada no se libera ni se reprograma (2026-11-04): liberar
 // borraba la fecha de citación real de la visita; el servidor también lo rechaza.
-function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, yaDecretada, onReprogramada }) {
-  // Inspección al lugar decretada en la audiencia (2026-11-03): el caso queda
-  // en «Por agendar» de la Agenda, sin fecha todavía.
-  const [decreto, setDecreto] = useStateAU('');   // '' | 'enviando' | 'ok' | mensaje de error
+function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel }) {
+  // Inspección al lugar (2026-12-02): «Decretar» abre la hoja que la programa
+  // en el mismo paso (DecretarHoja). `inspeccion` = { programada } | { decretada } | null.
+  const [decreto, setDecreto] = useStateAU('');   // '' | 'enviando' | mensaje de error
   const [reprogramando, setReprogramando] = useStateAU(false);
   const c = cita;
   const dC = parsearFecha(c.fecha), dH = parsearFecha(hoyTxt);
   const pasada = !!(dC && dH && dC < dH);
   async function decretar() {
-    // Es una escritura con consecuencias (el caso entra a «Por programar»):
-    // se confirma, como «Liberar cita».
-    const ok = await appConfirm('¿Decretar inspección al lugar para ' +
-      (c.radicado ? 'el radicado ' + c.radicado : 'la orden ' + (c.ordenPolicia || '?')) + '?\n\n' +
-      'El caso queda en la Agenda, en «Por agendar» del día de su zona.',
-      { titulo: 'Decretar inspección', btnOk: 'Sí, decretar', btnCancel: 'Cancelar' });
-    if (!ok) return;
     setDecreto('enviando');
-    try { await onDecretar(c); setDecreto('ok'); } catch (e) { setDecreto(e.message || 'No se pudo.'); }
+    try { await onDecretar(c); setDecreto(''); } catch (e) { setDecreto(e.message || 'No se pudo.'); }
   }
+  // Los cuatro documentos del caso (Programación, 2026-12-02): la PQR, el acta,
+  // el informe y la orden, de la cita o, si no los trae, de la visita.
+  const docs = {
+    pqr: fila && linkPdfRadicado(fila) ? String(fila['RADICADO'] || c.radicado || '') : '',
+    acta: c.linkActa || (fila && (fila['LINK_PDF_ACTA'] || fila['LINK_XLSX_ACTA'])) || '',
+    informe: c.linkInforme || (fila && fila['LINK_DOCX_INFORME']) || '',
+    orden: (fila && fila['LINK_ORDEN_POLICIA']) || ''
+  };
+  const Marco = comoPanel ? PanelCitaAU : HojaAU;
   return (
-    <HojaAU titulo="Cita" clase="au-cita" onCerrar={onCerrar}>
+    <Marco titulo="Cita" clase="au-cita" onCerrar={onCerrar}>
       <div className={'au-pconf ' + (pasada ? 'pasada' : 'ok')}>
         <p className="est">{pasada ? 'Audiencia pasada' : '✓ Cita confirmada'}</p>
         <p className="f">{_auMayus(_auFechaLarga(c.fecha))}</p>
@@ -442,16 +605,20 @@ function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLib
         {c.nota && <><dt>Nota</dt><dd>{c.nota}</dd></>}
       </dl>
       <div className="au-cita-acc">
-        {c.linkActa && <a className="btn-neutro" href={c.linkActa} target="_blank" rel="noopener">Acta</a>}
-        {c.linkInforme && <a className="btn-neutro" href={c.linkInforme} target="_blank" rel="noopener">Informe</a>}
+        {docs.pqr && typeof abrirPqr === 'function' && <button type="button" className="btn-neutro" onClick={function () { abrirPqr(docs.pqr); }}>PQR</button>}
+        {docs.acta && <a className="btn-neutro" href={docs.acta} target="_blank" rel="noopener">Acta</a>}
+        {docs.informe && <a className="btn-neutro" href={docs.informe} target="_blank" rel="noopener">Informe</a>}
+        {docs.orden && <a className="btn-neutro" href={docs.orden} target="_blank" rel="noopener">Orden</a>}
         {!c.sinVisita && <button type="button" className="btn-neutro" onClick={onVerVisita}>Ver visita</button>}
       </div>
+      {!c.sinVisita && (!docs.acta && !docs.informe) && <p className="au-sindoc">Falta el acta o el informe.</p>}
       {onDecretar && !c.sinVisita && (
-        decreto === 'ok' || yaDecretada
-          ? <p className="au-decreto ok">Inspección al lugar en «Por programar» de la Agenda</p>
+        inspeccion && inspeccion.programada
+          ? <p className="au-decreto ok">{_auInspTxt(inspeccion.programada)}</p>
           : <>
+              {inspeccion && inspeccion.decretada && <p className="au-decreto">Inspección decretada, sin programar</p>}
               <button type="button" className="btn-neutro au-decreto-btn" disabled={decreto === 'enviando'} onClick={decretar}>
-                {decreto === 'enviando' ? 'Enviando…' : 'Decretar inspección al lugar'}
+                {decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección' : 'Decretar inspección al lugar'}
               </button>
               {decreto && decreto !== 'enviando' && <p className="au-decreto error" role="alert">{decreto}</p>}
             </>
@@ -465,7 +632,29 @@ function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLib
         <ReprogramarHoja cita={c} onCerrar={function () { setReprogramando(false); }}
           onListo={function (r) { setReprogramando(false); onReprogramada(r); }} />
       )}
-    </HojaAU>
+    </Marco>
+  );
+}
+
+// La cita al lado de la tabla (Programación ≥1200): mismo contenido que la
+// hoja, sin tapar la tabla; Esc o × la cierran.
+function PanelCitaAU({ titulo, onCerrar, children }) {
+  const ref = useRefAU(null);
+  useEffectAU(function () {
+    const el = ref.current;
+    if (el) el.focus();
+    function tecla(e) { if (e.key === 'Escape' && !document.querySelector('.au-hoj-ovl')) onCerrar(); }
+    document.addEventListener('keydown', tecla);
+    return function () { document.removeEventListener('keydown', tecla); };
+  }, []);
+  return (
+    <aside ref={ref} className="ph-panel au-cita" tabIndex={-1} aria-label={titulo}>
+      <div className="au-hoj-cab">
+        <div className="t"><b>{titulo}</b></div>
+        <button type="button" className="au-x" aria-label="Cerrar" onClick={onCerrar}>×</button>
+      </div>
+      {children}
+    </aside>
   );
 }
 
@@ -1997,6 +2186,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   const optsCalendario = useMemoAU(function () { return Object.assign({}, optsAgenda, { q: '' }); }, [optsAgenda]);
 
   const decretadas = useMemoAU(function () { return inspeccionesDecretadas(filas); }, [filas]);
+  const programadas = useMemoAU(function () { return inspeccionesProgramadasCaso(filas); }, [filas]);
 
   // Las del backend (cupos del bloque) + las citas escritas a mano en una visita completada.
   const completadas = useMemoAU(function () {
@@ -2114,6 +2304,35 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     leerVisitas().then(function (x) { setFilas((x && x.datos) || []); }).catch(function () {});
   }
 
+  // «Decretar inspección» abre la hoja que la programa en el mismo paso.
+  async function abrirDecreto(c, fila) {
+    const bd = await leerVisitas();
+    const todas = ((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []);
+    const f = fila || visitaDeCitaAudiencias(todas, c);
+    if (!f) throw new Error('No se encontró la visita ' + _casoTxtAU(c || casoDeVisitaAudiencias(fila)) + '.');
+    setHoja({ t: 'decretar', cita: c, fila: f, visitas: todas });
+  }
+  function decretoListo(h, info) {
+    setRecien(function (prev) {
+      const o = Object.assign({}, prev);
+      const k = claveCasoInspeccion(h.fila);
+      if (k) o[k] = info;
+      if (h.cita && h.cita.idCupo) o[h.cita.idCupo] = info;
+      return o;
+    });
+    invalidarCache('visitas');
+    leerVisitas({ forzar: true }).then(function (x) { setFilas((x && x.datos) || []); }).catch(function () {});
+  }
+  // Lo que se sabe de la inspección del caso: programada (con su día y hora)
+  // o solo decretada. Lo recién hecho en esta pantalla manda mientras se relee.
+  function inspeccionDe(rad, k) {
+    const rec = (rad && recien[rad]) || (k && recien[k]);
+    if (rec && typeof rec === 'object') return { programada: rec };
+    if (rad && programadas[rad]) return { programada: programadas[rad] };
+    if ((rad && decretadas[rad]) || rec) return { decretada: true };
+    return null;
+  }
+
   // El botón de la fila de la cita: solo admin y supervisor, solo si la cita
   // tiene visita y solo de hoy hacia atrás (se decreta en la audiencia).
   // `r`: cupo (Lista) o renglón de la Agenda ({ fuente, cupo | fila, caso }).
@@ -2131,25 +2350,19 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     // radicado y antes nunca decía «decretada» tras releer la BD.
     const rad = fila ? claveCasoInspeccion(fila) : claveCasoInspeccionCita(filas, cita);
     const k = cita ? cita.idCupo : 'fila-' + fila._idx;
-    if ((rad && (decretadas[rad] || recien[rad])) || recien[k]) {
-      return <span className="au-dec-ok">Inspección decretada</span>;
-    }
-    const caso = cita ? _casoTxtAU(cita) : _casoTxtAU(casoDeVisitaAudiencias(fila));
+    const ins = inspeccionDe(rad, k);
+    if (ins && ins.programada) return <span className="au-dec-ok">{_auInspTxt(ins.programada)}</span>;
     async function decretar(e) {
       e.stopPropagation();
-      const ok = await appConfirm('¿Decretar inspección al lugar ' + caso + '?\n\n' +
-        'El caso queda en la Agenda, en «Por agendar» del día de su zona.',
-        { titulo: 'Decretar inspección', btnOk: 'Sí, decretar', btnCancel: 'Cancelar' });
-      if (!ok) return;
       setDecretando(k);
-      try { await decretarInspeccionDe(cita, fila); } catch (err) {
-        await appAlert('No se pudo decretar la inspección: ' + (err.message || err), { tono: 'error' });
+      try { await abrirDecreto(cita, fila); } catch (err) {
+        await appAlert('No se pudo abrir: ' + (err.message || err), { tono: 'error' });
       }
       setDecretando('');
     }
     return (
       <button type="button" className="btn-neutro btn-chico au-dec-btn" disabled={!!decretando} onClick={decretar}>
-        {decretando === k ? 'Enviando…' : 'Decretar inspección'}
+        {decretando === k ? 'Abriendo…' : ins && ins.decretada ? 'Programar inspección' : 'Decretar inspección'}
       </button>
     );
   }
@@ -2243,6 +2456,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     return (
       <div className="au-pantalla">
         <header className="au-cab"><h1>{titulo}</h1></header>
+        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo()} setModo={function () {}} />}
         <div className="au-vacio">
           <b>Sin cupos cargados</b>
           La hoja AUDIENCIAS está vacía: falta pegar la lista CUPOS_CU del Excel del despacho.
@@ -2324,12 +2538,20 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
       )}
       {hoja && hoja.t === 'cita' && (
         <CitaHoja cita={hoja.cita} hoyTxt={hoyTxt} esAdmin={esAdmin} ocupado={ocupado}
+          fila={visitaDeCitaAudiencias(filas || [], hoja.cita)}
+          comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
           onCerrar={function () { setHoja(null); }}
           onVerVisita={function () { const c = hoja.cita; setHoja(null); abrirVisita(c); }}
           onLiberar={function () { liberarCupoDe(hoja.cita); }}
-          onDecretar={(esAdmin || esSup) ? decretarInspeccionDe : null}
-          yaDecretada={!!(recien[hoja.cita.idCupo] || decretadas[claveCasoInspeccionCita(filas, hoja.cita)])}
+          onDecretar={(esAdmin || esSup) ? function (c) { return abrirDecreto(c); } : null}
+          inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, hoja.cita), hoja.cita.idCupo)}
           onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }} />
+      )}
+      {hoja && hoja.t === 'decretar' && (
+        <DecretarHoja cita={hoja.cita} fila={hoja.fila} visitas={hoja.visitas} rol={usuario.rol}
+          onCerrar={function () { setHoja(null); }}
+          onListo={function (info) { decretoListo(hoja, info); }}
+          onSoloDecretar={async function () { await decretarInspeccionDe(hoja.cita, hoja.fila); setHoja(null); }} />
       )}
     </React.Fragment>
   );
@@ -2344,7 +2566,14 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           ocupado={ocupado} sinConexion={sinConexion} clicableCita={clicableCita} onAbrirCita={abrirCita}
           onCopiarFila={copiarFilaExcel} copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar}
           onConfirmarApartar={confirmarApartar} onNovedades={function () { setHoja({ t: 'novedades' }); }}
-          onNavegar={onNavegar || function () {}} onHoja={onHoja} />
+          onNavegar={onNavegar || function () {}} onHoja={onHoja}
+          cuposEl={(esAdmin || esSup) ? (
+            <VistaCupos datos={datos} novedades={novedades} esAdmin={esAdmin} hoyTxt={hoyTxt}
+              filtroSus="" sustanciadores={sustanciadores} ocupado={ocupado}
+              escribir={escribir} onCambio={function () { cargar({ fresca: true }); }} onAbrirCita={abrirCita}
+              copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar} onConfirmarApartar={confirmarApartar}
+              onAbrirNovedades={function () { setHoja({ t: 'novedades' }); }} />
+          ) : null} />
         <span className="sr-only" role="status" aria-live="polite">{avisoCopia}</span>
         {hojasModales}
       </React.Fragment>

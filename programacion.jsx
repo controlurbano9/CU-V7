@@ -214,7 +214,7 @@ function MesHojaAU({ mes, hoyTxt, onDia }) {
 function HojaAudiencias(p) {
   const { usuario, esAdmin, esSup, yo, datos, filas, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
     pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, onCopiarFila, copiadoApartar, onCopiarApartar,
-    onConfirmarApartar, onNovedades, onNavegar, onHoja } = p;
+    onConfirmarApartar, onNovedades, onNavegar, onHoja, cuposEl } = p;
   const soySus = esSup && sustanciadores.some(function (s) { return s.norm === yo; });
   const [modo, setModoSt] = useStatePR(_prLeerModo);
   const [vista, setVista] = useStatePR('hoy');
@@ -305,6 +305,8 @@ function HojaAudiencias(p) {
   const vistasExcel = esAdmin ? [['pedidas', 'Pedidas hoy', pedidas.length], ['copiar', 'Por copiar', porCopiar.length]]
     .concat(cambiadas.length || vista === 'cambiaron' ? [['cambiaron', 'Cambiaron después de copiar', cambiadas.length]] : [])
     .concat([['apartar', 'Por apartar', porApartar.length]]) : [];
+  // Los cupos se administran aquí mismo (antes «Cupos…» llevaba a Audiencias).
+  const vistaCupos = cuposEl ? [['cupos', esAdmin ? 'Administrar cupos' : 'Cupos', null]] : [];
   const conSemanaNav = modo === 'semana' || (modo === 'tabla' && (vista === 'semana' || vista === 'libres'));
 
   return (
@@ -317,10 +319,7 @@ function HojaAudiencias(p) {
         {(esSup || esAdmin) && (
           <button type="button" className="btn-neutro btn-chico" aria-haspopup="dialog" onClick={onNovedades}>Días sin audiencias</button>
         )}
-        {esAdmin && (
-          <button type="button" className="btn-neutro btn-chico" title="Agregar, bloquear o eliminar cupos (en Audiencias › Cupos)"
-            onClick={function () { try { sessionStorage.setItem('cu_au_vista_ini', 'cupos'); } catch (e) {} onNavegar('audiencias'); }}>Cupos…</button>
-        )}
+
       </header>
       <p className="ph-frase">{frase}{sinConexion ? ' Sin conexión: se ve la copia guardada.' : ''}</p>
 
@@ -335,6 +334,9 @@ function HojaAudiencias(p) {
             {vistasExcel.length > 0 && <span className="ph-sep">Para el Excel:</span>}
             {vistasExcel.map(function (v) {
               return <ChipAU key={v[0]} on={vista === v[0]} onClick={function () { setVista(v[0]); }}>{v[1]} · {v[2]}</ChipAU>;
+            })}
+            {vistaCupos.map(function (v) {
+              return <ChipAU key={v[0]} on={vista === v[0]} onClick={function () { setVista(v[0]); }}>{v[1]}</ChipAU>;
             })}
           </div>
         )}
@@ -432,6 +434,7 @@ function HojaAudiencias(p) {
           </div>
         ) : <p className="ph-vacio">Nada cambió después de copiar: el Excel coincide con la app.</p>
       )}
+      {modo === 'tabla' && vista === 'cupos' && cuposEl && <div className="ph-cupos">{cuposEl}</div>}
       {modo === 'tabla' && vista === 'apartar' && (
         porApartar.length ? (
           <div className="ph-hoja">
@@ -494,6 +497,11 @@ const _PR_ESTADO_TXT = { asignada: 'Asignada', nueva: 'Asignada', iniciada: 'Ini
 function _prEstadoVisita(estado, tipo) {
   const txt = tipo === 'inspeccion' && estado === 'asignada' ? 'Programada' : (_PR_ESTADO_TXT[estado] || 'Por agendar');
   return <span className={'ph-estv e-' + (estado || 'pendiente')}><EstadoAnillo estado={_PR_ANILLO[estado] || 'pendiente'} />{txt}</span>;
+}
+
+// Pantalla táctil sin mouse: no se arrastra (el menú «Mover a…» hace lo mismo).
+function _prTactil() {
+  try { return window.matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; }
 }
 
 function _prAbrirFicha(f) { if (f && window.abrirVisitaDetail) window.abrirVisitaDetail(f); }
@@ -599,6 +607,19 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const [sel, setSel] = useStatePR({});
   const [selIns, setSelIns] = useStatePR('');
   const [selDia, setSelDia] = useStatePR('');
+  // ⚙ Reglas (admin), «Registrar radicado» y «Programar inspección» desde el buscador.
+  const [reglas, setReglas] = useStatePR(false);
+  const [registrando, setRegistrando] = useStatePR(false);
+  const [idxBarrios, setIdxBarrios] = useStatePR(null);
+  const [programarDe, setProgramarDe] = useStatePR(null);
+  // Ctrl+Z: lo último que se guardó y se puede deshacer, aunque el aviso ya se haya ido.
+  const pilaDeshacerRef = useRefPR([]);
+  // Lo «a medias» se guarda en este equipo (por usuario) y vuelve al abrir.
+  const restauradoRef = useRefPR(false);
+  const claveMedias = 'cu_prog_medias_v1_' + normNombreAudiencias(usuario.usuario);
+  // Arrastre en la Semana (solo mouse): la tarjeta que se lleva y la celda sobre la que va.
+  const arrastreRef = useRefPR(null);
+  const [dropCelda, setDropCelda] = useStatePR('');
   // Una cola por fila: cada escritura espera a la anterior de esa misma fila
   // (un Deshacer no puede adelantarse al guardado que deshace).
   const colaRef = useRefPR({});
@@ -630,6 +651,18 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           if (x.estado === 'ok' && (filaRefleja(porFila[k], x) || Date.now() - (x.en || 0) > 90000)) return;
           n[k] = x;
         });
+        // Lo «a medias» que quedó en este equipo vuelve si la fila sigue siendo
+        // la misma (mismo radicado) y todavía se puede editar.
+        if (!restauradoRef.current) {
+          restauradoRef.current = true;
+          let guardado = {};
+          try { guardado = JSON.parse(localStorage.getItem(claveMedias) || '{}') || {}; } catch (e) { guardado = {}; }
+          Object.keys(guardado).forEach(function (k) {
+            const g = guardado[k], f = porFila[k];
+            if (n[k] || !f || String(f['RADICADO'] || '') !== g.rad || bloqueoEdicionHoja(f, usuario.rol)) return;
+            n[k] = { fecha: g.fecha || '', inspector: g.inspector || '', hora: g.hora || '', falta: g.falta, estado: 'medias' };
+          });
+        }
         return n;
       });
       setActivos(lista || []);
@@ -642,6 +675,40 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     cargar();
     const off = typeof suscribirVisitas === 'function' ? suscribirVisitas(function () { cargar(); }) : null;
     return function () { if (off) off(); };
+  }, []);
+  // Lo «a medias» se guarda en el equipo cada vez que cambia.
+  useEffectPR(function () {
+    if (!restauradoRef.current || !datos) return;
+    const guardar = {};
+    Object.keys(ov).forEach(function (k) {
+      const o = ov[k];
+      const f = (datos || []).find(function (x) { return x && String(x._idx) === String(k); });
+      if (o.estado === 'medias' && f) guardar[k] = { fecha: o.fecha, inspector: o.inspector, hora: o.hora, falta: o.falta, rad: String(f['RADICADO'] || '') };
+    });
+    try {
+      if (Object.keys(guardar).length) localStorage.setItem(claveMedias, JSON.stringify(guardar));
+      else localStorage.removeItem(claveMedias);
+    } catch (e) { /* sin localStorage */ }
+  }, [ov, datos]);
+  // Cada «Deshacer» que aparece queda en la pila de Ctrl+Z.
+  useEffectPR(function () {
+    if (aviso && aviso.deshacer && pilaDeshacerRef.current.indexOf(aviso.deshacer) === -1) {
+      pilaDeshacerRef.current.push(aviso.deshacer);
+      if (pilaDeshacerRef.current.length > 20) pilaDeshacerRef.current.shift();
+    }
+  }, [aviso]);
+  useEffectPR(function () {
+    function tecla(e) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== 'z') return;
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return;
+      e.preventDefault();
+      const fn = pilaDeshacerRef.current.pop();
+      if (fn) { setAviso(null); fn(); } else setAviso({ texto: 'No hay nada que deshacer.' });
+    }
+    document.addEventListener('keydown', tecla);
+    return function () { document.removeEventListener('keydown', tecla); };
   }, []);
   // El aviso de abajo se va solo (salvo el de un lote, que espera a que se cierre).
   useEffectPR(function () {
@@ -661,8 +728,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const meta = (cfg && cfg.visitasPorInspector) || AS_CONFIG_FABRICA.visitasPorInspector;
   const d0 = datos || [];
   const candidatas = useMemoPR(function () { return candidatasAgenda(d0, new Date()); }, [datos]);
-  const semana = useMemoPR(function () { return semanaEquipo(d0, lunes, inspectores); }, [datos, lunes, inspectores]);
-  const semanaPlan = useMemoPR(function () { return semanaEquipo(d0, diaPlan, inspectores); }, [datos, diaPlan, inspectores]);
+  // La Semana y lo programado muestran lo que se está guardando en su nuevo
+  // lugar (una tarjeta arrastrada no espera al refresco); «Por agendar» va
+  // con los datos guardados (la fila tocada se queda a la vista).
+  const datosVista = useMemoPR(function () { return aplicarCambiosHoja(d0, ov); }, [datos, ov]);
+  const semana = useMemoPR(function () { return semanaEquipo(datosVista, lunes, inspectores); }, [datosVista, lunes, inspectores]);
+  const semanaPlan = useMemoPR(function () { return semanaEquipo(datosVista, diaPlan, inspectores); }, [datosVista, diaPlan, inspectores]);
   const kPlan = (function () { const d = diaPlan.getDay(); return d >= 1 && d <= 5 ? d - 1 : 0; })();
   const rowsPend = useMemoPR(function () { return filasPorAgendarHoja(d0, candidatas, { fecha: diaPlan, soloZona: soloZona, q: q }); },
     [datos, candidatas, diaPlan, soloZona, q]);
@@ -679,6 +750,13 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   };
   const rowsPlan = useMemoPR(function () { return filasProgramadasHoja(semanaPlan, kPlan).filter(filtraQ); }, [semanaPlan, kPlan, q]);
   const rowsSemana = useMemoPR(function () { return filasProgramadasHoja(semana).filter(filtraQ); }, [semana, q]);
+  // «Todas»: por agendar de todas las zonas y, debajo, lo programado de hoy en adelante.
+  const rowsTodasPend = useMemoPR(function () {
+    return vista === 'todas' ? filasPorAgendarHoja(d0, candidatas, { fecha: diaPlan, soloZona: false, q: q }) : [];
+  }, [vista, datos, candidatas, diaPlan, q]);
+  const rowsTodasProg = useMemoPR(function () {
+    return vista === 'todas' ? filasProgramadasDesdeHoja(datosVista, new Date()).filter(filtraQ) : [];
+  }, [vista, datosVista, q]);
   const mes = useMemoPR(function () { return mesHojaVisitas(d0, mesRef.anio, mesRef.mes, inspectores, visitadores, meta); },
     [datos, mesRef, inspectores, visitadores, meta]);
 
@@ -695,8 +773,19 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     <header className="ph-cab">
       <h1>Programación</h1>
       <span className="sp"></span>
-      <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); }}
-        placeholder="Buscar dirección, barrio o inspector" aria-label="Buscar en las visitas" />
+      <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); setRegistrando(false); }}
+        placeholder="Buscar dirección, radicado, barrio o inspector" aria-label="Buscar en las visitas" />
+      {usuario.rol === 'ADMIN' && activos && (
+        <span className="ph-reglas-ancla">
+          <button type="button" className="btn-neutro btn-chico" aria-expanded={reglas ? 'true' : 'false'}
+            onClick={function () { setReglas(!reglas); }}><Icon.Admin size={14} /> Reglas</button>
+          {reglas && (
+            <PanelReglasAgenda activos={activos} cfg={cfg}
+              onCerrar={function () { setReglas(false); }}
+              onGuardado={function (c) { setCfg(c); setReglas(false); setAviso({ texto: 'Reglas guardadas.' }); }} />
+          )}
+        </span>
+      )}
     </header>
   );
   if (cargando && !datos) {
@@ -852,18 +941,45 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   }
   // Una celda cambiada: si la fila ya tiene todo, se guarda; si no, queda «a medias».
   function poner(f, campo, valor) {
+    const parcial = {}; parcial[campo] = valor;
+    ponerCambio(f, parcial);
+  }
+  // Varias celdas a la vez (mover desde la Semana: día e inspector juntos).
+  // Si a una inspección le falta la hora y hay dónde anclar el menú, se abre.
+  function ponerCambio(f, parcial, ancla) {
     const ff = fresca(f);
-    const cambio = Object.assign({}, valoresDe(ff));
-    cambio[campo] = valor;
+    const cambio = Object.assign({}, valoresDe(ff), parcial);
     const plan = planGuardadoHoja(ff, cambio, d0, rol);
     if (plan.bloqueo) { setAviso({ texto: plan.bloqueo }); return; }
     if (plan.falta) {
+      if (plan.falta === 'hora' && ancla) {
+        setMenu({ f: ff, campo: 'hora', base: { fecha: cambio.fecha, inspector: cambio.inspector },
+          rect: ancla.getBoundingClientRect(), ancla: ancla, etiqueta: 'Hora de ' + dirDe(ff) });
+        return;
+      }
       retener(ff);
       ponerOv(ff._idx, Object.assign({}, cambio, { estado: 'medias', falta: plan.falta }));
       return;
     }
     guardarFila(ff, cambio, plan);
   }
+  // Mover una tarjeta de la Semana a otro día o inspector. Una inspección
+  // conserva su hora si ese inspector la tiene libre ese día; si no, la pide.
+  function moverA(f, fecha, inspector, ancla) {
+    const ff = fresca(f);
+    const v = valoresDe(ff);
+    if (v.fecha === fecha && normNombreAudiencias(v.inspector) === normNombreAudiencias(inspector)) return;
+    const parcial = { fecha: fecha, inspector: inspector };
+    if (esInspeccionHoja(ff)) {
+      const oc = horasOcupadasHoja(d0, fecha, inspector, ff);
+      parcial.hora = v.hora && !oc[horaAudienciasMin(v.hora)] ? v.hora : '';
+    }
+    ponerCambio(ff, parcial, ancla);
+  }
+  // ¿Se puede mover esta tarjeta? (las mismas reglas que la celda)
+  const movible = function (f) { return !bloqueoEdicionHoja(fresca(f), rol); };
+  // Días de la semana visible que reciben: hábiles, de hoy en adelante.
+  const recibe = function (d) { const x = parsearFecha(d.fecha); return d.habil && x && x >= parsearFecha(hoyTxt); };
   // Quitar la asignación de una visita (vuelve a «Por agendar»): el «Deshacer»
   // que queda en la celda Fecha cuando el aviso ya se fue.
   function quitarAsignacion(f) {
@@ -901,7 +1017,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   function abrirMenu(e, f, campo) {
     const ff = fresca(f);
     setMenu({ f: ff, campo: campo, rect: e.currentTarget.getBoundingClientRect(), ancla: e.currentTarget,
-      etiqueta: { fecha: 'Fecha', inspector: 'Inspector', hora: 'Hora' }[campo] + ' de ' + dirDe(ff) });
+      etiqueta: { fecha: 'Fecha', inspector: 'Inspector', hora: 'Hora', mover: 'Mover' }[campo] + ' de ' + dirDe(ff) });
   }
   function cerrarMenu(devolverFoco) {
     const a = menu && menu.ancla;
@@ -909,7 +1025,25 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     if (devolverFoco && a && document.body.contains(a)) a.focus();
   }
   function opcionesDe(m) {
-    const f = m.f, v = valoresDe(f);
+    const f = m.f, v = Object.assign({}, valoresDe(f), m.base || {});
+    if (m.campo === 'mover') {
+      // Tocar o Enter sobre una tarjeta de la Semana: la ficha y cada día e
+      // inspector de la semana visible (lo mismo que arrastrarla).
+      const insp = esInspeccionHoja(f);
+      const lista = insp ? inspectores : visitadores;
+      const out = [{ accion: 'ficha', texto: 'Ver la ficha' }];
+      semana.dias.forEach(function (d) {
+        if (!recibe(d)) return;
+        out.push({ rotulo: 'Mover al ' + _prDiaCorto(d.fecha).toLowerCase() + ' · ' + textoZonaDia(d.zona, true) });
+        lista.forEach(function (n) {
+          const actual = d.fecha === v.fecha && normNombreAudiencias(n) === normNombreAudiencias(v.inspector);
+          const u = cargaDe(d.fecha, n);
+          out.push({ valor: { fecha: d.fecha, inspector: n }, texto: nombreCorto(n), disabled: actual,
+            nota: actual ? 'aquí está' : (insp ? u + ' ese día' : u + ' de ' + meta + (u >= meta ? ' · pasa la meta' : '')) });
+        });
+      });
+      return out;
+    }
     if (m.campo === 'fecha') {
       const ops = opcionesFechaHoja(f, new Date(), 10);
       const out = [];
@@ -950,6 +1084,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     cerrarMenu(true);
     if (o.accion === 'devolver') { devolver(m.f); return; }
     if (o.accion === 'quitar') { quitarAsignacion(m.f); return; }
+    if (o.accion === 'ficha') { _prAbrirFicha(m.f); return; }
+    if (m.campo === 'mover') { moverA(m.f, o.valor.fecha, o.valor.inspector, m.ancla); return; }
+    if (m.base) { ponerCambio(m.f, Object.assign({}, m.base, { hora: o.valor })); return; }
     poner(m.f, m.campo, o.valor);
   }
 
@@ -1056,13 +1193,13 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const prop = o.estado === 'prop';
     return (
       <React.Fragment>
-        <td><CeldaPR col="fecha" etiqueta="Fecha" editable={editable} motivo={bloqueo} prop={prop}
+        <td className="pc-fecha"><CeldaPR col="fecha" etiqueta="Fecha" editable={editable} motivo={bloqueo} prop={prop}
           texto={v.fecha ? _prDiaCorto(v.fecha) : ''} vacio="Elegir día" falta={o.falta === 'fecha'}
           onAbrir={function (e) { abrirMenu(e, ff, 'fecha'); }} /></td>
-        <td><CeldaPR col="inspector" etiqueta="Inspector" editable={editable} motivo={bloqueo} prop={prop}
+        <td className="pc-ins"><CeldaPR col="inspector" etiqueta="Inspector" editable={editable} motivo={bloqueo} prop={prop}
           texto={v.inspector ? nombreCorto(v.inspector) : ''} vacio="Elegir" falta={o.falta === 'inspector'}
           onAbrir={function (e) { abrirMenu(e, ff, 'inspector'); }} /></td>
-        <td>{insp
+        <td className="pc-hora">{insp
           ? <CeldaPR col="hora" etiqueta="Hora" editable={editable} motivo={bloqueo}
               texto={v.hora ? horaCortaInspeccion(v.hora) : ''} vacio="Hora" falta={o.falta === 'hora'}
               onAbrir={function (e) { abrirMenu(e, ff, 'hora'); }} />
@@ -1084,8 +1221,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
   const tablaPend = (
     filasPendTodas.length ? (
-      <div className="ph-hoja">
-        <table className="ph-tabla">
+      <div className="ph-hoja ph-hoja-ed">
+        <table className={'ph-tabla ph-ed' + (puedeMarcar ? ' con-ck' : '')}>
           <thead><tr>{puedeMarcar && <th className="ph-ck"><span className="sr-only">Marcar</span></th>}<th>Tipo</th><th>Dirección</th>
             <th>Barrio · comuna</th><th>Prioridad · por qué</th><th>Espera</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
           <tbody>
@@ -1101,16 +1238,16 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                     const marcable = puedeMarcar && r.f && !esInspeccionHoja(r.f) && !bloqueoEdicionHoja(fresca(r.f), rol);
                     return _prFilaAbrible(r.f, (
                       <React.Fragment>
-                        {puedeMarcar && <td className="ph-ck" onClick={function (e) { e.stopPropagation(); }}>
+                        {puedeMarcar && <td className="ph-ck pc-ck" onClick={function (e) { e.stopPropagation(); }}>
                           {marcable && <input type="checkbox" checked={!!sel[k]} aria-label={'Marcar ' + r.direccion}
                             onChange={function (e) { const on = e.target.checked; setSel(function (s0) { const n = Object.assign({}, s0); n[k] = on; return n; }); }} />}
                         </td>}
-                        <td>{r.tipo === 'inspeccion' ? <span className="ph-tipo-insp">Inspección</span> : 'Visita'}</td>
-                        <td className="ph-dir">{r.direccion}</td>
-                        <td>{[titleCaseNombre(r.barrio), r.comuna ? (r.comuna === 'RURAL' ? 'Rural' : 'C' + r.comuna) : ''].filter(Boolean).join(' · ')}</td>
-                        <td className="ph-wrap">{r.nivel ? <b>{r.nivel}</b> : null}{r.porque ? ' · ' + r.porque : ''}</td>
-                        <td className="ph-gris ph-wrap ph-wrap-c">{r.espera}</td>
-                        <td>{r.f ? estadoFila(fresca(r.f), r.tipo) : null}</td>
+                        <td className="pc-tipo">{r.tipo === 'inspeccion' ? <span className="ph-tipo-insp">Inspección</span> : 'Visita'}</td>
+                        <td className="ph-dir pc-dir">{r.direccion}</td>
+                        <td className="pc-barrio">{[titleCaseNombre(r.barrio), r.comuna ? (r.comuna === 'RURAL' ? 'Rural' : 'C' + r.comuna) : ''].filter(Boolean).join(' · ')}</td>
+                        <td className="ph-wrap pc-prio">{r.nivel ? <b>{r.nivel}</b> : null}{r.porque ? ' · ' + r.porque : ''}</td>
+                        <td className="ph-gris ph-wrap ph-wrap-c pc-esp">{r.espera}</td>
+                        <td className="pc-est">{r.f ? estadoFila(fresca(r.f), r.tipo) : null}</td>
                         {r.f ? celdas(r.f) : <React.Fragment><td></td><td></td><td></td></React.Fragment>}
                       </React.Fragment>
                     ), g[0] + i);
@@ -1126,16 +1263,16 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const tablaProg = function (rows, conFecha, vacio) {
     if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
     return (
-      <div className="ph-hoja">
-        <table className="ph-tabla">
+      <div className="ph-hoja ph-hoja-ed">
+        <table className="ph-tabla ph-ed">
           <thead><tr><th>Tipo</th><th>Dirección</th><th>Barrio · comuna</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
           <tbody>{rows.map(function (r, i) {
             return _prFilaAbrible(r.f, (
               <React.Fragment>
-                <td>{r.tipo === 'inspeccion' ? <span className="ph-tipo-insp">Inspección</span> : 'Visita'}</td>
-                <td className="ph-dir">{r.direccion}</td>
-                <td>{[titleCaseNombre(r.barrio), r.comuna ? (r.comuna === 'RURAL' ? 'Rural' : 'C' + r.comuna) : ''].filter(Boolean).join(' · ')}</td>
-                <td>{estadoFila(fresca(r.f), r.tipo, ov[r.f._idx] ? null : r.estado)}</td>
+                <td className="pc-tipo">{r.tipo === 'inspeccion' ? <span className="ph-tipo-insp">Inspección</span> : 'Visita'}</td>
+                <td className="ph-dir pc-dir">{r.direccion}</td>
+                <td className="pc-barrio">{[titleCaseNombre(r.barrio), r.comuna ? (r.comuna === 'RURAL' ? 'Rural' : 'C' + r.comuna) : ''].filter(Boolean).join(' · ')}</td>
+                <td className="pc-est">{estadoFila(fresca(r.f), r.tipo, ov[r.f._idx] ? null : r.estado)}</td>
                 {celdas(r.f)}
               </React.Fragment>
             ), (conFecha ? r.fecha : '') + r.f._idx + '-' + i);
@@ -1144,6 +1281,65 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       </div>
     );
   };
+
+  // Lo buscado no está en la tabla: los casos de la base que coinciden (para
+  // programarles una inspección al lugar, p. ej. uno ya completado) y, si es
+  // un radicado que no existe, «Registrar radicado» (admin y supervisores).
+  const visibles = vista === 'pendientes' ? filasPendTodas.length : vista === 'plan' ? rowsPlan.length
+    : vista === 'todas' ? rowsTodasPend.length + rowsTodasProg.length : rowsSemana.length;
+  const qLimpio = q.trim();
+  const otros = modo === 'tabla' && qLimpio.length >= 3 && !visibles ? buscarCasos(d0, qLimpio).casos.slice(0, 5) : [];
+  const registrable = modo === 'tabla' && qLimpio && !visibles && !otros.length && puedeRegistrarRadicado(qLimpio, d0, rol);
+  function abrirRegistro() {
+    setRegistrando(true);
+    if (!idxBarrios && typeof _cargarIdxBarriosBQ === 'function') _cargarIdxBarriosBQ().then(setIdxBarrios).catch(function () {});
+  }
+  const otrosCasos = (otros.length || registrable) ? (
+    <div className="ph-otros">
+      {otros.length > 0 && (
+        <React.Fragment>
+          <p className="ph-meta">Fuera de esta vista, con «{qLimpio}»:</p>
+          <div className="ph-hoja">
+            <table className="ph-tabla">
+              <tbody>{otros.map(function (c) {
+                const f = c.ultima;
+                const caso = casoDeVisitaAudiencias(f);
+                const pl = veTodasLasVisitas(rol) ? inspeccionDelCaso(c.visitas, rol) : null;
+                return (
+                  <tr key={c.clave}>
+                    <td className="ph-dir">{caso.direccion || '—'}</td>
+                    <td>{c.radicado}</td>
+                    <td>{estadoFila(f, esInspeccionLugar(f) ? 'inspeccion' : 'visita')}</td>
+                    <td className="ph-otros-acc">
+                      <button type="button" className="btn-neutro btn-chico" onClick={function () { _prAbrirFicha(f); }}>Ver la ficha</button>
+                      {pl && pl.puede && (
+                        <button type="button" className="btn-neutro btn-chico" onClick={function () { setProgramarDe(f); }}>
+                          {pl.modo === 'reprogramar' ? 'Cambiar la inspección' : 'Programar inspección al lugar'}</button>
+                      )}
+                      {pl && !pl.puede && pl.motivo && <span className="ph-gris">{pl.motivo}</span>}
+                    </td>
+                  </tr>
+                );
+              })}</tbody>
+            </table>
+          </div>
+        </React.Fragment>
+      )}
+      {registrable && !registrando && (
+        <p className="ph-meta">«{qLimpio}» no está en la base.{' '}
+          <button type="button" className="btn-neutro btn-chico" onClick={abrirRegistro}>Registrar radicado</button></p>
+      )}
+      {registrable && registrando && typeof RegistrarRadicadoBQ === 'function' && (
+        <div className="ph-registrar">
+          <RegistrarRadicadoBQ radicado={claveRadicado(qLimpio)} idxBarrios={idxBarrios} filas={d0} rol={rol}
+            onCancelar={function () { setRegistrando(false); }}
+            onRegistrado={function (rad) { setRegistrando(false); invalidarCache('visitas'); cargar();
+              setAviso({ texto: 'Radicado ' + (rad || claveRadicado(qLimpio)) + ' registrado. Ya sale en «Por agendar».' }); }}
+            onRecargar={function () { setRegistrando(false); invalidarCache('visitas'); cargar(); }} />
+        </div>
+      )}
+    </div>
+  ) : null;
 
   return (
     <div className="ph-pantalla">
@@ -1156,6 +1352,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             <ChipAU on={vista === 'pendientes'} onClick={function () { setVista('pendientes'); }}>Por agendar · {rowsPend.length}</ChipAU>
             <ChipAU on={vista === 'plan'} onClick={function () { setVista('plan'); }}>Mañana · {planTxt.toLowerCase()} · {rowsPlan.length}</ChipAU>
             <ChipAU on={vista === 'semana'} onClick={function () { setVista('semana'); }}>Esta semana · {rowsSemana.length}</ChipAU>
+            <ChipAU on={vista === 'todas'} onClick={function () { setVista('todas'); }}>Todas</ChipAU>
           </div>
         )}
         {modo === 'tabla' && vista === 'pendientes' && (
@@ -1210,9 +1407,28 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           {tablaPend}
         </React.Fragment>
       )}
-      {modo === 'tabla' && vista === 'plan' && tablaProg(rowsPlan, false, 'Mañana todavía no tiene nada asignado.')}
-      {modo === 'tabla' && vista === 'semana' && tablaProg(rowsSemana, true, 'Esta semana no tiene nada asignado.')}
+      {modo === 'tabla' && vista === 'plan' && tablaProg(rowsPlan, false, qLimpio ? 'Mañana no hay nada con «' + qLimpio + '».' : 'Mañana todavía no tiene nada asignado.')}
+      {modo === 'tabla' && vista === 'semana' && tablaProg(rowsSemana, true, qLimpio ? 'Esta semana no hay nada con «' + qLimpio + '».' : 'Esta semana no tiene nada asignado.')}
+      {modo === 'tabla' && vista === 'todas' && (
+        <React.Fragment>
+          <h2 className="ph-sub">Por agendar · todas las zonas <span>{rowsTodasPend.length}</span></h2>
+          {tablaProg(rowsTodasPend, false, qLimpio ? 'Nada por agendar con «' + qLimpio + '».' : 'No hay nada por agendar.')}
+          <h2 className="ph-sub">Programadas de hoy en adelante <span>{rowsTodasProg.length}</span></h2>
+          {tablaProg(rowsTodasProg, true, qLimpio ? 'Nada programado con «' + qLimpio + '».' : 'No hay nada programado.')}
+        </React.Fragment>
+      )}
+      {otrosCasos}
+      {programarDe && (
+        <DecretarHoja fila={programarDe} visitas={d0} rol={rol} soloProgramar
+          onCerrar={function () { setProgramarDe(null); }}
+          onListo={function () { invalidarCache('visitas'); cargar(); }} />
+      )}
 
+      {modo === 'semana' && (esAdmin || veTodasLasVisitas(rol)) && (
+        <p className="ph-meta">{esAdmin
+          ? 'Arrastra una visita o inspección a otro día o inspector, o tócala para moverla. Las iniciadas, las completadas y los días pasados no se mueven.'
+          : 'Toca una inspección para moverla de día o de inspector (la hora se cambia en la tabla). Las visitas las mueve el admin.'}</p>
+      )}
       {modo === 'semana' && (
         <div className="ph-hoja">
           <div className="ph-semv" role="grid" aria-label="Semana de visitas por inspector"
@@ -1234,17 +1450,43 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                   <div className="ph-sem-hr" role="rowheader">{nombreCorto(f.inspector)}
                     <small>{visitadores.indexOf(f.inspector) !== -1 ? 'meta ' + meta + ' por día' : 'inspecciones'}</small></div>
                   {f.dias.map(function (dia, k) {
+                    const dSem = semana.dias[k];
+                    const kc = f.inspector + '|' + dSem.fecha;
+                    // ¿Esta celda recibe la tarjeta que se arrastra? (visita: solo visitadores)
+                    const puedeSoltar = function () {
+                      const a = arrastreRef.current;
+                      if (!a || !recibe(dSem)) return false;
+                      return esInspeccionHoja(a) || visitadores.indexOf(f.inspector) !== -1;
+                    };
                     return (
-                      <div key={k} role="gridcell" className={'ph-sem-c' + (semana.dias[k].fecha === hoyTxt ? ' hoy' : '')}
-                        aria-label={nombreCorto(f.inspector) + ', ' + _prDiaCorto(semana.dias[k].fecha) + ': ' + dia.total}>
+                      <div key={k} role="gridcell" className={'ph-sem-c' + (dSem.fecha === hoyTxt ? ' hoy' : '') + (dropCelda === kc ? ' drop' : '')}
+                        aria-label={nombreCorto(f.inspector) + ', ' + _prDiaCorto(dSem.fecha) + ': ' + dia.total}
+                        onDragOver={function (e) { if (puedeSoltar()) { e.preventDefault(); if (dropCelda !== kc) setDropCelda(kc); } }}
+                        onDragLeave={function () { if (dropCelda === kc) setDropCelda(''); }}
+                        onDrop={function (e) {
+                          e.preventDefault(); setDropCelda('');
+                          const a = arrastreRef.current;
+                          const ok = a && puedeSoltar();
+                          arrastreRef.current = null;
+                          if (ok) moverA(a, dSem.fecha, f.inspector, e.currentTarget);
+                        }}>
                         {dia.items.map(function (it, i) {
                           const caso = casoDeVisitaAudiencias(it.f);
+                          const mov = movible(it.f);
+                          const o = ov[it.f._idx];
                           return (
-                            <button type="button" key={i} className={'ph-tv' + (it.tipo === 'insp' ? ' insp' : '') + (it.estado === 'completada' ? ' comp' : '')}
-                              onClick={function () { _prAbrirFicha(it.f); }}>
+                            <button type="button" key={i} className={'ph-tv' + (it.tipo === 'insp' ? ' insp' : '') + (it.estado === 'completada' ? ' comp' : '') + (mov ? ' mov' : '')}
+                              draggable={mov && !_prTactil() ? 'true' : undefined}
+                              aria-haspopup={mov ? 'listbox' : undefined}
+                              aria-label={(it.tipo === 'insp' && it.hora ? horaCortaInspeccion(it.hora) + ', ' : '') + caso.direccion + (mov ? '. Enter para moverla' : '')}
+                              onDragStart={function (e) { arrastreRef.current = it.f; try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', caso.direccion); } catch (er) { /* sin dataTransfer */ } }}
+                              onDragEnd={function () { arrastreRef.current = null; setDropCelda(''); }}
+                              onClick={function (e) { if (mov) abrirMenu(e, it.f, 'mover'); else _prAbrirFicha(it.f); }}>
                               <b>{it.tipo === 'insp' && it.hora ? horaBonitaAudiencias(it.hora) + ' · ' : ''}{caso.direccion}</b>
                               <span>{titleCaseNombre(caso.barrio)}{it.tipo === 'insp' ? ' · inspección' : ''}</span>
-                              {_prEstadoVisita(it.estado, it.tipo === 'insp' ? 'inspeccion' : 'visita')}
+                              {o && o.estado === 'guardando' ? <span className="ph-estv e-guarda"><i aria-hidden="true"></i>Guardando…</span>
+                                : o && o.estado === 'error' ? <span className="ph-estv e-error"><i aria-hidden="true"></i>No se guardó</span>
+                                : _prEstadoVisita(it.estado, it.tipo === 'insp' ? 'inspeccion' : 'visita')}
                             </button>
                           );
                         })}
@@ -1292,7 +1534,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       <div className={'ph-aviso' + (aviso ? ' on' : '')} role="status" aria-live="polite">
         {aviso && <React.Fragment>
           <span>{aviso.texto}</span>
-          {aviso.deshacer && <button type="button" className="ph-enlace" onClick={function () { const d = aviso.deshacer; setAviso(null); d(); }}>{aviso.deshacerTexto || 'Deshacer'}</button>}
+          {aviso.deshacer && <button type="button" className="ph-enlace" title="Ctrl+Z" onClick={function () {
+            const d = aviso.deshacer;
+            pilaDeshacerRef.current = pilaDeshacerRef.current.filter(function (x) { return x !== d; });
+            setAviso(null); d();
+          }}>{aviso.deshacerTexto || 'Deshacer'}</button>}
           {aviso.reintentar && <button type="button" className="ph-enlace" onClick={function () { const r0 = aviso.reintentar; setAviso(null); r0(); }}>Reintentar</button>}
           <button type="button" className="ph-aviso-x" aria-label="Cerrar el aviso" onClick={function () { setAviso(null); }}><Icon.Close size={14} /></button>
         </React.Fragment>}

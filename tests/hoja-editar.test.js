@@ -172,3 +172,68 @@ test('filaRefleja: la copia de antes no cuenta como guardado', () => {
   assert.equal(filaRefleja(V(), quitada), true);
   assert.equal(filaRefleja(V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH }), quitada), false);
 });
+
+// ── Decretar y programar en un solo paso (2026-12-02) ──
+const { planDecretarYProgramar, inspeccionesProgramadasCaso } = require('../utils.js');
+
+test('decretar y programar: modo de la Agenda; pide fecha, inspector y hora', () => {
+  const comp = V({ 'ESTADO VISITA': 'COMPLETADO', 'VISITADOR(ES)': MH, EXPEDIENTE: '2312' });
+  assert.deepEqual(planDecretarYProgramar([comp], 'SUPERVISOR', { fecha: '10/12/2026' }), { falta: 'inspector' });
+  const p = planDecretarYProgramar([comp], 'SUPERVISOR', { fecha: '10/12/2026', inspector: MH, hora: '9:00AM', expediente: ' 2312 ' });
+  const it = p.payload.items[0];
+  assert.equal(p.payload.accion, 'programarInspecciones');
+  assert.equal(it.modo, 'nueva');
+  assert.equal(it.fila, 10);
+  assert.equal(it.expediente, '2312');
+  assert.equal(it.programadaConocida, '');
+  assert.ok(planDecretarYProgramar([comp], 'INSPECTOR', { fecha: '10/12/2026', inspector: MH, hora: '9:00AM' }).bloqueo !== undefined);
+  const ini = V({ _idx: 11, 'ESTADO VISITA': 'INICIADO', 'VISITADOR(ES)': MH });
+  assert.match(planDecretarYProgramar([comp, ini], 'ADMIN', { fecha: '10/12/2026', inspector: MH, hora: '9:00AM' }).bloqueo, /iniciada/);
+});
+
+test('inspecciones programadas por caso: solo las vivas con fecha', () => {
+  const ins = V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH, DILIGENCIA: 'INSPECCIÓN AL LUGAR',
+    'FECHA ASIGNACION VISITA': '10/12/2026', HORA_PROGRAMADA: '9:00AM' });
+  const m = inspeccionesProgramadasCaso([ins]);
+  assert.deepEqual(m['20261000010'], { fecha: '10/12/2026', hora: '9:00AM', inspector: AH });
+  assert.deepEqual(inspeccionesProgramadasCaso([Object.assign({}, ins, { 'ESTADO VISITA': 'COMPLETADO' })]), {});
+});
+
+// ── Mover desde la Semana: los datos con lo que se guarda (2026-12-02) ──
+const { aplicarCambiosHoja } = require('../utils.js');
+
+test('aplicarCambiosHoja: solo lo que se guarda, en su nuevo lugar', () => {
+  const pend = V();
+  const asig = V({ _idx: 11, 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH, 'FECHA ASIGNACION VISITA': '03/12/2026' });
+  const datos = [pend, asig];
+  assert.equal(aplicarCambiosHoja(datos, {}), datos, 'sin cambios: los mismos datos');
+  assert.equal(aplicarCambiosHoja(datos, { 10: { fecha: '03/12/2026', inspector: MH, estado: 'medias' } }), datos);
+  const r = aplicarCambiosHoja(datos, { 10: { fecha: '04/12/2026', inspector: MH, hora: '', estado: 'guardando' },
+    11: { fecha: '', inspector: '', hora: '', estado: 'ok' } });
+  assert.equal(r[0]['ESTADO VISITA'], 'ASIGNADO');
+  assert.equal(r[0]['VISITADOR(ES)'], MH);
+  assert.equal(r[0]['FECHA ASIGNACION VISITA'], '04/12/2026');
+  assert.equal(r[1]['ESTADO VISITA'], 'PENDIENTE');
+  assert.equal(pend['ESTADO VISITA'], 'PENDIENTE', 'no toca el original');
+  const ins = V({ _idx: 12, 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, DILIGENCIA: 'INSPECCION AL LUGAR',
+    'FECHA ASIGNACION VISITA': '02/12/2026', HORA_PROGRAMADA: '10:00AM' });
+  const r2 = aplicarCambiosHoja([ins], { 12: { fecha: '03/12/2026', inspector: MH, hora: '2:00PM', estado: 'ok' } });
+  assert.equal(r2[0].HORA_PROGRAMADA, '2:00PM');
+});
+
+// ── Vista «Todas»: lo programado de hoy en adelante (2026-12-02) ──
+const { filasProgramadasDesdeHoja } = require('../utils.js');
+
+test('filasProgramadasDesdeHoja: asignadas e iniciadas desde hoy, por fecha y hora', () => {
+  const a = V({ _idx: 1, 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH, 'FECHA ASIGNACION VISITA': '05/12/2026' });
+  const b = V({ _idx: 2, 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, DILIGENCIA: 'INSPECCION AL LUGAR',
+    'FECHA ASIGNACION VISITA': '03/12/2026', HORA_PROGRAMADA: '2:00PM' });
+  const c = V({ _idx: 3, 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, DILIGENCIA: 'INSPECCION AL LUGAR',
+    'FECHA ASIGNACION VISITA': '03/12/2026', HORA_PROGRAMADA: '9:00AM' });
+  const vieja = V({ _idx: 4, 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH, 'FECHA ASIGNACION VISITA': '01/11/2026' });
+  const comp = V({ _idx: 5, 'ESTADO VISITA': 'COMPLETADO', 'VISITADOR(ES)': AH, 'FECHA DE VISITA': '04/12/2026' });
+  const r = filasProgramadasDesdeHoja([a, b, c, vieja, comp], new Date(2026, 11, 2));
+  assert.deepEqual(r.map(x => x.f._idx), [3, 2, 1]);
+  assert.equal(r[0].tipo, 'inspeccion');
+  assert.equal(r[2].estado, 'asignada');
+});

@@ -6842,3 +6842,84 @@ button.au-ped-r { cursor: pointer; }
 .ph-tabla td.ph-wrap-c { min-width: 90px; max-width: 120px; }
 .ph-lote .btn-principal, .ph-lote .btn-neutro { width: auto; flex: none; }
 .ph-lote > div { flex: 1 1 280px; min-width: 0; }
+
+/* Decretar y programar la inspección (2026-12-02) */
+.au-decretar .au-dec-ops { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.au-decretar .au-chip:disabled { opacity: .4; cursor: not-allowed; text-decoration: line-through; }
+.au-dec-resumen { margin: 10px 0 4px; font-weight: 600; color: var(--ink); }
+.au-decretar .au-chip.on { background: var(--valla-bg); color: var(--ink); border-color: var(--ink); }
+
+/* Mover desde la Semana (2026-12-02) */
+.ph-tv.mov { cursor: grab; }
+.ph-tv.mov:active { cursor: grabbing; }
+.ph-sem-c.drop { background: var(--valla-bg); box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* Programación en el celular (2026-12-02): la tabla editable pasa a renglones.
+   Arriba dirección y estado; luego tipo y barrio, prioridad y espera; abajo
+   las tres celdas Fecha · Inspector · Hora a 44 px. */
+@media (max-width: 899px) {
+  .ph-hoja-ed { overflow: visible; background: transparent; box-shadow: none; }
+  .ph-tabla.ph-ed, .ph-tabla.ph-ed tbody { display: block; }
+  .ph-tabla.ph-ed thead { display: none; }
+  .ph-tabla.ph-ed tr.ph-grupo { display: block; }
+  .ph-tabla.ph-ed tr.ph-grupo td { display: block; height: auto; padding: 10px 12px; border-radius: var(--r-card) var(--r-card) 0 0; }
+  .ph-tabla.ph-ed tr:not(.ph-grupo) {
+    display: grid; grid-template-columns: 0 1fr 1fr 1fr; column-gap: 8px; row-gap: 2px; padding: 10px 12px;
+    grid-template-areas: "ck dir dir est" "ck tipo barrio barrio" "ck prio prio esp" "ck fecha ins hora";
+    background: var(--surface); border-bottom: 1px solid var(--line);
+  }
+  .ph-tabla.ph-ed.con-ck tr:not(.ph-grupo) { grid-template-columns: 30px 1fr 1fr 1fr; }
+  .ph-tabla.ph-ed td { display: block; height: auto; padding: 0; border: 0; white-space: normal; min-width: 0; max-width: none; }
+  .ph-tabla.ph-ed td.pc-ck { grid-area: ck; padding: 0 !important; width: auto; align-self: start; }
+  .ph-tabla.ph-ed td.pc-dir { grid-area: dir; font-weight: 700; font-size: var(--fs-2); }
+  .ph-tabla.ph-ed td.pc-est { grid-area: est; justify-self: end; text-align: right; }
+  .ph-tabla.ph-ed td.pc-tipo { grid-area: tipo; color: var(--ink-3); }
+  .ph-tabla.ph-ed td.pc-barrio { grid-area: barrio; color: var(--ink-3); }
+  .ph-tabla.ph-ed td.pc-prio { grid-area: prio; }
+  .ph-tabla.ph-ed td.pc-esp { grid-area: esp; justify-self: end; text-align: right; }
+  .ph-tabla.ph-ed td.pc-fecha { grid-area: fecha; margin-top: 6px; }
+  .ph-tabla.ph-ed td.pc-ins { grid-area: ins; margin-top: 6px; }
+  .ph-tabla.ph-ed td.pc-hora { grid-area: hora; margin-top: 6px; }
+  .ph-tabla.ph-ed td.pc-fecha .ph-celda, .ph-tabla.ph-ed td.pc-ins .ph-celda, .ph-tabla.ph-ed td.pc-hora .ph-celda {
+    width: 100%; min-width: 0; max-width: none; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--surface); }
+  .ph-tabla.ph-ed td.pc-hora > span, .ph-tabla.ph-ed td.pc-fecha > span, .ph-tabla.ph-ed td.pc-ins > span { display: flex; align-items: center; min-height: 44px; }
+  .ph-tabla.ph-ed .ph-estv.dos small { max-width: 160px; }
+}
+@media (max-width: 899px) {
+  /* Estado con motivo (bloqueada, a medias, no se guardó): en su propio renglón. */
+  .ph-tabla.ph-ed tr:not(.ph-grupo):has(td.pc-est .dos) {
+    grid-template-areas: "ck dir dir dir" "ck est est est" "ck tipo barrio barrio" "ck prio prio esp" "ck fecha ins hora";
+  }
+  .ph-tabla.ph-ed tr:has(td.pc-est .dos) td.pc-est { justify-self: start; text-align: left; margin: 2px 0 4px; }
+  .ph-tabla.ph-ed tr:has(td.pc-est .dos) td.pc-est .ph-estv.dos small { max-width: none; }
+  /* Lo que no se edita no ocupa renglón: sin celdas en la fila, sin «—». */
+  .ph-tabla.ph-ed td.pc-fecha:has(> .ph-gris), .ph-tabla.ph-ed td.pc-ins:has(> .ph-gris) { display: none; }
+  .ph-tabla.ph-ed td.pc-hora:has(> .ph-gris) { visibility: hidden; }
+  .ph-tabla.ph-ed tr:has(td.pc-fecha > .ph-gris) td.pc-hora { display: none; }
+}
+
+/* Programación: ⚙ Reglas, casos fuera de la vista, registrar (2026-12-02) */
+.ph-reglas-ancla { position: relative; display: inline-flex; }
+.ph-reglas-ancla .btn-neutro { display: inline-flex; align-items: center; gap: 6px; }
+.ph-otros { margin-top: 12px; }
+.ph-otros-acc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ph-registrar { margin-top: 10px; background: var(--surface); border-radius: var(--r-panel); box-shadow: 0 0 0 1px var(--line); padding: 14px 16px; }
+.ph-cupos { margin-top: 4px; }
+@media (max-width: 899px), (pointer: coarse) { .ph-otros-acc .btn-neutro { min-height: 44px; } }
+
+/* Programación: «Todas» y la cita al lado de la tabla (2026-12-02) */
+.ph-sub { margin: 16px 0 8px; font-family: var(--font-cond); font-weight: 700; font-size: var(--fs-3); color: var(--ink); }
+.ph-sub span { font-family: var(--font-sans); font-weight: 500; font-size: var(--fs-1); color: var(--ink-3); margin-left: 6px; }
+@media (min-width: 1200px) {
+  .ph-pantalla:has(+ .ph-panel), .ph-pantalla:has(~ .ph-panel) { padding-right: 404px; }
+  .ph-panel { position: fixed; top: 16px; right: 16px; bottom: 16px; width: 380px; z-index: 900; overflow: auto;
+    background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); padding: 0 18px 18px; }
+  .ph-panel:focus { outline: none; }
+  .ph-panel .au-hoj-cab { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+}
+@media (min-width: 900px) and (max-width: 1439px) {
+  .ph-tabla.ph-ed td, .ph-tabla.ph-ed th { padding-left: 8px; padding-right: 8px; }
+  .ph-tabla.ph-ed td.ph-wrap { min-width: 120px; max-width: 180px; }
+  .ph-tabla.ph-ed td.ph-wrap-c { min-width: 80px; max-width: 110px; }
+  .ph-tabla.ph-ed .ph-celda { min-width: 76px; }
+}
