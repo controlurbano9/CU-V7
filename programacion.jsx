@@ -302,11 +302,13 @@ function HojaAudiencias(p) {
   const vistas = [['hoy', 'Hoy', rowsHoy.filter(function (r) { return r.tipo !== 'libre'; }).length],
     ['semana', 'Esta semana', rowsSemana.filter(function (r) { return r.tipo === 'cita' || r.tipo === 'inspeccion'; }).length],
     ['libres', 'Cupos libres', rowsLibres.length]];
-  const vistasExcel = esAdmin ? [['pedidas', 'Pedidas hoy', pedidas.length], ['copiar', 'Por copiar', porCopiar.length]]
-    .concat(cambiadas.length || vista === 'cambiaron' ? [['cambiaron', 'Cambiaron después de copiar', cambiadas.length]] : [])
-    .concat([['apartar', 'Por apartar', porApartar.length]]) : [];
-  // Los cupos se administran aquí mismo (antes «Cupos…» llevaba a Audiencias).
-  const vistaCupos = cuposEl ? [['cupos', esAdmin ? 'Administrar cupos' : 'Cupos', null]] : [];
+  // Para el Excel: «Por copiar» siempre; las demás solo si tienen algo (o están elegidas).
+  const vistasExcel = esAdmin ? [['copiar', 'Por copiar', porCopiar.length, ''],
+    ['cambiaron', 'Cambiaron tras copiar', cambiadas.length, 'Citaciones que cambiaron después de copiarlas al Excel'],
+    ['pedidas', 'Pedidas hoy', pedidas.length, 'Citas que pidieron hoy los inspectores'],
+    ['apartar', 'Por apartar', porApartar.length, 'Cupos nuevos por apartar en el Excel']].filter(function (v) {
+    return v[0] === 'copiar' || v[2] > 0 || vista === v[0];
+  }) : [];
   const conSemanaNav = modo === 'semana' || (modo === 'tabla' && (vista === 'semana' || vista === 'libres'));
 
   return (
@@ -327,17 +329,14 @@ function HojaAudiencias(p) {
 
       <div className="ph-barra">
         {modo === 'tabla' && (
-          <div className="ph-vistas" role="group" aria-label="Qué ver">
-            {vistas.map(function (v) {
-              return <ChipAU key={v[0]} on={vista === v[0]} onClick={function () { setVista(v[0]); }}>{v[1]} · {v[2]}</ChipAU>;
-            })}
-            {vistasExcel.length > 0 && <span className="ph-sep">Para el Excel:</span>}
-            {vistasExcel.map(function (v) {
-              return <ChipAU key={v[0]} on={vista === v[0]} onClick={function () { setVista(v[0]); }}>{v[1]} · {v[2]}</ChipAU>;
-            })}
-            {vistaCupos.map(function (v) {
-              return <ChipAU key={v[0]} on={vista === v[0]} onClick={function () { setVista(v[0]); }}>{v[1]}</ChipAU>;
-            })}
+          <SegPR etiqueta="Qué ver" valor={vista} onCambio={setVista}
+            opciones={vistas.map(function (v) { return { k: v[0], texto: v[1], n: v[2] }; })} />
+        )}
+        {modo === 'tabla' && vistasExcel.length > 0 && (
+          <div className="ph-seg-grupo">
+            <span className="ph-seg-et">Excel</span>
+            <SegPR etiqueta="Para el Excel" valor={vista} onCambio={setVista}
+              opciones={vistasExcel.map(function (v) { return { k: v[0], texto: v[1], n: v[2], titulo: v[3] }; })} />
           </div>
         )}
         {conSemanaNav && nav(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
@@ -347,6 +346,13 @@ function HojaAudiencias(p) {
             <button type="button" aria-pressed={mias ? 'true' : 'false'} onClick={function () { setMias(true); }}>Mías</button>
             <button type="button" aria-pressed={!mias ? 'true' : 'false'} onClick={function () { setMias(false); }}>Todas</button>
           </div>
+        )}
+        <span className="sp"></span>
+        {cuposEl && (
+          <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (modo === 'tabla' && vista === 'cupos' ? ' on' : '')}
+            aria-pressed={modo === 'tabla' && vista === 'cupos' ? 'true' : 'false'}
+            onClick={function () { if (modo !== 'tabla') setModo('tabla'); setVista(vista === 'cupos' && modo === 'tabla' ? 'hoy' : 'cupos'); }}>
+            {esAdmin ? 'Administrar cupos' : 'Cupos'}</button>
         )}
       </div>
 
@@ -477,6 +483,24 @@ function HojasFilaPR({ hoja, onHoja, modo, setModo }) {
           return <button type="button" key={m[0]} aria-pressed={modo === m[0] ? 'true' : 'false'} onClick={function () { setModo(m[0]); }}>{m[1]}</button>;
         })}
       </div>
+    </div>
+  );
+}
+
+// Vistas de una hoja como un solo control segmentado (el mismo de «Tabla ·
+// Semana · Mes»): menos peso que una pastilla por vista, y el número va aparte
+// y en gris. `opciones` = [{ k, texto, n?, titulo? }].
+function SegPR({ etiqueta, opciones, valor, onCambio }) {
+  return (
+    <div className="ag-seg ph-seg" role="group" aria-label={etiqueta}>
+      {opciones.map(function (o) {
+        return (
+          <button type="button" key={o.k} aria-pressed={valor === o.k ? 'true' : 'false'} title={o.titulo || undefined}
+            onClick={function () { onCambio(o.k); }}>
+            {o.texto}{o.n != null && <span className="ph-seg-n">{o.n}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -617,7 +641,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const [vista, setVista] = useStatePR('pendientes');
   const [soloZona, setSoloZona] = useStatePR(true);
   const [q, setQ] = useStatePR('');
-  const diaPlan = useMemoPR(function () { return diaPlanHoja(new Date()); }, []);
+  // El día a planear: de entrada el siguiente hábil, pero se elige (‹ ›,
+  // por días hábiles, desde hoy). «Proponer», «Por agendar» (la zona de ese
+  // día), la meta y la vista del día lo siguen (decisión del usuario 2026-12-02).
+  const diaManana = useMemoPR(function () { return diaPlanHoja(new Date()); }, []);
+  const [diaPlan, setDiaPlan] = useStatePR(diaManana);
   const [lunes, setLunes] = useStatePR(function () { return lunesInspecciones(diaPlanHoja(new Date())); });
   const [mesRef, setMesRef] = useStatePR(function () { const h = new Date(); return { anio: h.getFullYear(), mes: h.getMonth() }; });
   // Edición en la celda (paso 3): lo que se está cambiando por fila (ov: fecha,
@@ -834,13 +862,23 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
   const planTxt = _AU_DIAS_CORTO[diaPlan.getDay()] + ' ' + diaPlan.getDate();
   const zonaPlan = textoZonaDia(zonaDelDia(diaPlan), false);
+  // «Mañana» solo cuando de verdad es el siguiente hábil; «Hoy» si es hoy.
+  const hoyD = (function () { const h = new Date(); return new Date(h.getFullYear(), h.getMonth(), h.getDate()); })();
+  const esPlanManana = diaPlan.getTime() === diaManana.getTime();
+  const esPlanHoy = diaPlan.getTime() === hoyD.getTime();
+  const diaEtq = esPlanHoy ? 'Hoy' : esPlanManana ? 'Mañana' : planTxt;
+  const delDia = esPlanHoy ? 'de hoy' : esPlanManana ? 'de mañana' : 'del ' + planTxt.toLowerCase();
+  const diaAnterior = moverDiaHabil(diaPlan, -1);
+  const puedeAtras = diaAnterior.getTime() >= hoyD.getTime();
+  const moverDiaPlan = function (k) { setDiaPlan(function (d) { const n = moverDiaHabil(d, k); return n.getTime() < hoyD.getTime() ? d : n; }); };
   const cuposPlan = cuposDiaEquipo(semanaPlan, kPlan, visitadores, meta);
   const totSemana = semana.filas.reduce(function (t, f) { return t + f.dias.reduce(function (a, d) { return a + d.total; }, 0); }, 0);
   const hechasSemana = semana.filas.reduce(function (t, f) { return t + f.dias.reduce(function (a, d) { return a + d.hechas; }, 0); }, 0);
   const frase = 'Esta semana van ' + hechasSemana + ' de ' + totSemana + ' hechas' +
     (nVencidas.todas ? '; ' + nVencidas.todas + (nVencidas.todas === 1 ? ' vencida sigue' : ' vencidas siguen') + ' sin agendar' +
-      ' (' + (nVencidas.zona || 'ninguna') + ' en la zona de mañana)' : '') +
-    '. Mañana, ' + planTxt.toLowerCase() + ', lleva ' + cuposPlan.usados + ' de ' + cuposPlan.total + '.';
+      ' (' + (nVencidas.zona || 'ninguna') + ' en la zona ' + delDia + ')' : '') +
+    '. ' + (esPlanHoy ? 'Hoy lleva ' : esPlanManana ? 'Mañana, ' + planTxt.toLowerCase() + ', lleva ' : 'El ' + planTxt.toLowerCase() + ' lleva ') +
+    cuposPlan.usados + ' de ' + cuposPlan.total + '.';
 
   const moverSemana = function (k) { setLunes(function (l) { return new Date(l.getFullYear(), l.getMonth(), l.getDate() + 7 * k); }); };
   const moverMes = function (k) { setMesRef(function (m) { const d = new Date(m.anio, m.mes + k, 1); return { anio: d.getFullYear(), mes: d.getMonth() }; }); };
@@ -1239,7 +1277,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const elegibles = visitadores.filter(function (n) { return !choqueZonaDia(d0, n, diaPlan); });
     const props = proponerDiaAgenda(pa, ocupados, elegibles, meta);
     if (!props.length) {
-      setAviso({ texto: pa.length ? 'Los visitadores ya tienen su meta de mañana.' : 'No quedan visitas por agendar en la zona de mañana.' });
+      setAviso({ texto: pa.length ? 'Los visitadores ya tienen su meta ' + delDia + '.' : 'No quedan visitas por agendar en la zona ' + delDia + '.' });
       return;
     }
     setOv(function (o) {
@@ -1390,7 +1428,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           </tbody>
         </table>
       </div>
-    ) : <p className="ph-vacio">{q ? 'Nada por agendar con «' + q + '».' : 'No hay nada por agendar' + (soloZona ? ' en la zona de mañana.' : '.')}</p>
+    ) : <p className="ph-vacio">{q ? 'Nada por agendar con «' + q + '».' : 'No hay nada por agendar' + (soloZona ? ' en la zona ' + delDia + '.' : '.')}</p>
   );
   const tablaProg = function (rows, conFecha, vacio) {
     if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
@@ -1480,30 +1518,25 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       <HojasFilaPR hoja="visitas" onHoja={onHoja} modo={modo} setModo={setModo} />
       <div className="ph-barra">
         {modo === 'tabla' && (
-          <div className="ph-vistas" role="group" aria-label="Qué ver">
-            <ChipAU on={vista === 'pendientes'} onClick={function () { setVista('pendientes'); }}>Por agendar · {rowsPend.length}</ChipAU>
-            <ChipAU on={vista === 'plan'} onClick={function () { setVista('plan'); }}>Mañana · {planTxt.toLowerCase()} · {rowsPlan.length}</ChipAU>
-            <ChipAU on={vista === 'semana'} onClick={function () { setVista('semana'); }}>Esta semana · {rowsSemana.length}</ChipAU>
-            <ChipAU on={vista === 'todas'} onClick={function () { setVista('todas'); }}>Todas</ChipAU>
-          </div>
-        )}
-        {modo === 'tabla' && vista === 'pendientes' && (
-          <label className="ph-zona"><input type="checkbox" checked={soloZona} onChange={function (e) { setSoloZona(e.target.checked); }} />
-            Solo la zona de mañana ({zonaPlan.toLowerCase()}) e inspecciones</label>
+          <SegPR etiqueta="Qué ver" valor={vista} onCambio={setVista} opciones={[
+            { k: 'pendientes', texto: 'Por agendar', n: rowsPend.length },
+            { k: 'plan', texto: diaEtq, n: rowsPlan.length, titulo: 'Lo programado para el ' + planTxt.toLowerCase() },
+            { k: 'semana', texto: 'Esta semana', n: rowsSemana.length },
+            { k: 'todas', texto: 'Todas', titulo: 'Por agendar de todas las zonas y lo programado de hoy en adelante' }]} />
         )}
         {(modo === 'semana' || (modo === 'tabla' && vista === 'semana')) && _prNavPR(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && _prNavPR(_AU_MESES[mesRef.mes] + ' de ' + mesRef.anio, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
         <span className="sp"></span>
-        {esAdmin && modo === 'tabla' && (
+        {esAdmin && modo === 'tabla' && vista === 'pendientes' && (
           <button type="button" className="btn-neutro btn-chico" onClick={llenar}
-            title="Vencidas primero, solo la zona de mañana, un barrio por inspector, hasta la meta">Llenar mañana ({planTxt.toLowerCase()}) con la propuesta</button>
+            title={'Llena el ' + planTxt.toLowerCase() + ' con la propuesta: vencidas primero, solo su zona, un barrio por visitador, hasta la meta. No guarda hasta «Asignar».'}>Proponer</button>
         )}
       </div>
 
       {modo === 'tabla' && propuestas.length > 0 && (
         <div className="ph-lote" role="region" aria-label="Propuesta">
           <div><b>{propuestas.length} {propuestas.length === 1 ? 'fila llenada' : 'filas llenadas'} con la propuesta</b>
-            <span>Vencidas primero, solo la zona de mañana, un barrio por inspector. Cámbialas en la celda si quieres.</span></div>
+            <span>Para el {planTxt.toLowerCase()}: vencidas primero, solo su zona, un barrio por visitador. Cámbialas en la celda si quieres.</span></div>
           <span className="sp"></span>
           <button type="button" className="btn-neutro btn-chico" onClick={quitarPropuesta}>Quitar la propuesta</button>
           <button type="button" className="btn-principal btn-chico" onClick={asignarPropuestas}>Asignar {propuestas.length === 1 ? 'la fila' : 'las ' + propuestas.length}</button>
@@ -1528,18 +1561,37 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         </div>
       )}
 
-      {modo === 'tabla' && vista === 'pendientes' && (
-        <React.Fragment>
-          <p className="ph-meta">Mañana, <b>{planTxt.toLowerCase()}</b> · {zonaPlan.toLowerCase()} · meta {meta} por visitador (cuentan visitas e inspecciones):
-            {semanaPlan.filas.filter(function (f) { return visitadores.indexOf(f.inspector) !== -1; }).map(function (f) {
-              const u = f.dias[kPlan] ? f.dias[kPlan].total : 0;
-              return <span key={f.inspector}> <b>{nombrePila(f.inspector)}</b> {u} de {meta}{u > meta ? ' (pasa la meta)' : ''}</span>;
-            })}
-          </p>
-          {tablaPend}
-        </React.Fragment>
+      {modo === 'tabla' && (vista === 'pendientes' || vista === 'plan') && (
+          <div className="ph-subbarra">
+            <span className="ph-dia-sel">
+              <span>Planear el</span>
+              <span className="ph-nav ph-nav-dia">
+                <button type="button" className="ph-nav-b" disabled={!puedeAtras} onClick={function () { moverDiaPlan(-1); }}
+                  aria-label="Día hábil anterior"><Icon.ChevronLeft size={16} /></button>
+                <b aria-live="polite">{planTxt}{esPlanHoy || esPlanManana ? <small> · {diaEtq.toLowerCase()}</small> : null}</b>
+                <button type="button" className="ph-nav-b" onClick={function () { moverDiaPlan(1); }}
+                  aria-label="Día hábil siguiente"><Icon.ChevronRight size={16} /></button>
+              </span>
+              <span>{zonaPlan}{vista === 'pendientes' && soloZona ? ' e inspecciones' : ''}</span>
+              {vista === 'pendientes' && <React.Fragment>{' · '}<button type="button" className="ph-enlace-osc" onClick={function () { setSoloZona(!soloZona); }}>
+                {soloZona ? 'Ver todas las zonas' : 'Solo la zona ' + delDia}</button></React.Fragment>}
+              {!esPlanManana && <React.Fragment>{' · '}<button type="button" className="ph-enlace-osc" onClick={function () { setDiaPlan(diaManana); }}>Volver a mañana</button></React.Fragment>}
+            </span>
+            <span className="ph-cupos-dia" title={'Meta: ' + meta + ' por visitador; cuentan visitas e inspecciones'}>
+              {semanaPlan.filas.filter(function (f) { return visitadores.indexOf(f.inspector) !== -1; }).map(function (f) {
+                const u = f.dias[kPlan] ? f.dias[kPlan].total : 0;
+                return (
+                  <span key={f.inspector} className={'ph-cupo' + (u > meta ? ' pasa' : '')}>
+                    {nombrePila(f.inspector)} <b>{u} de {meta}</b>
+                    <i aria-hidden="true"><i style={{ width: Math.min(100, Math.round(u / Math.max(1, meta) * 100)) + '%' }}></i></i>
+                  </span>
+                );
+              })}
+            </span>
+          </div>
       )}
-      {modo === 'tabla' && vista === 'plan' && tablaProg(rowsPlan, false, qLimpio ? 'Mañana no hay nada con «' + qLimpio + '».' : 'Mañana todavía no tiene nada asignado.')}
+      {modo === 'tabla' && vista === 'pendientes' && tablaPend}
+      {modo === 'tabla' && vista === 'plan' && tablaProg(rowsPlan, false, qLimpio ? 'El ' + planTxt.toLowerCase() + ' no hay nada con «' + qLimpio + '».' : 'El ' + planTxt.toLowerCase() + ' todavía no tiene nada asignado.')}
       {modo === 'tabla' && vista === 'semana' && tablaProg(rowsSemana, true, qLimpio ? 'Esta semana no hay nada con «' + qLimpio + '».' : 'Esta semana no tiene nada asignado.')}
       {modo === 'tabla' && vista === 'todas' && (
         <React.Fragment>
@@ -1566,7 +1618,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         {(esAdmin || veTodasLasVisitas(rol)) && (
           <aside className="ph-semv-pend" aria-label="Por agendar">
             <h2>Por agendar <span>{rowsPend.length}</span></h2>
-            <p className="ph-gris">{soloZona ? 'Zona de mañana (' + zonaPlan.toLowerCase() + ') e inspecciones' : 'Todas las zonas'}</p>
+            <p className="ph-gris">{soloZona ? 'Zona ' + delDia + ' (' + zonaPlan.toLowerCase() + ') e inspecciones' : 'Todas las zonas'}</p>
             <div className="ph-semv-pend-l">
               {rowsPend.length ? rowsPend.map(function (rw, i) {
                 if (!rw.f) return null;

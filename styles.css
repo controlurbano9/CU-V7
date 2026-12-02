@@ -6917,7 +6917,7 @@ button.au-ped-r { cursor: pointer; }
   .ph-panel:focus { outline: none; }
   .ph-panel .au-hoj-cab { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 }
-@media (min-width: 900px) and (max-width: 1439px) {
+@media (min-width: 900px) {
   .ph-tabla.ph-ed td, .ph-tabla.ph-ed th { padding-left: 8px; padding-right: 8px; }
   .ph-tabla.ph-ed td.ph-wrap { min-width: 120px; max-width: 180px; }
   .ph-tabla.ph-ed td.ph-wrap-c { min-width: 80px; max-width: 110px; }
@@ -6967,3 +6967,34 @@ button.au-ped-r { cursor: pointer; }
   .ph-mov-op { min-height: 44px; }
   .ph-enlace-osc { min-height: 44px; }
 }
+
+/* Barras de la hoja más limpias (2026-12-02): vistas en un control segmentado,
+   número aparte en gris, y una línea discreta con la zona y la meta. */
+.ph-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.ph-seg::-webkit-scrollbar { display: none; }
+.ph-seg button { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-1); }
+.ph-seg-n { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--ink-4); }
+.ph-seg button[aria-pressed="true"] .ph-seg-n { color: var(--ink-3); }
+.ph-seg-grupo { display: inline-flex; align-items: center; gap: 8px; }
+.ph-seg-et { font-family: var(--font-cond); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+.ph-cupos-btn.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
+.ph-subbarra { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: -2px 0 10px; font-size: var(--fs-1); color: var(--ink-3); }
+.ph-subbarra b { color: var(--ink); font-weight: 600; }
+.ph-cupos-dia { display: inline-flex; gap: 16px; flex-wrap: wrap; }
+.ph-cupo { display: inline-flex; align-items: center; gap: 6px; }
+.ph-cupo > i { display: inline-block; width: 44px; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.ph-cupo > i > i { display: block; height: 100%; background: var(--ink); }
+.ph-cupo.pasa b { color: var(--amber); }
+.ph-cupo.pasa > i > i { background: var(--amber); }
+@media (max-width: 899px), (pointer: coarse) {
+  .ph-pantalla .ag-seg button { min-height: 44px; }
+  .ph-subbarra .ph-enlace-osc { min-height: 44px; }
+}
+.ph-barra > .sp { flex: 1; }
+.ph-seg-grupo { max-width: 100%; min-width: 0; }
+.ph-seg-grupo .ph-seg { min-width: 0; flex: 0 1 auto; }
+.ph-dia-sel { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ph-nav-dia b { min-width: 64px; text-align: center; }
+.ph-nav-dia b small { font-weight: 500; color: var(--ink-3); }
+.ph-tabla.ph-ed .ph-celda { max-width: 150px; }
+@media (min-width: 900px) { .ph-tabla.ph-ed td.pc-dir { white-space: normal; min-width: 130px; max-width: 190px; line-height: 1.25; } }
