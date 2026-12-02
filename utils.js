@@ -1961,6 +1961,30 @@ function expedienteDe(f) {
   return (!s || u === 'NUEVO') ? '' : s;
 }
 
+// El expediente del caso para las filas que no lo tienen anotado (decisión del
+// usuario 2026-12-02): si otra visita del mismo radicado lo tiene, la fila lo
+// muestra (Programación). Solo radicados de caso (esRadicadoDeCaso: las filas
+// V2 «OPERATIVO», «QUEJA VERBAL»… no se juntan). Con varios expedientes en el
+// caso gana el de la visita más nueva (_idx mayor). Devuelve copias solo de
+// las filas que cambian; las demás son el mismo objeto.
+function conExpedienteDelCaso(filas) {
+  var porCaso = {};
+  (filas || []).forEach(function (f, i) {
+    var exp = expedienteDe(f);
+    var rad = String((f && f['RADICADO']) || '').trim();
+    if (!exp || !esRadicadoDeCaso(rad)) return;
+    var k = claveRadicado(rad);
+    var orden = f._idx != null ? Number(f._idx) : i;
+    if (!porCaso[k] || orden > porCaso[k].orden) porCaso[k] = { exp: exp, orden: orden };
+  });
+  return (filas || []).map(function (f) {
+    if (!f || expedienteDe(f)) return f;
+    var rad = String(f['RADICADO'] || '').trim();
+    var x = esRadicadoDeCaso(rad) ? porCaso[claveRadicado(rad)] : null;
+    return x ? Object.assign({}, f, { EXPEDIENTE: x.exp }) : f;
+  });
+}
+
 // Cómo se identifica la visita en pantalla (decisión del usuario 2026-10-19):
 // con expediente, la tarjeta muestra «Exp. 2201» en lugar del radicado y el
 // radicado pasa al title; sin expediente, el radicado como siempre. En la
@@ -6290,35 +6314,29 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
   }).map(function (x) { return x.r; });
 }
 
-// La vista «Todas» de la hoja Audiencias (H5): lo de hoy en adelante arriba y
-// las citas pasadas debajo y plegadas, para que el buscador alcance también
-// una de hace dos meses (la Lista de Audiencias vieja buscaba así).
+// La Tabla de la hoja Audiencias (2026-12-02, decisión del usuario): una sola
+// tabla completa, como el Excel, con todas las audiencias e inspecciones al
+// lugar de la más vieja a la más nueva (antes: vistas Hoy · Esta semana ·
+// Cupos libres · Todas). Las mismas fuentes que la Agenda de Audiencias, sin
+// fecha de inicio: cupos del bloque y FECHA CITACION de las visitas (también
+// las viejas) más las inspecciones. La pantalla se coloca en hoy.
 //   opts.sustanciador, opts.q → como en filasHojaAudiencias
-// Próximas: la agenda desde hoy (citas e inspecciones), aplanada con el mismo
-// mapeo de filasHojaAudiencias. Pasadas: solo citas del bloque, con las mismas
-// reglas de la Lista vieja (filtrarListaAudiencias + partirListaAudiencias) —
-// las citas anotadas a mano en visitas viejas no salen aquí, como tampoco
-// salían allí.
-function todasHojaAudiencias(filas, cupos, hoyTxt, opts) {
+function tablaHojaAudiencias(filas, cupos, opts) {
   opts = opts || {};
-  var sus = opts.sustanciador || '';
-  var proximas = _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, hoyTxt,
-    { sustanciador: sus, q: opts.q || '', inspecciones: true }));
-  var pasadas = partirListaAudiencias(filtrarListaAudiencias(cupos, {
-    q: opts.q || '', incluirPasadas: true, hoy: hoyTxt, sustanciador: sus
-  }), hoyTxt).pasadas.map(function (c) {
-    // El cupo pasado como renglón de la hoja: como el de fuente 'bloque' de
-    // audienciasDelDia. `fila` puede quedar null: TablaHojaAU la busca con
-    // _prFilaDe.
-    return {
-      fecha: formatearFecha(c.fecha), hora: String(c.hora || ''), minutos: horaAudienciasMin(c.hora),
-      tipo: 'cita', sustanciador: c.sustanciador || '', citado: c.citado || '',
-      caso: { radicado: c.radicado, ordenPolicia: c.ordenPolicia, expediente: c.expediente },
-      direccion: c.direccion || '', inspector: c.reservadoPor || '',
-      cupo: c, fila: null, nota: ''
-    };
-  });
-  return { proximas: proximas, pasadas: pasadas };
+  return _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, '',
+    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: true }));
+}
+
+// La primera fila de hoy o, si hoy no hay, la del siguiente día con algo (a
+// donde lleva el botón «Hoy»). -1 si todo es pasado.
+function indiceHoyHojaAudiencias(rows, hoyTxt) {
+  var h = parsearFecha(hoyTxt);
+  if (!h) return -1;
+  for (var i = 0; i < (rows || []).length; i++) {
+    var d = parsearFecha(rows[i].fecha);
+    if (d && d.getTime() >= h.getTime()) return i;
+  }
+  return -1;
 }
 
 // La semana como cuadrícula: para cada día, las horas con algo (citas, cupos e
@@ -6477,6 +6495,8 @@ function casoHoja(f, extra) {
   }
   return { expediente: exp, radicado: rad, fecha: fecha, arriba: arriba, abajo: abajo,
     linea: [exp ? 'Exp. ' + exp : '', id].filter(Boolean).join(' · '),
+    // Para tarjetas y paneles: dice «Sin expediente» cuando falta, para que se note.
+    etiqueta: id || exp ? [exp ? 'Exp. ' + exp : 'Sin expediente', id].filter(Boolean).join(' · ') : '',
     texto: [exp, exp ? 'exp ' + exp : '', rad, orden, fecha].filter(Boolean).join(' ') };
 }
 
@@ -8675,7 +8695,9 @@ var _cuUtilsExports = {
   COLUMNAS_EXCEL_AUDIENCIAS: COLUMNAS_EXCEL_AUDIENCIAS,
   celdasFilaExcel: celdasFilaExcel,
   fraseHojaAudiencias: fraseHojaAudiencias,
-  todasHojaAudiencias: todasHojaAudiencias,
+  tablaHojaAudiencias: tablaHojaAudiencias,
+  indiceHoyHojaAudiencias: indiceHoyHojaAudiencias,
+  conExpedienteDelCaso: conExpedienteDelCaso,
   diaPlanHoja: diaPlanHoja,
   diaDeComunaHoja: diaDeComunaHoja,
   filasPorAgendarHoja: filasPorAgendarHoja,

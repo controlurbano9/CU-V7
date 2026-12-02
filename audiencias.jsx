@@ -603,7 +603,7 @@ function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLib
       <dl className="au-cita-datos">
         <dt>Caso</dt><dd>{(function () {
           const k = casoHoja(fila, c);
-          return k.arriba ? [k.linea, k.fecha ? 'rad. ' + k.fecha : ''].filter(Boolean).join(' · ') : _auCaso(c);
+          return k.arriba ? [k.etiqueta, k.fecha ? 'rad. ' + k.fecha : ''].filter(Boolean).join(' · ') : _auCaso(c);
         })()}</dd>
         {c.citado && <><dt>Citado</dt><dd>{c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</dd></>}
         {c.direccion && <><dt>Dirección</dt><dd>{c.direccion}</dd></>}
@@ -2544,7 +2544,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
       )}
       {hoja && hoja.t === 'cita' && (
         <CitaHoja cita={hoja.cita} hoyTxt={hoyTxt} esAdmin={esAdmin} ocupado={ocupado}
-          fila={visitaDeCitaAudiencias(filas || [], hoja.cita)}
+          fila={visitaDeCitaAudiencias(conExpedienteDelCaso(filas || []), hoja.cita)}
           comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
           onCerrar={function () { setHoja(null); }}
           onVerVisita={function () { const c = hoja.cita; setHoja(null); abrirVisita(c); }}

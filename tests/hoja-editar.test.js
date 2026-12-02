@@ -239,7 +239,7 @@ test('filasProgramadasDesdeHoja: asignadas e iniciadas desde hoy, por fecha y ho
 });
 
 // ── Nombre del caso en Programación: expediente o radicado con su fecha (2026-12-02) ──
-const { casoHoja } = require('../utils.js');
+const { casoHoja, conExpedienteDelCaso } = require('../utils.js');
 
 test('casoHoja: expediente arriba y radicado con fecha debajo', () => {
   const c = casoHoja(V({ EXPEDIENTE: '2201', 'FECHA RADICADO': '22/1/2025' }));
@@ -261,6 +261,30 @@ test('casoHoja: una cita sin fila usa lo que trae', () => {
   assert.equal(casoHoja(null, { radicado: '20271000001', expediente: '2312' }).linea, 'Exp. 2312 · 20271000001');
   assert.equal(casoHoja(null, { ordenPolicia: '2027-09-031' }).arriba, 'Orden 2027-09-031');
   assert.equal(casoHoja(null, {}).arriba, '');
+});
+
+test('casoHoja: la etiqueta dice «Sin expediente» cuando falta', () => {
+  assert.equal(casoHoja(V({ EXPEDIENTE: '2201' })).etiqueta, 'Exp. 2201 · 20261000010');
+  assert.equal(casoHoja(V({ EXPEDIENTE: 'NUEVO' })).etiqueta, 'Sin expediente · 20261000010');
+  assert.equal(casoHoja(null, {}).etiqueta, '');
+});
+
+test('conExpedienteDelCaso: la visita sin expediente toma el de otra visita del caso', () => {
+  const v1 = V({ _idx: 10, EXPEDIENTE: '2201' });
+  const v2 = V({ _idx: 20, EXPEDIENTE: '' });
+  const otro = V({ _idx: 30, RADICADO: '20261000099', EXPEDIENTE: '' });
+  const r = conExpedienteDelCaso([v1, v2, otro]);
+  assert.equal(r[1].EXPEDIENTE, '2201');
+  assert.equal(r[0], v1, 'la que ya lo tiene es el mismo objeto');
+  assert.equal(r[2], otro, 'sin expediente en su caso, igual');
+  assert.equal(v2.EXPEDIENTE, '', 'no cambia la fila original');
+});
+
+test('conExpedienteDelCaso: con dos expedientes gana el de la visita más nueva; las V2 sin número no se juntan', () => {
+  const r = conExpedienteDelCaso([V({ _idx: 5, EXPEDIENTE: '1100' }), V({ _idx: 9, EXPEDIENTE: '2300' }), V({ _idx: 12, EXPEDIENTE: 'NUEVO' })]);
+  assert.equal(r[2].EXPEDIENTE, '2300');
+  const v2 = conExpedienteDelCaso([V({ _idx: 1, RADICADO: 'OPERATIVO', EXPEDIENTE: '700' }), V({ _idx: 2, RADICADO: 'OPERATIVO', EXPEDIENTE: '' })]);
+  assert.equal(v2[1].EXPEDIENTE, '');
 });
 
 // ── Fase 1 para retirar la Agenda: expediente al agendar y cancelar inspección (2026-12-02) ──

@@ -7042,8 +7042,12 @@ button.au-ped-r { cursor: pointer; }
    «Mías»): juntos y sin partirse; los enlaces son los .au-hoy-doc de
    «Hoy ante ti», con su toque de 44 px en el celular. */
 .ph-tabla .ph-docs { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-/* «Pasadas», el título corto de la segunda tabla de «Todas»: 13 px, gris y
-   sin caja — solo nombra la tabla, no compite con el título de la pantalla. */
-h2.ph-sub.ph-pasadas { margin: 14px 0 4px; font-family: var(--font-sans); font-weight: 600; font-size: 13px; color: var(--ink-3); }
-/* La fecha de la tabla no se parte («Lun 05/04/2027» en «Todas»). */
+/* La fecha de la tabla no se parte («Lun 05/04/2027» en la tabla completa). */
 .ph-tabla td.ph-fecha { white-space: nowrap; }
+.ph-tabla td.ph-fecha .ph-hoy { margin-left: 6px; }
+/* Tabla completa de Audiencias (2026-12-02): las filas de hoy en el amarillo
+   pálido de «hoy» y una raya al cambiar de día. La caja (.ph-caja) desplaza
+   sola, con la cabecera fija (el th ya es sticky); su alto lo pone la pantalla. */
+.ph-tabla tr.ph-hoy-fila > td { background: var(--valla-bg); }
+.ph-tabla tr.ph-dia-ini > td { border-top: 2px solid var(--line-2); }
+.ph-hoja.ph-caja { overscroll-behavior: contain; }

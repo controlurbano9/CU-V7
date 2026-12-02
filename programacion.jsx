@@ -127,10 +127,15 @@ function _prPrimerNombre(n) { return titleCaseNombre(String(n || '').trim().spli
 // ── Tabla ──────────────────────────────────────────────────────
 // `docs` (H4): la sustanciadora con «Mías» ve los documentos como enlaces y la
 // columna «Inspección»; para cualquiera otra la tabla es la de siempre.
-function TablaHojaAU({ rows, filas, conFecha, fechaCompleta, esAdmin, estadoExcel, onAbrir, puedeAbrir, vacio, docs, decreto }) {
+// La tabla completa (2026-12-02) usa además: `hoyTxt` (filas de hoy en
+// amarillo pálido con «Hoy»), `porDias` (raya al cambiar de día), `anclaIdx`
+// (la fila a la que lleva «Hoy») y `cajaRef` (la caja con su desplazamiento).
+function TablaHojaAU({ rows, filas, conFecha, fechaCompleta, esAdmin, estadoExcel, onAbrir, puedeAbrir, vacio, docs, decreto,
+  hoyTxt, porDias, anclaIdx, cajaRef, onToco }) {
   if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
   return (
-    <div className="ph-hoja">
+    <div className={'ph-hoja' + (cajaRef ? ' ph-caja' : '')} ref={cajaRef || undefined}
+      onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
       <table className="ph-tabla">
         <thead><tr>
           {conFecha && <th>Fecha</th>}<th>Hora</th><th>Sustanciador</th><th>Estado</th><th>Citado</th><th>C.C.</th>
@@ -148,11 +153,15 @@ function TablaHojaAU({ rows, filas, conFecha, fechaCompleta, esAdmin, estadoExce
             const rr = docs && r.tipo === 'cita' && decreto
               ? { fuente: r.cupo ? 'bloque' : 'visita', cupo: r.cupo, fila: r.fila || fila, caso: r.caso, sustanciador: r.sustanciador }
               : null;
+            const esHoy = !!hoyTxt && r.fecha === hoyTxt;
+            const iniDia = !!porDias && i > 0 && rows[i - 1].fecha !== r.fecha;
+            const clase = [abrible ? 'ph-abrible' : '', esHoy ? 'ph-hoy-fila' : '', iniDia ? 'ph-dia-ini' : ''].filter(Boolean).join(' ');
             return (
-              <tr key={i} className={abrible ? 'ph-abrible' : ''} tabIndex={abrible ? 0 : undefined}
+              <tr key={i} className={clase} tabIndex={abrible ? 0 : undefined} data-ancla={i === anclaIdx ? 'hoy' : undefined}
                 onClick={abrible ? abrir : undefined}
                 onKeyDown={abrible ? function (e) { if (e.key === 'Enter') { e.preventDefault(); abrir(); } } : undefined}>
-                {conFecha && <td className="ph-fecha">{fechaCompleta ? _prFechaCompleta(r.fecha) : _prDiaCorto(r.fecha)}</td>}
+                {conFecha && <td className="ph-fecha">{fechaCompleta ? _prFechaCompleta(r.fecha) : _prDiaCorto(r.fecha)}
+                  {esHoy && <span className="ph-hoy">Hoy</span>}</td>}
                 <td className="ph-hora">{r.hora ? horaBonitaAudiencias(r.hora) : '—'}</td>
                 <td>{r.sustanciador ? titleCaseNombre(r.sustanciador)
                   : (r.tipo === 'cita' ? <span className="ph-falta">Por asignar en el Excel</span> : <span className="ph-gris">—</span>)}</td>
@@ -175,12 +184,14 @@ function TablaHojaAU({ rows, filas, conFecha, fechaCompleta, esAdmin, estadoExce
 }
 
 // ── Semana: Outlook, pero solo con las horas que tienen algo ──────
-function _prBloque(r, onAbrir, puedeAbrir) {
+function _prBloque(r, onAbrir, puedeAbrir, filas) {
   const nombreSus = r.sustanciador ? _prPrimerNombre(r.sustanciador) : '';
   const horaExtra = r.minutos != null && r.minutos % 60 ? horaBonitaAudiencias(r.hora) + ' · ' : '';
   if (r.tipo === 'cita' || r.tipo === 'inspeccion') {
     const abrible = puedeAbrir(r);
     const titulo = r.tipo === 'inspeccion' ? 'Inspección al lugar' : (r.citado || '');
+    // Con la visita (que ya trae el expediente del caso) el caso se ve igual que en la tabla.
+    const etq = casoHoja(_prFilaDe(r, filas || []), r.caso).etiqueta;
     return (
       <button type="button" className={'ph-bq ' + (r.tipo === 'inspeccion' ? 'insp' : 'cita')} disabled={!abrible}
         onClick={abrible ? function () { onAbrir(r); } : undefined}>
@@ -188,7 +199,7 @@ function _prBloque(r, onAbrir, puedeAbrir) {
         <span>{r.tipo === 'inspeccion'
           ? [r.direccion, r.inspector ? _prPrimerNombre(r.inspector) : ''].filter(Boolean).join(' · ')
           : (nombreSus ? 'ante ' + nombreSus : 'sustanciador por asignar')}</span>
-        {r.tipo === 'cita' && casoHoja(null, r.caso).linea && <small className="ph-bq-caso">{casoHoja(null, r.caso).linea}</small>}
+        {etq && <small className="ph-bq-caso">{etq}</small>}
       </button>
     );
   }
@@ -196,7 +207,7 @@ function _prBloque(r, onAbrir, puedeAbrir) {
   return <span className={'ph-bq ' + r.tipo}>{txt}{nombreSus ? ' · ' + nombreSus : ''}{r.tipo === 'bloqueado' && r.nota ? ' · ' + r.nota : ''}</span>;
 }
 
-function SemanaHojaAU({ semana, hoyTxt, onAbrir, puedeAbrir }) {
+function SemanaHojaAU({ semana, hoyTxt, onAbrir, puedeAbrir, filas }) {
   const hhmm = function (h) { return h <= 12 ? h + ':00' : (h - 12) + ':00'; };
   const cols = { gridTemplateColumns: '64px repeat(5, minmax(150px, 1fr))' };
   return (
@@ -222,7 +233,7 @@ function SemanaHojaAU({ semana, hoyTxt, onAbrir, puedeAbrir }) {
                 const items = d.celdas[h] || [];
                 return (
                   <div key={d.fecha + h} role="gridcell" className={'ph-sem-c' + (d.fecha === hoyTxt ? ' hoy' : '') + (d.sinCupos ? ' desp' : '')}>
-                    {items.map(function (r, i) { return <React.Fragment key={i}>{_prBloque(r, onAbrir, puedeAbrir)}</React.Fragment>; })}
+                    {items.map(function (r, i) { return <React.Fragment key={i}>{_prBloque(r, onAbrir, puedeAbrir, filas)}</React.Fragment>; })}
                   </div>
                 );
               })}
@@ -234,7 +245,7 @@ function SemanaHojaAU({ semana, hoyTxt, onAbrir, puedeAbrir }) {
             <div className="ph-sem-hr" role="rowheader">Sin hora</div>
             {semana.dias.map(function (d) {
               return <div key={d.fecha + 'sh'} role="gridcell" className="ph-sem-c">
-                {d.sinHora.map(function (r, i) { return <React.Fragment key={i}>{_prBloque(r, onAbrir, puedeAbrir)}</React.Fragment>; })}
+                {d.sinHora.map(function (r, i) { return <React.Fragment key={i}>{_prBloque(r, onAbrir, puedeAbrir, filas)}</React.Fragment>; })}
               </div>;
             })}
           </React.Fragment>
@@ -283,20 +294,25 @@ function MesHojaAU({ mes, hoyTxt, onDia }) {
 
 // ── La hoja Audiencias ─────────────────────────────────────────
 function HojaAudiencias(p) {
-  const { usuario, esAdmin, esSup, yo, datos, filas, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
+  const { usuario, esAdmin, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
     pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, decreto, onCopiarFila, copiadoApartar, onCopiarApartar,
     onConfirmarApartar, onNovedades, onNavegar, onHoja, cuposEl } = p;
   const soySus = esSup && sustanciadores.some(function (s) { return s.norm === yo; });
+  // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
+  const filas = useMemoPR(function () { return conExpedienteDelCaso(filasProp); }, [filasProp]);
   const [modo, setModoSt] = useStatePR(_prLeerModo);
-  const [vista, setVista] = useStatePR('hoy');
+  // «agenda»: la tabla completa; el resto son las del Excel y «cupos».
+  const [vista, setVista] = useStatePR('agenda');
   const [mias, setMias] = useStatePR(true);
   const [q, setQ] = useStatePR('');
   const [lunes, setLunes] = useStatePR(function () { return _auSemanaInicial().lunes; });
   const [mesRef, setMesRef] = useStatePR(function () { const h = _auHoy(); return { anio: h.getFullYear(), mes: h.getMonth() }; });
   const [verCopiadas, setVerCopiadas] = useStatePR(false);
-  // «Todas» (H5) trae las pasadas plegadas: se abren con el botón y, mientras
-  // se busca, solas.
-  const [verPasadas, setVerPasadas] = useStatePR(false);
+  // La tabla completa vive en una caja con su propio desplazamiento (la
+  // cabecera queda fija); al entrar se coloca en hoy y se queda en hoy hasta
+  // que la persona la mueve (`tocoRef`).
+  const cajaRef = useRefPR(null);
+  const tocoRef = useRefPR(false);
 
   function setModo(m) {
     setModoSt(m);
@@ -307,15 +323,56 @@ function HojaAudiencias(p) {
   const sus = soySus && mias ? yo : '';
   const dias = useMemoPR(function () { return diasSemanaHoja(lunes); }, [lunes]);
   const rowsHoy = useMemoPR(function () { return filasHojaAudiencias(filas, cupos, [hoyTxt], { sustanciador: sus, q: q }); }, [filas, cupos, hoyTxt, sus, q]);
-  const rowsSemana = useMemoPR(function () {
-    return filasHojaAudiencias(filas, cupos, dias, { sustanciador: sus, q: q, conCupos: esAdmin });
-  }, [filas, cupos, dias, sus, q, esAdmin]);
-  const rowsLibres = useMemoPR(function () { return filasHojaAudiencias(filas, cupos, dias, { soloLibres: true, sustanciador: sus }); }, [cupos, dias, sus]);
   const semana = useMemoPR(function () { return semanaHojaAudiencias(filas, cupos, dias, { sustanciador: sus }); }, [filas, cupos, dias, sus]);
   const mes = useMemoPR(function () { return mesHojaAudiencias(filas, cupos, mesRef.anio, mesRef.mes, { sustanciador: sus }); }, [filas, cupos, mesRef, sus]);
-  // «Todas» (H5): de hoy en adelante y, debajo, las pasadas de la Lista vieja.
-  const todas = useMemoPR(function () { return todasHojaAudiencias(filas, cupos, hoyTxt, { sustanciador: sus, q: q }); },
-    [filas, cupos, hoyTxt, sus, q]);
+  // La tabla completa, como el Excel (2026-12-02): todas las audiencias e
+  // inspecciones, de la más vieja a la más nueva; el buscador la filtra entera.
+  const rowsAgenda = useMemoPR(function () { return tablaHojaAudiencias(filas, cupos, { sustanciador: sus, q: q }); },
+    [filas, cupos, sus, q]);
+  const anclaIdx = indiceHoyHojaAudiencias(rowsAgenda, hoyTxt);
+  const enAgenda = modo === 'tabla' && vista === 'agenda';
+  // «Hoy»: la primera fila de hoy (o del siguiente día con algo) justo bajo la
+  // cabecera; si todo es pasado, el final.
+  function irHoy() {
+    tocoRef.current = false;
+    const el = cajaRef.current;
+    if (!el) return;
+    const tr = el.querySelector('tr[data-ancla="hoy"]');
+    if (!tr) { el.scrollTop = el.scrollHeight; return; }
+    const th = el.querySelector('thead');
+    el.scrollTop += tr.getBoundingClientRect().top - el.getBoundingClientRect().top - (th ? th.offsetHeight : 0);
+  }
+  // Alto de la caja: hasta el borde de abajo de la ventana (menos la barra de
+  // pestañas del celular), para que se vea toda la hoja sin bajar la página.
+  useEffectPR(function () {
+    if (!enAgenda) { tocoRef.current = false; return undefined; }
+    function medir() {
+      const el = cajaRef.current;
+      if (!el) return;
+      const nav = document.querySelector('.nav-inferior');
+      const abajo = (nav && nav.offsetParent ? nav.offsetHeight : 0) + 16;
+      el.style.maxHeight = Math.max(320, Math.floor(window.innerHeight - el.getBoundingClientRect().top - abajo)) + 'px';
+    }
+    medir();
+    window.addEventListener('resize', medir);
+    return function () { window.removeEventListener('resize', medir); };
+  }, [enAgenda, rowsAgenda.length > 0]);
+  // Al entrar y cada vez que cambian las filas, otra vez en hoy, mientras la
+  // persona no haya movido la tabla: las visitas llegan después que los cupos
+  // y agregan filas encima de hoy (sin esto, «hoy» quedaba unas filas más
+  // abajo; medido). Quien ya está leyendo otra parte no pierde su sitio.
+  useEffectPR(function () {
+    if (!enAgenda || !rowsAgenda.length || q.trim() || tocoRef.current) return undefined;
+    irHoy();
+    // La letra y el alto de las filas terminan de acomodarse un instante después.
+    const t = setTimeout(function () { if (!tocoRef.current) irHoy(); }, 300);
+    return function () { clearTimeout(t); };
+  }, [enAgenda, rowsAgenda]);
+  // Buscando, los resultados desde arriba; al borrar la búsqueda, otra vez en hoy.
+  useEffectPR(function () {
+    if (!enAgenda || !cajaRef.current) return;
+    if (q.trim()) cajaRef.current.scrollTop = 0; else irHoy();
+  }, [q]);
 
   const copiada = function (id) { return !!(pegadas[id] || copiadasLocal[id]); };
   // La marca local (la copia de esta sesión) manda sobre la del servidor.
@@ -387,10 +444,9 @@ function HojaAudiencias(p) {
     );
   };
 
-  const vistas = [['hoy', 'Hoy', rowsHoy.filter(function (r) { return r.tipo !== 'libre'; }).length],
-    ['semana', 'Esta semana', rowsSemana.filter(function (r) { return r.tipo === 'cita' || r.tipo === 'inspeccion'; }).length],
-    ['libres', 'Cupos libres', rowsLibres.length],
-    ['todas', 'Todas', todas.proximas.filter(function (r) { return r.tipo === 'cita' || r.tipo === 'inspeccion'; }).length]];
+  // Sin las vistas Hoy · Esta semana · Cupos libres · Todas (2026-12-02): la
+  // tabla es una sola. «Agenda» solo sirve para volver de las vistas del Excel.
+  const vistas = [['agenda', 'Agenda']];
   // Para el Excel: «Por copiar» siempre; las demás solo si tienen algo (o están elegidas).
   const vistasExcel = esAdmin ? [['copiar', 'Por copiar', porCopiar.length, ''],
     ['cambiaron', 'Cambiaron tras copiar', cambiadas.length, 'Citaciones que cambiaron después de copiarlas al Excel'],
@@ -398,7 +454,7 @@ function HojaAudiencias(p) {
     ['apartar', 'Por apartar', porApartar.length, 'Cupos nuevos por apartar en el Excel']].filter(function (v) {
     return v[0] === 'copiar' || v[2] > 0 || vista === v[0];
   }) : [];
-  const conSemanaNav = modo === 'semana' || (modo === 'tabla' && (vista === 'semana' || vista === 'libres'));
+  const conSemanaNav = modo === 'semana';
 
   return (
     <div className="ph-pantalla">
@@ -417,9 +473,9 @@ function HojaAudiencias(p) {
       <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={modo} setModo={setModo} />
 
       <div className="ph-barra">
-        {modo === 'tabla' && (
+        {modo === 'tabla' && vistasExcel.length > 0 && (
           <SegPR etiqueta="Qué ver" valor={vista} onCambio={setVista}
-            opciones={vistas.map(function (v) { return { k: v[0], texto: v[1], n: v[2] }; })} />
+            opciones={vistas.map(function (v) { return { k: v[0], texto: v[1] }; })} />
         )}
         {modo === 'tabla' && vistasExcel.length > 0 && (
           <div className="ph-seg-grupo">
@@ -430,6 +486,9 @@ function HojaAudiencias(p) {
         )}
         {conSemanaNav && nav(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && nav(mesTxt, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
+        {enAgenda && rowsAgenda.length > 0 && (
+          <button type="button" className="btn-neutro btn-chico" onClick={irHoy} title="Ir a las audiencias de hoy">Hoy</button>
+        )}
         {soySus && (
           <div className="ag-seg ph-mias" role="group" aria-label="De quién">
             <button type="button" aria-pressed={mias ? 'true' : 'false'} onClick={function () { setMias(true); }}>Mías</button>
@@ -440,47 +499,17 @@ function HojaAudiencias(p) {
         {cuposEl && (
           <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (modo === 'tabla' && vista === 'cupos' ? ' on' : '')}
             aria-pressed={modo === 'tabla' && vista === 'cupos' ? 'true' : 'false'}
-            onClick={function () { if (modo !== 'tabla') setModo('tabla'); setVista(vista === 'cupos' && modo === 'tabla' ? 'hoy' : 'cupos'); }}>
+            onClick={function () { if (modo !== 'tabla') setModo('tabla'); setVista(vista === 'cupos' && modo === 'tabla' ? 'agenda' : 'cupos'); }}>
             {esAdmin ? 'Administrar cupos' : 'Cupos'}</button>
         )}
       </div>
 
-      {modo === 'tabla' && vista === 'hoy' && (
-        <TablaHojaAU rows={rowsHoy} filas={filas} esAdmin={esAdmin} estadoExcel={estadoExcel} onAbrir={abrir} puedeAbrir={puedeAbrir}
-          docs={docsTabla} decreto={decreto}
-          vacio={soySus && mias ? 'Hoy no tienes audiencias.' : 'Hoy no hay audiencias.'} />
-      )}
-      {modo === 'tabla' && vista === 'semana' && (
-        <TablaHojaAU rows={rowsSemana} filas={filas} conFecha esAdmin={esAdmin} estadoExcel={estadoExcel} onAbrir={abrir} puedeAbrir={puedeAbrir}
-          docs={docsTabla} decreto={decreto}
-          vacio="Esta semana no hay audiencias." />
-      )}
-      {modo === 'tabla' && vista === 'libres' && (
-        <TablaHojaAU rows={rowsLibres} filas={filas} conFecha esAdmin={false} estadoExcel={estadoExcel} onAbrir={abrir} puedeAbrir={puedeAbrir}
-          vacio="Esta semana no quedan cupos libres." />
-      )}
-      {modo === 'tabla' && vista === 'todas' && (
-        <React.Fragment>
-          <TablaHojaAU rows={todas.proximas} filas={filas} conFecha fechaCompleta esAdmin={esAdmin} estadoExcel={estadoExcel}
-            onAbrir={abrir} puedeAbrir={puedeAbrir} docs={docsTabla} decreto={decreto}
-            vacio={buscando && !todas.pasadas.length ? 'Nada coincide con la búsqueda.' : 'No hay audiencias de hoy en adelante.'} />
-          {/* Buscando, las pasadas salen abiertas (y sin botón): el que busca
-              una cita vieja la quiere ver de una. */}
-          {!buscando && todas.pasadas.length > 0 && (
-            <button type="button" className="au-cl-texto ph-ver" aria-expanded={verPasadas ? 'true' : 'false'}
-              onClick={function () { setVerPasadas(!verPasadas); }}>
-              {verPasadas ? 'Ocultar las pasadas' : 'Ver las ' + todas.pasadas.length + ' pasadas'}
-            </button>
-          )}
-          {(buscando || verPasadas) && todas.pasadas.length > 0 && (
-            <React.Fragment>
-              <h2 className="ph-sub ph-pasadas">Pasadas</h2>
-              <TablaHojaAU rows={todas.pasadas} filas={filas} conFecha fechaCompleta esAdmin={esAdmin} estadoExcel={estadoExcel}
-                onAbrir={abrir} puedeAbrir={puedeAbrir} docs={docsTabla} decreto={decreto}
-                vacio="No hay audiencias pasadas." />
-            </React.Fragment>
-          )}
-        </React.Fragment>
+      {enAgenda && (
+        <TablaHojaAU rows={rowsAgenda} filas={filas} conFecha fechaCompleta esAdmin={esAdmin} estadoExcel={estadoExcel}
+          onAbrir={abrir} puedeAbrir={puedeAbrir} docs={docsTabla} decreto={decreto}
+          hoyTxt={hoyTxt} porDias anclaIdx={anclaIdx} cajaRef={cajaRef}
+          onToco={function () { tocoRef.current = true; }}
+          vacio={buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.')} />
       )}
       {modo === 'tabla' && vista === 'pedidas' && (
         pedidas.length
@@ -575,7 +604,7 @@ function HojaAudiencias(p) {
         ) : <p className="ph-vacio">No hay cupos por apartar.</p>
       )}
 
-      {modo === 'semana' && <SemanaHojaAU semana={semana} hoyTxt={hoyTxt} onAbrir={abrir} puedeAbrir={puedeAbrir} />}
+      {modo === 'semana' && <SemanaHojaAU semana={semana} hoyTxt={hoyTxt} onAbrir={abrir} puedeAbrir={puedeAbrir} filas={filas} />}
       {modo === 'mes' && <MesHojaAU mes={mes} hoyTxt={hoyTxt} onDia={irADia} />}
     </div>
   );
@@ -617,7 +646,7 @@ function CasoPR({ f, extra }) {
 // En una línea (tarjetas, lista, panel): «Exp. 2201 · 20251096000 · rad. 22/01/2025».
 function _prCasoLinea(f, extra, sinFecha) {
   const c = casoHoja(f, extra);
-  return [c.linea, c.fecha && !sinFecha ? 'rad. ' + c.fecha : ''].filter(Boolean).join(' · ');
+  return [c.etiqueta, c.fecha && !sinFecha ? 'rad. ' + c.fecha : ''].filter(Boolean).join(' · ');
 }
 
 // Vistas de una hoja como un solo control segmentado (el mismo de «Tabla ·
@@ -828,7 +857,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         // Sin reglas (o sin permiso para leerlas) se usan las de fábrica, como la Agenda.
         leerConfigAgenda({ onActualizado: setCfg }).catch(function () { return null; })
       ]);
-      const nuevos = ((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []);
+      // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
+      const nuevos = conExpedienteDelCaso(((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []));
       setDatos(nuevos);
       // Lo guardado sale de la marca local cuando los datos ya lo traen. Un
       // refresco con la copia de antes del cambio no la quita (la fila
