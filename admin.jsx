@@ -54,7 +54,7 @@ function useAnchoPanelAdm() {
 // Los tres datos se piden una sola vez al entrar y bajan por props; las
 // secciones nuevas no tienen «Recargar». Re-pinta con suscribirVisitas,
 // como hacía la vieja pestaña de Vigilancia.
-// onAbrirReglasAgenda (app.jsx): lleva a la Agenda con ⚙ Reglas abierto.
+// onAbrirReglasAgenda (app.jsx): lleva a Programación con ⚙ Reglas abierto.
 // onNavegar (app.jsx): para abrir Buscar con el filtro de una persona.
 // Las tres lecturas de Administración y lo que necesita cada pestaña.
 const ADM_FUENTES = {
@@ -918,7 +918,7 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onAbrirReglas, onNavegar
               <div className="adm-ajuste-rot">Visitas de la agenda</div>
               <div className="adm-ajuste-val">
                 <b>{recibeAgenda ? 'Las recibe' : 'No las recibe'}</b>
-                <button type="button" className="adm-enlace" onClick={onAbrirReglas}>Cambiar en reglas de agenda</button>
+                <button type="button" className="adm-enlace" onClick={onAbrirReglas}>Cambiar en Programación › Reglas</button>
               </div>
             </div>
           )}

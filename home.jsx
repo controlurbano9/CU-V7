@@ -22,17 +22,16 @@ function _irBuscarConEstados(estados, onNavegar) {
   onNavegar('buscar');
 }
 
-// La Semana abre la Agenda en el día tocado (solo admin; el supervisor no
-// gestiona). La fecha viaja por sessionStorage porque la Agenda se monta
-// después de navegar: mismo patrón que cu_buscar_v2 y cu_agenda_abrir_reglas.
-function _abrirAgendaEnDia(fecha, onNavegar) {
+// La Semana abre Programación › Visitas planeando el día tocado (antes, la
+// Agenda; 2026-12-02). La fecha viaja por sessionStorage (`cu_prog_dia`)
+// porque la hoja se monta después de navegar; con la hoja ya abierta la toma
+// con el aviso `cu-prog-marca`. Mismo patrón que cu_buscar_v2.
+function _abrirProgramacionEnDia(fecha, onNavegar) {
   const d = fecha instanceof Date ? fecha : parsearFecha(fecha);
   if (!d) return;
-  try {
-    sessionStorage.setItem('cu_agenda_dia', d.getFullYear() + '-' +
-      String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
-  } catch (e) {}
-  onNavegar('agenda');
+  try { sessionStorage.setItem('cu_prog_dia', formatearFecha(d)); } catch (e) {}
+  onNavegar('programacion');
+  window.dispatchEvent(new Event('cu-prog-marca'));
 }
 
 function HomeScreen({ usuario, onContinuar, onNavegar }) {
@@ -246,7 +245,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           onInspector={setInspector}
           offset={offsetSemana}
           onOffset={setOffsetSemana}
-          onAbrirDia={veTodo ? (f) => _abrirAgendaEnDia(f, onNavegar) : undefined}
+          onAbrirDia={veTodo ? (f) => _abrirProgramacionEnDia(f, onNavegar) : undefined}
           enAtencion={enAtencion}
         />
       </div>

@@ -29,10 +29,41 @@ function _prLeerModo() {
   catch (e) { return 'tabla'; }
 }
 
+// Marcas que dejan otras pantallas para abrir Programación › Visitas en un
+// sitio (antes llevaban a la Agenda; fase 1 de
+// docs/PROPUESTA_2026-12-02_retirar-agenda-audiencias.md, hueco H3):
+//   cu_prog_dia          'DD/MM/YYYY': Inicio › Semana, planear ese día.
+//   cu_prog_inspeccion   {fecha, fila, radicado}: ficha y gestión de una
+//                        inspección al lugar, su Semana con el panel «Mover».
+//   cu_prog_abrir_reglas '1': Administración › Equipo, abrir ⚙ Reglas.
+// Se toman una sola vez: la hoja las lee al montar o, si ya estaba abierta,
+// con el aviso `cu-prog-marca`.
+const _PR_MARCAS = ['cu_prog_dia', 'cu_prog_inspeccion', 'cu_prog_abrir_reglas'];
+function _prHayMarca() {
+  try { return _PR_MARCAS.some(function (k) { return sessionStorage.getItem(k) != null; }); }
+  catch (e) { return false; }
+}
+function _prTomarMarcas() {
+  const m = { dia: '', inspeccion: null, reglas: false };
+  try {
+    m.dia = sessionStorage.getItem('cu_prog_dia') || '';
+    const i = sessionStorage.getItem('cu_prog_inspeccion');
+    m.inspeccion = i ? JSON.parse(i) : null;
+    m.reglas = sessionStorage.getItem('cu_prog_abrir_reglas') === '1';
+    _PR_MARCAS.forEach(function (k) { sessionStorage.removeItem(k); });
+  } catch (e) { /* sin sessionStorage (o marca rota): se abre como siempre */ }
+  return m;
+}
+
 // 'Lun 5' a partir de 'DD/MM/YYYY'.
 function _prDiaCorto(fechaTxt) {
   const d = parsearFecha(fechaTxt);
   return d ? _AU_DIAS_CORTO[d.getDay()] + ' ' + d.getDate() : fechaTxt;
+}
+// 'Lun 05/04/2027': en «Todas» las filas cruzan meses y años, y «Lun 5» no basta.
+function _prFechaCompleta(fechaTxt) {
+  const d = parsearFecha(fechaTxt);
+  return d ? _AU_DIAS_CORTO[d.getDay()] + ' ' + formatearFecha(d) : fechaTxt;
 }
 
 // Estado de un renglón con su punto y su palabra (el color solo no basta).
@@ -55,6 +86,36 @@ function _prDocumentos(fila) {
   return <span className="ph-falta">Falta {f.join(' y ')}</span>;
 }
 
+// La fila entera abre la cita (clic y Enter), así que un clic en algo de
+// dentro no debe abrirla también: los enlaces y botones de las celdas cortan
+// el evento. Con Enter lo mismo: la fila escucha el teclado.
+function _prPararClic(e) { e.stopPropagation(); }
+function _prPararEnter(e) { if (e.key === 'Enter') e.stopPropagation(); }
+
+// «Documentos» con los enlaces puestos (H4): la sustanciadora que preside sus
+// audiencias abre PQR, acta, informe y orden desde el renglón, como en «Hoy
+// ante ti» de Audiencias. Sin visita, «—» como siempre.
+function _prDocsFila(r, fila) {
+  if (!fila) return <span className="ph-gris">—</span>;
+  const rad = String(fila['RADICADO'] || '').trim() || (r.caso && r.caso.radicado) || '';
+  const doc = function (href, txt, falta) {
+    if (href) return <a className="au-hoy-doc" href={href} target="_blank" rel="noopener noreferrer" key={txt}
+      onClick={_prPararClic} onKeyDown={_prPararEnter}>{txt}</a>;
+    return falta ? <span className="au-hoy-doc falta" key={txt}>{falta}</span> : null;
+  };
+  return (
+    <span className="ph-docs">
+      {linkPdfRadicado(fila) && rad && (
+        <button type="button" className="au-hoy-doc"
+          onClick={function (e) { e.stopPropagation(); abrirPqr(rad); }} onKeyDown={_prPararEnter}>PQR</button>
+      )}
+      {doc(fila['LINK_PDF_ACTA'] || fila['LINK_XLSX_ACTA'], 'Acta', 'Sin acta')}
+      {doc(fila['LINK_DOCX_INFORME'], 'Informe', 'Sin informe')}
+      {doc(fila['LINK_ORDEN_POLICIA'], 'Orden', '')}
+    </span>
+  );
+}
+
 function _prCedula(r, fila) {
   if (r.cupo) return _auDocTxt(r.cupo);
   const d = String((fila && fila['DOCUMENTO_CITADO']) || '').trim();
@@ -64,7 +125,9 @@ function _prCedula(r, fila) {
 function _prPrimerNombre(n) { return titleCaseNombre(String(n || '').trim().split(/\s+/)[0] || ''); }
 
 // ── Tabla ──────────────────────────────────────────────────────
-function TablaHojaAU({ rows, filas, conFecha, esAdmin, estadoExcel, onAbrir, puedeAbrir, vacio }) {
+// `docs` (H4): la sustanciadora con «Mías» ve los documentos como enlaces y la
+// columna «Inspección»; para cualquiera otra la tabla es la de siempre.
+function TablaHojaAU({ rows, filas, conFecha, fechaCompleta, esAdmin, estadoExcel, onAbrir, puedeAbrir, vacio, docs, decreto }) {
   if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
   return (
     <div className="ph-hoja">
@@ -72,6 +135,7 @@ function TablaHojaAU({ rows, filas, conFecha, esAdmin, estadoExcel, onAbrir, pue
         <thead><tr>
           {conFecha && <th>Fecha</th>}<th>Hora</th><th>Sustanciador</th><th>Estado</th><th>Citado</th><th>C.C.</th>
           <th>Caso</th><th>Dirección</th><th>Inspector</th><th>Documentos</th>{esAdmin && <th>Excel</th>}
+          {docs && <th>Inspección</th>}
         </tr></thead>
         <tbody>
           {rows.map(function (r, i) {
@@ -79,11 +143,16 @@ function TablaHojaAU({ rows, filas, conFecha, esAdmin, estadoExcel, onAbrir, pue
             const fila = esCita ? _prFilaDe(r, filas) : null;
             const abrible = esCita && puedeAbrir(r);
             const abrir = function () { onAbrir(r); };
+            // Para «Decretar»: decretoDe espera el renglón como la Agenda vieja
+            // (fuente · cupo/fila), no como la hoja.
+            const rr = docs && r.tipo === 'cita' && decreto
+              ? { fuente: r.cupo ? 'bloque' : 'visita', cupo: r.cupo, fila: r.fila || fila, caso: r.caso, sustanciador: r.sustanciador }
+              : null;
             return (
               <tr key={i} className={abrible ? 'ph-abrible' : ''} tabIndex={abrible ? 0 : undefined}
                 onClick={abrible ? abrir : undefined}
                 onKeyDown={abrible ? function (e) { if (e.key === 'Enter') { e.preventDefault(); abrir(); } } : undefined}>
-                {conFecha && <td>{_prDiaCorto(r.fecha)}</td>}
+                {conFecha && <td className="ph-fecha">{fechaCompleta ? _prFechaCompleta(r.fecha) : _prDiaCorto(r.fecha)}</td>}
                 <td className="ph-hora">{r.hora ? horaBonitaAudiencias(r.hora) : '—'}</td>
                 <td>{r.sustanciador ? titleCaseNombre(r.sustanciador)
                   : (r.tipo === 'cita' ? <span className="ph-falta">Por asignar en el Excel</span> : <span className="ph-gris">—</span>)}</td>
@@ -93,8 +162,9 @@ function TablaHojaAU({ rows, filas, conFecha, esAdmin, estadoExcel, onAbrir, pue
                 <td className="ph-caso-td">{esCita ? <CasoPR f={fila} extra={r.caso} /> : ''}</td>
                 <td className="ph-dir">{r.direccion}</td>
                 <td>{r.inspector ? _prPrimerNombre(r.inspector) : ''}</td>
-                <td>{esCita ? _prDocumentos(fila) : ''}</td>
+                <td>{esCita ? (docs && r.tipo === 'cita' ? _prDocsFila(r, fila) : _prDocumentos(fila)) : ''}</td>
                 {esAdmin && <td>{r.tipo === 'cita' ? estadoExcel(r) : ''}</td>}
+                {docs && <td onKeyDown={_prPararEnter}>{rr ? decreto(rr, r.fecha) : null}</td>}
               </tr>
             );
           })}
@@ -214,7 +284,7 @@ function MesHojaAU({ mes, hoyTxt, onDia }) {
 // ── La hoja Audiencias ─────────────────────────────────────────
 function HojaAudiencias(p) {
   const { usuario, esAdmin, esSup, yo, datos, filas, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
-    pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, onCopiarFila, copiadoApartar, onCopiarApartar,
+    pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, decreto, onCopiarFila, copiadoApartar, onCopiarApartar,
     onConfirmarApartar, onNovedades, onNavegar, onHoja, cuposEl } = p;
   const soySus = esSup && sustanciadores.some(function (s) { return s.norm === yo; });
   const [modo, setModoSt] = useStatePR(_prLeerModo);
@@ -224,6 +294,9 @@ function HojaAudiencias(p) {
   const [lunes, setLunes] = useStatePR(function () { return _auSemanaInicial().lunes; });
   const [mesRef, setMesRef] = useStatePR(function () { const h = _auHoy(); return { anio: h.getFullYear(), mes: h.getMonth() }; });
   const [verCopiadas, setVerCopiadas] = useStatePR(false);
+  // «Todas» (H5) trae las pasadas plegadas: se abren con el botón y, mientras
+  // se busca, solas.
+  const [verPasadas, setVerPasadas] = useStatePR(false);
 
   function setModo(m) {
     setModoSt(m);
@@ -240,6 +313,9 @@ function HojaAudiencias(p) {
   const rowsLibres = useMemoPR(function () { return filasHojaAudiencias(filas, cupos, dias, { soloLibres: true, sustanciador: sus }); }, [cupos, dias, sus]);
   const semana = useMemoPR(function () { return semanaHojaAudiencias(filas, cupos, dias, { sustanciador: sus }); }, [filas, cupos, dias, sus]);
   const mes = useMemoPR(function () { return mesHojaAudiencias(filas, cupos, mesRef.anio, mesRef.mes, { sustanciador: sus }); }, [filas, cupos, mesRef, sus]);
+  // «Todas» (H5): de hoy en adelante y, debajo, las pasadas de la Lista vieja.
+  const todas = useMemoPR(function () { return todasHojaAudiencias(filas, cupos, hoyTxt, { sustanciador: sus, q: q }); },
+    [filas, cupos, hoyTxt, sus, q]);
 
   const copiada = function (id) { return !!(pegadas[id] || copiadasLocal[id]); };
   // La marca local (la copia de esta sesión) manda sobre la del servidor.
@@ -253,8 +329,19 @@ function HojaAudiencias(p) {
   const idsCompletadas = {};
   completadas.forEach(function (r) { idsCompletadas[r.idCupo] = 1; });
 
+  // H4: los enlaces y «Decretar» en la fila, solo la sustanciadora con «Mías».
+  const docsTabla = soySus && mias;
+  const buscando = !!q.trim();
+  // C1: «Hay cupos solo hasta el …», con la regla del riel de Audiencias
+  // (quedanCupos): solo el admin y solo si quedan menos de 30 días hábiles.
+  const cuposHasta = (function () {
+    if (!esAdmin || !datos.ultimaFechaConCupo) return '';
+    const n = diasHabilesHasta(parsearFecha(datos.ultimaFechaConCupo));
+    return n != null && n < 30 ? datos.ultimaFechaConCupo : '';
+  })();
   const frase = fraseHojaAudiencias({ hoy: rowsHoy.filter(function (r) { return r.tipo === 'cita'; }).length,
-    porCopiar: porCopiar.length + cambiadas.length, porApartar: porApartar.length, mias: soySus && mias, esAdmin: esAdmin });
+    porCopiar: porCopiar.length + cambiadas.length, porApartar: porApartar.length, mias: soySus && mias, esAdmin: esAdmin,
+    cuposHasta: cuposHasta });
 
   function puedeAbrir(r) {
     if (r.cupo) return clicableCita(r.cupo);
@@ -302,7 +389,8 @@ function HojaAudiencias(p) {
 
   const vistas = [['hoy', 'Hoy', rowsHoy.filter(function (r) { return r.tipo !== 'libre'; }).length],
     ['semana', 'Esta semana', rowsSemana.filter(function (r) { return r.tipo === 'cita' || r.tipo === 'inspeccion'; }).length],
-    ['libres', 'Cupos libres', rowsLibres.length]];
+    ['libres', 'Cupos libres', rowsLibres.length],
+    ['todas', 'Todas', todas.proximas.filter(function (r) { return r.tipo === 'cita' || r.tipo === 'inspeccion'; }).length]];
   // Para el Excel: «Por copiar» siempre; las demás solo si tienen algo (o están elegidas).
   const vistasExcel = esAdmin ? [['copiar', 'Por copiar', porCopiar.length, ''],
     ['cambiaron', 'Cambiaron tras copiar', cambiadas.length, 'Citaciones que cambiaron después de copiarlas al Excel'],
@@ -359,15 +447,40 @@ function HojaAudiencias(p) {
 
       {modo === 'tabla' && vista === 'hoy' && (
         <TablaHojaAU rows={rowsHoy} filas={filas} esAdmin={esAdmin} estadoExcel={estadoExcel} onAbrir={abrir} puedeAbrir={puedeAbrir}
+          docs={docsTabla} decreto={decreto}
           vacio={soySus && mias ? 'Hoy no tienes audiencias.' : 'Hoy no hay audiencias.'} />
       )}
       {modo === 'tabla' && vista === 'semana' && (
         <TablaHojaAU rows={rowsSemana} filas={filas} conFecha esAdmin={esAdmin} estadoExcel={estadoExcel} onAbrir={abrir} puedeAbrir={puedeAbrir}
+          docs={docsTabla} decreto={decreto}
           vacio="Esta semana no hay audiencias." />
       )}
       {modo === 'tabla' && vista === 'libres' && (
         <TablaHojaAU rows={rowsLibres} filas={filas} conFecha esAdmin={false} estadoExcel={estadoExcel} onAbrir={abrir} puedeAbrir={puedeAbrir}
           vacio="Esta semana no quedan cupos libres." />
+      )}
+      {modo === 'tabla' && vista === 'todas' && (
+        <React.Fragment>
+          <TablaHojaAU rows={todas.proximas} filas={filas} conFecha fechaCompleta esAdmin={esAdmin} estadoExcel={estadoExcel}
+            onAbrir={abrir} puedeAbrir={puedeAbrir} docs={docsTabla} decreto={decreto}
+            vacio={buscando && !todas.pasadas.length ? 'Nada coincide con la búsqueda.' : 'No hay audiencias de hoy en adelante.'} />
+          {/* Buscando, las pasadas salen abiertas (y sin botón): el que busca
+              una cita vieja la quiere ver de una. */}
+          {!buscando && todas.pasadas.length > 0 && (
+            <button type="button" className="au-cl-texto ph-ver" aria-expanded={verPasadas ? 'true' : 'false'}
+              onClick={function () { setVerPasadas(!verPasadas); }}>
+              {verPasadas ? 'Ocultar las pasadas' : 'Ver las ' + todas.pasadas.length + ' pasadas'}
+            </button>
+          )}
+          {(buscando || verPasadas) && todas.pasadas.length > 0 && (
+            <React.Fragment>
+              <h2 className="ph-sub ph-pasadas">Pasadas</h2>
+              <TablaHojaAU rows={todas.pasadas} filas={filas} conFecha fechaCompleta esAdmin={esAdmin} estadoExcel={estadoExcel}
+                onAbrir={abrir} puedeAbrir={puedeAbrir} docs={docsTabla} decreto={decreto}
+                vacio="No hay audiencias pasadas." />
+            </React.Fragment>
+          )}
+        </React.Fragment>
       )}
       {modo === 'tabla' && vista === 'pedidas' && (
         pedidas.length
@@ -697,6 +810,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Una cola por fila: cada escritura espera a la anterior de esa misma fila
   // (un Deshacer no puede adelantarse al guardado que deshace).
   const colaRef = useRefPR({});
+  // La inspección que pidió la ficha o la gestión («Ver / Cambiar en
+  // Programación»): se busca su tarjeta en la Semana cuando esté pintada.
+  const marcaInspRef = useRefPR(null);
+  const [marcaN, setMarcaN] = useStatePR(0);
 
   function setModo(m) {
     setModoSt(m);
@@ -793,6 +910,54 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   }, [aviso]);
   // Otra vista: las tocadas dejan de quedarse a la vista y se quitan las marcas.
   useEffectPR(function () { setRetenidas({}); setSel({}); }, [vista, soloZona]);
+  // Entradas desde otras pantallas (_prTomarMarcas): Inicio elige el día a
+  // planear (si ya pasó, se ve su semana); la ficha y la gestión de una
+  // inspección abren su semana y luego su panel; Administración, ⚙ Reglas.
+  useEffectPR(function () {
+    function tomar() {
+      const m = _prTomarMarcas();
+      const h = new Date();
+      const hoy0 = new Date(h.getFullYear(), h.getMonth(), h.getDate());
+      if (m.dia) {
+        const d = parsearFecha(m.dia);
+        if (d && d.getTime() >= hoy0.getTime() && esDiaHabil(d)) { setDiaPlan(d); setVista('pendientes'); setModo('tabla'); }
+        else if (d) { setLunes(lunesInspecciones(d)); setModo('semana'); }
+      }
+      if (m.inspeccion) {
+        const d = parsearFecha(m.inspeccion.fecha || '');
+        if (d && m.inspeccion.fila != null) {
+          setLunes(lunesInspecciones(d)); setModo('semana');
+          marcaInspRef.current = { fila: m.inspeccion.fila, en: Date.now() };
+          setMarcaN(function (n) { return n + 1; });
+        } else if (m.inspeccion.radicado) {
+          // Decretada sin día: está en «Por agendar» de todas las zonas.
+          setModo('tabla'); setVista('pendientes'); setSoloZona(false); setQ(String(m.inspeccion.radicado));
+        }
+      }
+      if (m.reglas && usuario.rol === 'ADMIN') setReglas(true);
+    }
+    tomar();
+    window.addEventListener('cu-prog-marca', tomar);
+    return function () { window.removeEventListener('cu-prog-marca', tomar); };
+  }, []);
+  // La tarjeta de la inspección pedida: se abre su panel «Mover» si quien mira
+  // la puede mover; si no, se resalta un momento. Si aún no está (los datos
+  // llegan después), se vuelve a buscar con cada carga, hasta 20 s.
+  useEffectPR(function () {
+    const m = marcaInspRef.current;
+    if (!m || !datos || modo !== 'semana') return undefined;
+    const t = setTimeout(function () {
+      const el = document.querySelector('.ph-tv[data-fila="' + m.fila + '"]');
+      if (!el) { if (Date.now() - m.en > 20000) marcaInspRef.current = null; return; }
+      marcaInspRef.current = null;
+      try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { /* navegador viejo */ }
+      if (el.classList.contains('mov')) { el.click(); return; }
+      el.classList.add('ph-tv-marca');
+      el.focus();
+      setTimeout(function () { el.classList.remove('ph-tv-marca'); }, 2500);
+    }, 120);
+    return function () { clearTimeout(t); };
+  }, [datos, modo, lunes, marcaN]);
 
   const inspectores = useMemoPR(function () { return inspectoresAsignables(activos).map(function (i) { return i.nombre; }); }, [activos]);
   const visitadores = useMemoPR(function () {
@@ -965,6 +1130,15 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     }
     return r0;
   }
+  // Programar una inspección (celda o panel) deja la confirmación completa,
+  // como la de «Decretar» y la de la Agenda: fecha con año, hora, inspector,
+  // caso, expediente y dirección. Se queda hasta cerrarla (con «Deshacer»).
+  function confirmacionInspeccion(f, c) {
+    const caso = casoHoja(f);
+    const exp = String(c.expediente || '').trim() || caso.expediente || '';
+    return { fecha: _auMayus(fechaLargaConAnio(c.fecha)), hora: horaLargaInspeccion(c.hora),
+      inspector: titleCaseNombre(c.inspector || ''), radicado: caso.radicado || '', expediente: exp, direccion: dirDe(f) };
+  }
   function textoGuardado(f, c) {
     const dia = _prDiaCorto(c.fecha);
     return esInspeccionHoja(f)
@@ -980,7 +1154,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         await enviar(plan.payload);
         ponerOv(f._idx, Object.assign({}, cambio, { estado: 'ok', en: Date.now() }));
         if (!silencioso) {
-          setAviso({ texto: texto || textoGuardado(f, cambio),
+          const conf = !texto && plan.payload.accion === 'programarInspecciones' ? confirmacionInspeccion(f, cambio) : null;
+          setAviso({ texto: texto || (conf ? 'Inspección programada' : textoGuardado(f, cambio)), confirma: conf, fijo: !!conf,
             deshacer: plan.deshacer ? function () { deshacerFila(f, plan.deshacer); } : null });
         }
         invalidarCache('visitas');
@@ -1072,9 +1247,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       const su = opcionesFechaHoja(ff, new Date(), 10).filter(function (o) { return o.suZona; })[0];
       fecha = su ? su.fecha : '';
     }
+    const exp = expedienteDe(ff);
     setPanelMov({ f: ff, rect: e.currentTarget.getBoundingClientRect(), ancla: e.currentTarget, agendar: !!agendar,
-      inicial: { fecha: v.fecha, inspector: v.inspector, hora: v.hora },
-      fecha: fecha, inspector: v.inspector, hora: v.hora });
+      inicial: { fecha: v.fecha, inspector: v.inspector, hora: v.hora, expediente: exp },
+      fecha: fecha, inspector: v.inspector, hora: v.hora, expediente: exp });
   }
   function cerrarPanelMov(foco) {
     const a = panelMov && panelMov.ancla;
@@ -1093,8 +1269,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const oc = pm.fecha && pm.inspector ? horasOcupadasHoja(d0, pm.fecha, pm.inspector, f) : {};
     const set = function (k, val) { setPanelMov(function (x) { const n = Object.assign({}, x); n[k] = val; return n; }); };
     const ini = pm.inicial;
-    const cambio = pm.fecha !== ini.fecha || normNombreAudiencias(pm.inspector) !== normNombreAudiencias(ini.inspector) ||
+    // El expediente también cuenta como cambio (se guarda con la misma fila).
+    const expCambio = String(pm.expediente || '') !== String(ini.expediente || '');
+    const movido = pm.fecha !== ini.fecha || normNombreAudiencias(pm.inspector) !== normNombreAudiencias(ini.inspector) ||
       (insp && pm.hora !== ini.hora);
+    const cambio = movido || expCambio;
     const horaLibre = !insp || (pm.hora && !oc[horaAudienciasMin(pm.hora)]);
     const listo = !!(pm.fecha && pm.inspector && horaLibre && cambio);
     const actualTxt = ini.fecha
@@ -1108,7 +1287,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     function guardar() {
       const ff = fresca(f);
       setPanelMov(null);
-      ponerCambio(ff, { fecha: pm.fecha, inspector: pm.inspector, hora: insp ? pm.hora : '' });
+      ponerCambio(ff, { fecha: pm.fecha, inspector: pm.inspector, hora: insp ? pm.hora : '', expediente: pm.expediente || '' });
     }
     return (
       <PopoverPR rect={pm.rect} etiqueta={(pm.agendar ? 'Agendar ' : 'Mover ') + (caso.direccion || '')} onCerrar={cerrarPanelMov}>
@@ -1163,6 +1342,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             </div>
           </div>
         )}
+        <div className="ph-mov-g ph-mov-exp">
+          <label className="ph-mov-l" htmlFor="ph-mov-exp">Expediente</label>
+          <input id="ph-mov-exp" type="text" inputMode="numeric" value={pm.expediente || ''}
+            placeholder={ini.expediente ? '' : 'Vacío si aún no tiene'}
+            onChange={function (e) { const val = e.target.value.replace(/\D+/g, '').slice(0, 6); set('expediente', val); }} />
+        </div>
         <div className="ph-mov-pie">
           <button type="button" className="ph-enlace-osc" onClick={function () { setPanelMov(null); _prAbrirFicha(f); }}>Ver la ficha</button>
           {!pm.agendar && esInspeccionLugar(f) && planDevolverInspeccionHoja(f) && (
@@ -1171,9 +1356,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           {!pm.agendar && !insp && ini.inspector && rol === 'ADMIN' && (
             <button type="button" className="ph-enlace-osc" onClick={function () { setPanelMov(null); quitarAsignacion(f); }}>Quitar la asignación</button>
           )}
+          {!pm.agendar && rol === 'ADMIN' && planCancelarInspeccionHoja(f) && (
+            <button type="button" className="ph-enlace-osc ph-enlace-peligro" onClick={function () { setPanelMov(null); cancelarInspeccionHoja(f); }}>Cancelar la inspección</button>
+          )}
           <span className="sp"></span>
           <button type="button" className="btn-principal btn-chico" disabled={!listo} onClick={guardar}>
-            {pm.agendar ? 'Agendar' : 'Mover'}</button>
+            {pm.agendar ? 'Agendar' : movido ? 'Mover' : 'Guardar'}</button>
         </div>
         {insp && pm.hora && !horaLibre && <p className="ph-mov-aviso">Esa hora ya la tiene ocupada. Elige otra.</p>}
       </PopoverPR>
@@ -1201,6 +1389,32 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const pl = planQuitarAsignacionHoja(ff, vio);
     if (!pl) return;
     guardarFila(ff, { fecha: '', inspector: '', hora: '' }, pl, false, dirDe(ff) + ' volvió a «Por agendar». Guardado.');
+  }
+  // Cancelar una inspección (solo admin; antes solo en la Agenda): no se borra
+  // la fila, pasa a CANCELADO y sale de las listas.
+  async function cancelarInspeccionHoja(f) {
+    const ff = fresca(f);
+    const p = planCancelarInspeccionHoja(ff);
+    if (!p) return;
+    const v = valoresDe(ff);
+    const ok = await appConfirm('La inspección de ' + dirDe(ff) + ' (' + _prDiaCorto(v.fecha) + ' · ' + horaCortaInspeccion(v.hora) +
+      ', ' + nombrePila(v.inspector) + ') no se va a realizar. Sale de Programación y de las listas; en la base queda como cancelada.',
+      { titulo: 'Cancelar la inspección', btnOk: 'Cancelar inspección', btnCancel: 'Volver', peligro: true });
+    if (!ok) return;
+    setAviso({ texto: 'Cancelando la inspección de ' + dirDe(ff) + '…', fijo: true });
+    encolar(ff._idx, async function () {
+      try {
+        await enviar(p);
+        ponerOv(ff._idx, { estado: 'ok', cancelada: true, en: Date.now() });
+        setAviso({ texto: 'Inspección de ' + dirDe(ff) + ' cancelada.' });
+        invalidarCache('visitas');
+        cargar();
+      } catch (e) {
+        const conflicto = !!(e && e.respuesta && e.respuesta.conflicto);
+        setAviso({ texto: conflicto ? 'No se canceló: otra persona cambió la inspección. Ya ves lo que dejó.' : 'No se canceló: ' + ((e && e.message) || 'sin respuesta') + '.' });
+        if (conflicto) { invalidarCache('visitas'); cargar(); }
+      }
+    });
   }
   async function devolver(f) {
     const ff = fresca(f);
@@ -1720,7 +1934,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                           const o = ov[it.f._idx];
                           return (
                             <button type="button" key={i} className={'ph-tv' + (it.tipo === 'insp' ? ' insp' : '') + (it.estado === 'completada' ? ' comp' : '') + (mov ? ' mov' : '')}
-                              draggable={mov && !_prTactil() ? 'true' : undefined}
+                              data-fila={it.f._idx} draggable={mov && !_prTactil() ? 'true' : undefined}
                               aria-label={(it.tipo === 'insp' && it.hora ? horaCortaInspeccion(it.hora) + ', ' : '') + caso.direccion + (mov ? '. Enter para moverla' : '')}
                               aria-haspopup={mov ? 'dialog' : undefined}
                               onDragStart={function (e) { arrastreRef.current = it.f; try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', caso.direccion); } catch (er) { /* sin dataTransfer */ } }}
@@ -1778,9 +1992,17 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
       {menu && <MenuCeldaPR menu={menu} opciones={opcionesDe(menu)} onElegir={elegir} onCerrar={cerrarMenu} />}
       {panelMov && renderPanelMov()}
-      <div className={'ph-aviso' + (aviso ? ' on' : '')} role="status" aria-live="polite">
+      <div className={'ph-aviso' + (aviso ? ' on' : '') + (aviso && aviso.confirma ? ' conf' : '')} role="status" aria-live="polite">
         {aviso && <React.Fragment>
-          <span>{aviso.texto}</span>
+          {aviso.confirma ? (
+            <span className="ph-conf">
+              <b className="ph-conf-t">✓ {aviso.texto}</b>
+              <span className="ph-conf-f">{aviso.confirma.fecha} · {aviso.confirma.hora}</span>
+              <span>Inspector <b>{aviso.confirma.inspector}</b></span>
+              <span className="ph-conf-caso">{[aviso.confirma.radicado ? 'Radicado ' + aviso.confirma.radicado : '',
+                aviso.confirma.expediente ? 'Exp. ' + aviso.confirma.expediente : 'Sin expediente', aviso.confirma.direccion].filter(Boolean).join(' · ')}</span>
+            </span>
+          ) : <span>{aviso.texto}</span>}
           {aviso.deshacer && <button type="button" className="ph-enlace" title="Ctrl+Z" onClick={function () {
             const d = aviso.deshacer;
             pilaDeshacerRef.current = pilaDeshacerRef.current.filter(function (x) { return x !== d; });
@@ -1799,6 +2021,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 const _PR_HOJA_KEY = 'cu_programacion_hoja';
 function ProgramacionScreen({ usuario, onNavegar }) {
   const [hoja, setHojaSt] = useStatePR(function () {
+    // Una marca de otra pantalla (Inicio, ficha, Administración) es siempre de la hoja Visitas.
+    if (_prHayMarca()) return 'visitas';
     try { return sessionStorage.getItem(_PR_HOJA_KEY) === 'audiencias' ? 'audiencias' : 'visitas'; }
     catch (e) { return 'visitas'; }
   });
@@ -1806,6 +2030,13 @@ function ProgramacionScreen({ usuario, onNavegar }) {
     setHojaSt(h);
     try { sessionStorage.setItem(_PR_HOJA_KEY, h); } catch (e) { /* sin sessionStorage */ }
   }
+  // Con Programación abierta en la hoja Audiencias, una marca nueva cambia a
+  // Visitas (que la toma al montar). Si Visitas ya está abierta, la tomó ella.
+  useEffectPR(function () {
+    function ir() { if (_prHayMarca()) setHoja('visitas'); }
+    window.addEventListener('cu-prog-marca', ir);
+    return function () { window.removeEventListener('cu-prog-marca', ir); };
+  }, []);
   if (hoja === 'audiencias') {
     return <AudienciasScreen usuario={usuario} modo="hoja" onNavegar={onNavegar} onHoja={setHoja} />;
   }

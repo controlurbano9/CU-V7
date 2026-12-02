@@ -256,11 +256,12 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
 
   const abrirPanel = (id) => setAsignandoFila(asignandoFila === id ? null : id);
   // La inspección al lugar sin iniciar no se asigna ni se reasigna aquí: su
-  // día, hora e inspector se cambian en la Agenda, que revisa los
-  // cruces (2026-11-09). Asignar desde aquí movía su día sin mirar la hora.
+  // día, hora e inspector se cambian en Programación, que revisa la hora
+  // (2026-11-09; antes en la Agenda). Asignar desde aquí movía su día sin mirar la hora.
   const inspSinIniciar = esInspeccionLugar(f) && est !== 'INICIADO';
   const irAgendaInsp = () => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion',
-    { detail: { fecha: formatearFecha(f['FECHA ASIGNACION VISITA'] || ''), fila: f._idx } }));
+    { detail: { fecha: formatearFecha(f['FECHA ASIGNACION VISITA'] || ''), fila: f._idx,
+      radicado: String(f['RADICADO'] || '').trim() } }));
   // Reabrir: solo una completada y solo si el caso no tiene otra visita en
   // curso (dos iniciadas del mismo radicado no se distinguen en las listas).
   // Las filas V2 «COMPLETADA» también entran (estadoBuscarDe las pliega).
@@ -274,7 +275,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
       <div className="bq-seg">
         <span className="bq-gestion-tit" aria-hidden="true">Gestión</span>
         {inspSinIniciar && (est === 'PENDIENTE' || est === 'ASIGNADO') && (
-          <button type="button" className="vc-btn" onClick={irAgendaInsp}>Cambiar en la Agenda</button>
+          <button type="button" className="vc-btn" onClick={irAgendaInsp}>Cambiar en Programación</button>
         )}
         {est === 'PENDIENTE' && !inspSinIniciar && (
           <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>

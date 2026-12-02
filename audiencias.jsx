@@ -455,7 +455,10 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
     try {
       const r = await gasPost(pl.payload);
       const x = (r && r.resultados || [])[0] || {};
-      if (!x.ok) throw new Error(x.error || 'No se pudo programar la inspección.');
+      // El conflicto trae del backend «Recarga la Agenda…» (se corrige en el
+      // próximo despliegue); aquí va el texto de esta hoja.
+      if (!x.ok) throw new Error(x.conflicto ? 'Otra persona cambió esta inspección mientras la programabas. Cierra y vuelve a abrir para ver cómo quedó.'
+        : (x.error || 'No se pudo programar la inspección.'));
       const info = { fecha: fecha, hora: hora, inspector: inspector };
       setHecho(info);
       onListo(info);
@@ -2567,6 +2570,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           hoyTxt={hoyTxt} sustanciadores={sustanciadores} completadas={completadas}
           pegadas={(excel && excel.pegadas) || {}} copiadasLocal={copiadasLocal} pendientes={pendientes}
           ocupado={ocupado} sinConexion={sinConexion} clicableCita={clicableCita} onAbrirCita={abrirCita}
+          decreto={decretoDe}
           onCopiarFila={copiarFilaExcel} copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar}
           onConfirmarApartar={confirmarApartar} onNovedades={function () { setHoja({ t: 'novedades' }); }}
           onNavegar={onNavegar || function () {}} onHoja={onHoja}

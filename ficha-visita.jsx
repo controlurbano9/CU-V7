@@ -75,8 +75,8 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   const terminada = completa || cerrada;
   const empezada = est === 'INICIADO' || terminada;
   const esAdmin = usuario && usuario.rol === 'ADMIN';
-  // «Ver en la Agenda» de la inspección al lugar: admin y supervisores, que la
-  // programan en la Agenda (2026-11-03).
+  // «Ver en Programación» de la inspección al lugar: admin y supervisores, que
+  // la programan allí (antes en la Agenda; 2026-12-02).
   const veAgendaInsp = !!usuario && veTodasLasVisitas(usuario.rol);
   const tono = cerrada ? { cls: '', label: motivoCierreBuscar(f) } : (_ESTADO_PANEL_MV[est] || { cls: '', label: est || '—' });
   const dir = f['DIRECCION INFRACCION'] || f['DIRECCION'] || 'Sin dirección';
@@ -249,7 +249,8 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
                   {f['NOTA_DILIGENCIA'] && <div className="l">{f['NOTA_DILIGENCIA']}</div>}
                   {veAgendaInsp && (
                     <button type="button" className="fv-agenda-link" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion',
-                      { detail: { fecha: formatearFecha(f['FECHA ASIGNACION VISITA'] || ''), fila: f._idx } }))}>Ver en la Agenda</button>
+                      { detail: { fecha: formatearFecha(f['FECHA ASIGNACION VISITA'] || ''), fila: f._idx,
+                        radicado: String(f['RADICADO'] || '').trim() } }))}>Ver en Programación</button>
                   )}
                 </div>
               )}

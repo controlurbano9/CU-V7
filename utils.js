@@ -6221,6 +6221,30 @@ function faltantesAudiencia(fila) {
   return out;
 }
 
+// Los grupos de agendaAudienciasDias aplanados en renglones de la hoja, con el
+// orden de la tabla (día, hora, sustanciador). Es el mapeo que hacía
+// filasHojaAudiencias en su bucle; lo usan esa función y las próximas de
+// todasHojaAudiencias, para que el renglón sea el mismo en las dos.
+function _renglonesHojaAudiencias(grupos) {
+  var out = [];
+  (grupos || []).forEach(function (g) {
+    (g.citas || []).forEach(function (r) {
+      out.push({
+        fecha: g.fecha, hora: String(r.hora || ''), minutos: r.minutos == null ? null : r.minutos,
+        tipo: r.fuente === 'inspeccion' ? 'inspeccion' : 'cita',
+        sustanciador: r.sustanciador || '', citado: r.citado || '', caso: r.caso || {},
+        direccion: r.direccion || '', inspector: r.inspector || '',
+        cupo: r.fuente === 'bloque' ? r.cupo : null, fila: r.fila || null, nota: r.nota || ''
+      });
+    });
+  });
+  var porMin = function (r) { return r.minutos == null ? 24 * 60 : r.minutos; };
+  return out.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) {
+    return (parsearFecha(a.r.fecha) - parsearFecha(b.r.fecha)) || porMin(a.r) - porMin(b.r) ||
+      String(a.r.sustanciador).localeCompare(String(b.r.sustanciador)) || a.i - b.i;
+  }).map(function (x) { return x.r; });
+}
+
 // Renglones de la hoja Audiencias para los días `dias` ('DD/MM/YYYY').
 //   opts.sustanciador → norm del sustanciador (vista «Mías» de la sustanciadora)
 //   opts.q            → búsqueda (la misma de la Agenda y la Lista)
@@ -6238,19 +6262,8 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
   var out = [];
   var sus = opts.sustanciador || '';
   if (!opts.soloLibres) {
-    agendaAudienciasDias(filas, cupos, dias[0], { sustanciador: sus, q: opts.q || '', inspecciones: true })
-      .forEach(function (g) {
-        if (!enDias[g.fecha]) return;
-        g.citas.forEach(function (r) {
-          var tipo = r.fuente === 'inspeccion' ? 'inspeccion' : 'cita';
-          out.push({
-            fecha: g.fecha, hora: String(r.hora || ''), minutos: r.minutos == null ? null : r.minutos, tipo: tipo,
-            sustanciador: r.sustanciador || '', citado: r.citado || '', caso: r.caso || {},
-            direccion: r.direccion || '', inspector: r.inspector || '',
-            cupo: r.fuente === 'bloque' ? r.cupo : null, fila: r.fila || null, nota: r.nota || ''
-          });
-        });
-      });
+    _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0], { sustanciador: sus, q: opts.q || '', inspecciones: true }))
+      .forEach(function (r) { if (enDias[r.fecha]) out.push(r); });
   }
   if (opts.conCupos || opts.soloLibres) {
     var q = String(opts.q || '').trim();
@@ -6275,6 +6288,37 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
     return (parsearFecha(a.r.fecha) - parsearFecha(b.r.fecha)) || porMin(a.r) - porMin(b.r) ||
       String(a.r.sustanciador).localeCompare(String(b.r.sustanciador)) || a.i - b.i;
   }).map(function (x) { return x.r; });
+}
+
+// La vista «Todas» de la hoja Audiencias (H5): lo de hoy en adelante arriba y
+// las citas pasadas debajo y plegadas, para que el buscador alcance también
+// una de hace dos meses (la Lista de Audiencias vieja buscaba así).
+//   opts.sustanciador, opts.q → como en filasHojaAudiencias
+// Próximas: la agenda desde hoy (citas e inspecciones), aplanada con el mismo
+// mapeo de filasHojaAudiencias. Pasadas: solo citas del bloque, con las mismas
+// reglas de la Lista vieja (filtrarListaAudiencias + partirListaAudiencias) —
+// las citas anotadas a mano en visitas viejas no salen aquí, como tampoco
+// salían allí.
+function todasHojaAudiencias(filas, cupos, hoyTxt, opts) {
+  opts = opts || {};
+  var sus = opts.sustanciador || '';
+  var proximas = _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, hoyTxt,
+    { sustanciador: sus, q: opts.q || '', inspecciones: true }));
+  var pasadas = partirListaAudiencias(filtrarListaAudiencias(cupos, {
+    q: opts.q || '', incluirPasadas: true, hoy: hoyTxt, sustanciador: sus
+  }), hoyTxt).pasadas.map(function (c) {
+    // El cupo pasado como renglón de la hoja: como el de fuente 'bloque' de
+    // audienciasDelDia. `fila` puede quedar null: TablaHojaAU la busca con
+    // _prFilaDe.
+    return {
+      fecha: formatearFecha(c.fecha), hora: String(c.hora || ''), minutos: horaAudienciasMin(c.hora),
+      tipo: 'cita', sustanciador: c.sustanciador || '', citado: c.citado || '',
+      caso: { radicado: c.radicado, ordenPolicia: c.ordenPolicia, expediente: c.expediente },
+      direccion: c.direccion || '', inspector: c.reservadoPor || '',
+      cupo: c, fila: null, nota: ''
+    };
+  });
+  return { proximas: proximas, pasadas: pasadas };
 }
 
 // La semana como cuadrícula: para cada día, las horas con algo (citas, cupos e
@@ -6366,7 +6410,9 @@ function celdasFilaExcel(filaTSV) {
 
 // La frase de arriba de la hoja: cómo va el día y qué falta en el Excel.
 //   n.hoy, n.porCopiar, n.porApartar (números); n.mias (vista de la
-//   sustanciadora); n.esAdmin (el Excel solo es suyo).
+//   sustanciadora); n.esAdmin (el Excel solo es suyo); n.cuposHasta
+//   ('DD/MM/YYYY' del último cupo cuando quedan menos de 30 días hábiles —
+//   el aviso del riel de Audiencias, que aquí solo ve el admin).
 function fraseHojaAudiencias(n) {
   var pl = function (k, uno, muchos) { return k + ' ' + (k === 1 ? uno : muchos); };
   var hoy = n.hoy ? (n.mias ? 'Hoy tienes ' : 'Hoy hay ') + pl(n.hoy, 'audiencia', 'audiencias') + '.'
@@ -6375,7 +6421,8 @@ function fraseHojaAudiencias(n) {
   var excel = [];
   if (n.porCopiar) excel.push(pl(n.porCopiar, 'citación por copiar', 'citaciones por copiar'));
   if (n.porApartar) excel.push(pl(n.porApartar, 'cupo por apartar', 'cupos por apartar'));
-  return hoy + (excel.length ? ' Para el Excel: ' + excel.join(' y ') + '.' : ' El Excel está al día.');
+  return hoy + (excel.length ? ' Para el Excel: ' + excel.join(' y ') + '.' : ' El Excel está al día.') +
+    (n.cuposHasta ? ' Hay cupos solo hasta el ' + n.cuposHasta + ': hay que apartar más en el Excel.' : '');
 }
 
 // ── Programación · hoja Visitas (2026-12-01, paso 2 de la propuesta D) ───
@@ -6621,12 +6668,13 @@ function planGuardadoHoja(f, cambio, datos, rol) {
     return {
       payload: { accion: 'programarInspecciones', items: [{ modo: plan.modo, fila: plan.fila,
         radicadoConocido: plan.radicado || rad, inspector: cambio.inspector, fecha: cambio.fecha,
-        hora: cambio.hora, expediente: '', programadaConocida: pc }] },
+        hora: cambio.hora, expediente: _expedienteCambio(cambio), programadaConocida: pc }] },
       deshacer: null
     };
   }
   var payload = { accion: 'asignarRadicado', fila: f._idx, inspector: cambio.inspector,
-    fechaAsignacion: cambio.fecha, radicadoConocido: rad, idVisita: idv, conocido: vio };
+    fechaAsignacion: cambio.fecha, radicadoConocido: rad, idVisita: idv, conocido: vio,
+    expediente: _expedienteCambio(cambio) };
   var queda = { estado: 'ASIGNADO', visitador: cambio.inspector, fecha: cambio.fecha };
   var antes = _normEstadoVisitaBD(vio.estado);
   var deshacer = (antes === 'ASIGNADO' || antes === 'ASIGNADA') && vio.visitador && vio.fecha
@@ -6658,6 +6706,7 @@ function planQuitarAsignacionHoja(f, vio) {
 // pantalla sigue mostrando lo guardado: un refresco con la copia de antes no
 // debe hacer que la fila «vuelva» a verse como estaba.
 function filaRefleja(f, cambio) {
+  if (cambio && cambio.cancelada) return !f || _normEstadoVisitaBD(f['ESTADO VISITA'] || '') === 'CANCELADO';
   if (!f || !cambio) return false;
   var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
   var asignada = e === 'ASIGNADO' || e === 'ASIGNADA';
@@ -6679,6 +6728,7 @@ function aplicarCambiosHoja(datos, ov) {
   if (!hay) return datos || [];
   return (datos || []).map(function (f) {
     var o = f && ov[f._idx];
+    if (o && o.cancelada && (o.estado === 'guardando' || o.estado === 'ok')) return null;
     if (!o || (o.estado !== 'guardando' && o.estado !== 'ok') || o.fecha === undefined) return f;
     var c = Object.assign({}, f);
     if (!o.inspector) {
@@ -6691,7 +6741,7 @@ function aplicarCambiosHoja(datos, ov) {
     c['FECHA ASIGNACION VISITA'] = o.fecha;
     if (o.hora && esInspeccionHoja(f)) { c.HORA_PROGRAMADA = o.hora; if (!esInspeccionLugar(f)) c.DILIGENCIA = 'INSPECCIÓN AL LUGAR'; }
     return c;
-  });
+  }).filter(Boolean);
 }
 
 // Vista «Todas» de la hoja Visitas: lo programado de `desde` en adelante, en
@@ -6715,6 +6765,27 @@ function filasProgramadasDesdeHoja(datos, desde) {
   return out.sort(function (a, b) {
     return a._t - b._t || (horaAudienciasMin(a.hora) || 0) - (horaAudienciasMin(b.hora) || 0);
   });
+}
+
+// Expediente que acompaña un guardado (panel «Agendar / Mover», 2026-12-02):
+// solo números, hasta 6; vacío no borra el que ya tenga (el backend lo ignora).
+function _expedienteCambio(cambio) {
+  var e = String((cambio && cambio.expediente) || '').replace(/\D+/g, '').slice(0, 6);
+  return e;
+}
+
+// Cancelar una inspección al lugar programada (Programación, 2026-12-02; antes
+// solo la Agenda). Misma acción y control que la Agenda: `cancelarInspeccion`
+// con la fecha y hora que se vieron. → pedido o null si no es una inspección viva.
+function planCancelarInspeccionHoja(f) {
+  if (!f || !esInspeccionLugar(f)) return null;
+  var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+  if (e !== 'ASIGNADO' && e !== 'ASIGNADA' && !_PENDIENTE_BUSCAR[e]) return null;
+  var d = parsearFecha(f['FECHA ASIGNACION VISITA'] || '');
+  var hora = horaProgramadaDe(f);
+  var fecha = d ? formatearFecha(d) : String(f['FECHA ASIGNACION VISITA'] || '').trim();
+  return { accion: 'cancelarInspeccion', fila: f._idx, radicadoConocido: String(f['RADICADO'] || '').trim(),
+    idVisita: String(f['ID_VISITA'] || ''), programadaConocida: (hora ? fecha + ' ' + hora : fecha).trim() };
 }
 
 // Pedido para devolver una inspección programada a «Por programar» (backend @174).
@@ -8604,6 +8675,7 @@ var _cuUtilsExports = {
   COLUMNAS_EXCEL_AUDIENCIAS: COLUMNAS_EXCEL_AUDIENCIAS,
   celdasFilaExcel: celdasFilaExcel,
   fraseHojaAudiencias: fraseHojaAudiencias,
+  todasHojaAudiencias: todasHojaAudiencias,
   diaPlanHoja: diaPlanHoja,
   diaDeComunaHoja: diaDeComunaHoja,
   filasPorAgendarHoja: filasPorAgendarHoja,
@@ -8614,7 +8686,7 @@ var _cuUtilsExports = {
   bloqueoEdicionHoja: bloqueoEdicionHoja,
   faltaGuardadoHoja: faltaGuardadoHoja,
   planGuardadoHoja: planGuardadoHoja,
-  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, casoHoja: casoHoja, filaRefleja: filaRefleja,
+  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, planCancelarInspeccionHoja: planCancelarInspeccionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, casoHoja: casoHoja, filaRefleja: filaRefleja,
   opcionesFechaHoja: opcionesFechaHoja,
   horasOcupadasHoja: horasOcupadasHoja,
   CONTRAVENCION_GRUPOS: CONTRAVENCION_GRUPOS,

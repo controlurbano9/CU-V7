@@ -6819,6 +6819,16 @@ button.au-ped-r { cursor: pointer; }
 .ph-aviso-x { display: inline-flex; border: 0; background: none; color: #fff; opacity: .7; padding: 8px; cursor: pointer; border-radius: var(--r-ctl); }
 .ph-aviso-x:hover { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .ph-aviso { transition: none; } }
+/* Confirmación de una inspección programada: varios renglones, se queda hasta cerrarla. */
+/* max-content: anclado en left 50 %, el ancho «justo» se quedaba en la mitad de la pantalla
+   (188 px a 375); el max-width de .ph-aviso lo limita al ancho disponible. */
+.ph-aviso.conf { align-items: flex-start; width: max-content; }
+.ph-conf { flex: 1; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.ph-conf-t { font-family: var(--font-cond); font-size: var(--fs-2); }
+.ph-conf-f { font-weight: 700; }
+.ph-conf-caso { opacity: .8; font-size: 13px; }
+/* La tarjeta que pidió la ficha, cuando quien mira no la puede mover: se resalta un momento. */
+.ph-tv.ph-tv-marca { box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 3px var(--valla); background: var(--valla-bg); }
 @media (max-width: 899px) {
   .ph-aviso { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
@@ -7023,3 +7033,17 @@ button.au-ped-r { cursor: pointer; }
   .ph-tabla.ph-ed td.pc-dir { min-width: 170px; }
   .ph-tabla.ph-ed td.pc-est { max-width: 190px; white-space: normal; }
 }
+.ph-mov-exp input { width: 140px; height: 36px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 0 10px; font: inherit; background: var(--surface); }
+@media (max-width: 899px), (pointer: coarse) { .ph-mov-exp input { height: 44px; } }
+
+/* ── Programación · hoja Audiencias: documentos en la fila (H4) y las
+   pasadas de «Todas» (H5), 2026-12-02 ── */
+/* PQR · Acta · Informe · Orden en la celda Documentos (la sustanciadora con
+   «Mías»): juntos y sin partirse; los enlaces son los .au-hoy-doc de
+   «Hoy ante ti», con su toque de 44 px en el celular. */
+.ph-tabla .ph-docs { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* «Pasadas», el título corto de la segunda tabla de «Todas»: 13 px, gris y
+   sin caja — solo nombra la tabla, no compite con el título de la pantalla. */
+h2.ph-sub.ph-pasadas { margin: 14px 0 4px; font-family: var(--font-sans); font-weight: 600; font-size: 13px; color: var(--ink-3); }
+/* La fecha de la tabla no se parte («Lun 05/04/2027» en «Todas»). */
+.ph-tabla td.ph-fecha { white-space: nowrap; }

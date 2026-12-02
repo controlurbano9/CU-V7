@@ -10,7 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  diasSemanaHoja, faltantesAudiencia, filasHojaAudiencias, semanaHojaAudiencias,
+  diasSemanaHoja, faltantesAudiencia, filasHojaAudiencias, semanaHojaAudiencias, todasHojaAudiencias,
   COLUMNAS_EXCEL_AUDIENCIAS, celdasFilaExcel, fraseHojaAudiencias
 } = require('../utils.js');
 
@@ -153,4 +153,70 @@ test('festivos entre semana: ni «del despacho» ni «sin cupos cargados»', () 
   assert.equal(dia('09/12/2026').festivo, false);
   const sem = semanaHojaAudiencias([], [], diasSemanaHoja(new Date(2026, 11, 7)));
   assert.equal(sem.dias.find(d => d.fecha === '08/12/2026').festivo, true);
+});
+
+// «Todas» (H5): de hoy en adelante arriba, las pasadas de la Lista vieja
+// debajo. Hoy = miércoles 07/04/2027 (SEMANA empieza el lunes 05/04).
+test('todasHojaAudiencias: próximas ascendentes y pasadas de la más reciente a la más vieja', () => {
+  const cupos = [
+    cupo({ idCupo: 'v', fecha: '05/04/2027' }),                                          // pasada vieja
+    cupo({ idCupo: 's', fecha: '06/04/2027', hora: '9:00AM', radicado: '20272041231' }), // pasada reciente
+    cupo({ idCupo: 'r', fecha: '06/04/2027', hora: '2:00PM', sustanciador: 'VICTOR QUIROZ', radicado: '20272041230' }),
+    cupo({ idCupo: 'p', fecha: '08/04/2027', citado: 'Ana Torres' }),
+    cupo({ idCupo: 'q', fecha: '09/04/2027', hora: '2:00PM', citado: 'Luis Gómez', radicado: '20272041232' })
+  ];
+  const t = todasHojaAudiencias([], cupos, '07/04/2027');
+  assert.deepEqual(t.proximas.map(r => r.fecha + ' ' + r.tipo), ['08/04/2027 cita', '09/04/2027 cita']);
+  assert.deepEqual(t.pasadas.map(r => r.cupo.idCupo), ['s', 'r', 'v'], 'reciente primero; dentro del día, por hora');
+  // el renglón de una pasada tiene la misma forma que el de filasHojaAudiencias
+  const deHoy = filasHojaAudiencias([], [cupos[3]], ['08/04/2027'])[0];
+  assert.deepEqual(Object.keys(t.pasadas[0]).sort(), Object.keys(deHoy).sort());
+  assert.equal(t.pasadas[0].tipo, 'cita');
+  assert.equal(t.pasadas[0].fila, null, 'TablaHojaAU la busca con _prFilaDe');
+  assert.equal(t.pasadas[0].citado, 'Carlos Ramírez');
+});
+
+test('todasHojaAudiencias: la búsqueda alcanza una cita pasada', () => {
+  const cupos = [
+    cupo({ idCupo: 'v', fecha: '05/04/2027' }), // pasada: Carlos Ramírez
+    cupo({ idCupo: 'p', fecha: '08/04/2027', citado: 'Ana Torres' })
+  ];
+  const t = todasHojaAudiencias([], cupos, '07/04/2027', { q: 'Ramirez' });
+  assert.deepEqual(t.proximas, []);
+  assert.deepEqual(t.pasadas.map(r => r.cupo.idCupo), ['v']);
+});
+
+test('todasHojaAudiencias: el filtro de sustanciador se aplica a las dos partes', () => {
+  const cupos = [
+    cupo({ idCupo: 'v', fecha: '05/04/2027' }), // pasada de Patricia
+    cupo({ idCupo: 'r', fecha: '06/04/2027', sustanciador: 'VICTOR QUIROZ', radicado: '20272041230' }),
+    cupo({ idCupo: 'p', fecha: '08/04/2027' }), // próxima de Patricia
+    cupo({ idCupo: 'q', fecha: '09/04/2027', hora: '2:00PM', sustanciador: 'VICTOR QUIROZ', radicado: '20272041231' })
+  ];
+  const t = todasHojaAudiencias([], cupos, '07/04/2027', { sustanciador: 'PATRICIA LOPEZ' });
+  assert.deepEqual(t.proximas.map(r => r.cupo.idCupo), ['p']);
+  assert.deepEqual(t.pasadas.map(r => r.cupo.idCupo), ['v']);
+});
+
+test('todasHojaAudiencias: una inspección al lugar de mañana sale en próximas', () => {
+  const insp = visita({ 'FECHA CITACION': '', DILIGENCIA: 'Inspección al lugar',
+    'FECHA ASIGNACION VISITA': '08/04/2027', HORA_PROGRAMADA: '9:00AM' });
+  const t = todasHojaAudiencias([insp], [], '07/04/2027');
+  const fila = t.proximas.find(r => r.tipo === 'inspeccion');
+  assert.ok(fila, 'la inspección sale en próximas');
+  assert.equal(fila.fecha, '08/04/2027');
+  assert.equal(fila.hora, '9:00AM');
+  assert.equal(fila.fila, insp);
+  assert.deepEqual(t.pasadas, []);
+});
+
+test('fraseHojaAudiencias: «Hay cupos solo hasta el …», solo para el admin', () => {
+  assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: true, cuposHasta: '15/01/2027' }),
+    'Hoy hay 2 audiencias. El Excel está al día. Hay cupos solo hasta el 15/01/2027: hay que apartar más en el Excel.');
+  assert.equal(fraseHojaAudiencias({ hoy: 1, porCopiar: 2, esAdmin: true, cuposHasta: '15/01/2027' }),
+    'Hoy hay 1 audiencia. Para el Excel: 2 citaciones por copiar. Hay cupos solo hasta el 15/01/2027: hay que apartar más en el Excel.');
+  // sin cuposHasta la frase queda igual que hoy
+  assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: true }), 'Hoy hay 2 audiencias. El Excel está al día.');
+  // y quien no es admin no ve el aviso, aunque venga la fecha
+  assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: false, cuposHasta: '15/01/2027' }), 'Hoy hay 2 audiencias.');
 });

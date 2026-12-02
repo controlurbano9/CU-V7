@@ -307,7 +307,7 @@ function SemanaCard({ f, movil, onAbrir, n, arrastrable, ordenable, onDragStart,
   const [ocupada, setOcupada] = useStateSV(false);
   const e = normalizarEstado(f['ESTADO VISITA'] || f[13] || '');
   // La inspección al lugar sin iniciar no se reasigna aquí: día, hora e
-  // inspector se cambian en la Agenda (asignarVisitaAdmin la rechaza; antes
+  // inspector se cambian en Programación (asignarVisitaAdmin la rechaza; antes
   // el panel se abría y después avisaba que no).
   const puedeReasignar = !!onReasignar && (e === 'ASIGNADO' || e === 'INICIADO') &&
     !(esInspeccionLugar(f) && e !== 'INICIADO') &&
@@ -683,10 +683,10 @@ function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, 
           <div key={i} className={'sv-col' + (i === hoyIdx ? ' hoy' : '')}
             onDragOver={(e) => { if (arrastre != null) e.preventDefault(); }}
             onDrop={(e) => { e.preventDefault(); soltar(d, porDia[i], null); }}>
-            {/* Con onAbrirDia (admin) la cabecera abre la Agenda en ese día. */}
+            {/* Con onAbrirDia la cabecera abre Programación planeando ese día. */}
             {onAbrirDia ? (
               <button type="button" className={'sv-col-head' + (i === hoyIdx ? ' hoy' : '')}
-                aria-label={'Abrir la agenda del ' + SV_ROTULOS[i] + ' ' + d.getDate()}
+                aria-label={'Planear el ' + SV_ROTULOS[i] + ' ' + d.getDate() + ' en Programación'}
                 onClick={() => onAbrirDia(d)}>
                 {SV_ROTULOS[i]} {d.getDate()}{i === hoyIdx && <span className="sv-pill-hoy">hoy</span>}
                 {porDia[i].length > 0 && <span className="sv-col-n">{porDia[i].length}</span>}

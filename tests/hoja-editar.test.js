@@ -262,3 +262,34 @@ test('casoHoja: una cita sin fila usa lo que trae', () => {
   assert.equal(casoHoja(null, { ordenPolicia: '2027-09-031' }).arriba, 'Orden 2027-09-031');
   assert.equal(casoHoja(null, {}).arriba, '');
 });
+
+// ── Fase 1 para retirar la Agenda: expediente al agendar y cancelar inspección (2026-12-02) ──
+const { planCancelarInspeccionHoja } = require('../utils.js');
+
+test('el guardado lleva el expediente (solo números; vacío no borra)', () => {
+  const p = planGuardadoHoja(V(), { fecha: '03/12/2026', inspector: MH, expediente: ' 22-43x ' }, [], 'ADMIN');
+  assert.equal(p.payload.expediente, '2243');
+  assert.equal(planGuardadoHoja(V(), { fecha: '03/12/2026', inspector: MH }, [], 'ADMIN').payload.expediente, '');
+  const comp = V({ 'ESTADO VISITA': 'COMPLETADO', 'VISITADOR(ES)': MH, INSPECCION_DECRETADA: '01/12/2026 · X' });
+  const pi = planGuardadoHoja(comp, { fecha: '07/12/2026', inspector: MH, hora: '9:00AM', expediente: '2312' }, [comp], 'ADMIN');
+  assert.equal(pi.payload.items[0].expediente, '2312');
+});
+
+test('cancelar inspección: pedido con lo que se vio; solo inspecciones vivas', () => {
+  const ins = V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, DILIGENCIA: 'INSPECCIÓN AL LUGAR',
+    'FECHA ASIGNACION VISITA': '7/12/2026', HORA_PROGRAMADA: '9:00AM', ID_VISITA: 'V-10' });
+  const p = planCancelarInspeccionHoja(ins);
+  assert.equal(p.accion, 'cancelarInspeccion');
+  assert.equal(p.programadaConocida, '07/12/2026 9:00AM');
+  assert.equal(p.radicadoConocido, '20261000010');
+  assert.equal(planCancelarInspeccionHoja(V()), null, 'una visita no se cancela así');
+  assert.equal(planCancelarInspeccionHoja(Object.assign({}, ins, { 'ESTADO VISITA': 'INICIADO' })), null);
+});
+
+test('la cancelada sale de la Semana hasta que el refresco la confirma', () => {
+  const ins = V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, DILIGENCIA: 'INSPECCIÓN AL LUGAR' });
+  assert.equal(aplicarCambiosHoja([ins], { 10: { estado: 'ok', cancelada: true } }).length, 0);
+  assert.equal(filaRefleja(ins, { cancelada: true }), false);
+  assert.equal(filaRefleja(Object.assign({}, ins, { 'ESTADO VISITA': 'CANCELADO' }), { cancelada: true }), true);
+  assert.equal(filaRefleja(undefined, { cancelada: true }), true);
+});

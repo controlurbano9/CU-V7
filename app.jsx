@@ -501,18 +501,20 @@ function AppV6() {
     return () => window.removeEventListener('resize', onR);
   }, []);
 
-  // «Ver en la Agenda» (ficha de una inspección al lugar): la ficha deja la
-  // marca de semana y fila y pide ir a la Agenda, que abre en Inspecciones.
+  // «Ver en Programación» / «Cambiar en Programación» (ficha y gestión de una
+  // inspección al lugar): dejan la marca con la fecha y la fila y piden ir a
+  // Programación › Visitas, que abre la Semana de esa fecha con el panel
+  // «Mover» de la inspección (antes iba a la Agenda; 2026-12-02).
   const navegarRefApp = useRefApp(null);
   navegarRefApp.current = navegar;
   useEffectApp(() => {
     const ir = (e) => {
-      try { sessionStorage.setItem('cu_agenda_inspeccion', JSON.stringify(e.detail || {})); } catch (err) {}
+      try { sessionStorage.setItem('cu_prog_inspeccion', JSON.stringify(e.detail || {})); } catch (err) {}
       if (window.cerrarVisitaDetail) window.cerrarVisitaDetail();
-      navegarRefApp.current('agenda');
-      // Con la Agenda ya abierta navegar no hace nada: la Agenda toma la marca
+      navegarRefApp.current('programacion');
+      // Con Programación ya abierta navegar no hace nada: la hoja toma la marca
       // con este aviso (si no está montada, la lee al montar).
-      window.dispatchEvent(new Event('cu-agenda-inspeccion-marca'));
+      window.dispatchEvent(new Event('cu-prog-marca'));
     };
     window.addEventListener('cu-ir-agenda-inspeccion', ir);
     return () => window.removeEventListener('cu-ir-agenda-inspeccion', ir);
@@ -980,9 +982,9 @@ function AppV6() {
           {pantalla === 'consulta-norma' && <ConsultaNormaScreen />}
           {pantalla === 'admin' && <AdminScreen usuario={usuario} onNavegar={navegar}
             onAbrirReglasAgenda={() => {
-              // La Agenda abre ⚙ Reglas al montar si encuentra esta marca.
-              try { sessionStorage.setItem('cu_agenda_abrir_reglas', '1'); } catch (e) {}
-              navegar('agenda');
+              // Programación › Visitas abre ⚙ Reglas al montar si encuentra esta marca.
+              try { sessionStorage.setItem('cu_prog_abrir_reglas', '1'); } catch (e) {}
+              navegar('programacion');
             }} />}
         </div>
 
