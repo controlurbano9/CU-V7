@@ -1,0 +1,146 @@
+// ═══════════════════════════════════════════════════════════════
+// tests/hoja-editar.test.js — editar en la hoja Visitas (paso 3 de la
+// propuesta D, 2026-12-01): la fila es lo que se guarda, cada guardado lleva
+// lo que se vio de la fila (`conocido`) y «Deshacer» es la acción inversa con
+// el mismo control.
+//
+// Ejecutar: npm test
+// ═══════════════════════════════════════════════════════════════
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { conocidoDeFila, esInspeccionHoja, bloqueoEdicionHoja, faltaGuardadoHoja, planGuardadoHoja,
+  planDevolverInspeccionHoja, opcionesFechaHoja, horasOcupadasHoja } = require('../utils.js');
+
+const AH = 'ALEJANDRO HERNANDEZ', MH = 'MAURICIO HERRERA';
+const V = o => Object.assign({ _idx: 10, RADICADO: '20261000010', ID_VISITA: 'V-10', 'ESTADO VISITA': 'PENDIENTE',
+  COMUNA: '8', 'DIRECCION INFRACCION': 'CR 52 # 47-15' }, o);
+
+test('conocido: lo que se vio de la fila, con la fecha en DD/MM/YYYY', () => {
+  assert.deepEqual(conocidoDeFila(V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, 'FECHA ASIGNACION VISITA': '2/12/2026' })),
+    { estado: 'ASIGNADO', visitador: MH, fecha: '02/12/2026' });
+  assert.deepEqual(conocidoDeFila(V()), { estado: 'PENDIENTE', visitador: '', fecha: '' });
+});
+
+test('quién edita: visitas solo el admin; inspecciones admin y supervisor; nada iniciado', () => {
+  assert.equal(bloqueoEdicionHoja(V(), 'ADMIN'), '');
+  assert.match(bloqueoEdicionHoja(V(), 'SUPERVISOR'), /Solo el admin/);
+  const insp = V({ INSPECCION_DECRETADA: '25/11/2026 · PATRICIA LOPEZ', 'ESTADO VISITA': 'COMPLETADO' });
+  assert.equal(esInspeccionHoja(insp), true);
+  assert.equal(bloqueoEdicionHoja(insp, 'ADMIN'), '', 'decretada sobre una visita completada: se programa');
+  assert.match(bloqueoEdicionHoja(insp, 'INSPECTOR'), /Solo admin y supervisores/);
+  assert.match(bloqueoEdicionHoja(V({ 'ESTADO VISITA': 'COMPLETADO' }), 'ADMIN'), /completada/);
+  const progr = V({ DILIGENCIA: 'INSPECCIÓN AL LUGAR', 'ESTADO VISITA': 'ASIGNADO' });
+  assert.equal(bloqueoEdicionHoja(progr, 'SUPERVISOR'), '');
+  assert.match(bloqueoEdicionHoja(V({ 'ESTADO VISITA': 'INICIADO' }), 'ADMIN'), /iniciada/);
+});
+
+test('lo que falta: fecha, inspector y, en una inspección, la hora', () => {
+  assert.equal(faltaGuardadoHoja(V(), {}), 'fecha');
+  assert.equal(faltaGuardadoHoja(V(), { fecha: '02/12/2026' }), 'inspector');
+  assert.equal(faltaGuardadoHoja(V(), { fecha: '02/12/2026', inspector: MH }), '');
+  assert.equal(faltaGuardadoHoja(V({ DILIGENCIA: 'INSPECCION AL LUGAR' }), { fecha: '02/12/2026', inspector: MH }), 'hora');
+});
+
+test('asignar una pendiente: asignarRadicado con conocido; deshacer = desasignar con lo que quedó', () => {
+  const p = planGuardadoHoja(V(), { fecha: '02/12/2026', inspector: MH }, [], 'ADMIN');
+  assert.equal(p.payload.accion, 'asignarRadicado');
+  assert.equal(p.payload.fechaAsignacion, '02/12/2026');
+  assert.equal(p.payload.idVisita, 'V-10');
+  assert.deepEqual(p.payload.conocido, { estado: 'PENDIENTE', visitador: '', fecha: '' });
+  assert.equal(p.deshacer.accion, 'desasignarRadicado');
+  assert.deepEqual(p.deshacer.conocido, { estado: 'ASIGNADO', visitador: MH, fecha: '02/12/2026' });
+});
+
+test('mover una asignada: deshacer vuelve a la asignación anterior', () => {
+  const f = V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH, 'FECHA ASIGNACION VISITA': '01/12/2026' });
+  const p = planGuardadoHoja(f, { fecha: '03/12/2026', inspector: MH }, [], 'ADMIN');
+  assert.deepEqual(p.payload.conocido, { estado: 'ASIGNADO', visitador: AH, fecha: '01/12/2026' });
+  assert.equal(p.deshacer.accion, 'asignarRadicado');
+  assert.equal(p.deshacer.inspector, AH);
+  assert.equal(p.deshacer.fechaAsignacion, '01/12/2026');
+  assert.deepEqual(p.deshacer.conocido, { estado: 'ASIGNADO', visitador: MH, fecha: '03/12/2026' });
+});
+
+test('sin datos completos o sin permiso no hay pedido', () => {
+  assert.deepEqual(planGuardadoHoja(V(), { fecha: '02/12/2026' }, [], 'ADMIN'), { falta: 'inspector' });
+  assert.ok(planGuardadoHoja(V(), { fecha: '02/12/2026', inspector: MH }, [], 'SUPERVISOR').bloqueo);
+});
+
+test('inspección decretada: programarInspecciones en el modo de la Agenda, sin deshacer', () => {
+  // Caso con visita completada y decreto: va como visita nueva (modo «nueva»).
+  const f = V({ 'ESTADO VISITA': 'COMPLETADO', 'VISITADOR(ES)': MH, INSPECCION_DECRETADA: '25/11/2026 · PATRICIA LOPEZ' });
+  const p = planGuardadoHoja(f, { fecha: '02/12/2026', inspector: MH, hora: '10:00AM' }, [f], 'SUPERVISOR');
+  assert.equal(p.payload.accion, 'programarInspecciones');
+  const it = p.payload.items[0];
+  assert.equal(it.modo, 'nueva');
+  assert.equal(it.fila, 10);
+  // Con una visita pendiente del caso, se monta sobre ella.
+  const viva = V({ _idx: 12, 'ESTADO VISITA': 'PENDIENTE' });
+  const p2 = planGuardadoHoja(f, { fecha: '02/12/2026', inspector: MH, hora: '10:00AM' }, [f, viva], 'ADMIN');
+  assert.equal(p2.payload.items[0].modo, 'montar');
+  assert.equal(p2.payload.items[0].fila, 12);
+  assert.equal(it.hora, '10:00AM');
+  assert.equal(it.programadaConocida, '');
+  assert.equal(p.deshacer, null);
+});
+
+test('inspección programada: se reprograma con lo que se vio', () => {
+  const f = V({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, DILIGENCIA: 'INSPECCIÓN AL LUGAR',
+    'FECHA ASIGNACION VISITA': '02/12/2026', HORA_PROGRAMADA: '10:00AM' });
+  const p = planGuardadoHoja(f, { fecha: '03/12/2026', inspector: MH, hora: '9:00AM' }, [f], 'ADMIN');
+  const it = p.payload.items[0];
+  assert.equal(it.modo, 'reprogramar');
+  assert.equal(it.programadaConocida, '02/12/2026 10:00AM');
+  const d = planDevolverInspeccionHoja(f);
+  assert.equal(d.accion, 'devolverInspeccion');
+  assert.equal(d.programadaConocida, '02/12/2026 10:00AM');
+  assert.equal(planDevolverInspeccionHoja(V()), null);
+});
+
+test('días que ofrece la celda Fecha: hábiles, el de su zona primero', () => {
+  const o = opcionesFechaHoja(V({ COMUNA: '8' }), new Date(2026, 11, 1), 5); // martes 1
+  assert.equal(o[0].suZona, true);
+  assert.equal(o[0].dia, 'Mié 2');
+  assert.equal(o[0].zona, 'C 7-8-9');
+  assert.equal(o.length, 5);
+  assert.ok(!o.some(x => /^(Sáb|Dom)/.test(x.dia)));
+});
+
+test('horas ocupadas del inspector ese día', () => {
+  const otra = V({ _idx: 11, 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': MH, DILIGENCIA: 'INSPECCIÓN AL LUGAR',
+    'FECHA ASIGNACION VISITA': '02/12/2026', HORA_PROGRAMADA: '9:00AM' });
+  const oc = horasOcupadasHoja([otra], '02/12/2026', 'Mauricio Herrera');
+  assert.ok(oc[540], '9:00 ocupada');
+  assert.deepEqual(horasOcupadasHoja([otra], '02/12/2026', AH), {});
+  assert.deepEqual(horasOcupadasHoja([otra], '02/12/2026', MH, otra), {}, 'la propia no cuenta');
+});
+
+// ── Audiencias: «Cambiaron después de copiar» (backend @174 guarda la fila) ──
+const { filaCopiadaAntes, cambiosFilaExcel, separarPegadasExcel } = require('../utils.js');
+const FILA = (hora, sus) => ['20261000010', '01/11/2026', 'Juan', 'Ana - C.C. 1', 'CR 52 # 47-15', '07/04/2027', hora, sus, 'NUEVO', ''].join('\t');
+
+test('fila copiada: avisa solo si la marca guardó otra fila', () => {
+  const r = { idCupo: 'C1', filaTSV: FILA('9:00AM', 'VICTOR') };
+  assert.equal(filaCopiadaAntes(r, { en: 'x', fila: FILA('9:00AM', 'VICTOR') }), '');
+  assert.equal(filaCopiadaAntes(r, { en: 'x' }), '', 'marca vieja sin fila: no avisa');
+  assert.equal(filaCopiadaAntes(r, null), '');
+  assert.equal(filaCopiadaAntes(r, { en: 'x', fila: FILA('2:00PM', 'VICTOR') }), FILA('2:00PM', 'VICTOR'));
+});
+
+test('qué cambió: columna, antes y ahora', () => {
+  const c = cambiosFilaExcel(FILA('2:00PM', 'VICTOR'), FILA('9:00AM', 'PATRICIA'));
+  assert.deepEqual(c.map(x => x.columna), ['Hora', 'Sustanciador']);
+  assert.equal(c[0].antes, '2:00PM');
+  assert.equal(c[0].ahora, '9:00AM');
+});
+
+test('separar: la cambiada vuelve a por copiar, primero', () => {
+  const lista = [{ idCupo: 'A', filaTSV: FILA('8:00AM', 'X') }, { idCupo: 'B', filaTSV: FILA('9:00AM', 'X') },
+    { idCupo: 'C', filaTSV: FILA('10:00AM', 'X') }];
+  const s = separarPegadasExcel(lista, { B: { en: 'e', fila: FILA('3:00PM', 'X') }, C: { en: 'e', fila: FILA('10:00AM', 'X') } });
+  assert.deepEqual(s.pendientes.map(r => r.idCupo), ['B', 'A']);
+  assert.equal(s.pendientes[0].cambio, true);
+  assert.equal(s.pendientes[0].filaAntes, FILA('3:00PM', 'X'));
+  assert.deepEqual(s.pegadas.map(r => r.idCupo), ['C']);
+});

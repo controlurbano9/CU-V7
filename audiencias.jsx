@@ -1648,7 +1648,11 @@ function CompletadasCaja({ lista, pegadas, copiadasLocal, aviso, onCopiar }) {
   const fila = function (r) {
     // La marca del servidor (r.pegada) manda; la local solo pinta el botón y
     // el renglón mientras no se recarga la pantalla.
-    const m = r.pegada || copiadasLocal[r.idCupo] || null;
+    // Una cambiada después de copiar: la marca local de la copia corregida
+    // manda sobre la del servidor (que guarda la fila vieja).
+    const loc = copiadasLocal[r.idCupo];
+    const cambiada = r.cambio && !(loc && loc.fila === r.filaTSV);
+    const m = cambiada ? null : (loc && r.cambio ? loc : (r.pegada || loc || null));
     const cit = partirCitadoExcel(r.citado);
     // v3: tres renglones cortos (antes cinco con rótulos): cuándo + Copiar,
     // quién, y el caso con su sustanciador.
@@ -1661,9 +1665,14 @@ function CompletadasCaja({ lista, pegadas, copiadasLocal, aviso, onCopiar }) {
             aria-label={m ? 'Copiar otra vez la citación del ' + r.fecha : 'Copiar fila para el Excel'}
             title={m ? 'Copiar otra vez la fila para el Excel' : 'Copiar fila para el Excel'}
             onClick={function () { onCopiar(r); }}>
-            {m ? '✓ Copiada' : <>{_AU_SVG_COPIAR}Copiar</>}
+            {m ? '✓ Copiada' : <>{_AU_SVG_COPIAR}{cambiada ? 'Copiar corregida' : 'Copiar'}</>}
           </button>
         </div>
+        {cambiada && (
+          <p className="au-exc-cambio">Cambió después de copiarla el {r.pegada.en}: {cambiosFilaExcel(r.filaAntes, r.filaTSV).map(function (c) {
+            return c.columna.toLowerCase() + ' (antes «' + (c.antes || 'vacío') + '»)';
+          }).join(', ')}. Corrígela en el Excel.</p>
+        )}
         <p className="au-exc2-l2">
           {cit.nombre
             ? <>{cit.nombre}{cit.documento ? ' · C.C. ' + _auDocPuntos(cit.documento) : ''}</>
@@ -1779,14 +1788,23 @@ function PedidasHoyLinea({ cupos, pendientes, hoyTxt, usuario, yo, clicableCita,
 // cada lectura le cuesta al servidor, aunque ahora la sirva de su caché.
 var _AU_REFRESCO_MS = 15 * 60 * 1000;
 
-function AudienciasScreen({ usuario }) {
+// modo="hoja": la pestaña Programación (programacion.jsx) usa esta pantalla para
+// cargar y escribir, y pinta la hoja en lugar de las vistas de siempre.
+function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   const [datos, setDatos] = useStateAU(null); // {cupos, novedadesActivas, ultimaFechaConCupo}
   const [novedades, setNovedades] = useStateAU([]);
   const [excel, setExcel] = useStateAU(null); // solo admin: {lista, pegadas}
   const [cargando, setCargando] = useStateAU(true);
   const [error, setError] = useStateAU('');
   const [sinConexion, setSinConexion] = useStateAU(false);
-  const [vista, setVista] = useStateAU('agenda');   // 'agenda' | 'cupos' | 'lista'
+  // 'agenda' | 'cupos' | 'lista'. Programación › «Cupos…» deja la marca para abrir en Cupos.
+  const [vista, setVista] = useStateAU(function () {
+    try {
+      const v = sessionStorage.getItem('cu_au_vista_ini');
+      if (v) { sessionStorage.removeItem('cu_au_vista_ini'); if (v === 'cupos' || v === 'lista') return v; }
+    } catch (e) { /* sin sessionStorage: la de siempre */ }
+    return 'agenda';
+  });
   const [filtroSus, setFiltroSus] = useStateAU(''); // '' = todos; norm(nombre)
   const [misCitas, setMisCitas] = useStateAU(true); // inspector: «Mis citas» al entrar
   const [q, setQ] = useStateAU('');                 // búsqueda común de Agenda y Lista
@@ -2157,21 +2175,29 @@ function AudienciasScreen({ usuario }) {
   async function copiarFilaExcel(r) {
     const ok = await _auCopiarConRespaldo(r.filaTSV, 'Copiar fila');
     if (!ok) return;
-    setAvisoCopia('Citación copiada');
-    // Copiar otra vez una ya copiada (marca local o del servidor) solo copia.
-    if (copiadasLocal[r.idCupo] || ((excel && excel.pegadas) || {})[r.idCupo]) return;
+    // Copiar otra vez una ya copiada solo copia. Si su fila cambió después de
+    // copiarla («Copiar corregida»), o la marca es vieja y no guardó la fila,
+    // se vuelve a marcar con la fila de hoy (backend @174).
+    const previa = copiadasLocal[r.idCupo] || ((excel && excel.pegadas) || {})[r.idCupo];
+    const corregida = !!filaCopiadaAntes(r, previa);
+    setAvisoCopia(corregida ? 'Citación corregida copiada' : 'Citación copiada');
+    if (previa && previa.fila && !corregida) return;
     const ahora = new Date();
     const en = formatearFecha(ahora) + ' ' +
       String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0');
+    const antesLocal = copiadasLocal[r.idCupo];
     setCopiadasLocal(function (p) {
       const n = Object.assign({}, p);
-      n[r.idCupo] = { en: en, por: usuario.usuario };
+      n[r.idCupo] = { en: en, por: usuario.usuario, fila: r.filaTSV };
       return n;
     });
-    marcarPegadasExcelAudiencias([r.idCupo], true).catch(async function (e) {
+    const filasTSV = {}; filasTSV[r.idCupo] = r.filaTSV;
+    marcarPegadasExcelAudiencias([r.idCupo], true, filasTSV).catch(async function (e) {
       setCopiadasLocal(function (p) {
         if (!p[r.idCupo]) return p;
-        const n = Object.assign({}, p); delete n[r.idCupo]; return n;
+        const n = Object.assign({}, p);
+        if (antesLocal) n[r.idCupo] = antesLocal; else delete n[r.idCupo];
+        return n;
       });
       await appAlert('Se copió, pero no se pudo guardar que ya está copiada: ' +
         (e && e.message ? e.message : e), { tono: 'error' });
@@ -2188,13 +2214,14 @@ function AudienciasScreen({ usuario }) {
   const escalon = useEscalera(cargando);
 
   // ═ early returns: todos los hooks ya corrieron ═
-  const titulo = esInsp ? 'Citaciones' : 'Audiencias';
+  const titulo = modo === 'hoja' ? 'Programación' : (esInsp ? 'Citaciones' : 'Audiencias');
   // Mientras carga, la cabecera ya está: antes la pantalla perdía hasta el
   // título (propuesta de esperas, 2026-11-04).
   if (cargando) {
     return (
       <div className="au-pantalla" aria-busy="true">
         <header className="au-cab"><h1>{titulo}</h1></header>
+        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo()} setModo={function () {}} />}
         <AvisoEspera escalon={escalon} que={esInsp ? 'las citaciones' : 'la agenda de audiencias'} />
         <Esqueleto tipo="renglon" n={6} />
       </div>
@@ -2204,6 +2231,7 @@ function AudienciasScreen({ usuario }) {
     return (
       <div className="au-pantalla">
         <header className="au-cab"><h1>{titulo}</h1></header>
+        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo()} setModo={function () {}} />}
         <ErrorCarga titulo={esInsp ? 'No se pudieron cargar las citaciones.' : 'No se pudo cargar la agenda de audiencias.'}
           detalle={error} onReintentar={function () { cargar(); }} />
       </div>
@@ -2280,6 +2308,48 @@ function AudienciasScreen({ usuario }) {
       </p>
     );
   })();
+
+  const hojasModales = (
+    <React.Fragment>
+      {hoja && hoja.t === 'novedades' && (
+        <NovedadesHoja mias={novedadesVigentes} esAdmin={esAdmin} usuario={usuario} sustanciadores={sustanciadores}
+          ocupado={ocupado} onCerrar={function () { setHoja(null); }}
+          onQuitar={quitarNovedad} onGuardar={guardarNovedad}
+          onReprogramada={function () { cargar({ fresca: true }); }} />
+      )}
+      {hoja && hoja.t === 'pedir' && (
+        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir}
+          onCerrar={function () { setHoja(null); }}
+          onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
+      )}
+      {hoja && hoja.t === 'cita' && (
+        <CitaHoja cita={hoja.cita} hoyTxt={hoyTxt} esAdmin={esAdmin} ocupado={ocupado}
+          onCerrar={function () { setHoja(null); }}
+          onVerVisita={function () { const c = hoja.cita; setHoja(null); abrirVisita(c); }}
+          onLiberar={function () { liberarCupoDe(hoja.cita); }}
+          onDecretar={(esAdmin || esSup) ? decretarInspeccionDe : null}
+          yaDecretada={!!(recien[hoja.cita.idCupo] || decretadas[claveCasoInspeccionCita(filas, hoja.cita)])}
+          onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }} />
+      )}
+    </React.Fragment>
+  );
+
+  // Programación (propuesta D): la hoja con los mismos datos y acciones.
+  if (modo === 'hoja') {
+    return (
+      <React.Fragment>
+        <HojaAudiencias usuario={usuario} esAdmin={esAdmin} esSup={esSup} yo={yo} datos={datos} filas={filas}
+          hoyTxt={hoyTxt} sustanciadores={sustanciadores} completadas={completadas}
+          pegadas={(excel && excel.pegadas) || {}} copiadasLocal={copiadasLocal} pendientes={pendientes}
+          ocupado={ocupado} sinConexion={sinConexion} clicableCita={clicableCita} onAbrirCita={abrirCita}
+          onCopiarFila={copiarFilaExcel} copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar}
+          onConfirmarApartar={confirmarApartar} onNovedades={function () { setHoja({ t: 'novedades' }); }}
+          onNavegar={onNavegar || function () {}} onHoja={onHoja} />
+        <span className="sr-only" role="status" aria-live="polite">{avisoCopia}</span>
+        {hojasModales}
+      </React.Fragment>
+    );
+  }
 
   return (
     <div className="au-pantalla">
@@ -2410,26 +2480,7 @@ function AudienciasScreen({ usuario }) {
         )}
       </div>
 
-      {hoja && hoja.t === 'novedades' && (
-        <NovedadesHoja mias={novedadesVigentes} esAdmin={esAdmin} usuario={usuario} sustanciadores={sustanciadores}
-          ocupado={ocupado} onCerrar={function () { setHoja(null); }}
-          onQuitar={quitarNovedad} onGuardar={guardarNovedad}
-          onReprogramada={function () { cargar({ fresca: true }); }} />
-      )}
-      {hoja && hoja.t === 'pedir' && (
-        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir}
-          onCerrar={function () { setHoja(null); }}
-          onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
-      )}
-      {hoja && hoja.t === 'cita' && (
-        <CitaHoja cita={hoja.cita} hoyTxt={hoyTxt} esAdmin={esAdmin} ocupado={ocupado}
-          onCerrar={function () { setHoja(null); }}
-          onVerVisita={function () { const c = hoja.cita; setHoja(null); abrirVisita(c); }}
-          onLiberar={function () { liberarCupoDe(hoja.cita); }}
-          onDecretar={(esAdmin || esSup) ? decretarInspeccionDe : null}
-          yaDecretada={!!(recien[hoja.cita.idCupo] || decretadas[claveCasoInspeccionCita(filas, hoja.cita)])}
-          onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }} />
-      )}
+      {hojasModales}
     </div>
   );
 }

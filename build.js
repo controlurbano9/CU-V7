@@ -52,6 +52,8 @@ const ARCHIVOS = [
   'agenda-semana.jsx',
   // audiencias.jsx antes de app.jsx (la pestaña de audiencias del router)
   'audiencias.jsx',
+  // programacion.jsx después de audiencias.jsx: la hoja usa AudienciasScreen y sus piezas
+  'programacion.jsx',
   // tablero.jsx reusa el índice de barrios de buscar.jsx (_cargarIdxBarriosBQ)
   // y FichaVisita; no consume nada de nueva-visita.
   'tablero.jsx',

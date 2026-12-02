@@ -828,6 +828,9 @@ function AppV6() {
   if (veTodas && isDesktop) tabs.push({ k: 'tablero', label: 'Tablero', Icono: Icon.Tablero });
   if (veTodas && isDesktop) tabs.push({ k: 'agenda', label: 'Agenda', Icono: Icon.Agenda });
   if (veTodas) tabs.push({ k: 'audiencias', label: 'Audiencias', Icono: Icon.Audiencia });
+  // Programación (propuesta D «La hoja», 2026-12-01): convive con Agenda y Audiencias
+  // mientras se construye. En el celular va al menú de usuario, como la Agenda.
+  if (veTodas && isDesktop) tabs.push({ k: 'programacion', label: 'Programación', Icono: Icon.Agenda });
   else if (isDesktop) tabs.push({ k: 'audiencias', label: 'Citaciones', Icono: Icon.Audiencia });
   tabs.push({ k: 'consulta-norma', label: 'Norma',     Icono: Icon.Norma  });
 
@@ -884,6 +887,11 @@ function AppV6() {
             {veTodas && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('agenda'); }}>
                 <Icon.Agenda size={18} /> Agenda
+              </button>
+            )}
+            {veTodas && (
+              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('programacion'); }}>
+                <Icon.Agenda size={18} /> Programación
               </button>
             )}
             {esAdmin && (
@@ -959,6 +967,7 @@ function AppV6() {
             onContinuar={irContinuar} onNuevaVisita={irNuevaVisitaRadicado} onNuevoOficio={irNuevoOficio} />}
           {pantalla === 'agenda' && <AgendaScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'audiencias' && <AudienciasScreen usuario={usuario} />}
+          {pantalla === 'programacion' && <ProgramacionScreen usuario={usuario} onNavegar={navegar} />}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}
           {pantalla === 'nueva-visita' && <NuevaVisitaScreen
             usuario={usuario}

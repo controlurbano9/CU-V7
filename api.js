@@ -1004,9 +1004,12 @@ async function reprogramarCupoAudiencias(idCupo, idCupoNuevo, motivo) {
 }
 
 // Citaciones pegadas en el Excel del despacho (2026-11-04, solo admin).
-// `ids` = idCupo o 'visita-…'; pegada:false las desmarca.
-async function marcarPegadasExcelAudiencias(ids, pegada) {
-  return gasPost({ accion: 'marcarPegadasExcel', ids: ids || [], pegada: pegada !== false });
+// `ids` = idCupo o 'visita-…'; pegada:false las desmarca. `filas` = { id: filaTSV }
+// (backend @174): guarda lo copiado para avisar si la citación cambió después.
+async function marcarPegadasExcelAudiencias(ids, pegada, filas) {
+  const p = { accion: 'marcarPegadasExcel', ids: ids || [], pegada: pegada !== false };
+  if (filas) p.filas = filas;
+  return gasPost(p);
 }
 
 // ── «Cupos» como lista (2026-11-03): escrituras del admin sobre la hoja
