@@ -86,5 +86,7 @@ test('mesHojaVisitas: semanas de lunes a viernes, lo programado contra los cupos
   assert.equal(mie.hechas, 1);
   assert.deepEqual(mie.cupos, { total: 4, usados: 2, libres: 2 });
   assert.equal(mie.zona, 'C 7-8-9');
+  assert.deepEqual(mie.porInspector, [{ inspector: AH, total: 1 }, { inspector: MH, total: 1 }], 'cuánto lleva cada uno');
+  assert.deepEqual(m[0][3].porInspector, [], 'sin nada, nadie');
   assert.equal(m[m.length - 1][3].fecha, '31/12/2026');
 });

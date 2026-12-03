@@ -287,28 +287,13 @@ function SemanaHojaAU({ semana, hoyTxt, onAbrir, puedeAbrir, filas, soloInsp }) 
 }
 
 // ── Mes: un resumen por día; tocarlo abre el día ahí mismo ─────────
-// (2026-12-03, decisión del usuario) Tocar un día abre debajo de su semana una
-// franja con todo lo del día, sin ir a la Semana; otro día la mueve, el mismo
-// día o la × la cierran. Con teclado: flechas entre días, Enter abre, Esc cierra.
-// En pantallas angostas el mes se desplaza de lado: la franja va debajo del
-// mes, a todo el ancho de la pantalla.
-function useAngostoPR() {
-  const consulta = '(max-width: 899px)';
-  const [angosto, setAngosto] = useStatePR(function () {
-    try { return window.matchMedia(consulta).matches; } catch (e) { return false; }
-  });
-  useEffectPR(function () {
-    let mq = null;
-    try { mq = window.matchMedia(consulta); } catch (e) { return undefined; }
-    const al = function () { setAngosto(mq.matches); };
-    if (mq.addEventListener) mq.addEventListener('change', al); else mq.addListener(al);
-    return function () { if (mq.removeEventListener) mq.removeEventListener('change', al); else mq.removeListener(al); };
-  }, []);
-  return angosto;
-}
-
+// (2026-12-03, decisiones del usuario) Tocar un día abre debajo del calendario
+// una franja con todo lo del día, sin ir a la Semana; otro día cambia lo que
+// muestra, el mismo día o la × la cierran. Con teclado: flechas entre días,
+// Enter abre, Esc cierra. Va debajo del calendario y no debajo de la semana
+// del día: el mes no salta ni se reacomoda al abrirla o al cambiar de día, y
+// se ve igual en el computador y en el celular.
 function MesGrillaPR({ etiqueta, semanas, hoyTxt, diaSel, onDia, etiquetaDia, contenido, franja }) {
-  const angosto = useAngostoPR();
   const grillaRef = useRefPR(null);
   // Flechas entre días (de a uno y de a semana); Esc cierra el día abierto.
   function teclas(e) {
@@ -327,7 +312,6 @@ function MesGrillaPR({ etiqueta, semanas, hoyTxt, diaSel, onDia, etiquetaDia, co
         <div className="ph-mes" role="grid" aria-label={etiqueta} ref={grillaRef} onKeyDown={teclas}>
           {_PR_DIAS.map(function (n) { return <div key={n} className="ph-mes-h" role="columnheader">{n}</div>; })}
           {semanas.map(function (sem, si) {
-            const abiertaAqui = !!franja && !angosto && sem.some(function (d) { return d.fecha === diaSel; });
             return (
               <React.Fragment key={si}>
                 {sem.map(function (d, k) {
@@ -343,13 +327,12 @@ function MesGrillaPR({ etiqueta, semanas, hoyTxt, diaSel, onDia, etiquetaDia, co
                     </button>
                   );
                 })}
-                {abiertaAqui && franja}
               </React.Fragment>
             );
           })}
         </div>
       </div>
-      {!!franja && angosto && franja}
+      {franja}
     </React.Fragment>
   );
 }
@@ -364,12 +347,11 @@ function DiaFranjaPR({ fechaTxt, hoyTxt, resumen, onCerrar, acciones, children }
   useEffectPR(function () {
     const el = ref.current;
     if (!el || !el.scrollIntoView) return;
-    let quieto = false;
-    try { quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { /* sin matchMedia */ }
     const r = el.getBoundingClientRect();
     if (r.top >= 0 && r.bottom <= window.innerHeight) return;
     // Alta (el celular, un día lleno): que se vea su encabezado, no su final.
-    el.scrollIntoView({ block: r.height > window.innerHeight * 0.7 ? 'start' : 'nearest', behavior: quieto ? 'auto' : 'smooth' });
+    // Salto directo: el desplazamiento suave no siempre avanza (medido) y aquí no aporta.
+    el.scrollIntoView({ block: r.height > window.innerHeight * 0.7 ? 'start' : 'nearest' });
   }, [fechaTxt]);
   return (
     <section id="ph-dia-fr" className="ph-dia-fr" ref={ref} aria-label={'Lo del ' + titulo}
@@ -387,8 +369,14 @@ function DiaFranjaPR({ fechaTxt, hoyTxt, resumen, onCerrar, acciones, children }
 }
 
 function _prPlural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+// '9:00 a. m.' → '9:00': las audiencias van de 8 a 4, la hora sola no se confunde.
+function _prHoraCorta(h) { return horaBonitaAudiencias(h).replace(/\s*[ap]\.\s*m\.\s*$/i, ''); }
+// Renglones del día en la celda del Mes (2026-12-03, decisión del usuario):
+// hasta 3, «hora · caso · quién» (el expediente o, sin él, el radicado; el
+// sustanciador en la cita, el inspector en la inspección) y «+ N más».
+const _PR_MES_MAX = 3;
 
-function MesHojaAU({ mes, hoyTxt, diaSel, onDia, soloInsp, franja }) {
+function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja }) {
   return (
     <MesGrillaPR etiqueta="Mes de audiencias" semanas={mes} hoyTxt={hoyTxt} diaSel={diaSel} onDia={onDia} franja={franja}
       etiquetaDia={function (d) {
@@ -400,15 +388,37 @@ function MesHojaAU({ mes, hoyTxt, diaSel, onDia, soloInsp, franja }) {
       contenido={function (d) {
         const sus = Object.keys(d.porSus);
         const nada = !d.citas && !d.libres && !d.bloqueados && !d.inspecciones;
+        const items = d.items || [];
         return (
           <React.Fragment>
-            {d.citas > 0 && <span className="ph-mes-l"><b>{d.citas}</b> {d.citas === 1 ? 'cita' : 'citas'}</span>}
-            {sus.length > 0 && (
-              <span className="ph-mes-sus">{sus.map(function (k) {
-                return <span key={k} title={titleCaseNombre(k)}>{_prPrimerNombre(k).charAt(0)}&nbsp;{d.porSus[k]}</span>;
-              })}</span>
+            {/* Computador: un renglón por audiencia. */}
+            {items.length > 0 && (
+              <span className="ph-mes-ev">
+                {items.slice(0, _PR_MES_MAX).map(function (r, i) {
+                  const insp = r.tipo === 'inspeccion';
+                  const caso = casoHoja(_prFilaDe(r, filas || []), r.caso).arriba;
+                  const quien = insp ? (r.inspector ? _prPrimerNombre(r.inspector) : '') : (r.sustanciador ? _prPrimerNombre(r.sustanciador) : 'Por asignar');
+                  const txt = [caso, quien].filter(Boolean).join(' · ');
+                  return (
+                    <span key={i} className={'ph-mes-e ' + (insp ? 'insp' : 'cita')}
+                      title={(r.hora ? horaBonitaAudiencias(r.hora) + ' · ' : '') + (insp ? 'Inspección al lugar · ' : 'Audiencia · ') + txt}>
+                      {r.hora && <b>{_prHoraCorta(r.hora)}</b>}{txt}
+                    </span>
+                  );
+                })}
+                {items.length > _PR_MES_MAX && <span className="ph-mes-mas">+ {items.length - _PR_MES_MAX} más</span>}
+              </span>
             )}
-            {d.inspecciones > 0 && <span className="ph-mes-l insp">{_prPlural(d.inspecciones, 'inspección', 'inspecciones')}</span>}
+            {/* Celular (el mes es angosto): el conteo. */}
+            <span className="ph-mes-cnt">
+              {d.citas > 0 && <span className="ph-mes-l"><b>{d.citas}</b> {d.citas === 1 ? 'cita' : 'citas'}</span>}
+              {sus.length > 0 && (
+                <span className="ph-mes-sus">{sus.map(function (k) {
+                  return <span key={k} title={titleCaseNombre(k)}>{_prPrimerNombre(k).charAt(0)}&nbsp;{d.porSus[k]}</span>;
+                })}</span>
+              )}
+              {d.inspecciones > 0 && <span className="ph-mes-l insp">{_prPlural(d.inspecciones, 'inspección', 'inspecciones')}</span>}
+            </span>
             {d.libres > 0 && <span className="ph-mes-l libre">{_prPlural(d.libres, 'libre', 'libres')}</span>}
             {d.bloqueados > 0 && <span className="ph-mes-l bloq">{_prPlural(d.bloqueados, 'bloqueado', 'bloqueados')}</span>}
             {/* Con el filtro de inspecciones, «Sin cupos cargados» no dice nada: solo el festivo. */}
@@ -781,7 +791,7 @@ function HojaAudiencias(p) {
       )}
 
       {modo === 'semana' && <SemanaHojaAU semana={semana} hoyTxt={hoyTxt} onAbrir={abrir} puedeAbrir={puedeAbrir} filas={filas} soloInsp={soloInsp} />}
-      {modo === 'mes' && <MesHojaAU mes={mes} hoyTxt={hoyTxt} soloInsp={soloInsp} diaSel={diaMes}
+      {modo === 'mes' && <MesHojaAU mes={mes} filas={filas} hoyTxt={hoyTxt} soloInsp={soloInsp} diaSel={diaMes}
         onDia={function (f) { setDiaMes(diaMes === f ? '' : f); }} franja={franjaMes} />}
     </div>
   );
@@ -2238,6 +2248,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                   <React.Fragment>
                     <span className="ph-mes-l"><b>{d.cupos.usados}</b> de {d.cupos.total}{pasa ? <span className="ph-falta"> · pasa la meta</span> : ''}</span>
                     <span className="ph-medida" aria-hidden="true"><i style={{ width: Math.min(100, d.cupos.total ? d.cupos.usados / d.cupos.total * 100 : 0) + '%' }}></i></span>
+                    {/* Cómo está repartido el día (2026-12-03, decisión del usuario). */}
+                    {(d.porInspector || []).length > 0 && (
+                      <span className="ph-mes-rep">{d.porInspector.map(function (x) {
+                        return <span key={x.inspector} title={titleCaseNombre(x.inspector) + ': ' + x.total}>{_prPrimerNombre(x.inspector)} <b>{x.total}</b></span>;
+                      })}</span>
+                    )}
                     {d.hechas > 0 && <span className="ph-mes-l libre">{d.hechas} {d.hechas === 1 ? 'hecha' : 'hechas'}</span>}
                     {d.inspecciones > 0 && <span className="ph-mes-l insp">{_prPlural(d.inspecciones, 'inspección', 'inspecciones')}</span>}
                   </React.Fragment>

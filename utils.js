@@ -6422,6 +6422,8 @@ function semanaHojaAudiencias(filas, cupos, dias, opts) {
 // citas, cuántos cupos libres, citas por sustanciador e inspecciones. Las
 // semanas empiezan el lunes; los días de los meses vecinos van marcados
 // `fuera` para pintarlos apagados. `mes` va de 0 (enero) a 11.
+// `items` (2026-12-03): las citas e inspecciones del día en su orden (hora,
+// sustanciador), para que la celda muestre cada una en un renglón.
 function mesHojaAudiencias(filas, cupos, anio, mes, opts) {
   var primero = new Date(anio, mes, 1);
   var ultimo = new Date(anio, mes + 1, 0);
@@ -6452,6 +6454,7 @@ function mesHojaAudiencias(filas, cupos, anio, mes, opts) {
         libres: delDia.filter(function (r) { return r.tipo === 'libre'; }).length,
         bloqueados: delDia.filter(function (r) { return r.tipo === 'bloqueado'; }).length,
         inspecciones: delDia.filter(function (r) { return r.tipo === 'inspeccion'; }).length,
+        items: delDia.filter(function (r) { return r.tipo === 'cita' || r.tipo === 'inspeccion'; }),
         porSus: porSus, festivo: !!f && f.getDay() >= 1 && f.getDay() <= 5 && !esDiaHabil(f),
         sinCupos: !conCupos[d], delDespacho: !conCupos[d] && !!f && (f.getDay() === 4 || f.getDay() === 5)
       };
@@ -6631,7 +6634,9 @@ function filasProgramadasHoja(semana, soloDia) {
 // equipo (visitas e inspecciones; las completadas cuentan, como en la Agenda)
 // contra los cupos (meta × visitadores de ⚙ Reglas).
 //   → [semana: [{ fecha, dia, fuera, zona, total, hechas, inspecciones,
-//                 cupos, habil }]]
+//                 cupos, habil, porInspector: [{ inspector, total }] }]]
+// `porInspector` (2026-12-03): cuánto lleva cada uno ese día, en el orden de
+// la semana del equipo y solo quien tiene algo.
 function mesHojaVisitas(datos, anio, mes, inspectores, visitadores, meta) {
   var primero = new Date(anio, mes, 1), ultimo = new Date(anio, mes + 1, 0);
   var l = lunesInspecciones(primero);
@@ -6641,13 +6646,14 @@ function mesHojaVisitas(datos, anio, mes, inspectores, visitadores, meta) {
     var sem = semanaEquipo(datos, s, inspectores);
     semanas.push(sem.dias.map(function (d, k) {
       var c = cuposDiaEquipo(sem, k, visitadores, meta);
-      var total = 0, hechas = 0, insp = 0;
+      var total = 0, hechas = 0, insp = 0, porInspector = [];
       sem.filas.forEach(function (fila) {
         var x = fila.dias[k];
         total += x.total; hechas += x.hechas; insp += x.inspecciones;
+        if (x.total > 0) porInspector.push({ inspector: fila.inspector, total: x.total });
       });
       return { fecha: d.fecha, dia: d.date.getDate(), fuera: d.date.getMonth() !== mes, zona: textoZonaDia(d.zona, true),
-        total: total, hechas: hechas, inspecciones: insp, cupos: c, habil: d.habil };
+        total: total, hechas: hechas, inspecciones: insp, cupos: c, habil: d.habil, porInspector: porInspector };
     }));
   }
   return semanas;

@@ -215,6 +215,10 @@ test('hoja Audiencias: «Inspecciones al lugar» también filtra la Semana y el 
   const mie = dias.find(d => d.fecha === '07/04/2027'), jue = dias.find(d => d.fecha === '08/04/2027');
   assert.equal(mie.citas + mie.libres, 0);
   assert.equal(jue.inspecciones, 1);
+  assert.deepEqual(jue.items.map(r => r.tipo), ['inspeccion'], 'los renglones de la celda siguen el filtro');
+  // Sin filtro: citas e inspecciones del día en su orden, sin los cupos libres.
+  const todos = mesHojaAudiencias([insp], cupos, 2027, 3).reduce((a, x) => a.concat(x), []);
+  assert.deepEqual(todos.find(d => d.fecha === '07/04/2027').items.map(r => r.cupo.idCupo), ['p']);
 });
 
 test('indiceHoyHojaAudiencias: la primera fila de hoy, o la del siguiente día con algo', () => {
