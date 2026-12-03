@@ -79,107 +79,131 @@ function _prFilaDe(r, filas) {
   return r.cupo ? visitaDeCitaAudiencias(filas, r.cupo) : null;
 }
 
-function _prDocumentos(fila) {
-  if (!fila) return <span className="ph-gris">—</span>;
-  const f = faltantesAudiencia(fila);
-  if (!f.length) return <span className="ph-est ok"><i aria-hidden="true"></i>Completos</span>;
-  return <span className="ph-falta">Falta {f.join(' y ')}</span>;
-}
-
-// La fila entera abre la cita (clic y Enter), así que un clic en algo de
-// dentro no debe abrirla también: los enlaces y botones de las celdas cortan
-// el evento. Con Enter lo mismo: la fila escucha el teclado.
-function _prPararClic(e) { e.stopPropagation(); }
-function _prPararEnter(e) { if (e.key === 'Enter') e.stopPropagation(); }
-
-// «Documentos» con los enlaces puestos (H4): la sustanciadora que preside sus
-// audiencias abre PQR, acta, informe y orden desde el renglón, como en «Hoy
-// ante ti» de Audiencias. Sin visita, «—» como siempre.
-function _prDocsFila(r, fila) {
-  if (!fila) return <span className="ph-gris">—</span>;
-  const rad = String(fila['RADICADO'] || '').trim() || (r.caso && r.caso.radicado) || '';
-  const doc = function (href, txt, falta) {
-    if (href) return <a className="au-hoy-doc" href={href} target="_blank" rel="noopener noreferrer" key={txt}
-      onClick={_prPararClic} onKeyDown={_prPararEnter}>{txt}</a>;
-    return falta ? <span className="au-hoy-doc falta" key={txt}>{falta}</span> : null;
-  };
-  return (
-    <span className="ph-docs">
-      {linkPdfRadicado(fila) && rad && (
-        <button type="button" className="au-hoy-doc"
-          onClick={function (e) { e.stopPropagation(); abrirPqr(rad); }} onKeyDown={_prPararEnter}>PQR</button>
-      )}
-      {doc(fila['LINK_PDF_ACTA'] || fila['LINK_XLSX_ACTA'], 'Acta', 'Sin acta')}
-      {doc(fila['LINK_DOCX_INFORME'], 'Informe', 'Sin informe')}
-      {doc(fila['LINK_ORDEN_POLICIA'], 'Orden', '')}
-    </span>
-  );
-}
-
 // Quejoso y accionado, como el Excel del despacho (2026-12-03, decisión del
 // usuario; la cédula no hace falta en la tabla). Quejoso = denunciante de la
-// visita; accionado = el citado (presunto infractor), sin la «- C.C. …».
+// visita; accionado = el citado (presunto infractor), sin la «- C.C. …». Los
+// nombres con el mismo formato, sin MAYÚSCULAS (nombrePropio, utils.js).
 function _prQuejoso(fila) {
-  const q = String((fila && (fila['DENUNCIANTE/REMITENTE'] || fila['DENUNCIANTE'])) || '').trim();
+  const q = nombrePropio((fila && (fila['DENUNCIANTE/REMITENTE'] || fila['DENUNCIANTE'])) || '');
   return q || <span className="ph-gris">—</span>;
 }
 function _prAccionado(r) {
-  const a = String(r.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, '').trim();
+  const a = nombrePropio(String(r.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
   return a || <span className="ph-gris">—</span>;
+}
+
+// Una cita anotada en la visita (sin cupo) para abrir el panel de la cita:
+// los mismos datos que una del bloque, sin sustanciador y sin liberar ni
+// reprogramar (no hay cupo que mover).
+function _prCitaDeVisita(r, fila) {
+  const caso = r.caso || {};
+  return { idCupo: 'visita-' + ((fila && fila['ID_VISITA']) || caso.radicado || caso.ordenPolicia || ''),
+    fecha: r.fecha, hora: r.hora, sustanciador: '', estado: 'RESERVADO', radicado: caso.radicado || '',
+    ordenPolicia: caso.ordenPolicia || '', expediente: caso.expediente || '', citado: r.citado || '',
+    direccion: r.direccion || '', reservadoPor: '', manual: true, sinVisita: !fila };
 }
 
 function _prPrimerNombre(n) { return titleCaseNombre(String(n || '').trim().split(/\s+/)[0] || ''); }
 
+// Observación de una audiencia, escrita en la misma tabla (2026-12-03,
+// decisión del usuario: la columna Observaciones del Excel pasa a la app).
+// Admin y supervisores escriben (Enter guarda, Mayús+Enter salta de renglón,
+// Esc cancela, salir de la casilla guarda); los demás solo la leen. El clic
+// y las teclas no llegan a la fila (que abriría la cita).
+function ObsCeldaPR({ id, radicado, valor, puede, onGuardado }) {
+  const [editando, setEditando] = useStatePR(false);
+  const [texto, setTexto] = useStatePR('');
+  const [guardando, setGuardando] = useStatePR(false);
+  const cancelarRef = useRefPR(false);
+  const actual = String((valor && valor.texto) || '');
+  if (!puede || !id) return actual ? <span className="ph-obs">{actual}</span> : <span className="ph-gris">—</span>;
+  async function guardar() {
+    setEditando(false);
+    if (cancelarRef.current) { cancelarRef.current = false; return; }
+    const t = texto.trim();
+    if (t === actual.trim()) return;
+    setGuardando(true);
+    try {
+      const r = await guardarObservacionAudiencia(id, t, radicado);
+      onGuardado(id, (r && r.observacion) || (t ? { texto: t, por: '', en: '' } : null));
+    } catch (e) {
+      await appAlert('No se guardó la observación: ' + ((e && e.message) || e), { tono: 'error' });
+    }
+    setGuardando(false);
+  }
+  if (editando) {
+    return (
+      <textarea className="ph-obs-ed" autoFocus rows={2} maxLength={1000} value={texto} aria-label="Observación de la audiencia"
+        onClick={function (e) { e.stopPropagation(); }}
+        onKeyDown={function (e) {
+          e.stopPropagation();
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
+          else if (e.key === 'Escape') { e.preventDefault(); cancelarRef.current = true; e.currentTarget.blur(); }
+        }}
+        onChange={function (e) { setTexto(e.target.value); }} onBlur={guardar} />
+    );
+  }
+  return (
+    <button type="button" className={'ph-obs-btn' + (actual ? '' : ' vacia')}
+      title={valor && valor.por ? 'Escribió ' + nombrePropio(valor.por) + (valor.en ? ' · ' + valor.en : '') : 'Escribir una observación'}
+      onClick={function (e) { e.stopPropagation(); setTexto(actual); setEditando(true); }}
+      onKeyDown={function (e) { e.stopPropagation(); }}>
+      {guardando ? 'Guardando…' : (actual || 'Escribir…')}
+    </button>
+  );
+}
+
 // ── Tabla ──────────────────────────────────────────────────────
-// `docs` (H4): la sustanciadora con «Mías» ve los documentos como enlaces y la
-// columna «Inspección»; para cualquiera otra la tabla es la de siempre.
-// La tabla completa (2026-12-02) usa además: `hoyTxt` (filas de hoy en
-// amarillo pálido con «Hoy»), `porDias` (raya al cambiar de día), `anclaIdx`
-// (la fila a la que lleva «Hoy») y `cajaRef` (la caja con su desplazamiento).
-function TablaHojaAU({ rows, filas, conFecha, fechaCompleta, esAdmin, estadoExcel, onAbrir, puedeAbrir, vacio, docs, decreto,
-  hoyTxt, porDias, anclaIdx, cajaRef, onToco }) {
+// La tabla completa de la hoja Audiencias (2026-12-02/03, decisiones del
+// usuario): Fecha · Hora · Sustanciador · Quejoso · Accionado · Caso ·
+// Dirección · Observaciones, sin desplazamiento de lado (anchos fijos que
+// parten el texto; en el celular cada fila es una tarjeta). La inspección al
+// lugar va en «Sustanciador», con quien la hace. `hoyTxt` resalta las filas de
+// hoy, `porDias` raya al cambiar de día, `anclaIdx` es la fila a la que lleva
+// «Hoy» y `cajaRef` la caja con su propio desplazamiento.
+function TablaHojaAU({ rows, filas, onAbrir, puedeAbrir, vacio, hoyTxt, porDias, anclaIdx, cajaRef, onToco,
+  observaciones, puedeObs, onObsGuardada }) {
   if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
   return (
     <div className={'ph-hoja' + (cajaRef ? ' ph-caja' : '')} ref={cajaRef || undefined}
       onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
-      <table className="ph-tabla">
+      <table className="ph-tabla ph-aud">
+        <colgroup>
+          <col className="pa-c-fecha" /><col className="pa-c-hora" /><col className="pa-c-sus" /><col className="pa-c-quejoso" />
+          <col className="pa-c-acc" /><col className="pa-c-caso" /><col className="pa-c-dir" /><col className="pa-c-obs" />
+        </colgroup>
         <thead><tr>
-          {conFecha && <th>Fecha</th>}<th>Hora</th><th>Sustanciador</th><th>Estado</th><th>Quejoso</th><th>Accionado</th>
-          <th>Caso</th><th>Dirección</th><th>Inspector</th><th>Documentos</th>{esAdmin && <th>Excel</th>}
-          {docs && <th>Inspección</th>}
+          <th>Fecha</th><th>Hora</th><th>Sustanciador</th><th>Quejoso</th><th>Accionado</th><th>Caso</th><th>Dirección</th><th>Observaciones</th>
         </tr></thead>
         <tbody>
           {rows.map(function (r, i) {
-            const esCita = r.tipo === 'cita' || r.tipo === 'inspeccion';
-            const fila = esCita ? _prFilaDe(r, filas) : null;
-            const abrible = esCita && puedeAbrir(r);
-            const abrir = function () { onAbrir(r); };
-            // Para «Decretar»: decretoDe espera el renglón como la Agenda vieja
-            // (fuente · cupo/fila), no como la hoja.
-            const rr = docs && r.tipo === 'cita' && decreto
-              ? { fuente: r.cupo ? 'bloque' : 'visita', cupo: r.cupo, fila: r.fila || fila, caso: r.caso, sustanciador: r.sustanciador }
-              : null;
+            const fila = _prFilaDe(r, filas);
+            const abrible = puedeAbrir(r);
+            const abrir = function () { onAbrir(r, fila); };
             const esHoy = !!hoyTxt && r.fecha === hoyTxt;
             const iniDia = !!porDias && i > 0 && rows[i - 1].fecha !== r.fecha;
             const clase = [abrible ? 'ph-abrible' : '', esHoy ? 'ph-hoy-fila' : '', iniDia ? 'ph-dia-ini' : ''].filter(Boolean).join(' ');
+            const idObs = idObservacionHoja(r, fila);
+            const insp = r.tipo === 'inspeccion';
             return (
               <tr key={i} className={clase} tabIndex={abrible ? 0 : undefined} data-ancla={i === anclaIdx ? 'hoy' : undefined}
                 onClick={abrible ? abrir : undefined}
                 onKeyDown={abrible ? function (e) { if (e.key === 'Enter') { e.preventDefault(); abrir(); } } : undefined}>
-                {conFecha && <td className="ph-fecha">{fechaCompleta ? _prFechaCompleta(r.fecha) : _prDiaCorto(r.fecha)}
-                  {esHoy && <span className="ph-hoy">Hoy</span>}</td>}
-                <td className="ph-hora">{r.hora ? horaBonitaAudiencias(r.hora) : '—'}</td>
-                <td>{r.sustanciador ? titleCaseNombre(r.sustanciador)
-                  : (r.tipo === 'cita' ? <span className="ph-falta">Por asignar en el Excel</span> : <span className="ph-gris">—</span>)}</td>
-                <td>{_prEstado(r)}</td>
-                <td className="ph-wrap ph-wrap-q">{esCita ? _prQuejoso(fila) : ''}</td>
-                <td className="ph-citado ph-wrap ph-wrap-q">{r.tipo === 'cita' ? _prAccionado(r) : (r.tipo === 'inspeccion' ? <span className="ph-gris">—</span> : '')}</td>
-                <td className="ph-caso-td">{esCita ? <CasoPR f={fila} extra={r.caso} /> : ''}</td>
-                <td className="ph-dir">{r.direccion}</td>
-                <td>{r.inspector ? _prPrimerNombre(r.inspector) : ''}</td>
-                <td>{esCita ? (docs && r.tipo === 'cita' ? _prDocsFila(r, fila) : _prDocumentos(fila)) : ''}</td>
-                {esAdmin && <td>{r.tipo === 'cita' ? estadoExcel(r) : ''}</td>}
-                {docs && <td onKeyDown={_prPararEnter}>{rr ? decreto(rr, r.fecha) : null}</td>}
+                <td className="ph-fecha pa-fecha">{_prFechaCompleta(r.fecha)}{esHoy && <span className="ph-hoy">Hoy</span>}</td>
+                <td className="ph-hora pa-hora">{r.hora ? horaBonitaAudiencias(r.hora) : '—'}</td>
+                <td className="pa-sus" data-l="Sustanciador">
+                  {insp
+                    ? <span className="ph-sus-insp">Inspección al lugar{r.inspector ? <small> · {_prPrimerNombre(r.inspector)}</small> : null}</span>
+                    : r.sustanciador ? nombrePropio(r.sustanciador) : <span className="ph-falta">Por asignar en el Excel</span>}
+                </td>
+                <td className="pa-quejoso" data-l="Quejoso">{_prQuejoso(fila)}</td>
+                <td className="pa-acc" data-l="Accionado">{insp ? <span className="ph-gris">—</span> : _prAccionado(r)}</td>
+                <td className="ph-caso-td pa-caso" data-l="Caso"><CasoPR f={fila} extra={r.caso} /></td>
+                <td className="ph-dir pa-dir" data-l="Dirección">{r.direccion}</td>
+                <td className="pa-obs" data-l="Observaciones">
+                  <ObsCeldaPR id={idObs} radicado={(fila && fila['RADICADO']) || (r.caso && r.caso.radicado) || ''}
+                    valor={idObs ? observaciones[idObs] : null} puede={puedeObs} onGuardado={onObsGuardada} />
+                </td>
               </tr>
             );
           })}
@@ -301,7 +325,7 @@ function MesHojaAU({ mes, hoyTxt, onDia }) {
 // ── La hoja Audiencias ─────────────────────────────────────────
 function HojaAudiencias(p) {
   const { usuario, esAdmin, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
-    pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, decreto, onCopiarFila, onMarcarCopiadas, copiadoApartar, onCopiarApartar,
+    pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, onCopiarFila, onMarcarCopiadas, copiadoApartar, onCopiarApartar,
     onConfirmarApartar, onNovedades, onNavegar, onHoja, cuposEl } = p;
   const soySus = esSup && sustanciadores.some(function (s) { return s.norm === yo; });
   // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
@@ -309,7 +333,11 @@ function HojaAudiencias(p) {
   const [modo, setModoSt] = useStatePR(_prLeerModo);
   // «agenda»: la tabla completa; el resto son las del Excel y «cupos».
   const [vista, setVista] = useStatePR('agenda');
-  const [mias, setMias] = useStatePR(true);
+  // Filtro por sustanciador (2026-12-03): '' todos · su nombre · 'INSP' inspecciones
+  // al lugar. La sustanciadora entra con las suyas, como antes con «Mías».
+  const [filtroSus, setFiltroSus] = useStatePR(soySus ? yo : '');
+  // Observaciones escritas en esta pantalla, hasta que la recarga las traiga.
+  const [obsLocal, setObsLocal] = useStatePR({});
   const [q, setQ] = useStatePR('');
   const [lunes, setLunes] = useStatePR(function () { return _auSemanaInicial().lunes; });
   const [mesRef, setMesRef] = useStatePR(function () { const h = _auHoy(); return { anio: h.getFullYear(), mes: h.getMonth() }; });
@@ -325,15 +353,18 @@ function HojaAudiencias(p) {
   }
 
   const cupos = datos.cupos || [];
-  const sus = soySus && mias ? yo : '';
+  const soloInsp = filtroSus === 'INSP';
+  const sus = soloInsp ? '' : filtroSus;
+  const mias = soySus && filtroSus === yo;
   const dias = useMemoPR(function () { return diasSemanaHoja(lunes); }, [lunes]);
   const rowsHoy = useMemoPR(function () { return filasHojaAudiencias(filas, cupos, [hoyTxt], { sustanciador: sus, q: q }); }, [filas, cupos, hoyTxt, sus, q]);
   const semana = useMemoPR(function () { return semanaHojaAudiencias(filas, cupos, dias, { sustanciador: sus }); }, [filas, cupos, dias, sus]);
   const mes = useMemoPR(function () { return mesHojaAudiencias(filas, cupos, mesRef.anio, mesRef.mes, { sustanciador: sus }); }, [filas, cupos, mesRef, sus]);
   // La tabla completa, como el Excel (2026-12-02): todas las audiencias e
   // inspecciones, de la más vieja a la más nueva; el buscador la filtra entera.
-  const rowsAgenda = useMemoPR(function () { return tablaHojaAudiencias(filas, cupos, { sustanciador: sus, q: q }); },
-    [filas, cupos, sus, q]);
+  const rowsAgenda = useMemoPR(function () { return tablaHojaAudiencias(filas, cupos, { sustanciador: sus, q: q, soloInspecciones: soloInsp }); },
+    [filas, cupos, sus, q, soloInsp]);
+  const observaciones = useMemoPR(function () { return Object.assign({}, datos.observaciones || {}, obsLocal); }, [datos, obsLocal]);
   const anclaIdx = indiceHoyHojaAudiencias(rowsAgenda, hoyTxt);
   const enAgenda = modo === 'tabla' && vista === 'agenda';
   // «Hoy»: la primera fila de hoy (o del siguiente día con algo) justo bajo la
@@ -399,8 +430,6 @@ function HojaAudiencias(p) {
   const idsCompletadas = {};
   completadas.forEach(function (r) { idsCompletadas[r.idCupo] = 1; });
 
-  // H4: los enlaces y «Decretar» en la fila, solo la sustanciadora con «Mías».
-  const docsTabla = soySus && mias;
   const buscando = !!q.trim();
   // C1: «Hay cupos solo hasta el …», con la regla del riel de Audiencias
   // (quedanCupos): solo el admin y solo si quedan menos de 30 días hábiles.
@@ -410,27 +439,23 @@ function HojaAudiencias(p) {
     return n != null && n < 30 ? datos.ultimaFechaConCupo : '';
   })();
   const frase = fraseHojaAudiencias({ hoy: rowsHoy.filter(function (r) { return r.tipo === 'cita'; }).length,
-    porCopiar: porCopiar.length + cambiadas.length, porApartar: porApartar.length, mias: soySus && mias, esAdmin: esAdmin,
+    porCopiar: porCopiar.length + cambiadas.length, porApartar: porApartar.length, mias: mias, esAdmin: esAdmin,
     cuposHasta: cuposHasta });
 
+  // Toda cita abre su panel (decretar inspección, nueva audiencia, documentos):
+  // también la anotada en la visita (2026-12-03). La inspección abre su ficha.
   function puedeAbrir(r) {
     if (r.cupo) return clicableCita(r.cupo);
+    if (r.tipo === 'cita') return esAdmin || esSup;
     return !!(r.fila && window.abrirVisitaDetail);
   }
-  function abrir(r) {
+  function abrir(r, fila) {
     if (r.cupo) onAbrirCita(r.cupo);
+    else if (r.tipo === 'cita') onAbrirCita(_prCitaDeVisita(r, fila || _prFilaDe(r, filas)));
     else if (r.fila && window.abrirVisitaDetail) window.abrirVisitaDetail(r.fila);
   }
-  function estadoExcel(r) {
-    if (!r.cupo) return <span className="ph-gris">—</span>;
-    const m = marcaDe(r.cupo.idCupo);
-    if (m && m.fila && r.cupo.idCupo && idsCompletadas[r.cupo.idCupo]) {
-      const c = completadas.find(function (x) { return x.idCupo === r.cupo.idCupo; });
-      if (c && filaAntesDe(c)) return <b className="ph-falta">Cambió · corregir</b>;
-    }
-    if (m) return <span className="ph-gris" title={m.por ? 'Copió: ' + titleCaseNombre(m.por) : ''}>Copiada{m.en ? ' ' + m.en : ''}</span>;
-    if (idsCompletadas[r.cupo.idCupo]) return <b>Por copiar</b>;
-    return <span className="ph-gris">Al completar la visita</span>;
+  function obsGuardada(id, o) {
+    setObsLocal(function (prev) { const n = Object.assign({}, prev); n[id] = o; return n; });
   }
   function moverSemana(k) {
     setLunes(function (l) { return new Date(l.getFullYear(), l.getMonth(), l.getDate() + 7 * k); });
@@ -503,11 +528,11 @@ function HojaAudiencias(p) {
         {enAgenda && rowsAgenda.length > 0 && (
           <button type="button" className="btn-neutro btn-chico" onClick={irHoy} title="Ir a las audiencias de hoy">Hoy</button>
         )}
-        {soySus && (
-          <div className="ag-seg ph-mias" role="group" aria-label="De quién">
-            <button type="button" aria-pressed={mias ? 'true' : 'false'} onClick={function () { setMias(true); }}>Mías</button>
-            <button type="button" aria-pressed={!mias ? 'true' : 'false'} onClick={function () { setMias(false); }}>Todas</button>
-          </div>
+        {(esAdmin || esSup) && sustanciadores.length > 0 && vista !== 'copiar' && vista !== 'cupos' && (
+          <SegPR etiqueta="Sustanciador" valor={filtroSus} onCambio={setFiltroSus}
+            opciones={[{ k: '', texto: 'Todos' }].concat(sustanciadores.map(function (x) {
+              return { k: x.norm, texto: nombrePropio(String(x.nombre || '').split(' ')[0]) };
+            })).concat([{ k: 'INSP', texto: 'Inspecciones al lugar' }])} />
         )}
         <span className="sp"></span>
         {esAdmin && (
@@ -525,8 +550,8 @@ function HojaAudiencias(p) {
       </div>
 
       {enAgenda && (
-        <TablaHojaAU rows={rowsAgenda} filas={filas} conFecha fechaCompleta esAdmin={esAdmin} estadoExcel={estadoExcel}
-          onAbrir={abrir} puedeAbrir={puedeAbrir} docs={docsTabla} decreto={decreto}
+        <TablaHojaAU rows={rowsAgenda} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir}
+          observaciones={observaciones} puedeObs={esAdmin || esSup} onObsGuardada={obsGuardada}
           hoyTxt={hoyTxt} porDias anclaIdx={anclaIdx} cajaRef={cajaRef}
           onToco={function () { tocoRef.current = true; }}
           vacio={buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.')} />

@@ -1006,6 +1006,11 @@ async function reprogramarCupoAudiencias(idCupo, idCupoNuevo, motivo) {
 // Citaciones pegadas en el Excel del despacho (2026-11-04, solo admin).
 // `ids` = idCupo o 'visita-…'; pegada:false las desmarca. `filas` = { id: filaTSV }
 // (backend @174): guarda lo copiado para avisar si la citación cambió después.
+// Observación de una audiencia (2026-12-03; admin y supervisores). Texto vacío la borra.
+async function guardarObservacionAudiencia(id, texto, radicado) {
+  return gasPost({ accion: 'guardarObservacionAudiencia', id: id, texto: texto || '', radicado: radicado || '' });
+}
+
 async function marcarPegadasExcelAudiencias(ids, pegada, filas) {
   const p = { accion: 'marcarPegadasExcel', ids: ids || [], pegada: pegada !== false };
   if (filas) p.filas = filas;
@@ -2485,7 +2490,7 @@ Object.assign(window, {
   leerConfigAgenda, guardarConfigAgenda,
   agendaAudiencias, guardarNovedadAudiencias,
   desactivarNovedadAudiencias, liberarCupoAudiencias,
-  reprogramarCupoAudiencias, marcarPegadasExcelAudiencias,
+  reprogramarCupoAudiencias, marcarPegadasExcelAudiencias, guardarObservacionAudiencia,
   listarCuposAudiencias, apartarCuposAudiencias, cuposApartadosGuardados, reservarCupoAudiencias,
   citasPendientes,
   generarSolicitudVigilancia, generarPdfActaDesdeSheet,

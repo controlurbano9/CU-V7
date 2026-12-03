@@ -209,3 +209,24 @@ test('fraseHojaAudiencias: «Hay cupos solo hasta el …», solo para el admin',
   // y quien no es admin no ve el aviso, aunque venga la fecha
   assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: false, cuposHasta: '15/01/2027' }), 'Hoy hay 2 audiencias.');
 });
+
+// Tabla de Audiencias (2026-12-03): nombres sin MAYÚSCULAS y la clave de la observación.
+const { nombrePropio, idObservacionHoja } = require('../utils.js');
+
+test('nombrePropio: mismo formato, siglas intactas, partículas en minúscula', () => {
+  assert.equal(nombrePropio('LUIRIS DE ORO'), 'Luiris de Oro');
+  assert.equal(nombrePropio('Inspeccion De Control Urbano'), 'Inspeccion de Control Urbano');
+  assert.equal(nombrePropio('Sociedad S&A S.A.S'), 'Sociedad S&A S.A.S');
+  assert.equal(nombrePropio('JUNTA DE ACCIÓN COMUNAL BARRIO 9'), 'Junta de Acción Comunal Barrio 9');
+  assert.equal(nombrePropio('DE LA CRUZ PEREZ'), 'De la Cruz Perez');
+  assert.equal(nombrePropio('  '), '');
+});
+
+test('idObservacionHoja: cupo + caso; cita a mano e inspección por visita y fecha', () => {
+  const fila = { RADICADO: '20261000010', ID_VISITA: 'V-10' };
+  assert.equal(idObservacionHoja({ tipo: 'cita', fecha: '07/04/2027', cupo: { idCupo: '07/04/2027-0900-PATRICIA' } }, fila),
+    'cupo:07/04/2027-0900-PATRICIA:20261000010');
+  assert.equal(idObservacionHoja({ tipo: 'cita', fecha: '07/04/2027', cupo: null, caso: {} }, fila), 'cita:V-10:07/04/2027');
+  assert.equal(idObservacionHoja({ tipo: 'inspeccion', fecha: '08/04/2027', fila: fila, caso: {} }, fila), 'insp:V-10:08/04/2027');
+  assert.equal(idObservacionHoja({ tipo: 'cita', fecha: '07/04/2027', caso: {} }, null), '');
+});

@@ -171,7 +171,7 @@ function _auInsp(nombre) { return nombre ? 'Insp.\u00a0' + titleCaseNombre(nombr
 // próximos; sin señal, sus cupos apartados. Al reservar, la fecha, la hora y
 // el sustanciador en grande para copiarlos a la citación de papel.
 // `casoInicial` (opcional): el caso ya puesto, cuando se pide desde la visita.
-function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar, onReservada }) {
+function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar, onReservada, nuevaAudiencia }) {
   const [filas, setFilas] = useStateAU([]);
   const [caso, setCaso] = useStateAU(casoInicial || null);
   // Con el caso de la visita, la casilla lo muestra (si no está en la agenda de
@@ -213,7 +213,11 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     ? (normOrdenAudiencias(texto) ? { radicado: '', ordenPolicia: texto.trim() } : { radicado: texto.trim(), ordenPolicia: '' })
     : null;
   const casoFinal = caso || casoEscrito;
-  const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, hoyTxt) : null;
+  // «Programar nueva audiencia» (2026-12-03) sale de la audiencia de hoy: esa
+  // (o una pasada) no la impide; solo una cita de mañana en adelante (para
+  // moverla está «Reprogramar»).
+  const desdeVigente = nuevaAudiencia ? formatearFecha(new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate() + 1)) : hoyTxt;
+  const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, desdeVigente) : null;
   const noEnBase = !caso && texto.trim().length >= 5 && !sugerencias.length;
 
   async function reservar() {
@@ -571,7 +575,7 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
 // Una cita de un día ya pasado no dice «Cita confirmada»: dice que ya pasó.
 // Una audiencia pasada no se libera ni se reprograma (2026-11-04): liberar
 // borraba la fecha de citación real de la visita; el servidor también lo rechaza.
-function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel }) {
+function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
   // Inspección al lugar (2026-12-02): «Decretar» abre la hoja que la programa
   // en el mismo paso (DecretarHoja). `inspeccion` = { programada } | { decretada } | null.
   const [decreto, setDecreto] = useStateAU('');   // '' | 'enviando' | mensaje de error
@@ -607,7 +611,8 @@ function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLib
         })()}</dd>
         {c.citado && <><dt>Citado</dt><dd>{c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</dd></>}
         {c.direccion && <><dt>Dirección</dt><dd>{c.direccion}</dd></>}
-        <dt>Pedida por</dt><dd>{titleCaseNombre(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</dd>
+        {c.manual ? <><dt>Cita</dt><dd>Anotada en la visita</dd></>
+          : <><dt>Pedida por</dt><dd>{titleCaseNombre(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</dd></>}
         {c.nota && <><dt>Nota</dt><dd>{c.nota}</dd></>}
       </dl>
       <div className="au-cita-acc">
@@ -629,7 +634,11 @@ function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLib
               {decreto && decreto !== 'enviando' && <p className="au-decreto error" role="alert">{decreto}</p>}
             </>
       )}
-      {esAdmin && !pasada && (<>
+      {/* Otra audiencia para el mismo caso (2026-12-03, admin y supervisores). */}
+      {onNuevaAudiencia && (c.radicado || c.ordenPolicia) && (
+        <button type="button" className="btn-neutro au-decreto-btn" onClick={function () { onNuevaAudiencia(c); }}>Programar nueva audiencia</button>
+      )}
+      {esAdmin && !pasada && !c.manual && (<>
         <button type="button" className="btn-neutro au-decreto-btn" disabled={ocupado}
           onClick={function () { setReprogramando(true); }}>Reprogramar</button>
         <button type="button" className="au-cita-liberar" disabled={ocupado} onClick={onLiberar}>Liberar cita</button>
@@ -2035,7 +2044,8 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     setDatos({
       cupos: r.cupos || [],
       novedadesActivas: r.novedadesActivas || 0,
-      ultimaFechaConCupo: r.ultimaFechaConCupo || ''
+      ultimaFechaConCupo: r.ultimaFechaConCupo || '',
+      observaciones: r.observaciones || {}
     });
     setNovedades(r.novedades || []);
     if (esAdmin) {
@@ -2570,7 +2580,8 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           onReprogramada={function () { cargar({ fresca: true }); }} />
       )}
       {hoja && hoja.t === 'pedir' && (
-        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir}
+        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir} casoInicial={hoja.caso || null}
+          nuevaAudiencia={!!hoja.caso}
           onCerrar={function () { setHoja(null); }}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
       )}
@@ -2583,7 +2594,11 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           onLiberar={function () { liberarCupoDe(hoja.cita); }}
           onDecretar={(esAdmin || esSup) ? function (c) { return abrirDecreto(c); } : null}
           inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, hoja.cita), hoja.cita.idCupo)}
-          onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }} />
+          onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
+          onNuevaAudiencia={(esAdmin || esSup) ? function (c) {
+            const f = visitaDeCitaAudiencias(filas || [], c);
+            setHoja({ t: 'pedir', caso: f ? casoDeVisitaAudiencias(f) : { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
+          } : null} />
       )}
       {hoja && hoja.t === 'decretar' && (
         <DecretarHoja cita={hoja.cita} fila={hoja.fila} visitas={hoja.visitas} rol={usuario.rol}

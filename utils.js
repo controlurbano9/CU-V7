@@ -6321,10 +6321,44 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
 // fecha de inicio: cupos del bloque y FECHA CITACION de las visitas (también
 // las viejas) más las inspecciones. La pantalla se coloca en hoy.
 //   opts.sustanciador, opts.q → como en filasHojaAudiencias
+//   opts.soloInspecciones → solo las inspecciones al lugar (filtro de la hoja)
 function tablaHojaAudiencias(filas, cupos, opts) {
   opts = opts || {};
   return _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, '',
-    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: true }));
+    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: true, soloInspecciones: !!opts.soloInspecciones }));
+}
+
+// Nombres con el mismo formato en la tabla de Audiencias (2026-12-03, decisión
+// del usuario: sin MAYÚSCULAS): cada palabra con inicial mayúscula; «de», «del»,
+// «la», «y»… en minúscula salvo al empezar; las siglas (con punto, «&» o
+// número, o sin vocales: S.A.S, S&A, SAS, EPM, JAC) se quedan como están.
+var _NOMBRE_MINUSCULA = { de: 1, del: 1, la: 1, las: 1, los: 1, y: 1, e: 1, el: 1, en: 1 };
+var _NOMBRE_SIGLAS = { SAS: 1, SA: 1, EPM: 1, JAC: 1, ESP: 1, NIT: 1, LTDA: 0 };
+function nombrePropio(texto) {
+  var s = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  return s.split(' ').map(function (w, i) {
+    var u = w.toUpperCase();
+    if (/[.&\d]/.test(w) || _NOMBRE_SIGLAS[u] || (w.length > 1 && w === u && !/[AEIOUÁÉÍÓÚ]/.test(u))) return u;
+    var l = w.toLowerCase();
+    if (i > 0 && _NOMBRE_MINUSCULA[l]) return l;
+    return l.replace(/(^|[-'])([a-záéíóúñü])/g, function (m, a, b) { return a + b.toUpperCase(); });
+  }).join(' ');
+}
+
+// Clave de la observación de una fila de la tabla de Audiencias (2026-12-03).
+// Cita del bloque: el cupo y el caso (si el cupo se libera y lo toma otro caso,
+// la observación no pasa). Cita anotada en la visita o inspección al lugar: la
+// visita y la fecha (una nueva audiencia del caso empieza en blanco).
+function idObservacionHoja(r, fila) {
+  if (!r) return '';
+  var caso = r.caso || {};
+  var rad = String((fila && fila['RADICADO']) || caso.radicado || caso.ordenPolicia || '').trim();
+  if (r.cupo && r.cupo.idCupo) return 'cupo:' + r.cupo.idCupo + ':' + rad;
+  var idv = String((fila && fila['ID_VISITA']) || (r.fila && r.fila['ID_VISITA']) || '').trim();
+  var base = idv || rad;
+  if (!base) return '';
+  return (r.tipo === 'inspeccion' ? 'insp:' : 'cita:') + base + ':' + String(r.fecha || '');
 }
 
 // La primera fila de hoy o, si hoy no hay, la del siguiente día con algo (a
@@ -8696,6 +8730,8 @@ var _cuUtilsExports = {
   celdasFilaExcel: celdasFilaExcel,
   fraseHojaAudiencias: fraseHojaAudiencias,
   tablaHojaAudiencias: tablaHojaAudiencias,
+  nombrePropio: nombrePropio,
+  idObservacionHoja: idObservacionHoja,
   indiceHoyHojaAudiencias: indiceHoyHojaAudiencias,
   conExpedienteDelCaso: conExpedienteDelCaso,
   diaPlanHoja: diaPlanHoja,
