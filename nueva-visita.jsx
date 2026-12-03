@@ -183,6 +183,20 @@ const BARRIOS_POR_COMUNA = [
   { comuna: 'Vereda', label: 'Veredas', barrios: ['Vda. Buenavista','Vda. Cerezales','Vda. Charco Verde','Vda. Croacia','Vda. Cuartas','Vda. El Carmelo','Vda. El Tambo','Vda. Granizal','Vda. Hatoviejo','Vda. Jalisco','Vda. La China','Vda. La Meneses','Vda. La Palma','Vda. La Primavera','Vda. La Union','Vda. Los Espejos','Vda. Potrerito','Vda. Quitasol','Vda. Sabanalarga','Vda. Tierradentro'] },
 ];
 
+// Barrios y veredas en orden alfabético, cada uno con su comuna al lado
+// (2026-12-03, decisión del usuario): la lista del formulario y la de
+// «Registrar radicado» (buscar.jsx). Se arma la primera vez que se usa.
+let _barriosAlfa = null;
+function barriosAlfabetico() {
+  if (_barriosAlfa) return _barriosAlfa;
+  const l = [];
+  BARRIOS_POR_COMUNA.forEach(g => g.barrios.forEach(b => l.push({
+    b, l: b + ' · ' + (g.comuna === 'Vereda' ? 'Zona rural' : 'Comuna ' + g.comuna),
+  })));
+  _barriosAlfa = l.sort((x, y) => x.b.localeCompare(y.b, 'es', { sensitivity: 'base', numeric: true }));
+  return _barriosAlfa;
+}
+
 // Mapa plano barrio → comuna para lookup rápido
 const _BARRIO_A_COMUNA = {};
 BARRIOS_POR_COMUNA.forEach(g => {
@@ -1953,13 +1967,7 @@ function _SelectBarrio({ barrio, barrioOtro, comuna, onChangeBarrio, onChangeBar
     <div>
       <select className="input-campo" aria-label="Barrio" value={valorSelect} onChange={e => handleChange(e.target.value)}>
         <option value="">Seleccionar barrio...</option>
-        {BARRIOS_POR_COMUNA.map(grupo => (
-          <optgroup key={grupo.comuna} label={grupo.label}>
-            {grupo.barrios.map(b => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </optgroup>
-        ))}
+        {barriosAlfabetico().map(o => <option key={o.b} value={o.b}>{o.l}</option>)}
         {barrioHeredado && <option value={barrioHeredado}>{barrioHeredado}</option>}
       </select>
       {/* Un barrio heredado ya sale como opción del select: la casilla repetía el
