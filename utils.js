@@ -6275,6 +6275,8 @@ function _renglonesHojaAudiencias(grupos) {
 //   opts.conCupos     → suma los cupos que no son cita: libres, bloqueados y
 //                       por apartar (solo con sustanciador si se filtra)
 //   opts.soloLibres   → solo los cupos libres
+//   opts.soloInspecciones → solo las inspecciones al lugar, sin citas ni cupos
+//                       (filtro «Inspecciones al lugar», también en Semana y Mes)
 // Las citas salen de las mismas fuentes que el resto de Audiencias (cupos del
 // bloque + FECHA CITACION de las visitas, sin repetir) y las inspecciones al
 // lugar del día. Orden: día, hora, sustanciador.
@@ -6285,14 +6287,16 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
   if (!dias || !dias.length) return [];
   var out = [];
   var sus = opts.sustanciador || '';
+  var soloInsp = !!opts.soloInspecciones;
   if (!opts.soloLibres) {
     // Con un sustanciador elegido, solo sus audiencias: las inspecciones al lugar
     // no son de ningún sustanciador y tienen su propio filtro (2026-12-03,
     // decisión del usuario).
-    _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0], { sustanciador: sus, q: opts.q || '', inspecciones: !sus }))
+    _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0],
+      { sustanciador: soloInsp ? '' : sus, q: opts.q || '', inspecciones: !sus || soloInsp, soloInspecciones: soloInsp }))
       .forEach(function (r) { if (enDias[r.fecha]) out.push(r); });
   }
-  if (opts.conCupos || opts.soloLibres) {
+  if ((opts.conCupos || opts.soloLibres) && !soloInsp) {
     var q = String(opts.q || '').trim();
     (cupos || []).forEach(function (c) {
       var est = String(c.estado || '');
@@ -6406,7 +6410,8 @@ function semanaHojaAudiencias(filas, cupos, dias, opts) {
         festivo: !!parsearFecha(d) && dow >= 1 && dow <= 5 && !esDiaHabil(parsearFecha(d)),
         sinCupos: !conCupos[d], delDespacho: !conCupos[d] && (dow === 4 || dow === 5),
         citas: delDia.filter(function (r) { return r.tipo === 'cita'; }).length,
-        libres: delDia.filter(function (r) { return r.tipo === 'libre'; }).length
+        libres: delDia.filter(function (r) { return r.tipo === 'libre'; }).length,
+        inspecciones: delDia.filter(function (r) { return r.tipo === 'inspeccion'; }).length
       };
     })
   };

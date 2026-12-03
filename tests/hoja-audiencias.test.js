@@ -202,6 +202,21 @@ test('hoja Audiencias: con un sustanciador elegido no salen las inspecciones al 
   assert.deepEqual(filasHojaAudiencias([insp], cupos, SEMANA).map(r => r.tipo), ['cita', 'inspeccion']);
 });
 
+test('hoja Audiencias: «Inspecciones al lugar» también filtra la Semana y el Mes', () => {
+  const { mesHojaAudiencias } = require('../utils.js');
+  const insp = visita({ RADICADO: '20272041300', 'FECHA CITACION': '', 'ESTADO VISITA': 'ASIGNADO',
+    DILIGENCIA: 'Inspección al lugar', 'FECHA ASIGNACION VISITA': '08/04/2027', HORA_PROGRAMADA: '9:00AM' });
+  const cupos = [cupo({ idCupo: 'p', fecha: '07/04/2027' }), cupo({ idCupo: 'l', fecha: '07/04/2027', hora: '2:00PM', estado: 'LIBRE', radicado: '' })];
+  assert.deepEqual(filasHojaAudiencias([insp], cupos, SEMANA, { soloInspecciones: true, conCupos: true }).map(r => r.tipo), ['inspeccion'],
+    'sin citas ni cupos');
+  const s = semanaHojaAudiencias([insp], cupos, SEMANA, { soloInspecciones: true });
+  assert.deepEqual(s.dias.map(d => d.citas + '/' + d.inspecciones + '/' + d.libres), ['0/0/0', '0/0/0', '0/0/0', '0/1/0', '0/0/0']);
+  const dias = mesHojaAudiencias([insp], cupos, 2027, 3, { soloInspecciones: true }).reduce((a, x) => a.concat(x), []);
+  const mie = dias.find(d => d.fecha === '07/04/2027'), jue = dias.find(d => d.fecha === '08/04/2027');
+  assert.equal(mie.citas + mie.libres, 0);
+  assert.equal(jue.inspecciones, 1);
+});
+
 test('indiceHoyHojaAudiencias: la primera fila de hoy, o la del siguiente día con algo', () => {
   const rows = [{ fecha: '05/04/2027' }, { fecha: '07/04/2027' }, { fecha: '07/04/2027' }, { fecha: '09/04/2027' }];
   assert.equal(indiceHoyHojaAudiencias(rows, '07/04/2027'), 1);
