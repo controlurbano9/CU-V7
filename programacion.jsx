@@ -831,7 +831,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const [cargando, setCargando] = useStatePR(true);
   const [error, setError] = useStatePR('');
   const [modo, setModoSt] = useStatePR(_prLeerModo);
-  const [vista, setVista] = useStatePR('pendientes');
+  // «plan» (el día elegido) · «semana» · «todas». En el día y en la semana,
+  // arriba va lo programado y debajo «Por agendar» (2026-12-03, decisión del
+  // usuario: se agenda viendo lo que ya hay).
+  const [vista, setVista] = useStatePR('plan');
   const [soloZona, setSoloZona] = useStatePR(true);
   const [q, setQ] = useStatePR('');
   // El día a planear: de entrada el siguiente hábil, pero se elige (‹ ›,
@@ -981,7 +984,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       const hoy0 = new Date(h.getFullYear(), h.getMonth(), h.getDate());
       if (m.dia) {
         const d = parsearFecha(m.dia);
-        if (d && d.getTime() >= hoy0.getTime() && esDiaHabil(d)) { setDiaPlan(d); setVista('pendientes'); setModo('tabla'); }
+        if (d && d.getTime() >= hoy0.getTime() && esDiaHabil(d)) { setDiaPlan(d); setVista('plan'); setModo('tabla'); }
         else if (d) { setLunes(lunesInspecciones(d)); setModo('semana'); }
       }
       if (m.inspeccion) {
@@ -992,7 +995,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           setMarcaN(function (n) { return n + 1; });
         } else if (m.inspeccion.radicado) {
           // Decretada sin día: está en «Por agendar» de todas las zonas.
-          setModo('tabla'); setVista('pendientes'); setSoloZona(false); setQ(String(m.inspeccion.radicado));
+          setModo('tabla'); setVista('plan'); setSoloZona(false); setQ(String(m.inspeccion.radicado));
         }
       }
       if (m.reglas && usuario.rol === 'ADMIN') setReglas(true);
@@ -1585,7 +1588,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       });
       return n;
     });
-    setVista('pendientes'); setSoloZona(true);
+    if (vista === 'todas') setVista('plan');
+    setSoloZona(true);
   }
   const propuestas = Object.keys(ov).filter(function (k) { return ov[k].estado === 'prop' && porIdx[k]; });
   function quitarPropuesta() {
@@ -1678,7 +1682,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // cambiar de vista (así se puede deshacer lo recién asignado).
   const enPend = {};
   rowsPend.forEach(function (r0) { if (r0.f) enPend[r0.f._idx] = true; });
-  const tocadas = Object.keys(retenidas).filter(function (k) { return !enPend[k] && porIdx[k]; }).map(function (k) {
+  // Lo recién agendado que ya sale arriba, en lo programado, no se repite abajo.
+  const rowsArriba = vista === 'semana' ? rowsSemana : vista === 'plan' ? rowsPlan : [];
+  const enArriba = {};
+  rowsArriba.forEach(function (r0) { if (r0.f) enArriba[r0.f._idx] = true; });
+  const tocadas = Object.keys(retenidas).filter(function (k) { return !enPend[k] && !enArriba[k] && porIdx[k]; }).map(function (k) {
     const f = porIdx[k], caso = casoDeVisitaAudiencias(f);
     return { grupo: 'tocadas', tipo: esInspeccionHoja(f) ? 'inspeccion' : 'visita', f: f, direccion: caso.direccion,
       barrio: caso.barrio, comuna: claveComunaAgenda(f['COMUNA']), nivel: '', porque: '', espera: '' };
@@ -1697,10 +1705,19 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     );
   };
 
+  // Las dos tablas (lo programado y «Por agendar») con las mismas columnas y
+  // anchos, para que se lean como una sola hoja.
+  const colsAlin = (
+    <colgroup>
+      {puedeMarcar && <col className="pv-ck" />}<col className="pv-caso" /><col className="pv-dir" /><col className="pv-prio" />
+      <col className="pv-est" /><col className="pv-fecha" /><col className="pv-ins" /><col className="pv-hora" />
+    </colgroup>
+  );
   const tablaPend = (
     filasPendTodas.length ? (
       <div className="ph-hoja ph-hoja-ed">
-        <table className={'ph-tabla ph-ed' + (puedeMarcar ? ' con-ck' : '')}>
+        <table className={'ph-tabla ph-ed ph-alin' + (puedeMarcar ? ' con-ck' : '')}>
+          {colsAlin}
           <thead><tr>{puedeMarcar && <th className="ph-ck"><span className="sr-only">Marcar</span></th>}<th>Caso</th><th>Dirección</th>
             <th>Prioridad · espera</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
           <tbody>
@@ -1737,17 +1754,24 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       </div>
     ) : <p className="ph-vacio">{q ? 'Nada por agendar con «' + q + '».' : 'No hay nada por agendar' + (soloZona ? ' en la zona ' + delDia + '.' : '.')}</p>
   );
-  const tablaProg = function (rows, conFecha, vacio) {
+  // `alin`: con las columnas de «Por agendar» (vistas del día y de la semana):
+  // casilla vacía para alinear y la prioridad de la PQR.
+  const tablaProg = function (rows, conFecha, vacio, alin) {
     if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
     return (
       <div className="ph-hoja ph-hoja-ed">
-        <table className="ph-tabla ph-ed">
-          <thead><tr><th>Caso</th><th>Dirección</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
+        <table className={'ph-tabla ph-ed' + (alin ? ' ph-alin' : '')}>
+          {alin && colsAlin}
+          <thead><tr>{alin && puedeMarcar && <th className="ph-ck" aria-hidden="true"></th>}<th>Caso</th><th>Dirección</th>
+            {alin && <th>Prioridad</th>}<th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
           <tbody>{rows.map(function (r, i) {
+            const np = alin && r.tipo !== 'inspeccion' ? nivelPrioridad(parseInt(String(r.f['PRIORIDAD'] || ''), 10)) : null;
             return _prFilaAbrible(r.f, (
               <React.Fragment>
+                {alin && puedeMarcar && <td className="ph-ck pc-ck"></td>}
                 <td className="pc-caso"><CasoPR f={r.f} /></td>
                 {celdaDir(r)}
+                {alin && <td className="ph-wrap pc-prio">{np ? <b>{np.nivel}</b> : <span className="ph-gris">—</span>}</td>}
                 <td className="pc-est">{estadoFila(fresca(r.f), r.tipo, ov[r.f._idx] ? null : r.estado)}</td>
                 {celdas(r.f)}
               </React.Fragment>
@@ -1761,8 +1785,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Lo buscado no está en la tabla: los casos de la base que coinciden (para
   // programarles una inspección al lugar, p. ej. uno ya completado) y, si es
   // un radicado que no existe, «Registrar radicado» (admin y supervisores).
-  const visibles = vista === 'pendientes' ? filasPendTodas.length : vista === 'plan' ? rowsPlan.length
-    : vista === 'todas' ? rowsTodasPend.length + rowsTodasProg.length : rowsSemana.length;
+  const visibles = vista === 'plan' ? rowsPlan.length + filasPendTodas.length
+    : vista === 'semana' ? rowsSemana.length + filasPendTodas.length
+    : rowsTodasPend.length + rowsTodasProg.length;
   const qLimpio = q.trim();
   const otros = modo === 'tabla' && qLimpio.length >= 3 && !visibles ? buscarCasos(d0, qLimpio).casos.slice(0, 5) : [];
   const registrable = modo === 'tabla' && qLimpio && !visibles && !otros.length && puedeRegistrarRadicado(qLimpio, d0, rol);
@@ -1817,6 +1842,45 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     </div>
   ) : null;
 
+  // «Planear el ‹ día ›»: elige el día que se mira arriba (vista del día) y la
+  // zona de «Por agendar» y de «Proponer»; a la derecha, la meta de cada visitador.
+  const subbarraPlan = (
+          <div className="ph-subbarra">
+            <span className="ph-dia-sel">
+              <span>Planear el</span>
+              <span className="ph-nav ph-nav-dia">
+                <button type="button" className="ph-nav-b" disabled={!puedeAtras} onClick={function () { moverDiaPlan(-1); }}
+                  aria-label="Día hábil anterior"><Icon.ChevronLeft size={16} /></button>
+                <b aria-live="polite">{planTxt}{esPlanHoy || esPlanManana ? <small> · {diaEtq.toLowerCase()}</small> : null}</b>
+                <button type="button" className="ph-nav-b" onClick={function () { moverDiaPlan(1); }}
+                  aria-label="Día hábil siguiente"><Icon.ChevronRight size={16} /></button>
+              </span>
+              <span>{zonaPlan}</span>
+              {!esPlanManana && <React.Fragment>{' · '}<button type="button" className="ph-enlace-osc" onClick={function () { setDiaPlan(diaManana); }}>Volver a mañana</button></React.Fragment>}
+            </span>
+            <span className="ph-cupos-dia" title={'Meta: ' + meta + ' por visitador; cuentan visitas e inspecciones'}>
+              {semanaPlan.filas.filter(function (f) { return visitadores.indexOf(f.inspector) !== -1; }).map(function (f) {
+                const u = f.dias[kPlan] ? f.dias[kPlan].total : 0;
+                return (
+                  <span key={f.inspector} className={'ph-cupo' + (u > meta ? ' pasa' : '')}>
+                    {nombrePila(f.inspector)} <b>{u} de {meta}</b>
+                    <i aria-hidden="true"><i style={{ width: Math.min(100, Math.round(u / Math.max(1, meta) * 100)) + '%' }}></i></i>
+                  </span>
+                );
+              })}
+            </span>
+          </div>
+  );
+  // Cabecera de «Por agendar»: cuántas, de qué zona, y cambiar a todas.
+  const cabPend = (
+    <div className="ph-sub-fila">
+      <h2 className="ph-sub">Por agendar<span>{rowsPend.length}</span></h2>
+      <span className="ph-gris">{soloZona ? 'Zona ' + delDia + ' (' + zonaPlan.toLowerCase() + ') e inspecciones decretadas' : 'Todas las zonas'}</span>
+      <button type="button" className="ph-enlace-osc" onClick={function () { setSoloZona(!soloZona); }}>
+        {soloZona ? 'Ver todas las zonas' : 'Solo la zona ' + delDia}</button>
+    </div>
+  );
+
   return (
     <div className="ph-pantalla">
       {cabecera}
@@ -1825,15 +1889,14 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       <div className="ph-barra">
         {modo === 'tabla' && (
           <SegPR etiqueta="Qué ver" valor={vista} onCambio={setVista} opciones={[
-            { k: 'pendientes', texto: 'Por agendar', n: rowsPend.length },
-            { k: 'plan', texto: diaEtq, n: rowsPlan.length, titulo: 'Lo programado para el ' + planTxt.toLowerCase() },
-            { k: 'semana', texto: 'Esta semana', n: rowsSemana.length },
+            { k: 'plan', texto: diaEtq, n: rowsPlan.length, titulo: 'Lo programado para el ' + planTxt.toLowerCase() + ' y, debajo, lo que falta por agendar' },
+            { k: 'semana', texto: 'Esta semana', n: rowsSemana.length, titulo: 'Lo programado esta semana y, debajo, lo que falta por agendar' },
             { k: 'todas', texto: 'Todas', titulo: 'Por agendar de todas las zonas y lo programado de hoy en adelante' }]} />
         )}
         {(modo === 'semana' || (modo === 'tabla' && vista === 'semana')) && _prNavPR(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && _prNavPR(_AU_MESES[mesRef.mes] + ' de ' + mesRef.anio, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
         <span className="sp"></span>
-        {esAdmin && modo === 'tabla' && vista === 'pendientes' && (
+        {esAdmin && modo === 'tabla' && (vista === 'plan' || vista === 'semana') && (
           <button type="button" className="btn-neutro btn-chico" onClick={llenar}
             title={'Llena el ' + planTxt.toLowerCase() + ' con la propuesta: vencidas primero, solo su zona, un barrio por visitador, hasta la meta. No guarda hasta «Asignar».'}>Proponer</button>
         )}
@@ -1867,38 +1930,24 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         </div>
       )}
 
-      {modo === 'tabla' && (vista === 'pendientes' || vista === 'plan') && (
-          <div className="ph-subbarra">
-            <span className="ph-dia-sel">
-              <span>Planear el</span>
-              <span className="ph-nav ph-nav-dia">
-                <button type="button" className="ph-nav-b" disabled={!puedeAtras} onClick={function () { moverDiaPlan(-1); }}
-                  aria-label="Día hábil anterior"><Icon.ChevronLeft size={16} /></button>
-                <b aria-live="polite">{planTxt}{esPlanHoy || esPlanManana ? <small> · {diaEtq.toLowerCase()}</small> : null}</b>
-                <button type="button" className="ph-nav-b" onClick={function () { moverDiaPlan(1); }}
-                  aria-label="Día hábil siguiente"><Icon.ChevronRight size={16} /></button>
-              </span>
-              <span>{zonaPlan}{vista === 'pendientes' && soloZona ? ' e inspecciones' : ''}</span>
-              {vista === 'pendientes' && <React.Fragment>{' · '}<button type="button" className="ph-enlace-osc" onClick={function () { setSoloZona(!soloZona); }}>
-                {soloZona ? 'Ver todas las zonas' : 'Solo la zona ' + delDia}</button></React.Fragment>}
-              {!esPlanManana && <React.Fragment>{' · '}<button type="button" className="ph-enlace-osc" onClick={function () { setDiaPlan(diaManana); }}>Volver a mañana</button></React.Fragment>}
-            </span>
-            <span className="ph-cupos-dia" title={'Meta: ' + meta + ' por visitador; cuentan visitas e inspecciones'}>
-              {semanaPlan.filas.filter(function (f) { return visitadores.indexOf(f.inspector) !== -1; }).map(function (f) {
-                const u = f.dias[kPlan] ? f.dias[kPlan].total : 0;
-                return (
-                  <span key={f.inspector} className={'ph-cupo' + (u > meta ? ' pasa' : '')}>
-                    {nombrePila(f.inspector)} <b>{u} de {meta}</b>
-                    <i aria-hidden="true"><i style={{ width: Math.min(100, Math.round(u / Math.max(1, meta) * 100)) + '%' }}></i></i>
-                  </span>
-                );
-              })}
-            </span>
-          </div>
+      {modo === 'tabla' && vista === 'plan' && (
+        <React.Fragment>
+          {subbarraPlan}
+          <h2 className="ph-sub">Programado {esPlanHoy ? 'para hoy' : esPlanManana ? 'para mañana' : 'para el ' + planTxt.toLowerCase()}<span>{rowsPlan.length}</span></h2>
+          {tablaProg(rowsPlan, false, qLimpio ? 'El ' + planTxt.toLowerCase() + ' no hay nada con «' + qLimpio + '».' : 'El ' + planTxt.toLowerCase() + ' todavía no tiene nada asignado.', true)}
+          {cabPend}
+          {tablaPend}
+        </React.Fragment>
       )}
-      {modo === 'tabla' && vista === 'pendientes' && tablaPend}
-      {modo === 'tabla' && vista === 'plan' && tablaProg(rowsPlan, false, qLimpio ? 'El ' + planTxt.toLowerCase() + ' no hay nada con «' + qLimpio + '».' : 'El ' + planTxt.toLowerCase() + ' todavía no tiene nada asignado.')}
-      {modo === 'tabla' && vista === 'semana' && tablaProg(rowsSemana, true, qLimpio ? 'Esta semana no hay nada con «' + qLimpio + '».' : 'Esta semana no tiene nada asignado.')}
+      {modo === 'tabla' && vista === 'semana' && (
+        <React.Fragment>
+          <h2 className="ph-sub">Programado esta semana<span>{rowsSemana.length}</span></h2>
+          {tablaProg(rowsSemana, true, qLimpio ? 'Esta semana no hay nada con «' + qLimpio + '».' : 'Esta semana no tiene nada asignado.', true)}
+          {subbarraPlan}
+          {cabPend}
+          {tablaPend}
+        </React.Fragment>
+      )}
       {modo === 'tabla' && vista === 'todas' && (
         <React.Fragment>
           <h2 className="ph-sub">Por agendar · todas las zonas <span>{rowsTodasPend.length}</span></h2>

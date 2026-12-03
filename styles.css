@@ -7096,3 +7096,32 @@ button.au-ped-r { cursor: pointer; }
 /* Un control segmentado largo (filtro de sustanciador) no se corta en el celular: se desliza de lado. */
 .ph-barra > .ph-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .ph-barra > .ph-seg button { flex: none; }
+/* Hoja Visitas (2026-12-03): lo programado arriba y «Por agendar» debajo, con las mismas
+   columnas y anchos para que se lean como una sola hoja (≥900; en el celular son tarjetas). */
+.ph-sub-fila { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 22px 0 8px; }
+.ph-sub-fila .ph-sub { margin: 0; }
+.ph-sub-fila .ph-gris { font-size: var(--fs-1); }
+@media (min-width: 1280px) {
+  .ph-tabla.ph-ed.ph-alin { table-layout: fixed; }
+  .ph-tabla.ph-alin col.pv-ck { width: 40px; }
+  .ph-tabla.ph-alin col.pv-caso { width: 17%; }
+  .ph-tabla.ph-alin col.pv-dir { width: 22%; }
+  .ph-tabla.ph-alin col.pv-prio { width: 13%; }
+  .ph-tabla.ph-alin col.pv-est { width: 15%; }
+  .ph-tabla.ph-alin col.pv-fecha { width: 112px; }
+  .ph-tabla.ph-alin col.pv-ins { width: 160px; }
+  .ph-tabla.ph-alin col.pv-hora { width: 92px; }
+  .ph-tabla.ph-ed.ph-alin td, .ph-tabla.ph-ed.ph-alin th { min-width: 0; max-width: none; overflow-wrap: break-word; }
+  .ph-tabla.ph-ed.ph-alin td.pc-dir, .ph-tabla.ph-ed.ph-alin td.pc-est, .ph-tabla.ph-ed.ph-alin td.pc-caso, .ph-tabla.ph-ed.ph-alin td.pc-prio { white-space: normal; }
+  .ph-tabla.ph-ed.ph-alin th { white-space: normal; text-overflow: clip; }
+}
+@media (max-width: 899px) {
+  .ph-tabla.ph-alin colgroup { display: none; }
+  /* En la tarjeta de lo programado, sin prioridad no queda un «—» suelto. */
+  .ph-tabla.ph-ed.ph-alin td.pc-prio:has(> .ph-gris) { display: none; }
+}
+/* En las tablas de anchos fijos (Visitas alineadas y Audiencias) el caso se parte dentro de su
+   columna: «rad. … · sin expediente» no puede montarse sobre la Dirección. */
+.ph-tabla.ph-alin .ph-caso, .ph-tabla.ph-aud .ph-caso { display: flex; max-width: 100%; min-width: 0; }
+.ph-tabla.ph-alin .ph-caso small, .ph-tabla.ph-aud .ph-caso small { white-space: normal; }
+.ph-tabla.ph-alin .ph-tipo-tag { white-space: nowrap; display: inline-block; }
