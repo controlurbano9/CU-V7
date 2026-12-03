@@ -191,6 +191,17 @@ test('tablaHojaAudiencias: la búsqueda y el filtro de sustanciador alcanzan lo 
   assert.deepEqual(tablaHojaAudiencias([], cupos, { sustanciador: 'PATRICIA LOPEZ' }).map(r => r.cupo.idCupo), ['v', 'p']);
 });
 
+test('hoja Audiencias: con un sustanciador elegido no salen las inspecciones al lugar', () => {
+  const insp = visita({ RADICADO: '20272041300', 'FECHA CITACION': '', 'ESTADO VISITA': 'ASIGNADO',
+    DILIGENCIA: 'Inspección al lugar', 'FECHA ASIGNACION VISITA': '08/04/2027', HORA_PROGRAMADA: '9:00AM' });
+  const cupos = [cupo({ idCupo: 'p', fecha: '07/04/2027' })];
+  assert.deepEqual(tablaHojaAudiencias([insp], cupos).map(r => r.tipo), ['cita', 'inspeccion'], 'en «Todos» sí');
+  assert.deepEqual(tablaHojaAudiencias([insp], cupos, { sustanciador: 'PATRICIA LOPEZ' }).map(r => r.tipo), ['cita']);
+  assert.deepEqual(tablaHojaAudiencias([insp], cupos, { soloInspecciones: true }).map(r => r.tipo), ['inspeccion']);
+  assert.deepEqual(filasHojaAudiencias([insp], cupos, SEMANA, { sustanciador: 'PATRICIA LOPEZ' }).map(r => r.tipo), ['cita'], 'ni en la Semana ni en el Mes');
+  assert.deepEqual(filasHojaAudiencias([insp], cupos, SEMANA).map(r => r.tipo), ['cita', 'inspeccion']);
+});
+
 test('indiceHoyHojaAudiencias: la primera fila de hoy, o la del siguiente día con algo', () => {
   const rows = [{ fecha: '05/04/2027' }, { fecha: '07/04/2027' }, { fecha: '07/04/2027' }, { fecha: '09/04/2027' }];
   assert.equal(indiceHoyHojaAudiencias(rows, '07/04/2027'), 1);

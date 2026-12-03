@@ -6286,7 +6286,10 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
   var out = [];
   var sus = opts.sustanciador || '';
   if (!opts.soloLibres) {
-    _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0], { sustanciador: sus, q: opts.q || '', inspecciones: true }))
+    // Con un sustanciador elegido, solo sus audiencias: las inspecciones al lugar
+    // no son de ningún sustanciador y tienen su propio filtro (2026-12-03,
+    // decisión del usuario).
+    _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0], { sustanciador: sus, q: opts.q || '', inspecciones: !sus }))
       .forEach(function (r) { if (enDias[r.fecha]) out.push(r); });
   }
   if (opts.conCupos || opts.soloLibres) {
@@ -6322,10 +6325,11 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
 // las viejas) más las inspecciones. La pantalla se coloca en hoy.
 //   opts.sustanciador, opts.q → como en filasHojaAudiencias
 //   opts.soloInspecciones → solo las inspecciones al lugar (filtro de la hoja)
+// Con un sustanciador elegido no salen las inspecciones al lugar (2026-12-03).
 function tablaHojaAudiencias(filas, cupos, opts) {
   opts = opts || {};
   return _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, '',
-    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: true, soloInspecciones: !!opts.soloInspecciones }));
+    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: !opts.sustanciador, soloInspecciones: !!opts.soloInspecciones }));
 }
 
 // Nombres con el mismo formato en la tabla de Audiencias (2026-12-03, decisión
