@@ -180,7 +180,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   // Pedir cita: visita viva, sin cita por delante, y no para el supervisor
   // (no pide citas, como en Audiencias).
   const ordenCita = ordenPoliciaDe(f);
-  const puedePedirCita = !terminada && usuario &&
+  const puedePedirCita = !terminada && usuario && !esRadicador(usuario.rol) &&
     (usuario.rol === 'ADMIN' || !veTodasLasVisitas(usuario.rol)) &&
     !citaVisitaTexto(f) && !!(rad || normOrdenAudiencias(ordenCita));
 

@@ -402,12 +402,12 @@ function formaRadicadoValida(r) {
   var k = claveRadicado(r);
   return /^\d{11}$/.test(k) || /^\d{4}-\d{4,}$/.test(k);
 }
-// «Registrar radicado» en el estado vacío de Buscar (2026-10-29): solo admin
-// y supervisores, solo si lo tecleado tiene forma de radicado y no está en la
+// «Registrar radicado» en el estado vacío de Buscar (2026-10-29): admin,
+// supervisores y radicador (2026-12-03), solo si lo tecleado tiene forma de radicado y no está en la
 // base ni como radicado ni como reiterado de otro caso. `filas`: todas las de
 // la BD que tiene Buscar (también las NO COMPETENCIA), sin filtros.
 function puedeRegistrarRadicado(texto, filas, rol) {
-  if (rol !== 'ADMIN' && rol !== 'SUPERVISOR') return false;
+  if (!registraRadicados(rol)) return false;
   var k = claveRadicado(texto);
   if (!formaRadicadoValida(k)) return false;
   return !(filas || []).some(function (f) {
@@ -646,6 +646,20 @@ function visitaSinIniciar(estado) {
 function veTodasLasVisitas(rol) {
   var r = String(rol || '').toUpperCase();
   return r === 'ADMIN' || r === 'SUPERVISOR';
+}
+
+// Rol RADICADOR (2026-12-03, decisión del usuario): en la app solo busca casos
+// (todos, en solo lectura) y registra PQR; no diligencia, no pide citas ni
+// gestiona. Sigue en las listas de visitadores: también va a visitas como
+// acompañante y firma el acta. El backend le cierra todo lo demás
+// (ACCIONES_RADICADOR en _requireAuth).
+function esRadicador(rol) {
+  return String(rol || '').trim().toUpperCase() === 'RADICADOR';
+}
+// Quién puede registrar un radicado nuevo desde Buscar.
+function registraRadicados(rol) {
+  var r = String(rol || '').trim().toUpperCase();
+  return r === 'ADMIN' || r === 'SUPERVISOR' || r === 'RADICADOR';
 }
 
 // Extrae el ID de carpeta Drive desde un link "https://drive.google.com/.../folders/<id>..."
@@ -2635,7 +2649,7 @@ function activosBuscar(S) {
 // El inspector ve lo suyo, las pendientes y lo terminado (completadas y
 // cerradas sin visita), como el historial que es.
 function universoBuscar(casos, rol, nombre) {
-  if (veTodasLasVisitas(rol)) return casos || [];
+  if (veTodasLasVisitas(rol) || esRadicador(rol)) return casos || [];
   var yo = String(nombre || '').toUpperCase().trim();
   return (casos || []).filter(function (c) {
     return c.estado === 'PENDIENTE' || c.estado === 'COMPLETADO' || c.estado === 'CERRADO' ||
@@ -8684,6 +8698,8 @@ var _cuUtilsExports = {
   puedeDiligenciar: puedeDiligenciar,
   visitaSinIniciar: visitaSinIniciar,
   veTodasLasVisitas: veTodasLasVisitas,
+  esRadicador: esRadicador,
+  registraRadicados: registraRadicados,
   extraerIdCarpetaDrive: extraerIdCarpetaDrive,
   linkPdfRadicado: linkPdfRadicado,
   asignadaVisibleHoy: asignadaVisibleHoy,

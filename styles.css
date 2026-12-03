@@ -7169,3 +7169,22 @@ button.au-ped-r { cursor: pointer; }
 .ph-tabla.ph-alin .ph-caso, .ph-tabla.ph-aud .ph-caso { display: flex; max-width: 100%; min-width: 0; }
 .ph-tabla.ph-alin .ph-caso small, .ph-tabla.ph-aud .ph-caso small { white-space: normal; }
 .ph-tabla.ph-alin .ph-tipo-tag { white-space: nowrap; display: inline-block; }
+
+/* Cuadro de confirmación tras «Registrar radicado» (2026-12-03). */
+.rr-hecho { margin-bottom: 12px; }
+.rr-hecho:focus { outline: none; }
+.rr-hecho:focus-visible { box-shadow: 0 0 0 3px var(--valla-bg); }
+.rr-hecho .rr-cab h2 { display: flex; align-items: center; gap: 8px; }
+.rr-hecho-lista { margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 16px; }
+.rr-hecho-lista div { min-width: 0; }
+.rr-hecho-lista dt { font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
+.rr-hecho-lista dd { margin: 2px 0 0; font-size: var(--fs-2); color: var(--ink); overflow-wrap: anywhere; }
+.rr-hecho .rr-placa { margin-top: 14px; }
+.rr-hecho .rr-pie { margin-top: 14px; }
+
+/* Rol con cuatro opciones (Radicador, 2026-12-03): en el celular angosto no
+   caben en un renglón; van de a dos. */
+@media (max-width: 479px) {
+  .adm-rol { flex-wrap: wrap; }
+  .adm-rol > .adm-rol-op, .adm-nuevo .adm-rol-op { flex: 1 1 calc(50% - 2px); }
+}

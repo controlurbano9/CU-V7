@@ -251,7 +251,7 @@ function _initSBQ(usuario) {
 // ═══════════════════════════════════════════════════════════════
 // BuscarScreen
 // ═══════════════════════════════════════════════════════════════
-function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
+function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const [datos, setDatos]       = useStateB([]);
   const [cargando, setCargando] = useStateB(true);
   const [error, setError]       = useStateB('');
@@ -282,11 +282,14 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
   // Asignar, desasignar, completar y seguimiento (gestion-visita.jsx).
   const gestionAdmin = useGestionVisita({ datos, recargar: () => cargar(true) });
   const [registrando, setRegistrando] = useStateB(false);    // «Registrar radicado» abierto
+  const [registrado, setRegistrado] = useStateB(null);       // resumen de lo recién registrado
 
   const inputBuscarRef = useRefB(null);
   const conPanel = useMinAnchoBQ(BQ_ANCHO_PANEL);
   const esAdmin = usuario.rol === 'ADMIN';
   const veTodo = veTodasLasVisitas(usuario.rol);
+  // Radicador (2026-12-03): ve todos los casos en solo lectura y registra PQR.
+  const radicador = esRadicador(usuario.rol);
   const hoy = useMemoB(() => new Date(), []);
 
   const activos = activosBuscar(S);
@@ -444,17 +447,18 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
   // decirle al inspector a quién pedírselo.
   const noEstaEnBase = useMemoB(() => puedeRegistrarRadicado(S.q, datos, 'ADMIN'), [S.q, datos]);
   const puedeRegistrar = noEstaEnBase && puedeRegistrarRadicado(S.q, datos, usuario.rol);
-  // Una dirección que no tiene ningún caso (2026-12-01, decisión del usuario):
-  // se ofrece abrir un caso de oficio ahí y, a admin y supervisores, registrar
-  // la PQR con esa dirección. Mira toda la base, no solo lo que pasa los chips.
+  // Una dirección que no tiene ningún caso: a admin y supervisores se les
+  // ofrece registrar la PQR con esa dirección; al inspector, pedírselo al
+  // administrador. Ya no se ofrece abrir un caso de oficio desde aquí
+  // (2026-12-03, decisión del usuario). Mira toda la base, no solo los chips.
   const sinCasoEnDir = useMemoB(
     () => (!noEstaEnBase && S.q ? oficioDesdeBuscar(S.q, datos) : null),
     [S.q, datos, noEstaEnBase]);
-  const puedeRegistrarDir = !!sinCasoEnDir && (usuario.rol === 'ADMIN' || usuario.rol === 'SUPERVISOR');
-  useEffectB(() => { setRegistrando(false); }, [S.q]);
-  function alRegistrar(rad) {
+  const puedeRegistrarDir = !!sinCasoEnDir && registraRadicados(usuario.rol);
+  useEffectB(() => { setRegistrando(false); setRegistrado(null); }, [S.q]);
+  function alRegistrar(resumen) {
     setRegistrando(false);
-    toast('Radicado ' + rad + ' registrado');
+    setRegistrado(resumen);
     invalidarCache('visitas'); cargar(true);
   }
 
@@ -854,7 +858,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
                 </div>
               </>
             )}
-            {!!S.yo && (
+            {!!S.yo && !radicador && (
               <>
                 <div className="bq-lbl">Mías</div>
                 <div className="bq-opts">
@@ -1019,6 +1023,10 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
             </div>
           )}
           {error && <ErrorCarga titulo="No se pudieron cargar los registros." detalle={error} onReintentar={() => cargar(true)} />}
+          {registrado && (
+            <ResumenRegistroBQ r={registrado} rol={usuario.rol} onVer={verCasoFila}
+              onCerrar={() => setRegistrado(null)} />
+          )}
           {listo && lista.length === 0 && registrando && (
             <RegistrarRadicadoBQ radicado={noEstaEnBase ? claveRadicado(S.q) : ''}
               direccion={sinCasoEnDir ? sinCasoEnDir.direccion : ''}
@@ -1026,7 +1034,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
               onCancelar={() => setRegistrando(false)} onRegistrado={alRegistrar}
               onRecargar={() => { setRegistrando(false); invalidarCache('visitas'); cargar(true); }} />
           )}
-          {listo && lista.length === 0 && !registrando && noEstaEnBase && (
+          {listo && lista.length === 0 && !registrando && !registrado && noEstaEnBase && (
             <div className="bq-vacio">
               <b>{claveRadicado(S.q)} no está en la base</b>
               {puedeRegistrar ? (
@@ -1044,7 +1052,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
               )}
             </div>
           )}
-          {listo && lista.length === 0 && !registrando && sinCasoEnDir && (
+          {listo && lista.length === 0 && !registrando && !registrado && sinCasoEnDir && (
             <div className="bq-vacio">
               <b>Ningún caso en {sinCasoEnDir.direccion}</b>
               {sinCasoEnDir.casos.length > 0 && (
@@ -1053,19 +1061,19 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
                   <CasosEnPlacaBQ casos={sinCasoEnDir.casos} onVer={verCasoFila} />
                 </div>
               )}
-              Si vas a visitarla sin PQR, abre un caso de oficio con esta dirección.
-              <div className="rr-acc">
-                <button type="button" className="btn btn-primary"
-                  onClick={() => onNuevoOficio && onNuevoOficio(sinCasoEnDir.direccion)}>
-                  Abrir caso de oficio aquí
-                </button>
-                <span className="rr-nota">Solo la primera visita: el caso toma el número de la orden de policía</span>
-                {puedeRegistrarDir && (
-                  <button type="button" className="bq-volver" onClick={() => setRegistrando(true)}>
-                    ¿Tiene PQR? Registrar el radicado con esta dirección
-                  </button>
-                )}
-              </div>
+              {puedeRegistrarDir ? (
+                <>
+                  Revisa que esté bien escrita. Si es una PQR nueva, regístrala con esta dirección.
+                  <div className="rr-acc">
+                    <button type="button" className="btn btn-primary" onClick={() => setRegistrando(true)}>
+                      Registrar el radicado con esta dirección
+                    </button>
+                    <span className="rr-nota">Con los mismos datos del formulario de PQR</span>
+                  </div>
+                </>
+              ) : (
+                <>Revisa que esté bien escrita. Si es una PQR nueva, pídele al administrador que la registre con esta dirección.</>
+              )}
             </div>
           )}
           {listo && lista.length === 0 && !registrando && !noEstaEnBase && !sinCasoEnDir && (
@@ -1095,7 +1103,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita, onNuevoOficio }) {
                 {divisor === 'CERRADO' && <div className="bq-div">Cerradas sin visita <span>la radicada más reciente primero</span></div>}
                 <FilaBQ key={c.clave} c={c} q={S.q} exacta={esExacta}
                   sel={sel && sel.clave === c.clave} conPanel={conPanel}
-                  esAdmin={esAdmin} yo={S.yo} veTodo={veTodo}
+                  esAdmin={esAdmin} yo={S.yo} veTodo={veTodo} soloLectura={radicador}
                   onElegir={elegir} onContinuar={onContinuar} onVerDatos={verDatos}
                   onAsignarFila={asignarDesdeFila} />
               </React.Fragment>
@@ -1170,7 +1178,7 @@ function VistaNuevaBQ({ onGuardar, onCancelar }) {
 //                 campo no evidente calzó lo buscado
 // El inspector sale siempre: la lista es de todos.
 // ═══════════════════════════════════════════════════════════════
-function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, onElegir, onContinuar, onVerDatos, onAsignarFila }) {
+function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, soloLectura, onElegir, onContinuar, onVerDatos, onAsignarFila }) {
   const f = c.f;
   const m = q ? coincideBuscar(c, q) : '';
 
@@ -1179,6 +1187,7 @@ function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, onElegir, on
     accion = esAdmin ? { texto: 'Asignar', fn: () => onAsignarFila(c) } : { texto: 'Iniciar', fn: () => onContinuar(f._idx, f) };
   }
   if (conPanel && !(accion && accion.texto === 'Asignar')) accion = null;
+  if (soloLectura) accion = null;   // radicador: sin Iniciar ni Continuar
 
   // Filas de V2 sin número: lo que traen en RADICADO («OPERATIVO», «QUEJA
   // VERBAL»…) en minúscula y sin la etiqueta «V2», que no le dice nada al
@@ -1766,6 +1775,63 @@ function CasosEnPlacaBQ({ casos, onVer }) {
 }
 function _dirFilaBQ(f) { return String((f && (f['DIRECCION INFRACCION'] || f['DIRECCION'])) || ''); }
 
+// Cuadro de confirmación tras «Registrar radicado» (2026-12-03, decisión del
+// usuario): qué quedó registrado, con barrio y comuna, y —si la placa ya tenía
+// casos de otro radicado— el aviso de que puede ser un reiterado.
+function ResumenRegistroBQ({ r, rol, onVer, onCerrar }) {
+  const ref = useRefB(null);
+  useEffectB(() => { ref.current && ref.current.focus(); }, []);
+  const comuna = r.rural ? 'Zona rural' : r.comuna ? 'Comuna ' + r.comuna : 'Sin comuna';
+  const filas = [
+    ['Radicado', r.radicado],
+    ['Fecha de radicado', r.fechaRadicado],
+    ['Dirección', r.direccion],
+    r.referencia ? ['Referencia', r.referencia] : null,
+    [r.rural ? 'Vereda' : 'Barrio', r.barrio],
+    ['Comuna', comuna],
+    ['Denunciante', r.denunciante],
+    ['Ubicación', r.conPunto ? 'Punto del predio de catastro (el inspector la confirma en la visita)' : 'Sin punto en el mapa: el inspector la ubica en la visita'],
+    ['Estado', 'Pendiente, sin asignar'],
+  ].filter(Boolean);
+  const casos = r.enPlaca || [];
+  return (
+    <div className="rr rr-hecho" role="status" aria-labelledby="rr-hecho-titulo" tabIndex={-1} ref={ref}
+      onKeyDown={e => { if (e.key === 'Escape') onCerrar(); }}>
+      <div className="rr-cab">
+        <div>
+          <h2 id="rr-hecho-titulo"><span className="rr-dot rr-dot-ok" aria-hidden="true"></span>Radicado {r.radicado} registrado</h2>
+          <p>Esto es lo que quedó en la base.</p>
+        </div>
+        <button type="button" className="rr-cerrar" aria-label="Cerrar" onClick={onCerrar}>
+          <Icon.Close size={18} />
+        </button>
+      </div>
+      <dl className="rr-hecho-lista">
+        {filas.map(([k, v]) => (
+          <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+        ))}
+      </dl>
+      {casos.length > 0 && (
+        <div className="rr-placa" role="alert">
+          <p>
+            <b>Puede ser un reiterado.</b>{' '}
+            {casos.length === 1 ? 'En esta dirección (misma placa) ya había un caso' : 'En esta dirección (misma placa) ya había ' + casos.length + ' casos'} de otro radicado.
+            {' '}Si es la misma queja, agrégalo como reiterado de ese caso
+            {rol === 'ADMIN' ? ' (en «Ver», Radicados reiterados).' : ': avísale al administrador.'}
+            {' '}Si es otra obra, queda como caso aparte.
+          </p>
+          <CasosEnPlacaBQ casos={casos} onVer={onVer} />
+        </div>
+      )}
+      <div className="rr-pie">
+        <div className="rr-botones">
+          <button type="button" className="btn btn-primary" onClick={onCerrar}>Listo</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RegistrarRadicadoBQ({ radicado, direccion, filas, rol, onVerCaso, idxBarrios, onCancelar, onRegistrado, onRecargar }) {
   const [rad, setRad] = useStateB(radicado);
   const [fecha, setFecha] = useStateB('');       // aaaa-mm-dd del <input type="date">
@@ -1866,7 +1932,17 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, rol, onVerCaso, idxBa
         lat: ubic.punto ? ubic.punto[0] : '', lon: ubic.punto ? ubic.punto[1] : '',
         referencia: referencia.trim(),
       });
-      if (r && r.ok) { onRegistrado(claveRadicado(rad)); return; }
+      if (r && r.ok) {
+        // Lo que quedó registrado, para el cuadro de confirmación de Buscar.
+        // `enPlaca` va con él: si la placa ya tenía caso, puede ser un reiterado.
+        onRegistrado({
+          radicado: claveRadicado(rad), fechaRadicado: d + '/' + m + '/' + a,
+          direccion: dirNorm, referencia: referencia.trim(),
+          barrio: ubic.barrio, comuna: ubic.comuna, rural: ubic.estado === 'vereda' || ubic.comuna === 'Vereda',
+          denunciante: den.trim(), conPunto: !!ubic.punto, enPlaca,
+        });
+        return;
+      }
       setErr(r || { error: 'No se pudo registrar el radicado.' });
     } catch (e) {
       setErr({ error: 'No se pudo registrar: ' + e.message });

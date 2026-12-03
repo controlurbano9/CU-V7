@@ -432,7 +432,7 @@ function AppV6() {
   // Citaciones al abrirse; el inspector ya no la tiene, así que va al arranque
   // (se repite sin daño: el backend no aparta dos veces).
   useEffectApp(() => {
-    if (!usuario || veTodasLasVisitas(usuario.rol) || !navigator.onLine) return;
+    if (!usuario || veTodasLasVisitas(usuario.rol) || esRadicador(usuario.rol) || !navigator.onLine) return;
     apartarCuposAudiencias().catch(() => {});
   }, [usuario]);
 
@@ -705,7 +705,11 @@ function AppV6() {
   // Inicio (tablero, semana global, alertas) es de admin y supervisores; el
   // inspector arranca en Mis visitas y no tiene esa pestaña (E3, 2026-10-05).
   const veTodas = veTodasLasVisitas(usuario.rol);
-  const pantalla = (!veTodas && pantallaBase === 'home') ? 'mis-visitas' : pantallaBase;
+  // Radicador (2026-12-03): una sola pantalla, Buscar, en solo lectura más
+  // «Registrar radicado». Sin formulario, citas, Inicio ni Norma.
+  const radicador = esRadicador(usuario.rol);
+  const pantalla = radicador ? 'buscar'
+    : (!veTodas && pantallaBase === 'home') ? 'mis-visitas' : pantallaBase;
 
   // El botón "Salir" vive en el header, que también se ve con el formulario
   // abierto: sin el guard, salir desde ahí se llevaba los cambios sin avisar.
@@ -794,14 +798,6 @@ function AppV6() {
   // formulario con los datos fijos clonados, sin pasar por el panel de
   // inspectores. La visita nace PENDIENTE y sin visitador; asignarla es la
   // otra acción, la de al lado.
-  // «Abrir caso de oficio aquí» desde Buscar (2026-12-01): el formulario de
-  // oficio en blanco, sin pasar por el modal, con la dirección ya escrita.
-  // key nueva: no recicla un formulario que estuviera montado.
-  function irNuevoOficio(direccion) {
-    setContextoNueva({ fila: null, datos: { '_oficio': true, 'DIRECCION INFRACCION': direccion || '' }, k: Date.now() });
-    navegar('nueva-visita');
-  }
-
   function irNuevaVisitaRadicado(filaBase, nVisita) {
     if (!filaBase) return;
     setContextoNueva({ fila: null, datos: clonarParaSeguimiento(filaBase, nVisita) });
@@ -819,6 +815,8 @@ function AppV6() {
   // tiene ese menú (2026-10-30, decisión del usuario; la cita recién pedida no
   // sale en la tarjeta hasta guardar la visita).
   const tabs = [];
+  if (radicador) tabs.push({ k: 'buscar', label: 'Buscar', Icono: Icon.Search });
+  else {
   if (veTodas) tabs.push({ k: 'home', label: 'Inicio', Icono: Icon.Home });
   if (!veTodas || conMisVisitas) tabs.push({ k: 'mis-visitas', label: 'Mis visitas', Icono: Icon.Visits });
   tabs.push({ k: 'buscar',        label: 'Buscar',     Icono: Icon.Search });
@@ -835,10 +833,11 @@ function AppV6() {
   if (veTodas && isDesktop) tabs.push({ k: 'programacion', label: 'Programación', Icono: Icon.Agenda });
   else if (isDesktop) tabs.push({ k: 'audiencias', label: 'Citaciones', Icono: Icon.Audiencia });
   tabs.push({ k: 'consulta-norma', label: 'Norma',     Icono: Icon.Norma  });
+  }
 
   const enFormulario = pantalla === 'nueva-visita';
   // El supervisor no pide citas (como hoy en Audiencias): su «+» es solo Nueva visita.
-  const puedePedirCita = !veTodas || esAdmin;
+  const puedePedirCita = !radicador && (!veTodas || esAdmin);
   const iniciales = titleCaseNombre(usuario.usuario).split(/\s+/).filter(Boolean)
     .slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || '?';
   function abrirMas() {
@@ -881,7 +880,7 @@ function AppV6() {
                 <Icon.Tablero size={18} /> Tablero
               </button>
             )}
-            {!veTodas && (
+            {!veTodas && !radicador && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('audiencias'); }}>
                 <Icon.Audiencia size={18} /> Citaciones
               </button>
@@ -925,7 +924,7 @@ function AppV6() {
             </div>
             {/* En escritorio «Nueva visita» va aquí con su nombre: el «+»
                 flotante quedaba en la esquina, lejos del contenido. */}
-            {!enFormulario && (
+            {!enFormulario && !radicador && (
               <button type="button" className="sidebar-nueva" onClick={irNueva}>
                 <Icon.Plus size={18} /> Nueva visita
               </button>
@@ -966,7 +965,7 @@ function AppV6() {
           {pantalla === 'home' && <HomeScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'mis-visitas' && <MisVisitasScreen usuario={usuario} onContinuar={irContinuar} />}
           {pantalla === 'buscar' && <BuscarScreen usuario={usuario}
-            onContinuar={irContinuar} onNuevaVisita={irNuevaVisitaRadicado} onNuevoOficio={irNuevoOficio} />}
+            onContinuar={radicador ? null : irContinuar} onNuevaVisita={radicador ? null : irNuevaVisitaRadicado} />}
           {pantalla === 'agenda' && <AgendaScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'audiencias' && <AudienciasScreen usuario={usuario} />}
           {pantalla === 'programacion' && <ProgramacionScreen usuario={usuario} onNavegar={navegar} />}
@@ -989,7 +988,7 @@ function AppV6() {
         </div>
 
         {/* ── NAV INFERIOR (móvil) ── */}
-        {!isDesktop && !enFormulario && (
+        {!isDesktop && !enFormulario && tabs.length > 1 && (
           <div className="nav-inferior" style={{ display: 'flex' }}>
             {tabs.map(t => (
               <BottomTab key={t.k} pantalla={pantalla} setPantalla={navegar}
@@ -1014,7 +1013,7 @@ function AppV6() {
             </button>
           </div>
         </>)}
-        {!isDesktop && !enFormulario && pantalla !== 'agenda' && (
+        {!isDesktop && !enFormulario && pantalla !== 'agenda' && !radicador && (
           <button type="button" className="fab-nueva" onClick={abrirMas}
             title={puedePedirCita ? 'Nueva visita o pedir cita' : 'Nueva visita'}
             aria-label={puedePedirCita ? 'Nueva visita o pedir cita' : 'Nueva visita'}
@@ -1037,7 +1036,8 @@ function AppV6() {
       )}
       <ModalHost />
       <InformeModalHost />
-      <VisitaDetailModalHost onContinuar={irContinuar} onNuevaVisita={irNuevaVisitaRadicado} />
+      <VisitaDetailModalHost onContinuar={radicador ? null : irContinuar}
+        onNuevaVisita={radicador ? null : irNuevaVisitaRadicado} />
       {/* Indicador flotante de precarga de mapa (discreto, esquina inferior) */}
       {mapPrecache && <MapPrecacheIndicator
         progreso={mapPrecache === 'done' ? 0 : mapPrecache.progreso}

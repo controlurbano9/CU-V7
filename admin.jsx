@@ -495,6 +495,7 @@ function TabEquipo({ usuarios, datos, logDesc, logListo, conPanel, yo, onAbrirRe
     { k: 'inspector', rotulo: 'Inspectores',   lista: activos.filter(u => u.rol === 'INSPECTOR').sort(porDemora) },
     { k: 'admin',     rotulo: 'Administración', lista: activos.filter(u => u.rol === 'ADMIN').sort(porDemora) },
     { k: 'sup',       rotulo: 'Supervisión',    lista: activos.filter(u => u.rol === 'SUPERVISOR').sort(porDemora) },
+    { k: 'rad',       rotulo: 'Registro de PQR', lista: activos.filter(u => esRadicador(u.rol)).sort(porDemora) },
   ].filter(g => g.lista.length);
   const inactivos = (usuarios || []).filter(u => !u.activo).sort(porDemora);
   const plana = grupos.reduce((a, g) => a.concat(g.lista), []);
@@ -615,7 +616,8 @@ function TarjetaPersona({ u, info, maxAbiertas, elegida, onElegir }) {
   );
 }
 
-const _ROL_ADM = { ADMIN: 'Administrador', SUPERVISOR: 'Supervisor', INSPECTOR: 'Inspector' };
+// RADICADOR (2026-12-03): solo busca casos y registra PQR (esRadicador, utils.js).
+const _ROL_ADM = { ADMIN: 'Administrador', SUPERVISOR: 'Supervisor', INSPECTOR: 'Inspector', RADICADOR: 'Radicador' };
 
 // Mensaje con el enlace y el PIN temporal para que el admin lo envíe desde su
 // WhatsApp o su correo (la app no lo envía: USUARIOS no tiene teléfonos ni
@@ -703,7 +705,7 @@ function FormNuevoUsuario({ onCancelar, onAgregado }) {
       <div className="input-grupo">
         <div className="input-label" id="adm-nuevo-rol">Rol</div>
         <div className="adm-rol" role="radiogroup" aria-labelledby="adm-nuevo-rol">
-          {['INSPECTOR', 'SUPERVISOR', 'ADMIN'].map(r => (
+          {['INSPECTOR', 'SUPERVISOR', 'ADMIN', 'RADICADOR'].map(r => (
             <button key={r} type="button" role="radio" aria-checked={rol === r}
               className={'adm-rol-op' + (rol === r ? ' activo' : '')} onClick={() => setRol(r)}>{_ROL_ADM[r]}</button>
           ))}
@@ -904,7 +906,7 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onAbrirReglas, onNavegar
           <div className="adm-ajuste">
             <div className="adm-ajuste-rot" id={'adm-rol-' + u.fila}>Rol</div>
             <div className="adm-rol" role="radiogroup" aria-labelledby={'adm-rol-' + u.fila}>
-              {['ADMIN', 'SUPERVISOR', 'INSPECTOR'].map(r => (
+              {['ADMIN', 'SUPERVISOR', 'INSPECTOR', 'RADICADOR'].map(r => (
                 <button key={r} type="button" role="radio" aria-checked={u.rol === r}
                   className={'adm-rol-op' + (u.rol === r ? ' activo' : '')}
                   disabled={esYo || busyRol} onClick={() => elegirRol(r)}>{_ROL_ADM[r]}</button>
