@@ -569,6 +569,20 @@ test('backend: la cita es del caso — gana la visita completada', opts, () => {
   assert.equal(B._visitaDeCupo(sinComp, { radicado: '20261011111' }), viva);
 });
 
+// 2026-12-03 (caso OFICIO-2026-09-301): la cita pedida en la visita 2, aún
+// INICIADO, no toma la visita 1 completada ni sale «Por copiar».
+test('backend: el cupo con ID_VISITA es de esa visita, no de la completada del caso', opts, () => {
+  const B = cargarBackend();
+  const v1 = { radicado: 'OFICIO-2026-09-301', completada: true };
+  const v2 = { radicado: 'OFICIO-2026-09-301', completada: false };
+  const vis = { porRadicado: { 'OFICIO-2026-09-301': v2 }, compRadicado: { 'OFICIO-2026-09-301': v1 },
+    porIdVisita: { 'id-v1': v1, 'id-v2': v2 }, porOrden: {}, compOrden: {} };
+  assert.equal(B._visitaDeCupo(vis, { radicado: 'OFICIO-2026-09-301', idVisita: 'id-v2' }), v2);
+  assert.equal(B._visitaDeCupo(vis, { radicado: 'OFICIO-2026-09-301', idVisita: 'id-v1' }), v1);
+  // ID que ya no está en la hoja: vuelve a la regla del caso.
+  assert.equal(B._visitaDeCupo(vis, { radicado: 'OFICIO-2026-09-301', idVisita: 'id-borrado' }), v1);
+});
+
 // ── «Cupos como lista» (2026-11-03) ──
 
 test('backend: _idCupoAS — el mismo id que arma el Office Script', opts, () => {
