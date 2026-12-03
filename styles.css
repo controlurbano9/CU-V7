@@ -6662,6 +6662,11 @@ button.au-ped-r { cursor: pointer; }
 .ph-cap { caption-side: top; text-align: left; padding: 10px 12px 2px; font-size: var(--fs-1); color: var(--ink-3); white-space: normal; }
 .ph-excel td:first-child { padding-right: 4px; }
 .ph-copiar { min-height: 32px; }
+/* «Por copiar»: día, hora y sustanciador de la audiencia a la vista (2026-12-03). */
+.ph-aud-excel { white-space: nowrap; }
+.ph-aud-excel b { display: block; font-family: var(--font-cond); font-size: var(--fs-2); }
+.ph-aud-excel span { display: block; font-size: var(--fs-1); }
+.ph-aud-excel span:first-of-type { font-family: var(--font-cond); font-weight: 700; font-size: var(--fs-2); }
 .ph-ver { margin: 10px 2px 4px; }
 .ph-copiada { margin: 4px 2px; font-size: var(--fs-1); color: var(--ink-3); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .ph-pie { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; border-top: 1px solid var(--line); font-size: var(--fs-1); }

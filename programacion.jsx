@@ -730,7 +730,7 @@ function HojaAudiencias(p) {
             <div className="ph-hoja ph-caja" ref={cajaRef}>
               <table className="ph-tabla ph-excel">
                 <caption className="ph-cap">Las mismas columnas y el mismo orden del Excel del despacho: se pega desde la columna A. «NUEVO» = el caso aún no tiene expediente. Se copian de a una; al copiarla, la fila queda «Copiada». Si cambió después de copiarla, lo que cambió va marcado con lo de antes debajo.</caption>
-                <thead><tr><th>Estado</th><th><span className="sr-only">Copiar</span></th>{COLUMNAS_EXCEL_AUDIENCIAS.map(function (c) { return <th key={c}>{c}</th>; })}</tr></thead>
+                <thead><tr><th>Estado</th><th>Audiencia</th><th><span className="sr-only">Copiar</span></th>{COLUMNAS_EXCEL_AUDIENCIAS.map(function (c) { return <th key={c}>{c}</th>; })}</tr></thead>
                 <tbody>
                   {filasExcel.map(function (r) {
                     const antes = filaAntesDe(r);
@@ -747,6 +747,14 @@ function HojaAudiencias(p) {
                           {est === 'copiada' && <span className="ph-est ok"><i aria-hidden="true"></i>Copiada</span>}
                           {est === 'cambio' && <b className="ph-falta">Cambió después de copiar</b>}
                           {m && <small className="ph-cambio-en">{est === 'cambio' ? 'Copiada ' : ''}{m.en || ''}{quien}</small>}
+                        </td>
+                        {/* Lo que el admin necesita para saber en qué día del Excel pegarla
+                            (2026-12-03, decisión del usuario): día, hora y sustanciador, a la
+                            vista. Las columnas del Excel siguen igual a la derecha. */}
+                        <td className="ph-aud-excel">
+                          <b>{c[5] ? _prFechaCompleta(c[5]) : '—'}</b>
+                          <span>{c[6] ? horaBonitaAudiencias(c[6]) : 'Sin hora'}</span>
+                          {c[7] ? <span>{nombrePropio(c[7])}</span> : <span className="ph-falta">Por asignar en el Excel</span>}
                         </td>
                         {/* Lo copiado lleva un enlace, no un botón: así resalta lo que falta. */}
                         <td><button type="button" className={est === 'copiada' ? 'ph-enlace-osc' : 'btn-neutro btn-chico ph-copiar'}
