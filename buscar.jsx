@@ -1832,6 +1832,20 @@ function ResumenRegistroBQ({ r, rol, onVer, onCerrar }) {
   );
 }
 
+// Barrios y veredas para «Registrar radicado», en orden alfabético (2026-12-03,
+// decisión del usuario), con su comuna al lado. Se arma al usarse:
+// BARRIOS_POR_COMUNA vive en nueva-visita.jsx, que va después en el bundle.
+let _barriosAlfaBQ = null;
+function barriosAlfabeticoBQ() {
+  if (_barriosAlfaBQ) return _barriosAlfaBQ;
+  const l = [];
+  BARRIOS_POR_COMUNA.forEach(g => g.barrios.forEach(b => l.push({
+    b, l: b + ' · ' + (g.comuna === 'Vereda' ? 'Zona rural' : 'Comuna ' + g.comuna),
+  })));
+  _barriosAlfaBQ = l.sort((x, y) => x.b.localeCompare(y.b, 'es', { sensitivity: 'base', numeric: true }));
+  return _barriosAlfaBQ;
+}
+
 function RegistrarRadicadoBQ({ radicado, direccion, filas, rol, onVerCaso, idxBarrios, onCancelar, onRegistrado, onRecargar }) {
   const [rad, setRad] = useStateB(radicado);
   const [fecha, setFecha] = useStateB('');       // aaaa-mm-dd del <input type="date">
@@ -2049,11 +2063,7 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, rol, onVerCaso, idxBa
               <select className="input-campo" aria-label="Barrio" value={ubic.barrio}
                 onChange={e => elegirBarrio(e.target.value)} aria-invalid={!!msgCampo('barrio')}>
                 <option value="">Elige el barrio…</option>
-                {BARRIOS_POR_COMUNA.map(g => (
-                  <optgroup key={g.comuna} label={g.label}>
-                    {g.barrios.map(b => <option key={b} value={b}>{b}</option>)}
-                  </optgroup>
-                ))}
+                {barriosAlfabeticoBQ().map(o => <option key={o.b} value={o.b}>{o.l}</option>)}
               </select>
               <span className="rr-fuente">
                 <span className="rr-dot rr-dot-esp"></span>
