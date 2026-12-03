@@ -116,10 +116,16 @@ function _prDocsFila(r, fila) {
   );
 }
 
-function _prCedula(r, fila) {
-  if (r.cupo) return _auDocTxt(r.cupo);
-  const d = String((fila && fila['DOCUMENTO_CITADO']) || '').trim();
-  return d && !/^NO\s*APORT/i.test(d) ? 'C.C. ' + _auDocPuntos(d) : <span className="ph-gris">—</span>;
+// Quejoso y accionado, como el Excel del despacho (2026-12-03, decisión del
+// usuario; la cédula no hace falta en la tabla). Quejoso = denunciante de la
+// visita; accionado = el citado (presunto infractor), sin la «- C.C. …».
+function _prQuejoso(fila) {
+  const q = String((fila && (fila['DENUNCIANTE/REMITENTE'] || fila['DENUNCIANTE'])) || '').trim();
+  return q || <span className="ph-gris">—</span>;
+}
+function _prAccionado(r) {
+  const a = String(r.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, '').trim();
+  return a || <span className="ph-gris">—</span>;
 }
 
 function _prPrimerNombre(n) { return titleCaseNombre(String(n || '').trim().split(/\s+/)[0] || ''); }
@@ -138,7 +144,7 @@ function TablaHojaAU({ rows, filas, conFecha, fechaCompleta, esAdmin, estadoExce
       onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
       <table className="ph-tabla">
         <thead><tr>
-          {conFecha && <th>Fecha</th>}<th>Hora</th><th>Sustanciador</th><th>Estado</th><th>Citado</th><th>C.C.</th>
+          {conFecha && <th>Fecha</th>}<th>Hora</th><th>Sustanciador</th><th>Estado</th><th>Quejoso</th><th>Accionado</th>
           <th>Caso</th><th>Dirección</th><th>Inspector</th><th>Documentos</th>{esAdmin && <th>Excel</th>}
           {docs && <th>Inspección</th>}
         </tr></thead>
@@ -166,8 +172,8 @@ function TablaHojaAU({ rows, filas, conFecha, fechaCompleta, esAdmin, estadoExce
                 <td>{r.sustanciador ? titleCaseNombre(r.sustanciador)
                   : (r.tipo === 'cita' ? <span className="ph-falta">Por asignar en el Excel</span> : <span className="ph-gris">—</span>)}</td>
                 <td>{_prEstado(r)}</td>
-                <td className="ph-citado">{r.citado || (r.tipo === 'inspeccion' ? <span className="ph-gris">—</span> : '')}</td>
-                <td>{esCita ? _prCedula(r, fila) : ''}</td>
+                <td className="ph-wrap ph-wrap-q">{esCita ? _prQuejoso(fila) : ''}</td>
+                <td className="ph-citado ph-wrap ph-wrap-q">{r.tipo === 'cita' ? _prAccionado(r) : (r.tipo === 'inspeccion' ? <span className="ph-gris">—</span> : '')}</td>
                 <td className="ph-caso-td">{esCita ? <CasoPR f={fila} extra={r.caso} /> : ''}</td>
                 <td className="ph-dir">{r.direccion}</td>
                 <td>{r.inspector ? _prPrimerNombre(r.inspector) : ''}</td>

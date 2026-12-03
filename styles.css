@@ -7055,3 +7055,5 @@ button.au-ped-r { cursor: pointer; }
 .ph-tabla tr.ph-copiada-fila > td { color: var(--ink-3); }
 .ph-tabla td.ph-est-excel { white-space: nowrap; height: auto; padding-top: 6px; padding-bottom: 6px; }
 .ph-btn-n { margin-left: 6px; }
+/* Quejoso y accionado (tabla de Audiencias): se parten en renglones, más angostos que .ph-wrap. */
+.ph-tabla td.ph-wrap-q { min-width: 120px; max-width: 200px; }
