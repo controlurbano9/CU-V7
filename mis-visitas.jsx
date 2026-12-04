@@ -239,7 +239,7 @@ function SiguienteVisitaMV({ s, conPanel, elegida, onElegir, onContinuar }) {
 // ficha aparte. «Ver datos», el chip PQR y los enlaces de acta e informe se
 // fueron a la ficha (arquitectura 2026-10-27, decisión 1).
 // Lo propio de Mis visitas va en `aviso`: la cita (en rojo a ≤3 días hábiles),
-// quién la lleva si la diligencia otro y, para admin y supervisor, la prioridad
+// «Inspector: X» si la diligencia otro y, para admin y supervisor, la prioridad
 // alta. `tipo` 'acompana' = la diligencia otro: sin acción (ni para el admin).
 // ═══════════════════════════════════════════════════════════════
 function FilaMV({ x, tipo, conPanel, elegida, verPrioridad, onElegir, onContinuar }) {
@@ -251,7 +251,7 @@ function FilaMV({ x, tipo, conPanel, elegida, verPrioridad, onElegir, onContinua
     {cita && <div className={'tv-meta tv-cita' + (cita.urgente ? ' tv-demora' : '')}>{cita.texto}</div>}
     {(ajena || alta) && (
       <div className="tv-meta">
-        {ajena && <>La lleva {titleCaseNombre(primerVisitador(visitadoresBD(f)))}</>}
+        {ajena && <>Inspector: {titleCaseNombre(primerVisitador(visitadoresBD(f)))}</>}
         {ajena && alta && ' · '}
         {alta && <b>Prioridad alta</b>}
       </div>

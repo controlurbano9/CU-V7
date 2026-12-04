@@ -274,16 +274,17 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
 
   // Acción principal (una sola). Lleno salvo que la gestión del admin esté.
   const puedeAbrir = viva && !!onContinuar && puedeDiligenciar(f);
-  const llevaOtro = !puedeAbrir && viva && quienes.length > 0 && !esMia;
+  const diligenciaOtro = !puedeAbrir && viva && quienes.length > 0 && !esMia;
   const principal = puedeAbrir
     ? <button type="button" className={'fv-btn' + (conGestion ? '' : ' lleno')}
         onClick={() => onContinuar(f._idx, f)} disabled={abriendo} aria-busy={abriendo || undefined}>
         {abriendo ? <><span className="spinner-btn" aria-hidden="true" /> Abriendo…</>
           : (est === 'INICIADO' ? 'Continuar visita' : 'Iniciar visita')}
       </button>
-    // Regla del diligenciador: al co-asignado se le dice quién la lleva.
-    : llevaOtro
-      ? <span className="fv-lleva">La lleva <b>{inspectorTxt}</b></span>
+    // Regla del diligenciador: al co-asignado se le dice quién la diligencia
+    // («Inspector: X», decisión del usuario 2026-12-04; antes «La lleva X»).
+    : diligenciaOtro
+      ? <span className="fv-lleva">Inspector: <b>{inspectorTxt}</b></span>
       : null;
 
   const cierre = est === 'INICIADO' ? _cierreFV(f) : null;
@@ -375,7 +376,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
             </div>
           )}
           {fVisita && <div><dt>Fecha de visita</dt><dd>{fVisita}</dd></div>}
-          {inspectorTxt && !llevaOtro && <div><dt>Inspector</dt><dd>{inspectorTxt}</dd></div>}
+          {inspectorTxt && !diligenciaOtro && <div><dt>Inspector</dt><dd>{inspectorTxt}</dd></div>}
           {citaTxt && <div><dt>Audiencia</dt><dd className={cita.urgente ? 'alta' : undefined}>{citaTxt}</dd></div>}
           {denunciante && <div><dt>Denunciante</dt><dd>{denunciante}</dd></div>}
           {prioTxt && (
