@@ -2922,12 +2922,13 @@ button.sv-col-head {
 .mv-datos .ancho { grid-column: 1 / -1; }
 .mv-texto { margin: 0; font-size: var(--fs-2); line-height: 1.55; color: var(--ink); white-space: pre-wrap; }
 
-/* ── Ficha de la visita v4 (ficha-visita.jsx, 2026-12-04; maqueta
-   propuesta-ficha-v4.html). La misma en Mis visitas, Buscar, «Ver datos» y
-   el Tablero. Cuatro escalones de letra: dirección 30 condensada · títulos
-   de bloque 17 condensada · valores 15 · rótulos 13 en gris. Sin cajas
-   dentro de cajas: renglones planos con filete. Sin pestañas ni índice
-   (decisión del usuario 2026-10-05). ── */
+/* ── Ficha de la visita v5 (ficha-visita.jsx, 2026-12-04; maqueta
+   propuesta-ficha-v5.html, propuesta B). La misma en Mis visitas, Buscar,
+   «Ver datos» y el Tablero. El caso en una banda a todo el ancho bajo la
+   dirección; la lectura a la izquierda y, a la derecha, un panel de
+   propiedades —para cerrar / documentos, recorrido y lugar— siempre
+   abierto, sin pliegues. Sin cajas dentro de cajas: renglones planos con
+   filete. Sin pestañas ni índice (decisión del usuario 2026-10-05). ── */
 .fv { position: relative; --fv-pad: 20px; }
 .fv button, .fv a { font-family: inherit; }
 
@@ -2983,29 +2984,39 @@ button.sv-col-head {
 /* Barra de la hoja en el celular: solo con contenedor angosto. */
 .fv-hoja-bar { display: none; }
 
-/* Lugar · acciones secundarias · datos del caso. */
+/* Lugar · acciones secundarias. */
 .fv-ident { padding: 0 var(--fv-pad) 16px; }
 .fv-lugar-l { font-size: var(--fs-2); color: var(--ink-3); overflow-wrap: anywhere; }
 .fv-lugar-l b { color: var(--ink-2); font-weight: 600; }
 .fv-acc2 { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.fv-hechos { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
-.fv-hechos > div { min-width: 0; }
-.fv-hechos dt { font-size: var(--fs-1); color: var(--ink-3); }
-.fv-hechos dd { margin: 2px 0 0; font-size: var(--fs-2); font-weight: 600; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
-.fv-hechos dd.alta { color: var(--red); }
 .fv-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: var(--r-ctl);
   font-size: var(--fs-1); font-weight: 600; color: var(--ink-2); vertical-align: 1px; }
 .fv-nota { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
 .fv-reits { display: flex; flex-direction: column; gap: 2px; }
 
-/* Para cerrar la visita · Documentos: renglones planos con filete. */
-.fv-cierre { margin: 0 var(--fv-pad); border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
-.fv-cierre-cab { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 14px 0 6px; }
-.fv-cierre h2 { margin: 0; font: 700 var(--fs-3)/1.2 var(--font-cond); color: var(--ink); }
+/* Banda «El caso»: la identificación a todo el ancho — expediente y
+   radicado, dos datos separados del mismo tamaño (decisión del usuario
+   2026-12-04; nunca el radicado más grande) —, la etiqueta arriba y el
+   valor debajo. */
+.fv-caso { padding: 14px var(--fv-pad) 18px; border-bottom: 1px solid var(--line); }
+.fv-caso dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 24px; margin: 0; }
+.fv-caso dt { font-size: var(--fs-1); font-weight: 500; color: var(--ink-3); }
+.fv-caso dd { margin: 2px 0 0; font-size: var(--fs-3); font-weight: 600; color: var(--ink);
+  overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+.fv-caso dd.alta { color: var(--red); }
+
+/* Panel lateral: «Para cerrar la visita» / «Documentos», «Recorrido» y «El
+   lugar» — secciones siempre abiertas, nada bajo <details> (v5) —, cada una
+   con su rótulo pequeño en mayúsculas y renglones planos con filete. */
+.fv-lat + .fv-lat { border-top: 1px solid var(--line-2); }
+.fv-lat-h { margin: 0 0 4px; font-size: var(--fs-1); font-weight: 700; line-height: 1.2;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
 .fv-completo { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: var(--fs-2); font-weight: 600; color: var(--green-ink); }
 .fv-completo .anillo { width: 16px; height: 16px; margin: 0; }
-.fv-ents { list-style: none; margin: 0; padding: 0 0 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); column-gap: 24px; }
-.fv-ent { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); }
+.fv-ents { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); column-gap: 24px; }
+/* El primer renglón no repite el filete justo bajo el rótulo. */
+.fv-lat-h + .fv-ents .fv-ent:first-child { border-top: 0; }
+.fv-ent { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--line); }
 .fv-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .fv-dot.pend { background: var(--amber); }
 .fv-dot.ok { background: var(--green); }
@@ -3013,14 +3024,40 @@ button.sv-col-head {
 .fv-ent-n { font-size: var(--fs-2); font-weight: 600; color: var(--ink); }
 .fv-ent-e { display: block; font-size: var(--fs-1); font-weight: 600; color: var(--amber); }
 .fv-ent .fv-btn { min-height: 36px; padding: 0 12px; font-size: var(--fs-1); }
-.fv-vacio-doc { margin: 0; padding: 4px 0 14px; font-size: var(--fs-2); color: var(--ink-3); }
-.fv-cierre-cab + .fv-vacio-doc { padding-top: 0; }
+.fv-vacio-doc { margin: 0; padding: 4px 0 0; font-size: var(--fs-2); color: var(--ink-3); }
 
-/* Cuerpo: datos | lugar. */
-.fv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 22px var(--fv-pad) 28px; align-items: start; }
-.fv-lado { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.fv-lado:not(:has(> :not([hidden]))) { display: none; }
-.fv .mv-bloque { margin: 0; }
+/* «Recorrido»: los hitos del caso en vertical — punto y línea que baja,
+   rótulo en negrita y la fecha debajo. Punto lleno = hecho; anillo = donde
+   está detenida la visita; hueco gris = lo que falta después. */
+.fv-rec { list-style: none; margin: 0; padding: 0; }
+.fv-rec li { position: relative; padding: 0 0 14px 26px; font-size: var(--fs-2); }
+.fv-rec li:last-child { padding-bottom: 2px; }
+.fv-rec li::before { content: ""; position: absolute; left: 5px; top: 14px; bottom: -4px; width: 2px;
+  background: var(--line-2); }
+.fv-rec li:last-child::before { display: none; }
+.fv-rec li i { position: absolute; left: 0; top: 5px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--ink); }
+.fv-rec li.ahora i { background: var(--surface); box-shadow: inset 0 0 0 3px var(--info); }
+.fv-rec li.luego i { background: var(--surface); box-shadow: inset 0 0 0 2px var(--line-2); }
+.fv-rec li.luego { color: var(--ink-4); }
+.fv-rec-q { display: block; font-weight: 600; color: inherit; }
+.fv-rec-d { display: block; color: var(--ink-3); }
+.fv-rec li.luego .fv-rec-d { color: var(--ink-4); }
+.fv-rec li.luego .fv-rec-d.alta { color: var(--red); }
+
+/* Cuerpo. Angosto: una sola columna, en este orden — banda · para cerrar /
+   documentos · bloques · recorrido · lugar — hecha con display: contents y
+   order, sin duplicar contenido: el mapa no cambia de lugar en el árbol de
+   React (cada instancia nueva es una carga facturable). */
+.fv-cuerpo { display: flex; flex-direction: column; }
+.fv-datos, .fv-lado { display: contents; }
+.fv-datos > * { order: 2; padding-left: var(--fv-pad); padding-right: var(--fv-pad); }
+.fv-datos > :first-child { padding-top: 22px; }
+.fv-lat { order: 3; padding: 18px var(--fv-pad); }
+.fv-lat-cierre { order: 1; border-bottom: 1px solid var(--line-2); }
+.fv-lat-lugar { order: 4; }
+.fv-lado > :last-child { padding-bottom: 28px; }
+.fv .mv-bloque { margin: 0 0 8px; }
 .fv .mv-mapa { width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 320px; border-radius: var(--r-panel); }
 .fv .mv-mapa-pie { display: none; }
 .fv-bloque + .fv-bloque, .fv-datos > .fv-bloque + * { margin-top: 26px; }
@@ -3032,6 +3069,9 @@ button.sv-col-head {
 .fv-datos-dl dd.fuerte { font-weight: 600; }
 /* En la columna del lugar, un dato por renglón: el «Copiar» queda al lado. */
 .fv-lado .fv-datos-dl { grid-template-columns: minmax(0, 1fr); }
+/* Los renglones del carril van a una sola columna, como en la maqueta: dos
+   de 290 px no caben en un panel de ~300. */
+.fv-lado .fv-ents { grid-template-columns: minmax(0, 1fr); }
 .fv-npn { font-weight: 600; letter-spacing: .02em; word-spacing: .15em; }
 .fv-texto { margin: 0 0 12px; max-width: 70ch; font-size: var(--fs-2); line-height: 1.55; color: var(--ink); white-space: pre-wrap; }
 .fv-copiar { display: inline-flex; align-items: center; min-height: 44px; margin-left: 4px; padding: 0 4px; border: 0; background: none;
@@ -3050,21 +3090,41 @@ button.sv-col-head {
 /* La acción principal en el celular: abajo, al alcance del pulgar. */
 .fv-dock { display: none; }
 
-/* Ficha ancha (≥820 px de contenedor): datos | lugar, el lugar fijo al bajar. */
+/* Ficha ancha (≥820 px de contenedor): la lectura a la izquierda y el panel
+   de propiedades a la derecha, el carril a todo el alto del cuerpo. Entre
+   columnas no hay gap: la separación la dan los rellenos (20 + 20 px) y el
+   filete del carril. */
 @container (min-width: 820px) {
-  .fv-cuerpo { grid-template-columns: minmax(0, 1fr) clamp(300px, 36%, 420px); gap: 40px; }
-  .fv-cuerpo:not(:has(> .fv-lado > :not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
-  .fv-lado { position: sticky; top: calc(var(--fv-fija-h, 96px) + 8px); }
+  .fv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 36%); align-items: stretch; }
+  .fv-datos, .fv-lado { display: block; min-width: 0; }
+  .fv-datos { padding: 22px var(--fv-pad) 28px; }
+  .fv-datos > * { padding-left: 0; padding-right: 0; }
+  .fv-datos > :first-child { padding-top: 0; }
+  .fv-lado { background: var(--carril); border-left: 1px solid var(--line); padding: 6px var(--fv-pad) 14px; }
+  .fv-lat { order: 0; padding: 14px 0 16px; }
+  .fv-lat-cierre { border-bottom: 0; }
+  .fv-lado > :last-child { padding-bottom: 16px; }
+  /* Visita sin empezar (asignada / pendiente): sin columna izquierda;
+     recorrido y lugar, a dos columnas iguales, sin carril. */
+  .fv-cuerpo.fv-sin-datos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .fv-cuerpo.fv-sin-datos .fv-datos, .fv-cuerpo.fv-sin-datos .fv-lado { display: contents; }
+  .fv-cuerpo.fv-sin-datos .fv-lat { padding: 20px var(--fv-pad) 28px; }
+  .fv-cuerpo.fv-sin-datos .fv-lat-rec { grid-column: 1; }
+  .fv-cuerpo.fv-sin-datos .fv-lat-lugar { grid-column: 2; }
+  .fv-cuerpo.fv-sin-datos .fv-datos > * { order: 2; grid-column: 1 / -1; padding: 22px var(--fv-pad) 28px; }
 }
-/* Muy ancha: el texto largo a la izquierda, con su tope de lectura, y los
-   datos a su derecha (2026-10-30, decisión del usuario). */
+/* Muy ancha: el panel lateral de 400 px; el texto largo a la izquierda, con
+   su tope de lectura, y los datos a su derecha (2026-10-30, decisión del
+   usuario). */
 @container (min-width: 1200px) {
+  .fv-cuerpo { grid-template-columns: minmax(0, 1fr) 400px; }
   .fv-bloque-grid.fv-con-texto { display: grid; grid-template-columns: minmax(0, 70ch) minmax(0, 1fr); gap: 0 32px; align-items: start; }
 }
 
 /* Celular / hoja angosta (contenedor ≤520 px: el panel de Buscar a 1366 mide ~560). */
 @container (max-width: 520px) {
-  .fv { --fv-pad: 16px; }
+  /* v5: 14 px de relleno lateral en el angosto (antes 16), como en la maqueta. */
+  .fv { --fv-pad: 14px; }
   .fv-hoja-bar { display: flex; position: sticky; top: 0; z-index: 6; align-items: center; gap: 6px; min-height: 56px;
     padding: 0 12px 0 4px; background: var(--ink); color: var(--surface); }
   .fv-hoja-bar button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px;
@@ -3083,8 +3143,9 @@ button.sv-col-head {
   .fv-dir { font-size: var(--fs-4); }
   .fv:not(.fv-con-gestion) .fv-fija .fv-acc:has(.fv-btn) { display: none; }
   .fv-acc .fv-btn { flex: 1 1 auto; }
-  .fv-hechos { gap: 12px 24px; }
-  .fv-ents { grid-template-columns: minmax(0, 1fr); }
+  .fv-caso { padding: 12px var(--fv-pad) 16px; }
+  .fv-caso dd { font-size: var(--fs-2); }
+  .fv-lat { padding: 16px var(--fv-pad); }
   .fv-ent .fv-btn { min-height: 44px; }
   .fv-vcaso-op { flex: 1 1 0; min-width: 0; }
   .fv-vcaso-op span { white-space: normal; }

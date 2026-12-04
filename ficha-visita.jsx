@@ -1,24 +1,29 @@
 // ═══════════════════════════════════════════════════════════════
-// ficha-visita.jsx — FichaVisita: la ficha única de la visita (v4, 2026-12-04)
+// ficha-visita.jsx — FichaVisita: la ficha única de la visita (v5, 2026-12-04)
 //
-// Según la maqueta propuesta-ficha-v4.html (decisión del usuario: «Pasar la
-// v4 a la app»). La misma en Mis visitas, Buscar, «Ver datos» y el Tablero.
-// Cuatro escalones de letra y nada más: la dirección (30, condensada) manda,
-// los títulos de bloque (17, condensada), los valores (15) y los rótulos
-// (13, gris).
+// Según la propuesta B de propuesta-ficha-v5.html (decisión del usuario:
+// «Pasar la v5 a la app»): una sola superficie. El caso en una banda a todo
+// el ancho bajo la dirección; la lectura a la izquierda y, a la derecha,
+// un panel de propiedades —entregables, recorrido y lugar— siempre
+// abierto, sin pliegues. La misma en Mis visitas, Buscar, «Ver datos» y
+// el Tablero.
 //
 //   · Arriba, fijo al bajar: estado con su anillo y su reloj, la dirección y
 //     la acción principal (una sola).
-//   · Debajo: el lugar, las acciones secundarias y los datos del caso. En un
-//     caso de oficio no van la fecha de radicado ni el denunciante (decisión
-//     del usuario 2026-12-04: son de la PQR).
-//   · «Para cerrar la visita» (iniciada) o «Documentos» (completada): renglones
-//     planos, lo que falta primero. Es lo que el inspector necesita en 5 s.
-//   · Los bloques de bloquesFicha (utils.js decide QUÉ se muestra; aquí solo
-//     se pinta) y, al lado con la ficha ancha, el mapa y el predio.
+//   · Debajo: el lugar y las acciones secundarias. En un caso de oficio no
+//     van la fecha de radicado ni el denunciante (decisión del usuario
+//     2026-12-04: son de la PQR).
+//   · Expediente y radicado, dos datos separados del mismo tamaño (nunca
+//     el radicado más grande; decisión del usuario).
+//   · «Para cerrar la visita» (iniciada) o «Documentos» (completada /
+//     cerrada con documentos): renglones planos, lo que falta primero.
+//   · «Recorrido»: los hitos del caso en vertical, con dónde está detenida.
+//   · Visita sin empezar: sin bloques; recorrido y lugar, a dos columnas.
+//   · El mapa siempre en el mismo sitio del árbol de React (cada instancia
+//     nueva es una carga facturable): el reordenamiento en angosto es CSS.
 //   · Botón lleno: el del inspector («Iniciar / Continuar visita»). Con la
-//     gestión del administrador presente, lo lleno es la gestión y «Continuar»
-//     pasa a tinte (decisión del usuario 2026-12-04).
+//     gestión del administrador presente, lo lleno es la gestión y
+//     «Continuar» pasa a tinte (decisión del usuario 2026-12-04).
 // Solo lectura: no edita nada.
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStateFV, useEffect: useEffectFV, useRef: useRefFV } = React;
@@ -82,11 +87,14 @@ function CopiarFV({ texto }) {
   );
 }
 
-function _PredioFV({ pares }) {
+// El predio, sin caja: renglones de dato · valor. En «El lugar» de la ficha
+// va sin su título (el rótulo de la sección ya dice dónde está); `sinTitulo`
+// lo permite por si se usa en otro sitio.
+function _PredioFV({ pares, sinTitulo }) {
   if (!pares.length) return null;
   return (
     <section className="fv-bloque">
-      <h2 className="fv-bt">El predio</h2>
+      {!sinTitulo && <h2 className="fv-bt">El predio</h2>}
       <dl className="fv-datos-dl">
         {pares.map(p => (
           <div key={p.l} className={p.ancho ? 'ancho' : undefined}>
@@ -187,22 +195,6 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
     if (scroller) scroller.scrollTop = 0;
   }, [f._idx]);
 
-  // El alto real de la cabecera fija va a --fv-fija-h: la columna del lugar
-  // se pega justo debajo. Se re-mide al cambiar el ancho del contenedor.
-  useEffectFV(() => {
-    const raiz = raizRef.current, fija = fijaRef.current;
-    if (!raiz || !fija) return;
-    const aplicar = () => raiz.style.setProperty('--fv-fija-h', fija.offsetHeight + 'px');
-    aplicar();
-    if (typeof ResizeObserver !== 'function') {
-      window.addEventListener('resize', aplicar);
-      return () => window.removeEventListener('resize', aplicar);
-    }
-    const ro = new ResizeObserver(aplicar);
-    ro.observe(fija);
-    return () => ro.disconnect();
-  }, []);
-
   // Sombra al bajar: sin ella, la cabecera flota sobre el texto sin cortarlo.
   // En la hoja del celular, la dirección de la barra de arriba aparece solo
   // cuando el título grande ya se fue (antes salía dos veces seguidas).
@@ -290,6 +282,33 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   const cierre = est === 'INICIADO' ? _cierreFV(f) : null;
   const docs = empezada ? _documentosFV(f) : [];
 
+  // «Recorrido» (maqueta v5): los hitos del caso en orden, solo los que
+  // aplican. Punto lleno = hecho; anillo = donde está detenida (la visita si
+  // está asignada, completada si está iniciada); hueco gris = lo que falta
+  // después. `d` puede ser texto o JSX (la inspección lleva nota y enlace).
+  const fechaInsp = formatearFecha(f['FECHA ASIGNACION VISITA'] || '');
+  const pasosRec = [];
+  if (fRadicado) pasosRec.push({ q: 'Radicada', d: fRadicado });
+  if (fAsignada) pasosRec.push({ q: 'Asignada', d: fAsignada });
+  if (inspLugar) pasosRec.push({
+    q: 'Inspección al lugar',
+    d: <>{(fechaInsp || '—') + (horaProgramadaDe(f) ? ' · ' + horaCortaInspeccion(horaProgramadaDe(f)) : '')}
+      {f['NOTA_DILIGENCIA'] && <span className="fv-nota">{f['NOTA_DILIGENCIA']}</span>}
+      {veAgendaInsp && (
+        <button type="button" className="fv-lnk fv-lnk-bloque" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion',
+          { detail: { fecha: fechaInsp, fila: f._idx, radicado: rad } }))}>Ver en Programación</button>
+      )}</>,
+  });
+  // («Sin iniciar»: anillo si está asignada — donde está detenida; hueco si
+  // aún está pendiente — es solo lo que falta.)
+  if (fVisita || !empezada) pasosRec.push({
+    q: 'Visita', d: fVisita || 'Sin iniciar',
+    st: fVisita ? '' : (est === 'ASIGNADO' ? 'ahora' : 'luego'),
+  });
+  if (est === 'INICIADO') pasosRec.push({ q: 'Completada', d: 'Sin completar', st: 'ahora' });
+  else if (completa) pasosRec.push({ q: 'Completada', d: formatearFecha(f['FECHA DEVOLUCION'] || '') });
+  if (citaTxt) pasosRec.push({ q: 'Audiencia', d: citaTxt, st: 'luego', rojo: !!(cita && cita.urgente) });
+
   return (
     <div className={'fv' + (conGestion ? ' fv-con-gestion' : '')} ref={raizRef}>
       {pidiendoCita && (
@@ -326,7 +345,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
         )}
       </div>
 
-      {/* ── Lugar, acciones secundarias y datos del caso ── */}
+      {/* ── Lugar y acciones secundarias ── */}
       <div className="fv-ident">
         <div className="fv-lugar-l">
           {f['REFERENCIA_DIRECCION'] && <><b>{f['REFERENCIA_DIRECCION']}</b> · </>}
@@ -349,36 +368,19 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
             )}
           </div>
         )}
-        <dl className="fv-hechos">
+      </div>
+
+      {/* ── Banda «El caso»: identificación a todo el ancho ── */}
+      <section className="fv-caso" aria-label="El caso">
+        <dl>
+          {exp && <div><dt>Expediente</dt><dd>{exp}</dd></div>}
           <div>
             <dt>Radicado</dt>
-            <dd>
-              {exp ? <><span className="exp-tag">Exp. {exp}</span> · {rad || '—'}</> : (rad || '—')}
-              {deOficio && <span className="fv-tag">De oficio</span>}
-            </dd>
+            <dd>{rad || '—'}{deOficio && <span className="fv-tag">De oficio</span>}</dd>
           </div>
-          {fRadicado && <div><dt>Radicada</dt><dd>{fRadicado}</dd></div>}
-          {nVisita && !conVisitasCaso && <div><dt>Visita</dt><dd>{nVisita}</dd></div>}
-          {fAsignada && <div><dt>Asignada</dt><dd>{fAsignada}</dd></div>}
-          {/* Inspección al lugar: día y hora los fijó el despacho; la nota es suya. */}
-          {inspLugar && (
-            <div>
-              <dt>Inspección al lugar</dt>
-              <dd>{formatearFecha(f['FECHA ASIGNACION VISITA'] || '') || '—'}
-                {horaProgramadaDe(f) ? ' · ' + horaCortaInspeccion(horaProgramadaDe(f)) : ''}
-                {f['NOTA_DILIGENCIA'] && <span className="fv-nota">{f['NOTA_DILIGENCIA']}</span>}
-                {veAgendaInsp && (
-                  <button type="button" className="fv-lnk fv-lnk-bloque" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion',
-                    { detail: { fecha: formatearFecha(f['FECHA ASIGNACION VISITA'] || ''), fila: f._idx,
-                      radicado: rad } }))}>Ver en Programación</button>
-                )}
-              </dd>
-            </div>
-          )}
-          {fVisita && <div><dt>Fecha de visita</dt><dd>{fVisita}</dd></div>}
-          {inspectorTxt && !diligenciaOtro && <div><dt>Inspector</dt><dd>{inspectorTxt}</dd></div>}
-          {citaTxt && <div><dt>Audiencia</dt><dd className={cita.urgente ? 'alta' : undefined}>{citaTxt}</dd></div>}
+          {nVisita && !conVisitasCaso && <div><dt>Visita N°</dt><dd>{nVisita}</dd></div>}
           {denunciante && <div><dt>Denunciante</dt><dd>{denunciante}</dd></div>}
+          {inspectorTxt && !diligenciaOtro && <div><dt>Inspector</dt><dd>{inspectorTxt}</dd></div>}
           {prioTxt && (
             // «7 - Alto» como viene de la BD; rojo desde 8.
             <div><dt>Prioridad</dt>
@@ -394,49 +396,60 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
               ))}</dd></div>
           )}
         </dl>
-      </div>
+      </section>
 
-      {/* ── Para cerrar (iniciada) · Documentos (terminada) ── */}
-      {cierre && (
-        <section className="fv-cierre" aria-label="Para cerrar la visita">
-          <div className="fv-cierre-cab"><h2>Para cerrar la visita</h2></div>
-          {cierre.listo && (
-            <div className="fv-completo"><EstadoAnillo estado="COMPLETADO" />
-              {conGestion ? 'Entregables completos' : 'Entregables completos · falta que el administrador la complete'}
-            </div>
+      {/* ── Lectura | panel lateral. El mapa siempre en el mismo sitio del
+          árbol: cada instancia nueva es una carga facturable. ── */}
+      <div className={'fv-cuerpo' + (!empezada ? ' fv-sin-datos' : '')}>
+        {(empezada || esAdmin) && (
+          <div className="fv-datos">
+            {empezada && bloques.map(b => <_BloqueFV key={b.clave} b={b} />)}
+            {/* Gestión de reiterados (agregar/quitar): solo el admin. */}
+            {esAdmin && <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} />}
+          </div>
+        )}
+        <aside className="fv-lado" aria-label="Propiedades de la visita">
+          {/* Para cerrar (iniciada) · Documentos (completada / cerrada con
+              documentos): lo que el inspector necesita en 5 s. */}
+          {cierre && (
+            <section className="fv-lat fv-lat-cierre" aria-label="Para cerrar la visita">
+              <h2 className="fv-lat-h">Para cerrar la visita</h2>
+              {cierre.listo && (
+                <div className="fv-completo"><EstadoAnillo estado="COMPLETADO" />
+                  {conGestion ? 'Entregables completos' : 'Entregables completos · falta que el administrador la complete'}
+                </div>
+              )}
+              <ul className="fv-ents">
+                {cierre.pendientes.map(e => (
+                  <li className="fv-ent" key={e.n}>
+                    <span className="fv-dot pend" aria-hidden="true" />
+                    <span className="fv-ent-txt"><span className="fv-ent-n">{e.n}</span>
+                      <span className="fv-ent-e">{e.falta}</span></span>
+                  </li>
+                ))}
+                {docs.map(d => <_DocFV key={d.n} d={d} />)}
+              </ul>
+            </section>
           )}
-          <ul className="fv-ents">
-            {cierre.pendientes.map(e => (
-              <li className="fv-ent" key={e.n}>
-                <span className="fv-dot pend" aria-hidden="true" />
-                <span className="fv-ent-txt"><span className="fv-ent-n">{e.n}</span>
-                  <span className="fv-ent-e">{e.falta}</span></span>
-              </li>
-            ))}
-            {docs.map(d => <_DocFV key={d.n} d={d} />)}
-          </ul>
-        </section>
-      )}
-      {(completa || (cerrada && docs.length > 0)) && (
-        <section className="fv-cierre" aria-label="Documentos">
-          <div className="fv-cierre-cab"><h2>Documentos</h2></div>
-          {docs.length > 0
-            ? <ul className="fv-ents">{docs.map(d => <_DocFV key={d.n} d={d} />)}</ul>
-            : <p className="fv-vacio-doc">No tiene documentos en la app.</p>}
-        </section>
-      )}
-
-      {/* ── Datos | lugar. El mapa siempre en el mismo sitio del árbol: cada
-          instancia nueva es una carga facturable. ── */}
-      <div className="fv-cuerpo">
-        <div className="fv-datos">
-          {empezada ? bloques.map(b => <_BloqueFV key={b.clave} b={b} />) : <_PredioFV pares={predio} />}
-          {/* Gestión de reiterados (agregar/quitar): solo el admin. */}
-          {esAdmin && <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} />}
-        </div>
-        <aside className="fv-lado" aria-label="El lugar">
-          <MapaPanelMV f={f} />
-          {empezada && <_PredioFV pares={predio} />}
+          {(completa || (cerrada && docs.length > 0)) && (
+            <section className="fv-lat fv-lat-cierre" aria-label="Documentos">
+              <h2 className="fv-lat-h">Documentos</h2>
+              {docs.length > 0
+                ? <ul className="fv-ents">{docs.map(d => <_DocFV key={d.n} d={d} />)}</ul>
+                : <p className="fv-vacio-doc">No tiene documentos en la app.</p>}
+            </section>
+          )}
+          {pasosRec.length > 0 && (
+            <section className="fv-lat fv-lat-rec" aria-label="Recorrido">
+              <h2 className="fv-lat-h">Recorrido</h2>
+              <_RecorridoFV pasos={pasosRec} />
+            </section>
+          )}
+          <section className="fv-lat fv-lat-lugar" aria-label="El lugar">
+            <h2 className="fv-lat-h">El lugar</h2>
+            <MapaPanelMV f={f} />
+            <_PredioFV pares={predio} sinTitulo />
+          </section>
         </aside>
       </div>
 
@@ -465,6 +478,24 @@ function _DocFV({ d }) {
       <span className="fv-ent-txt"><span className="fv-ent-n">{d.n}</span></span>
       <a className="fv-btn" href={d.link} target="_blank" rel="noopener noreferrer">Abrir</a>
     </li>
+  );
+}
+
+// El «Recorrido» (maqueta v5, .rec): cada paso un renglón — el punto, la
+// línea que baja, el rótulo en negrita y la fecha debajo. El punto lleno
+// dice el paso cumplido, el anillo dónde está detenida la visita y el hueco
+// lo que falta después; la audiencia urgente va en rojo.
+function _RecorridoFV({ pasos }) {
+  return (
+    <ol className="fv-rec">
+      {pasos.map(p => (
+        <li key={p.q} className={p.st || undefined}>
+          <i aria-hidden="true" />
+          <span className="fv-rec-q">{p.q}</span>
+          {p.d ? <span className={'fv-rec-d' + (p.rojo ? ' alta' : '')}>{p.d}</span> : null}
+        </li>
+      ))}
+    </ol>
   );
 }
 
