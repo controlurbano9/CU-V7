@@ -63,7 +63,7 @@ function _predioFV(f) {
 }
 
 // «Copiar» junto a un dato: dice «Copiado» dos segundos (y lo anuncia).
-function _CopiarFV({ texto }) {
+function CopiarFV({ texto }) {
   const [hecho, setHecho] = useStateFV(false);
   useEffectFV(() => {
     if (!hecho) return;
@@ -92,7 +92,7 @@ function _PredioFV({ pares }) {
           <div key={p.l} className={p.ancho ? 'ancho' : undefined}>
             <dt>{p.l}</dt>
             <dd className={(p.npn ? 'fv-npn' : '') + (p.fuerte ? ' fuerte' : '')}>
-              {p.v}{p.copia && <_CopiarFV texto={p.copia} />}
+              {p.v}{p.copia && <CopiarFV texto={p.copia} />}
             </dd>
           </div>
         ))}
