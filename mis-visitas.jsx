@@ -216,7 +216,7 @@ function SiguienteVisitaMV({ s, conPanel, elegida, onElegir, onContinuar }) {
   const abrir = () => conPanel ? onElegir(f) : (window.abrirVisitaDetail && window.abrirVisitaDetail(f));
   const abriendo = useAbriendoVisita() === f._idx;
   return (
-    <article className={'mv-sig' + (conPanel && elegida ? ' sel' : '') + (abriendo ? ' abriendo' : '')}
+    <article className={'mv-sig' + (conPanel ? ' con-panel' : '') + (conPanel && elegida ? ' sel' : '') + (abriendo ? ' abriendo' : '')}
       aria-busy={abriendo || undefined} onClick={abrir}>
       <button type="button" className="mv-sig-dir" title={t.dir}
         onClick={(e) => { e.stopPropagation(); abrir(); }}>{t.dirVisible}</button>

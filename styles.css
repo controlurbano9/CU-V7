@@ -2922,148 +2922,186 @@ button.sv-col-head {
 .mv-datos .ancho { grid-column: 1 / -1; }
 .mv-texto { margin: 0; font-size: var(--fs-2); line-height: 1.55; color: var(--ink); white-space: pre-wrap; }
 
-/* ── Ficha de la visita (ficha-visita.jsx, E2b): la misma en el panel de Mis
-   visitas y, más adelante, en «Ver datos» sin panel (E2c). Arriba, fija, lo
-   básico; debajo, un solo scroll. Sin pestañas ni índice (decisión del
-   usuario 2026-10-05: «tedioso»). ── */
-.fv { position: relative; }
-.fv-fija { position: sticky; top: 0; z-index: 4; background: var(--surface); padding: 14px 20px 12px; border-bottom: 1px solid var(--line); transition: box-shadow .15s; }
-.fv-bajo .fv-fija { box-shadow: 0 8px 16px -12px rgba(31,27,22,.45); }
-.fv-fija-fila { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
-/* 200 px de piso: los dos botones caben al lado de la dirección incluso con el panel de 500 px. */
-.fv-fija-id { flex: 1 1 200px; min-width: 0; }
-.fv-estado { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; font-size: var(--fs-1); }
-.fv-estado-txt { font-weight: 600; color: var(--ink-3); }
-.fv-estado-txt.espera { color: var(--amber); }
-.fv-estado-txt.demora { color: var(--red); }
-.fv-dir { margin-top: 6px; font: 600 var(--fs-4)/1.2 var(--font-sans); letter-spacing: -.3px; color: var(--ink); }
-.fv-ref { margin-top: 2px; font-size: var(--fs-1); line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere; }
-/* Renglón 3: barrio · Comuna N. */
-.fv-lugar-l { margin-top: 4px; font-size: var(--fs-2); color: var(--ink-3); }
-/* Renglón 4: los datos del caso, rótulo arriba y valor. */
-.fv-hechos { display: flex; flex-wrap: wrap; gap: 10px 32px; margin-top: 16px; }
-.fv-hechos > div { min-width: 0; }
-.fv-hechos .l { font-size: var(--fs-1); color: var(--ink-4); }
-.fv-hechos .v { margin-top: 1px; font-size: var(--fs-2); font-weight: 500; }
-.fv-fija-acc { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.fv { --fv-lado: 300px; }
-.fv-ent-caja { background: var(--paper); border-radius: 12px; padding: 12px 16px; }
-.fv-ent-caja .mv-ent { min-height: 38px; }
-.fv-ent-caja .mv-ent .vc-btn { min-height: 30px; padding: 0 10px; font-size: var(--fs-1); }
-.fv-fija-acc .vc-btn { min-height: 38px; padding: 0 14px; font-size: var(--fs-1); }
-.fv-cerrar { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; font-size: var(--fs-4); }
-/* La × no pisa «Cómo llegar»: la cabecera le reserva su esquina. */
-.fv-fija.con-cerrar { padding-right: 60px; }
-/* «Visitas del caso» (casos con seguimiento): segmentos con la barra de estado
-   de la Semana (3 px, sin radio en ese lado) + estado en texto. La elegida,
-   con borde de tinta y fondo de superficie; las demás, apagadas. */
-.fv-vcaso { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: -2px 0 12px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
-.fv-vcaso-tit { font: 600 var(--fs-1)/1 var(--font-sans); color: var(--ink-2); }
-.fv-vcaso-ops { display: flex; gap: 6px; flex-wrap: wrap; }
+/* ── Ficha de la visita v4 (ficha-visita.jsx, 2026-12-04; maqueta
+   propuesta-ficha-v4.html). La misma en Mis visitas, Buscar, «Ver datos» y
+   el Tablero. Cuatro escalones de letra: dirección 30 condensada · títulos
+   de bloque 17 condensada · valores 15 · rótulos 13 en gris. Sin cajas
+   dentro de cajas: renglones planos con filete. Sin pestañas ni índice
+   (decisión del usuario 2026-10-05). ── */
+.fv { position: relative; --fv-pad: 20px; }
+.fv button, .fv a { font-family: inherit; }
+
+/* Botones de la ficha: 44 px, tinte; el lleno es uno solo. */
+.fv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px;
+  border: 0; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--ink);
+  font-size: var(--fs-2); font-weight: 600; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.fv-btn:hover { background: var(--surface-3); color: var(--ink); }
+.fv-btn.lleno { background: var(--ink); color: var(--surface); }
+.fv-btn.lleno:hover { background: var(--ink-2); color: var(--surface); }
+.fv-btn:disabled { opacity: .6; cursor: progress; }
+.fv-btn:focus-visible, .fv-lnk:focus-visible, .fv-copiar:focus-visible, .fv-vcaso-op:focus-visible,
+.fv-sindato summary:focus-visible, .fv-hoja-bar button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.fv-lleva { font-size: var(--fs-2); color: var(--ink-3); }
+.fv-lleva b { color: var(--ink); font-weight: 600; }
+.fv-lnk { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--ink-3);
+  font-size: var(--fs-1); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fv-lnk:hover { color: var(--ink); }
+.fv-lnk-bloque { display: block; margin: 2px 0 0; min-height: 32px; }
+
+/* Visitas del caso: primero, porque decide de qué visita es todo lo que sigue. */
+.fv-vcaso { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px var(--fv-pad) 0; }
 .fv-vcaso-op { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px;
-  min-height: 40px; padding: 4px 12px; border: 1px solid var(--line);
-  border-radius: var(--r-ctl); background: var(--surface); color: var(--ink-3); font: inherit; text-align: left; cursor: pointer; }
-.fv-vcaso-op b { font-size: var(--fs-1); font-weight: 700; color: var(--ink-2, var(--ink)); }
-.fv-vcaso-op span { font-size: var(--fs-1); white-space: nowrap; }
-.fv-vcaso-op i { font-style: normal; }
-.fv-vcaso-op i::before { content: ' · '; }
-.fv-vcaso-op { border-color: var(--line-2); }
-.fv-vcaso-op:hover { background: var(--surface-2); }
-/* La elegida: borde de tinta de 2 px y «Visita N» más grande y en negrilla, sin
-   color de fondo (2026-10-30, decisión del usuario). El borde va con sombra
-   interior para que no cambie el tamaño del botón. */
-.fv-vcaso-op.on { background: var(--surface); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); cursor: default; }
-.fv-vcaso-op.on:hover { background: var(--surface); }
-.fv-vcaso-op.on b { color: var(--ink); font-size: var(--fs-2); font-weight: 800; }
-.fv-vcaso-op:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.fv-hoja .fv-vcaso { padding-right: 48px; }
-/* Angosto (hoja en el teléfono): las visitas lado a lado y repartidas, no
-   apiladas — apiladas se comían ~100 px de la cabecera fija. */
-@container (max-width: 440px) {
-  .fv-vcaso-ops { flex: 1 1 100%; flex-wrap: nowrap; }
+  min-height: 44px; padding: 6px 12px; border: 1px solid var(--line-2); border-radius: var(--r-ctl);
+  background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.fv-vcaso-op:hover { background: var(--paper); }
+.fv-vcaso-op b { display: flex; align-items: center; font-size: var(--fs-1); font-weight: 700; }
+.fv-vcaso-op span { font-size: var(--fs-1); color: var(--ink-3); white-space: nowrap; }
+.fv-vcaso-op[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); cursor: default; }
+.fv-vcaso-op[aria-pressed="true"]:hover { background: var(--surface); }
+
+/* Lo fijo: estado · dirección | acción principal. */
+.fv-fija { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px;
+  align-items: end; padding: 16px var(--fv-pad) 12px; background: var(--surface); transition: box-shadow .15s; }
+.fv-bajo .fv-fija { box-shadow: 0 8px 14px -12px rgba(21,20,15,.5); }
+.fv-fija-id { min-width: 0; }
+.fv-estado { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; font-size: var(--fs-2); font-weight: 600; }
+.fv-estado .anillo { width: 16px; height: 16px; margin: 0; vertical-align: 0; }
+.fv-e-asignado { color: var(--amber); }
+.fv-e-iniciado { color: var(--info); }
+.fv-e-completado { color: var(--green-ink); }
+.fv-e-pendiente, .fv-e-cerrado { color: var(--ink-3); }
+.fv-sep { color: var(--ink-4); font-weight: 400; }
+.fv-reloj { font-weight: 500; color: var(--ink-3); }
+.fv-reloj.demora { color: var(--red); font-weight: 600; }
+.fv-dir { margin: 4px 0 0; font: 800 var(--fs-5)/1.1 var(--font-cond); letter-spacing: -.01em; color: var(--ink);
+  text-wrap: balance; overflow-wrap: anywhere; }
+.fv-acc { display: flex; align-items: center; gap: 8px; }
+.fv-cerrar { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; border: 0;
+  border-radius: var(--r-ctl); background: none; color: var(--ink-3); font-size: var(--fs-4); line-height: 1; cursor: pointer; }
+.fv-cerrar:hover { background: var(--surface-2); color: var(--ink); }
+.fv-fija.con-cerrar { padding-right: 60px; }
+/* Barra de la hoja en el celular: solo con contenedor angosto. */
+.fv-hoja-bar { display: none; }
+
+/* Lugar · acciones secundarias · datos del caso. */
+.fv-ident { padding: 0 var(--fv-pad) 16px; }
+.fv-lugar-l { font-size: var(--fs-2); color: var(--ink-3); overflow-wrap: anywhere; }
+.fv-lugar-l b { color: var(--ink-2); font-weight: 600; }
+.fv-acc2 { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.fv-hechos { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.fv-hechos > div { min-width: 0; }
+.fv-hechos dt { font-size: var(--fs-1); color: var(--ink-3); }
+.fv-hechos dd { margin: 2px 0 0; font-size: var(--fs-2); font-weight: 600; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
+.fv-hechos dd.alta { color: var(--red); }
+.fv-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: var(--r-ctl);
+  font-size: var(--fs-1); font-weight: 600; color: var(--ink-2); vertical-align: 1px; }
+.fv-nota { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
+.fv-reits { display: flex; flex-direction: column; gap: 2px; }
+
+/* Para cerrar la visita · Documentos: renglones planos con filete. */
+.fv-cierre { margin: 0 var(--fv-pad); border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
+.fv-cierre-cab { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 14px 0 6px; }
+.fv-cierre h2 { margin: 0; font: 700 var(--fs-3)/1.2 var(--font-cond); color: var(--ink); }
+.fv-completo { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: var(--fs-2); font-weight: 600; color: var(--green-ink); }
+.fv-completo .anillo { width: 16px; height: 16px; margin: 0; }
+.fv-ents { list-style: none; margin: 0; padding: 0 0 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); column-gap: 24px; }
+.fv-ent { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); }
+.fv-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.fv-dot.pend { background: var(--amber); }
+.fv-dot.ok { background: var(--green); }
+.fv-ent-txt { flex: 1; min-width: 0; line-height: 1.3; }
+.fv-ent-n { font-size: var(--fs-2); font-weight: 600; color: var(--ink); }
+.fv-ent-e { display: block; font-size: var(--fs-1); font-weight: 600; color: var(--amber); }
+.fv-ent .fv-btn { min-height: 36px; padding: 0 12px; font-size: var(--fs-1); }
+.fv-vacio-doc { margin: 0; padding: 4px 0 14px; font-size: var(--fs-2); color: var(--ink-3); }
+.fv-cierre-cab + .fv-vacio-doc { padding-top: 0; }
+
+/* Cuerpo: datos | lugar. */
+.fv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 22px var(--fv-pad) 28px; align-items: start; }
+.fv-lado { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.fv-lado:not(:has(> :not([hidden]))) { display: none; }
+.fv .mv-bloque { margin: 0; }
+.fv .mv-mapa { width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 320px; border-radius: var(--r-panel); }
+.fv .mv-mapa-pie { display: none; }
+.fv-bloque + .fv-bloque, .fv-datos > .fv-bloque + * { margin-top: 26px; }
+.fv-bt { margin: 0 0 10px; font: 700 var(--fs-3)/1.2 var(--font-cond); color: var(--ink); }
+.fv-datos-dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 24px; margin: 0; }
+.fv-datos-dl .ancho { grid-column: 1 / -1; }
+.fv-datos-dl dt { font-size: var(--fs-1); color: var(--ink-3); }
+.fv-datos-dl dd { margin: 2px 0 0; font-size: var(--fs-2); font-weight: 500; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
+.fv-datos-dl dd.fuerte { font-weight: 600; }
+/* En la columna del lugar, un dato por renglón: el «Copiar» queda al lado. */
+.fv-lado .fv-datos-dl { grid-template-columns: minmax(0, 1fr); }
+.fv-npn { font-weight: 600; letter-spacing: .02em; word-spacing: .15em; }
+.fv-texto { margin: 0 0 12px; max-width: 70ch; font-size: var(--fs-2); line-height: 1.55; color: var(--ink); white-space: pre-wrap; }
+.fv-copiar { display: inline-flex; align-items: center; min-height: 44px; margin-left: 4px; padding: 0 4px; border: 0; background: none;
+  font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px;
+  letter-spacing: 0; word-spacing: 0; cursor: pointer; vertical-align: baseline; }
+.fv-copiar:hover { color: var(--ink); }
+.fv-copiar.hecho { color: var(--green-ink); text-decoration: none; }
+.fv-vacios { margin: 10px 0 0; font-size: var(--fs-1); line-height: 1.5; color: var(--ink-3); }
+.fv-bloque-grid + .fv-vacios:first-of-type { margin-top: 0; }
+.fv-sindato { margin-top: 10px; font-size: var(--fs-1); color: var(--ink-3); }
+.fv-sindato summary { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--ink-3);
+  text-decoration: underline; text-underline-offset: 3px; list-style: none; cursor: pointer; }
+.fv-sindato summary::-webkit-details-marker { display: none; }
+.fv-sindato p { margin: 0 0 6px; line-height: 1.5; }
+
+/* La acción principal en el celular: abajo, al alcance del pulgar. */
+.fv-dock { display: none; }
+
+/* Ficha ancha (≥820 px de contenedor): datos | lugar, el lugar fijo al bajar. */
+@container (min-width: 820px) {
+  .fv-cuerpo { grid-template-columns: minmax(0, 1fr) clamp(300px, 36%, 420px); gap: 40px; }
+  .fv-cuerpo:not(:has(> .fv-lado > :not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
+  .fv-lado { position: sticky; top: calc(var(--fv-fija-h, 96px) + 8px); }
+}
+/* Muy ancha: el texto largo a la izquierda, con su tope de lectura, y los
+   datos a su derecha (2026-10-30, decisión del usuario). */
+@container (min-width: 1200px) {
+  .fv-bloque-grid.fv-con-texto { display: grid; grid-template-columns: minmax(0, 70ch) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+}
+
+/* Celular / hoja angosta (contenedor ≤520 px: el panel de Buscar a 1366 mide ~560). */
+@container (max-width: 520px) {
+  .fv { --fv-pad: 16px; }
+  .fv-hoja-bar { display: flex; position: sticky; top: 0; z-index: 6; align-items: center; gap: 6px; min-height: 56px;
+    padding: 0 12px 0 4px; background: var(--ink); color: var(--surface); }
+  .fv-hoja-bar button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px;
+    border: 0; border-radius: var(--r-ctl); background: none; color: var(--surface); cursor: pointer; }
+  .fv-hoja-bar button:focus-visible { outline-color: var(--surface); }
+  .fv-hoja-bar span { min-width: 0; font: 700 var(--fs-3)/1.2 var(--font-cond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    opacity: 0; transition: opacity .15s; }
+  /* La dirección sube a la barra cuando el título grande ya pasó. */
+  .fv-pasada .fv-hoja-bar span { opacity: 1; }
+  /* «Cómo llegar» ya va en la barra de abajo, junto a la acción. */
+  .fv:has(.fv-dock) .fv-acc2 .fv-llegar { display: none; }
+  .fv:has(.fv-dock) .fv-acc2:not(:has(> :not(.fv-llegar))) { display: none; }
+  .fv-cerrar { display: none; }
+  .fv-fija { position: static; grid-template-columns: minmax(0, 1fr); padding: 16px var(--fv-pad) 12px; }
+  .fv-fija.con-cerrar { padding-right: var(--fv-pad); }
+  .fv-dir { font-size: var(--fs-4); }
+  .fv:not(.fv-con-gestion) .fv-fija .fv-acc:has(.fv-btn) { display: none; }
+  .fv-acc .fv-btn { flex: 1 1 auto; }
+  .fv-hechos { gap: 12px 24px; }
+  .fv-ents { grid-template-columns: minmax(0, 1fr); }
+  .fv-ent .fv-btn { min-height: 44px; }
   .fv-vcaso-op { flex: 1 1 0; min-width: 0; }
   .fv-vcaso-op span { white-space: normal; }
-  .fv-vcaso-op i { display: block; }
-  .fv-vcaso-op i::before { content: none; }
+  .fv-dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; position: sticky; bottom: 0; z-index: 4;
+    padding: 10px var(--fv-pad) calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line-2); }
+  .fv-dock .fv-btn { min-height: 52px; }
+  .fv-dock .fv-btn.lleno { font-size: var(--fs-3); }
+  .fv-dock .fv-btn:not(.lleno) { width: 52px; padding: 0; }
 }
-@media (pointer: coarse) { .fv-vcaso-op { min-height: 44px; } }
+
 /* Modal «Ver datos» (visita-detail-modal.jsx): el velo y la hoja que alojan la
    ficha. En celular la hoja sube desde abajo y ocupa casi todo el alto; desde
    700 px queda centrada. z-index como el del modal anterior: sobre la barra. */
-.fv-velo { position: fixed; inset: 0; z-index: 9000; background: rgba(31,27,22,.45); display: flex; align-items: flex-end; justify-content: center; }
+.fv-velo { position: fixed; inset: 0; z-index: 9000; background: rgba(21,20,15,.45); display: flex; align-items: flex-end; justify-content: center; }
 .fv-hoja { position: relative; width: min(920px, 100%); max-height: 94vh; overflow-y: auto; background: var(--surface);
   border-radius: var(--r-lg) var(--r-lg) 0 0; container-type: inline-size; box-shadow: var(--shadow-md); outline: none; }
-.fv-hoja .fv-estado, .fv-hoja .fv-dir { padding-right: 48px; }
 @media (min-width: 700px) { .fv-velo { align-items: center; padding: 24px; } .fv-hoja { border-radius: var(--r-lg); max-height: 90vh; } }
-/* ── Banda del caso (v2): denunciante · prioridad · reiterados, cada celda
-   solo si tiene dato; celdas separadas por la línea, no encajonadas. ── */
-.fv-banda { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); border-bottom: 1px solid var(--line); }
-.fv-banda > div { padding: 12px 20px; border-left: 1px solid var(--line); min-width: 0; }
-.fv-banda > div:first-child { border-left: 0; }
-.fv-banda .l { font-size: var(--fs-1); color: var(--ink-4); }
-.fv-banda .v { margin-top: 1px; font-size: var(--fs-2); font-weight: 600; }
-.fv-banda .v.alta { color: var(--ink); font-weight: 600; }
-.fv-reits { display: flex; flex-wrap: wrap; gap: 2px 14px; }
-.fv-reits a { margin-left: 6px; color: var(--brand-ink); font-size: var(--fs-1); font-weight: 600; text-decoration: none; }
-.fv-reits a:hover { text-decoration: underline; }
-.fv-reits button { margin-left: 6px; padding: 0; border: 0; background: none; font-family: inherit; color: var(--brand-ink); font-size: var(--fs-1); font-weight: 600; cursor: pointer; }
-.fv-reits button:hover { text-decoration: underline; }
-.fv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 28px; padding: 18px 20px 28px; align-items: start; }
-/* Mapa de la ficha: alto fijo (el 16:9 del panel se estiraba de más aquí). */
-.fv .mv-mapa { height: 220px; aspect-ratio: auto; border-radius: 12px; }
-@container (min-width: 860px) {
-  .fv-cuerpo { grid-template-columns: minmax(0, 1fr) var(--fv-lado); }
-  /* El lugar de la visita queda fijo bajo la cabecera mientras se recorren
-     los datos. */
-  .fv-lugar { position: sticky; top: var(--fv-fija-h, 120px); }
-  .fv-lugar .fv-ent-caja { margin-bottom: 14px; }
-}
-/* Ficha ancha: el texto largo a la izquierda, con su tope de lectura, y los datos
-   a su derecha. Medido en la ficha, no en la ventana: en Buscar el panel es angosto. */
-@container (min-width: 1200px) {
-  .fv-bloque-grid.fv-con-texto { display: grid; grid-template-columns: minmax(0, 70ch) minmax(0, 1fr); gap: 0 var(--s-5); align-items: start; }
-  .fv-con-texto .fv-bloque-textos { grid-column: 1; grid-row: 1; }
-  .fv-con-texto .fv-bloque-datos { grid-column: 2; grid-row: 1; margin-top: 12px; }
-  .fv-con-texto .fv-bloque-textos .fv-texto:first-child { margin-top: 12px; }
-}
-/* Con más espacio, el mapa crece en vez de dejar aire. */
-@container (min-width: 1500px) {
-  .fv { --fv-lado: 400px; }
-  .fv .mv-mapa { height: 300px; }
-}
-/* Bloques del cuerpo (bloquesFicha, v2): título 15/600 sin número ni raya;
-   rótulo 12 sin mayúsculas; textos largos en recuadro. */
-.fv-bloque + .fv-bloque, .fv-ent-caja + .fv-bloque, .fv-bloque + .fv-ent-caja { margin-top: 22px; }
-.fv-bt { margin: 0 0 10px; font: 600 var(--fs-2) var(--font-sans); }
-.fv-bloque .mv-datos { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
-.fv-bloque .mv-datos dt, .fv-lugar .mv-datos dt { font-size: var(--fs-1); text-transform: none; letter-spacing: 0; color: var(--ink-4); }
-.fv-texto { margin: 12px 0 0; padding: 12px 14px; max-width: 70ch; background: var(--paper); border-radius: 8px;
-  font-size: var(--fs-2); line-height: 1.6; color: var(--ink-2); white-space: pre-wrap; }
-.fv-vacios { margin: 8px 0 0; font-size: var(--fs-1); line-height: 1.5; color: var(--ink-4); }
-.fv-vacios b { font-weight: 600; color: var(--ink-3); }
-/* Entregables (iniciada) / Documentos (completada): recuadro de papel con las
-   filas de .mv-ent — lo pendiente primero, con su punto de color. */
-/* Columna del lugar (ficha ancha): el predio en una sola columna, debajo del
-   mapa; el código catastral largo se parte antes que desbordar. */
-.fv-lugar .mv-bloque { margin-top: 18px; }
-.fv-lugar .mv-datos { grid-template-columns: 1fr; margin-top: 14px; }
-.fv-lugar .mv-datos dd { font-size: var(--fs-1); word-break: break-all; }
-/* Celular (contenedor <600 px): los botones bajan al final de la cabecera,
-   repartidos a 44 px; la banda a dos columnas con los reiterados abajo. */
-@container (max-width: 600px) {
-  .fv-fija { padding: 16px 16px 14px; }
-  .fv-fija-fila { align-items: stretch; flex-direction: column; gap: 0; }
-  /* En columna, los 200 px de piso se volvían alto: dejaban un hueco sobre los botones. */
-  .fv-fija-id { flex: 0 0 auto; }
-  .fv-fija-acc { margin-top: 16px; }
-  .fv-fija-acc .vc-btn { flex: 1 1 0; justify-content: center; min-height: var(--tap); padding: 0 6px; }
-  .fv-dir { font-size: var(--fs-4); }
-  .fv-hechos { gap: 10px 20px; }
-  .fv-banda { grid-template-columns: 1fr 1fr; }
-  .fv-banda > div { padding: 12px 16px; }
-  .fv-banda > div:last-child { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
-  .fv-cuerpo { padding: 18px 16px 24px; }
-}
 
 /* ╔════════════════════════════════════════════════════════════╗
    ║ ADMINISTRACIÓN — Bandeja · Equipo · Actividad (admin.jsx,  ║
@@ -4296,8 +4334,6 @@ tr.clic:hover td { background: var(--surface-2); }
   .home-pantalla .home-sem .sv-grid { flex: 1 1 auto; min-height: 0; max-height: none; }
 }
 
-/* Ficha v2: las coordenadas ya están en el predio, no se repiten bajo el mapa. */
-.fv .mv-mapa-pie { display: none; }
 
 /* ── Registro fotográfico: revisión a pantalla completa (2026-10-26) ──
    ModalRegistroFotos (nueva-visita.jsx). Foto grande con zoom, pie editable
@@ -4972,20 +5008,8 @@ button.sv-col-head { font-family: var(--font-cond); font-weight: 700; }
 .bq-sec-tit { font-family: var(--font-cond); font-weight: 700; }
 .bq-com.on { stroke: var(--ink); }
 .bq-tag { background: transparent; border: 1px solid var(--line-2); border-radius: var(--r-ctl); font-family: var(--font-sans); }
-/* Ficha: dirección en condensada; rótulos y valores con más contraste; la
-   acción principal llena en tinta, el resto neutro. */
-.fv-dir { font: 800 var(--fs-4)/1.15 var(--font-cond); letter-spacing: 0; }
-.fv-hechos .l { color: var(--ink-3); }
-.fv-hechos .v { color: var(--ink); }
-.fv-fija-acc .vc-btn-cta { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-/* En Mis visitas la placa de la siguiente visita ya lleva «Iniciar» lleno:
-   la misma acción en la ficha de al lado va en tinte (un lleno por pantalla). */
-.mv-panel .fv-fija-acc .vc-btn-cta { background: var(--surface-2); color: var(--ink); border-color: transparent; }
-@media (hover: hover) and (pointer: fine) {
-  .mv-panel .fv-fija-acc .vc-btn-cta:hover { background: var(--surface-3); filter: none; }
-}
+/* Ficha v4 (2026-12-04): sus estilos viven en el bloque «Ficha de la visita v4». */
 @media (pointer: coarse) {
-  .fv-fija-acc .vc-btn { min-height: 44px; }
   .pqr-chip::after { inset: -14px -8px; }
 }
 
@@ -5662,7 +5686,6 @@ button.tb-det-n { cursor: pointer; }
 .ag-seg { display: inline-flex; background: var(--surface-2); border-radius: var(--r-ctl); padding: 3px; }
 .ag-seg button { border: 0; background: none; padding: 0 14px; min-height: 36px; border-radius: 5px; cursor: pointer; color: var(--ink-3); }
 .ag-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-.fv-agenda-link { margin-top: 4px; padding: 0; min-height: 32px; border: 0; background: none; color: var(--ink); font-weight: 600; text-decoration: underline; cursor: pointer; font-size: var(--fs-1); }
 .au-decreto-btn { margin-top: 10px; width: 100%; }
 /* «Decretar inspección» en la fila de la cita (Agenda y Lista, 2026-11-04) */
 .au-dec { flex: none; display: inline-flex; }
@@ -7263,4 +7286,12 @@ button.au-ped-r { cursor: pointer; }
 @media (min-width: 900px) and (max-width: 1199px) {
   .bq-cuerpo-tabla .bq-res-acc { flex-wrap: wrap; }
   .bqt-cols { right: auto; left: 0; }
+}
+
+/* Mis visitas con panel (≥1200): la ficha de al lado lleva la acción llena
+   («Iniciar / Continuar visita», decisión del usuario 2026-12-04); el botón de
+   la placa pasa al tinte de «Cómo llegar» para que haya un solo lleno. */
+.mv-sig.con-panel .mv-sig-acc .tv-btn { background: rgba(21,20,15,.12); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .mv-sig.con-panel .mv-sig-acc .tv-btn:hover { background: rgba(21,20,15,.2); }
 }
