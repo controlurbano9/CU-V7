@@ -7193,3 +7193,74 @@ button.au-ped-r { cursor: pointer; }
   .adm-rol { flex-wrap: wrap; }
   .adm-rol > .adm-rol-op, .adm-nuevo .adm-rol-op { flex: 1 1 calc(50% - 2px); }
 }
+
+/* ── Buscar en tabla (2026-12-04, decisiones del usuario) ──
+   Los mismos casos de la lista en filas y columnas, desde 900 px. Cabecera y
+   «Radicado» fijos; la tabla desplaza sola (≥1200 llena el alto de Buscar,
+   por debajo tiene tope para que la cabecera siga fija). Solo para leer.
+   Propuesta: docs/PROPUESTA_2026-12-04_buscar-tabla.md. */
+.bqt-seg { display: inline-flex; background: var(--surface-2); border-radius: var(--r-ctl); padding: 3px; }
+.bqt-seg button { border: 0; background: none; padding: 0 14px; min-height: 30px; border-radius: 5px; cursor: pointer;
+  color: var(--ink-3); font: 600 var(--fs-1) var(--font-sans); }
+.bqt-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.bqt-casilla { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-1); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.bqt-casilla input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
+
+.bqt-cols-ancla { position: relative; }
+.bqt-cols-ancla > .vc-btn[aria-expanded="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.bqt-cols { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(600px, 80vw);
+  max-height: min(70vh, 620px); overflow-y: auto; background: var(--surface); border-radius: var(--r-panel);
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--line-2); padding: 12px 16px 14px; }
+.bqt-cols-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;
+  font: 700 var(--fs-3) var(--font-cond); color: var(--ink); }
+.bqt-cols-atajos { margin-bottom: 8px; }
+.bqt-cols-grupos { display: grid; gap: 12px 22px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.bqt-personal { color: var(--ink-4); }
+.bqt-cols-nota { margin: 12px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
+
+.bqt { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-panel);
+  box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+.bqt-scroll { overflow: auto; max-height: calc(100vh - 260px); scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.bqt-tabla { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--fs-1); }
+.bqt-tabla th { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 0; text-align: left;
+  border-bottom: 2px solid var(--ink); white-space: nowrap; font: 700 var(--fs-1) var(--font-cond); color: var(--ink-3); }
+.bqt-tabla th[aria-sort] { color: var(--ink); }
+.bqt-tabla th button { display: flex; align-items: center; gap: 4px; width: 100%; padding: 11px 10px; border: 0;
+  background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.bqt-tabla th button:hover { color: var(--ink); }
+.bqt-tabla th button:focus-visible { outline: 3px solid var(--valla); outline-offset: -3px; }
+.bqt-flecha { font-size: 10px; min-width: 10px; }
+.bqt-tabla td { padding: 0 10px; height: 40px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  vertical-align: middle; color: var(--ink-2); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.bqt-tabla tbody tr { cursor: pointer; }
+.bqt-tabla tbody tr:hover td { background: #FAF9F6; }
+.bqt-tabla tbody tr:focus-visible { outline: 3px solid var(--valla); outline-offset: -3px; }
+.bqt-tabla tbody tr:last-child td { border-bottom: 0; }
+/* «Radicado» (siempre la primera) fijo al desplazar de lado */
+.bqt-tabla th:first-child, .bqt-tabla td:first-child { position: sticky; left: 0; background: var(--surface);
+  box-shadow: 1px 0 0 var(--line-2); }
+.bqt-tabla td:first-child { z-index: 1; }
+.bqt-tabla th:first-child { z-index: 3; }
+.bqt-tabla tbody tr:hover td:first-child { background: #FAF9F6; }
+.bqt-rad { font-weight: 700; color: var(--ink); }
+.bqt-num { text-align: right; }
+.bqt-largo { max-width: 320px; }
+.bqt-est .bq-dot { margin-right: 6px; vertical-align: 1px; }
+.bqt-vacio { color: var(--ink-4); }
+.bqt-tabla td a { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
+.bqt-pie { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px;
+  border-top: 1px solid var(--line); font-size: var(--fs-1); color: var(--ink-3); }
+.bqt-pie .vc-btn { margin-left: auto; }
+
+@media (min-width: 1200px) {
+  .bq-cuerpo.bq-cuerpo-tabla { grid-template-columns: minmax(0, 1fr); }
+  /* overflow visible: el panel de columnas sale de la caja de la lista sin cortarse */
+  .bq-cuerpo-tabla .bq-lista { display: flex; flex-direction: column; overflow: visible; background: none; padding: 0; }
+  .bq-cuerpo-tabla .bq-lista > * { flex-shrink: 0; }
+  .bq-cuerpo-tabla .bq-lista > .bqt { flex: 1 1 auto; min-height: 0; }
+  .bq-cuerpo-tabla .bqt-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
+}
+@media (min-width: 900px) and (max-width: 1199px) {
+  .bq-cuerpo-tabla .bq-res-acc { flex-wrap: wrap; }
+  .bqt-cols { right: auto; left: 0; }
+}

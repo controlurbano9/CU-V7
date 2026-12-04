@@ -51,6 +51,23 @@ const BQ_LIMITE_PASO = 50;
 // El panel (ficha) existe desde este ancho: monta mapa y visor de PDF que en
 // un teléfono no deben ni cargarse. ≥1200 lista+ficha.
 const BQ_ANCHO_PANEL = '(min-width: 1200px)';
+// Buscar en tabla (2026-12-04): desde 900 px (en el celular sigue la lista),
+// se dibuja de a 200 renglones y la forma se guarda en el equipo.
+const BQT_ANCHO = '(min-width: 900px)';
+const BQT_LIMITE = 200;
+const BQT_PREF_KEY = 'cu_buscar_tabla_v1';
+function _leerTablaPrefBQ() {
+  try {
+    const p = JSON.parse(localStorage.getItem(BQT_PREF_KEY));
+    if (p && typeof p === 'object') return { forma: p.forma === 'tabla' ? 'tabla' : 'lista', porVisita: !!p.porVisita };
+  } catch (e) { /* sin almacenamiento */ }
+  return { forma: 'lista', porVisita: false };
+}
+// Las columnas de la tabla son las de Exportar (BQ_EXP_KEY, más abajo).
+function _leerColsBQ() {
+  try { const g = JSON.parse(localStorage.getItem(BQ_EXP_KEY)); if (Array.isArray(g) && g.length) return g; } catch (e) { /* sin almacenamiento */ }
+  return BQ_EXP_PRESETS[0][1].slice();
+}
 
 function useMinAnchoBQ(media) {
   const hayMQ = typeof window.matchMedia === 'function';
@@ -272,6 +289,15 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const [exportando, setExportando] = useStateB(false);
   const [modalIdx, setModalIdx] = useStateB(null);   // visita abierta en «Ver datos»
   const toastRef = useRefB(null);
+  // Buscar en tabla (2026-12-04): forma y casilla en el equipo; las columnas
+  // son las mismas de Exportar (BQ_EXP_KEY), así que la tabla y el Excel
+  // muestran lo mismo.
+  const [tablaPref, setTablaPref] = useStateB(_leerTablaPrefBQ);
+  const [colsTabla, setColsTabla] = useStateB(_leerColsBQ);
+  const [ordenT, setOrdenT]       = useStateB(null);    // { k, dir } o null = el de «Ordenar»
+  const [limiteT, setLimiteT]     = useStateB(BQT_LIMITE);
+  const [colsAbierto, setColsAbierto] = useStateB(false);
+  const anchoTabla = useMinAnchoBQ(BQT_ANCHO);
 
   // Sugerencias de la casilla: lista + índice activo.
   const [sug, setSug] = useStateB([]);
@@ -285,7 +311,12 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const [registrado, setRegistrado] = useStateB(null);       // resumen de lo recién registrado
 
   const inputBuscarRef = useRefB(null);
-  const conPanel = useMinAnchoBQ(BQ_ANCHO_PANEL);
+  const conPanelAncho = useMinAnchoBQ(BQ_ANCHO_PANEL);
+  // En tabla no hay panel lateral: le quitaría media pantalla. El renglón abre
+  // la hoja de «Ver datos».
+  const enTabla = anchoTabla && tablaPref.forma === 'tabla';
+  const porVisita = enTabla && !!tablaPref.porVisita;
+  const conPanel = conPanelAncho && !enTabla;
   const esAdmin = usuario.rol === 'ADMIN';
   const veTodo = veTodasLasVisitas(usuario.rol);
   // Radicador (2026-12-03): ve todos los casos en solo lectura y registra PQR.
@@ -371,6 +402,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
     g.forEach((filas, clave) => {
       const rep = _repDeBQ(filas);
       rep.todas = todas.get(clave) || filas;
+      rep.pasan = filas;   // «Una fila por visita» de la tabla
       rep.nVisitasGrupo = rep.todas.filter(c => c.estado !== 'PENDIENTE').length;
       reps.push(rep);
     });
@@ -480,7 +512,36 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   }, [qInput]);
 
   // Cambió un filtro: la paginación vuelve al inicio.
-  useEffectB(() => { setLimite(BQ_LIMITE_INICIAL); }, [S, orden]);
+  useEffectB(() => { setLimite(BQ_LIMITE_INICIAL); setLimiteT(BQT_LIMITE); }, [S, orden]);
+
+  // ── Tabla ──
+  const cambiarTablaPref = (parche) => setTablaPref(prev => {
+    const n = Object.assign({}, prev, parche);
+    try { localStorage.setItem(BQT_PREF_KEY, JSON.stringify(n)); } catch (e) { /* sin almacenamiento */ }
+    return n;
+  });
+  const cambiarColsTabla = (claves) => {
+    const orden = BQ_EXP_COLS.map(c => c[1]);
+    const l = [...new Set(claves)].filter(k => orden.indexOf(k) !== -1).sort((a, b) => orden.indexOf(a) - orden.indexOf(b));
+    setColsTabla(l);
+    try { localStorage.setItem(BQ_EXP_KEY, JSON.stringify(l)); } catch (e) { /* sin almacenamiento */ }
+  };
+  const colsVisibles = useMemoB(
+    () => columnasTablaBuscar(BQ_EXP_COLS, colsTabla, { veTodo, porVisita }),
+    [colsTabla, veTodo, porVisita]);
+  // Renglones: los de la lista (o sus visitas) y, si se tocó un encabezado,
+  // ordenados por esa columna. Una columna que ya no se ve no ordena.
+  const colOrdenT = ordenT && colsVisibles.find(c => c[1] === ordenT.k);
+  const filasTabla = useMemoB(() => {
+    if (!enTabla) return [];
+    const l = filasTablaBuscar(lista, porVisita);
+    return colOrdenT ? ordenarTablaBuscar(l, colOrdenT[3], ordenT.dir) : l;
+  }, [enTabla, lista, porVisita, colOrdenT, ordenT]);
+  useEffectB(() => { setLimiteT(BQT_LIMITE); }, [porVisita, ordenT]);
+  // Encabezado: 1.er toque de menor a mayor, 2.º al revés, 3.º vuelve a «Ordenar».
+  const ordenarPorCol = (k) => setOrdenT(prev =>
+    !prev || prev.k !== k ? { k, dir: 1 } : prev.dir === 1 ? { k, dir: -1 } : null);
+  const verDatosTabla = (c) => verDatosFila(c.f, c.todas || universo.filter(x => x.clave === c.clave));
 
   // La preferencia de Inicio («Ver en Buscar» con estados) sigue viva: se
   // escribe al cambiar la selección de estado para que volver de otra
@@ -618,11 +679,19 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   function aplicarVista(v) {
     setQInput(v.s.q || '');
     setS(prev => { const n = Object.assign(filtrosBuscarVacios(), { yo: prev.yo }, v.s); n.estados = normEstadosBuscar(n.estados); return n; });
+    // Una vista propia recuerda también la forma, las columnas y la casilla
+    // (2026-12-04, decisión del usuario). Las de fábrica y las viejas no traen `t`.
+    if (v.t) {
+      cambiarTablaPref({ forma: v.t.forma === 'tabla' ? 'tabla' : 'lista', porVisita: !!v.t.porVisita });
+      if (Array.isArray(v.t.cols) && v.t.cols.length) cambiarColsTabla(v.t.cols);
+      setOrdenT(null);
+    }
   }
   function guardarVista(nombre) {
     nombre = (nombre || '').trim();
     if (!nombre) return false;
-    const nuevas = vistasPropias.concat([{ id: 'p' + Date.now(), n: nombre, s: _diffBQ(S) }]);
+    const t = { forma: enTabla ? 'tabla' : 'lista', porVisita: !!tablaPref.porVisita, cols: colsTabla };
+    const nuevas = vistasPropias.concat([{ id: 'p' + Date.now(), n: nombre, s: _diffBQ(S), t }]);
     setVistasPropias(nuevas);
     _guardarVistasPropiasBQ(nuevas);
     toast('Vista «' + nombre + '» guardada en este equipo');
@@ -794,7 +863,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
         </div>
       </div>{/* .bq-cab-fija */}
 
-      <div className="bq-cuerpo">
+      <div className={'bq-cuerpo' + (enTabla ? ' bq-cuerpo-tabla' : '')}>
         {/* ── Columna / cajón de filtros ── */}
         <aside id="buscar-filtros" className={'bq-filtros' + (filtrosAbiertos ? ' abierto' : '')} aria-label="Filtros">
           <div className="bq-filtros-cab">
@@ -962,7 +1031,8 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
         {filtrosAbiertos && <div className="bq-velo" onClick={() => setFiltrosAbiertos(false)} aria-hidden="true" />}
 
         {exportando && veTodo && (
-          <ExportarBQ casos={lista} toast={toast} onCerrar={() => setExportando(false)}
+          <ExportarBQ casos={enTabla ? filasTabla : lista} porVisita={porVisita} toast={toast} onCerrar={() => setExportando(false)}
+            colsIniciales={colsTabla} onColumnas={cambiarColsTabla}
             resumenFiltros={[S.estados.join('+')].concat(chipsActivos.map(c => c.l), S.q ? ['texto: ' + S.q] : []).join(' · ')} />
         )}
 
@@ -981,8 +1051,33 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                 </span>
               </span>
               <div className="bq-res-acc">
+                {anchoTabla && (
+                  <div className="bqt-seg" role="group" aria-label="Forma de ver los casos">
+                    <button type="button" aria-pressed={!enTabla} onClick={() => { cambiarTablaPref({ forma: 'lista' }); setColsAbierto(false); }}>Lista</button>
+                    <button type="button" aria-pressed={enTabla} onClick={() => cambiarTablaPref({ forma: 'tabla' })}>Tabla</button>
+                  </div>
+                )}
+                {enTabla && (
+                  <div className="bqt-cols-ancla">
+                    <button type="button" className="vc-btn" aria-expanded={colsAbierto} aria-controls="bqt-cols"
+                      onClick={() => setColsAbierto(!colsAbierto)}>
+                      Columnas · {colsVisibles.length}
+                    </button>
+                    {colsAbierto && (
+                      <TablaColumnasBQ cols={colsTabla} veTodo={veTodo} porVisita={porVisita}
+                        onCambiar={cambiarColsTabla} onCerrar={() => setColsAbierto(false)} />
+                    )}
+                  </div>
+                )}
+                {enTabla && (
+                  <label className="bqt-casilla">
+                    <input type="checkbox" checked={porVisita}
+                      onChange={e => cambiarTablaPref({ porVisita: e.target.checked })} />
+                    Una fila por visita
+                  </label>
+                )}
                 <label className="bq-orden">Ordenar
-                  <select value={orden} onChange={e => setOrden(e.target.value)} aria-label="Ordenar resultados">
+                  <select value={orden} onChange={e => { setOrden(e.target.value); setOrdenT(null); }} aria-label="Ordenar resultados">
                     {BQ_ORDENES.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}
                   </select>
                 </label>
@@ -1092,7 +1187,12 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                 onClick={() => parcharS({ estados: S.estados.concat(['COMPLETADO']) })}>Ver</button>
             </div>
           )}
-          {listo && lista.length > 0 && visibles.map((c, i) => {
+          {listo && lista.length > 0 && enTabla && (
+            <TablaBQ filas={filasTabla} cols={colsVisibles} limite={limiteT} porVisita={porVisita}
+              nCasos={lista.length} ordenT={colOrdenT ? ordenT : null} onOrdenar={ordenarPorCol}
+              onVer={verDatosTabla} onMas={() => setLimiteT(l => l + BQT_LIMITE)} />
+          )}
+          {listo && lista.length > 0 && !enTabla && visibles.map((c, i) => {
             const esExacta = i === 0 && S.q && esExactaBuscar(c, S.q);
             const grupo = c.estado === 'COMPLETADO' || c.estado === 'CERRADO' ? c.estado : 'VIVO';
             const divisor = orden === 'urg' && i > 0 && grupo !== 'VIVO' && grupo !== grupoPrevio ? grupo : null;
@@ -1109,7 +1209,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
               </React.Fragment>
             );
           })}
-          {listo && ocultos > 0 && (
+          {listo && ocultos > 0 && !enTabla && (
             <button type="button" className="vc-btn mv-mas" onClick={() => setLimite(l => l + BQ_LIMITE_PASO)}>
               Mostrar {Math.min(BQ_LIMITE_PASO, ocultos)} más <span>({limite} de {_n0BQ(lista.length)})</span>
             </button>
@@ -1614,7 +1714,23 @@ const BQ_EXP_COLS = [
   ['Hallazgos', 'obra', 'Estado de la obra', c => c.obra],
   ['Hallazgos', 'susp', 'Suspensión de obra', c => _colF(c, 'SUSPENSION DE LA OBRA')],
   ['Hallazgos', 'orden', 'N° orden de policía', c => c.orden],
-  ['Hallazgos', 'lic', 'Licencia aportada', c => c.lic],
+  // Licencia (2026-12-04, decisión del usuario: el detalle entra al catálogo
+  // común de la tabla y de Exportar). Por nombre de columna, con las variantes
+  // que lee el formulario. El titular es un nombre de persona: va marcado como
+  // dato personal (solo admin y supervisores, y avisa al exportar).
+  ['Licencia', 'lic', 'Licencia aportada', c => c.lic],
+  ['Licencia', 'lreq', '¿Requiere licencia?', c => [_colF(c, 'REQUIERE_LICENCIA'), _colF(c, 'REQUIERE_LICENCIA_DETALLE')].filter(Boolean).join(': ')],
+  ['Licencia', 'lnum', 'N° de licencia', c => _colF(c, 'N° LICENCIA', 'N LICENCIA')],
+  ['Licencia', 'lfecha', 'Fecha de la licencia', c => _fmtCitaBQ(_colF(c, 'FECHA LICENCIA'))],
+  ['Licencia', 'ltipo', 'Tipo y modalidad', c => _colF(c, 'TIPO Y MODALIDAD LICENCIA')],
+  ['Licencia', 'lpisos', 'Pisos aprobados', c => _colF(c, 'PISOS APROBADOS')],
+  ['Licencia', 'ldest', 'Destinaciones de la licencia', c => _colF(c, 'DESTINACIONES LICENCIA')],
+  ['Licencia', 'lcub', 'Cubierta', c => _colF(c, 'CUBIERTA LICENCIA')],
+  ['Licencia', 'lsis', 'Sistema estructural', c => _colF(c, 'SISTEMA ESTRUCTURAL', 'SISTEMA ESTRUCT')],
+  ['Licencia', 'larea', 'Área aprobada', c => _colF(c, 'LICENCIA_AREA_APROBADA')],
+  ['Licencia', 'lcur', 'Curaduría', c => _colF(c, 'LICENCIA_CURADURIA')],
+  ['Licencia', 'lobs', 'Observaciones de la licencia', c => _colF(c, 'OBS LICENCIA')],
+  ['Licencia', 'ltit', 'Titular de la licencia', c => _colF(c, 'LICENCIA_TITULAR'), 1],
   ['POT', 'poli', 'Polígono uso del suelo', c => _colF(c, 'POLIGONO USO SUELO')],
   ['POT', 'sp', 'Suelo de protección', c => _colF(c, 'SUELO DE PROTECCION')],
   ['POT', 'amen', 'Amenaza', c => _colF(c, 'AMENAZA')],
@@ -1638,11 +1754,10 @@ const BQ_EXP_PRESETS = [
 ];
 const BQ_EXP_KEY = 'cu_buscar_export_cols_v1';
 
-function ExportarBQ({ casos, resumenFiltros, onCerrar, toast }) {
-  const [sel, setSel] = useStateB(() => {
-    try { const g = JSON.parse(localStorage.getItem(BQ_EXP_KEY)); if (Array.isArray(g) && g.length) return new Set(g); } catch (e) { /* sin almacenamiento */ }
-    return new Set(BQ_EXP_PRESETS[0][1]);
-  });
+function ExportarBQ({ casos, porVisita, resumenFiltros, onCerrar, toast, colsIniciales, onColumnas }) {
+  // Arranca con las columnas de la tabla (las mismas de BQ_EXP_KEY).
+  const [sel, setSel] = useStateB(() => new Set(colsIniciales && colsIniciales.length ? colsIniciales : BQ_EXP_PRESETS[0][1]));
+  const unidad = porVisita ? (casos.length === 1 ? 'visita' : 'visitas') : (casos.length === 1 ? 'caso' : 'casos');
   const [ocupado, setOcupado] = useStateB(false);
   const [error, setError] = useStateB('');
   useEffectB(() => {
@@ -1655,6 +1770,10 @@ function ExportarBQ({ casos, resumenFiltros, onCerrar, toast }) {
   const personales = BQ_EXP_COLS.filter(c => c[4] && sel.has(c[1]));
   const nPers = personales.length ? casos.filter(c => personales.some(k => k[3](c))).length : 0;
   const actual = [...sel].sort().join();
+  // Con «Una fila por visita», «N° de visita» va tras el radicado, como en la tabla.
+  const colsExp = porVisita
+    ? columnasTablaBuscar(BQ_EXP_COLS, [...sel], { veTodo: true, porVisita: true })
+    : BQ_EXP_COLS.filter(c => sel.has(c[1]));
   const cambiar = (k, on) => setSel(prev => { const s = new Set(prev); on ? s.add(k) : s.delete(k); return s; });
   const toggleGrupo = g => {
     const cs = BQ_EXP_COLS.filter(c => c[0] === g), todas = cs.every(c => sel.has(c[1]));
@@ -1662,8 +1781,8 @@ function ExportarBQ({ casos, resumenFiltros, onCerrar, toast }) {
   };
 
   async function descargar() {
-    const cols = BQ_EXP_COLS.filter(c => sel.has(c[1]));
-    if (!cols.length || ocupado) return;
+    const cols = colsExp;
+    if (!sel.size || ocupado) return;
     setOcupado(true); setError('');
     try {
       // Primero el registro: sin él no hay archivo (decisión del usuario 2026-10-05).
@@ -1675,8 +1794,8 @@ function ExportarBQ({ casos, resumenFiltros, onCerrar, toast }) {
       const libro = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(libro, hoja, 'Casos');
       const hoy = new Date();
-      XLSX.writeFile(libro, 'buscar_' + _isoBQ(hoy) + '_' + casos.length + '-casos.xlsx');
-      try { localStorage.setItem(BQ_EXP_KEY, JSON.stringify([...sel])); } catch (e) { /* sin almacenamiento */ }
+      XLSX.writeFile(libro, 'buscar_' + _isoBQ(hoy) + '_' + casos.length + (porVisita ? '-visitas' : '-casos') + '.xlsx');
+      if (onColumnas) onColumnas([...sel]);   // la tabla queda con las mismas columnas (y BQ_EXP_KEY)
       toast('Excel descargado · quedó registrado en la auditoría');
       onCerrar();
     } catch (e) {
@@ -1689,7 +1808,7 @@ function ExportarBQ({ casos, resumenFiltros, onCerrar, toast }) {
     <div className="bq-export-velo" onClick={e => { if (e.target === e.currentTarget && !ocupado) onCerrar(); }}>
       <div className="bq-export" role="dialog" aria-modal="true" aria-labelledby="bq-export-tit">
         <div className="bq-export-cab">
-          <h2 id="bq-export-tit">Exportar {_n0BQ(casos.length)} {casos.length === 1 ? 'caso' : 'casos'}</h2>
+          <h2 id="bq-export-tit">Exportar {_n0BQ(casos.length)} {unidad}</h2>
           <button type="button" className="vc-btn bq-ico" onClick={onCerrar} disabled={ocupado} aria-label="Cerrar">×</button>
         </div>
         <div className="bq-opts bq-export-presets">
@@ -1724,10 +1843,165 @@ function ExportarBQ({ casos, resumenFiltros, onCerrar, toast }) {
         <div className="bq-export-pie">
           <span>La exportación queda registrada en la auditoría.</span>
           <button type="button" className="vc-btn vc-btn-cta" onClick={descargar} disabled={!sel.size || ocupado || !casos.length}>
-            {ocupado ? 'Preparando…' : 'Descargar ' + _n0BQ(casos.length) + ' filas · ' + sel.size + ' columnas'}
+            {ocupado ? 'Preparando…' : 'Descargar ' + _n0BQ(casos.length) + ' filas · ' + colsExp.length + ' columnas'}
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── Buscar en tabla (2026-12-04, decisiones del usuario) ──────
+// Los mismos casos de la lista, un renglón por caso (o por visita con la
+// casilla) y las columnas del catálogo de Exportar. Solo para leer: tocar un
+// renglón abre la hoja de «Ver datos». Cabecera y «Radicado» fijos al
+// desplazar. Lógica pura en utils.js (columnasTablaBuscar, filasTablaBuscar,
+// ordenarTablaBuscar). Propuesta: docs/PROPUESTA_2026-12-04_buscar-tabla.md.
+const BQT_LARGAS = new Set(['infr', 'obs', 'lobs', 'reit', 'vis', 'ldest', 'lreq', 'ltipo', 'dir']);
+const BQT_LINKS = new Set(['l_carpeta', 'l_acta', 'l_inf', 'l_rf']);
+const _sinTeclaBQ = e => e.stopPropagation();
+
+function CeldaBQ({ c, col }) {
+  const k = col[1];
+  const v = col[3](c);
+  const txt = v == null ? '' : String(v).trim();
+  if (k === 'estado') {
+    return <td className="bqt-est"><span className={'bq-dot ' + (BQ_EST_DOT[c.estado] || '')} aria-hidden="true" />{txt}</td>;
+  }
+  if (!txt) return <td><span className="bqt-vacio" title="Sin dato">—</span></td>;
+  if (BQT_LINKS.has(k) && /^https?:\/\//i.test(txt)) {
+    return (
+      <td><a href={txt} target="_blank" rel="noopener noreferrer" onClick={_sinTeclaBQ} onKeyDown={_sinTeclaBQ}
+        aria-label={col[2] + ': abrir en Drive'}>Abrir</a></td>
+    );
+  }
+  if (BQT_LARGAS.has(k)) return <td className="bqt-largo" title={txt}>{txt}</td>;
+  return <td className={k === 'rad' ? 'bqt-rad' : (k === 'nvis' ? 'bqt-num' : undefined)}>{txt}</td>;
+}
+
+function TablaBQ({ filas, cols, limite, porVisita, nCasos, ordenT, onOrdenar, onVer, onMas }) {
+  const vis = filas.slice(0, limite);
+  const ocultos = Math.max(0, filas.length - limite);
+  const abrir = (e, c) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onVer(c); }
+  };
+  return (
+    <div className="bqt">
+      <div className="bqt-scroll">
+        <table className="bqt-tabla" aria-rowcount={filas.length + 1}>
+          <caption className="sr-only">
+            {porVisita ? 'Visitas' : 'Casos'} en tabla. Toca un encabezado para ordenar; un renglón abre la ficha.
+          </caption>
+          <thead>
+            <tr>
+              {cols.map(col => {
+                const on = ordenT && ordenT.k === col[1];
+                return (
+                  <th key={col[1]} scope="col" aria-sort={on ? (ordenT.dir === 1 ? 'ascending' : 'descending') : undefined}>
+                    <button type="button" onClick={() => onOrdenar(col[1])}
+                      title={on && ordenT.dir === -1 ? 'Volver al orden de «Ordenar»' : 'Ordenar por ' + col[2].toLowerCase()}>
+                      {col[2]}
+                      <span className="bqt-flecha" aria-hidden="true">{on ? (ordenT.dir === 1 ? '▲' : '▼') : ''}</span>
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {vis.map(c => (
+              <tr key={c.f._idx} tabIndex={0} onClick={() => onVer(c)} onKeyDown={e => abrir(e, c)}>
+                {cols.map(col => <CeldaBQ key={col[1]} c={c} col={col} />)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="bqt-pie">
+        <span>
+          {porVisita
+            ? _n0BQ(filas.length) + (filas.length === 1 ? ' visita' : ' visitas') + ' de ' + _n0BQ(nCasos) + (nCasos === 1 ? ' caso' : ' casos')
+            : _n0BQ(filas.length) + (filas.length === 1 ? ' caso' : ' casos')}
+          {' · '}{cols.length} {cols.length === 1 ? 'columna' : 'columnas'}
+          {ocultos > 0 && <> · se ven {_n0BQ(limite)}</>}
+        </span>
+        {ocultos > 0 && (
+          <button type="button" className="vc-btn" onClick={onMas}>
+            Mostrar {_n0BQ(Math.min(BQT_LIMITE, ocultos))} más
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Panel de columnas: el mismo catálogo y los mismos atajos de Exportar, sin
+// lo que el rol no ve (datos personales y prioridad).
+function TablaColumnasBQ({ cols, veTodo, porVisita, onCambiar, onCerrar }) {
+  const ref = useRefB(null);
+  const cerrarRef = useRefB(onCerrar);
+  cerrarRef.current = onCerrar;
+  useEffectB(() => {
+    const caja = ref.current;
+    const volver = () => { const b = caja && caja.parentNode && caja.parentNode.querySelector('button'); if (b) b.focus(); };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); volver(); cerrarRef.current(); } };
+    const onDown = e => { if (caja && caja.parentNode && !caja.parentNode.contains(e.target)) cerrarRef.current(); };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('mousedown', onDown);
+    const primero = caja && caja.querySelector('button, input');
+    if (primero) primero.focus();
+    return () => { window.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown); };
+  }, []);
+
+  const disp = BQ_EXP_COLS.filter(c => veTodo || (!c[4] && c[1] !== 'prio'));
+  const sel = new Set(cols);
+  const visibles = disp.filter(c => sel.has(c[1])).map(c => c[1]).join();
+  const cambiar = (k, on) => onCambiar(on ? cols.concat([k]) : cols.filter(x => x !== k));
+  const grupos = [...new Set(disp.map(c => c[0]))];
+  const toggleGrupo = (g) => {
+    const ks = disp.filter(c => c[0] === g).map(c => c[1]);
+    const todas = ks.every(k => sel.has(k));
+    onCambiar(todas ? cols.filter(x => ks.indexOf(x) === -1) : cols.concat(ks));
+  };
+  return (
+    <div id="bqt-cols" ref={ref} className="bqt-cols" role="dialog" aria-label="Columnas de la tabla">
+      <div className="bqt-cols-cab">
+        <span>Columnas</span>
+        <button type="button" className="vc-btn bq-ico" aria-label="Cerrar" onClick={onCerrar}><Icon.Close size={14} /></button>
+      </div>
+      <div className="bq-opts bqt-cols-atajos">
+        {BQ_EXP_PRESETS.map(([l, ks]) => {
+          const on = disp.filter(c => ks.indexOf(c[1]) !== -1).map(c => c[1]).join() === visibles;
+          return (
+            <button key={l} type="button" className={'bq-op' + (on ? ' on' : '')} aria-pressed={on}
+              onClick={() => onCambiar(ks.slice())}><span>{l}</span></button>
+          );
+        })}
+      </div>
+      <div className="bqt-cols-grupos">
+        {grupos.map(g => {
+          const cs = disp.filter(c => c[0] === g);
+          const todas = cs.every(c => sel.has(c[1]));
+          return (
+            <div key={g} className="bq-colg">
+              <h3>{g}<button type="button" onClick={() => toggleGrupo(g)}>{todas ? 'Ninguna' : 'Todas'}</button></h3>
+              <div className="bq-colg-items">
+                {cs.map(c => {
+                  const fija = porVisita && c[1] === 'nvis';
+                  return (
+                    <label key={c[1]} title={fija ? 'Va siempre con «Una fila por visita»' : undefined}>
+                      <input type="checkbox" checked={fija || sel.has(c[1])} disabled={fija}
+                        onChange={e => cambiar(c[1], e.target.checked)} />
+                      {c[2]}{c[4] ? <span className="bqt-personal"> · dato personal</span> : null}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {veTodo && <p className="bqt-cols-nota">Son las mismas columnas de Exportar: lo que marques aquí es lo que se descarga.</p>}
     </div>
   );
 }

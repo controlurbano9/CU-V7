@@ -2694,6 +2694,83 @@ function ordenarCasosBuscar(lista, orden, q) {
   return l;
 }
 
+// ── Buscar en tabla (2026-12-04, decisiones del usuario) ──
+// Propuesta: docs/PROPUESTA_2026-12-04_buscar-tabla.md. La tabla muestra los
+// mismos casos que la lista; aquí solo vive lo que se puede probar sin pantalla.
+//
+// Clave para ordenar una celda ya escrita como texto (lo que pinta la tabla):
+// «DD/MM/AAAA» (con o sin « · hora» detrás) → fecha; número → número; el resto,
+// texto sin tildes ni mayúsculas. Vacío o «—» → null, que siempre va al final.
+function claveOrdenTablaBuscar(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return isNaN(v) ? null : v;
+  if (v instanceof Date) return isNaN(v) ? null : v.getTime();
+  var s = String(v).trim();
+  if (!s || s === '—') return null;
+  var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1]).getTime();
+  if (/^-?\d+(?:[.,]\d+)?$/.test(s)) return parseFloat(s.replace(',', '.'));
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+// Ordena las filas por el valor de una columna (`valorDe(fila)`), dir 1 = de
+// menor a mayor y -1 = al revés. Los vacíos quedan al final en los dos sentidos
+// (como en Excel). Estable: a igual valor se conserva el orden de «Ordenar».
+// Números antes que texto si una columna mezcla los dos.
+function ordenarTablaBuscar(filas, valorDe, dir) {
+  var d = dir === -1 ? -1 : 1;
+  var conClave = (filas || []).map(function (f, i) { return { f: f, i: i, k: claveOrdenTablaBuscar(valorDe(f)) }; });
+  conClave.sort(function (a, b) {
+    if (a.k === null || b.k === null) return a.k === b.k ? a.i - b.i : (a.k === null ? 1 : -1);
+    var ta = typeof a.k, tb = typeof b.k;
+    if (ta !== tb) return (ta === 'number' ? -1 : 1) * d;
+    if (ta === 'string') {
+      var c = a.k.localeCompare(b.k, 'es', { numeric: true });
+      return c ? c * d : a.i - b.i;
+    }
+    return a.k !== b.k ? (a.k - b.k) * d : a.i - b.i;
+  });
+  return conClave.map(function (x) { return x.f; });
+}
+
+// Renglones de la tabla. De entrada uno por caso: los representantes, en el
+// orden de la lista. Con «Una fila por visita», cada visita del caso que pasó
+// los filtros (`rep.pasan`; sin él, el representante), juntas bajo su caso y en
+// orden de N.° de visita, como en la hoja.
+function filasTablaBuscar(reps, porVisita) {
+  var l = reps || [];
+  if (!porVisita) return l.slice();
+  var out = [];
+  l.forEach(function (rep) {
+    var vs = (rep.pasan && rep.pasan.length ? rep.pasan : [rep]).slice();
+    vs.sort(function (a, b) { return (a.nvis || 1) - (b.nvis || 1) || ((a.f && a.f._idx) || 0) - ((b.f && b.f._idx) || 0); });
+    vs.forEach(function (v) { out.push(v); });
+  });
+  return out;
+}
+
+// Columnas que muestra la tabla, en el orden del catálogo. `catalogo` son los
+// renglones de BQ_EXP_COLS (buscar.jsx): [grupo, clave, nombre, valor, personal].
+// - Sin ver todo (inspector, radicador): ni datos personales ni prioridad
+//   (misma regla de Mis visitas y de Exportar).
+// - Con «Una fila por visita», «N.° de visita» va siempre, justo tras «Radicado».
+// - Sin ninguna marcada, al menos «Radicado».
+function columnasTablaBuscar(catalogo, claves, opts) {
+  var o = opts || {};
+  var marcadas = {};
+  (claves || []).forEach(function (k) { marcadas[k] = true; });
+  if (o.porVisita) marcadas.nvis = true;
+  var permitida = function (c) { return o.veTodo || (!c[4] && c[1] !== 'prio'); };
+  var cols = (catalogo || []).filter(function (c) { return marcadas[c[1]] && permitida(c); });
+  if (!cols.length) cols = (catalogo || []).filter(function (c) { return c[1] === 'rad'; });
+  if (o.porVisita) {
+    var iN = -1, iR = -1;
+    cols.forEach(function (c, i) { if (c[1] === 'nvis') iN = i; if (c[1] === 'rad') iR = i; });
+    if (iN !== -1 && iR !== -1 && iN !== iR + 1) cols.splice(iR + 1, 0, cols.splice(iN, 1)[0]);
+  }
+  return cols;
+}
+
 // ── Catálogo: Tipo de contravención (mudado de nueva-visita.jsx, E7) ──
 // Los chips del formulario y el tablero (hallazgosTablero) leen el mismo
 // catálogo: una sola definición para que lo marcado en pantalla, lo que va
@@ -8651,6 +8728,10 @@ var _cuUtilsExports = {
   activosBuscar: activosBuscar,
   universoBuscar: universoBuscar,
   ordenarCasosBuscar: ordenarCasosBuscar,
+  claveOrdenTablaBuscar: claveOrdenTablaBuscar,
+  ordenarTablaBuscar: ordenarTablaBuscar,
+  filasTablaBuscar: filasTablaBuscar,
+  columnasTablaBuscar: columnasTablaBuscar,
   armarJornadaPorBarrio: armarJornadaPorBarrio,
   normalizarDireccion: normalizarDireccion,
   direccionRequiereConfirmar: direccionRequiereConfirmar,
