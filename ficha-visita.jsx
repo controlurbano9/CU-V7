@@ -155,6 +155,8 @@ function useReiteradosFV(f) {
 function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion, visitas, onElegirVisita }) {
   const raizRef = useRefFV(null);
   const fijaRef = useRefFV(null);
+  const ladoRef = useRefFV(null);
+  const [ladoFijo, setLadoFijo] = useStateFV(false);
   // La visita se está abriendo (irContinuar, app.jsx): el botón lo dice.
   const abriendoIdx = useAbriendoVisita();
   const abriendo = !!f && abriendoIdx === f._idx;
@@ -212,6 +214,28 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
     scroller.addEventListener('scroll', alScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', alScroll);
   }, []);
+
+  // Panel derecho fijo al bajar, solo si cabe entero en lo visible (menos la
+  // gestión del pie, que tapa el final). Si no cabe, baja con el resto: fijo,
+  // lo de abajo quedaría oculto hasta el final de la ficha. Angosto (el aside
+  // va con display: contents): nunca.
+  useEffectFV(() => {
+    const raiz = raizRef.current, lado = ladoRef.current;
+    if (!raiz || !lado || typeof ResizeObserver === 'undefined') return;
+    const scroller = _scrollerFV(raiz);
+    if (!scroller) return;
+    const medir = () => {
+      const aside = lado.parentElement;
+      const ancho = !!aside && getComputedStyle(aside).display !== 'contents';
+      const pie = raiz.querySelector('.fv-gestion-pie');
+      const libre = scroller.clientHeight - (pie ? pie.offsetHeight : 0);
+      setLadoFijo(ancho && lado.offsetHeight <= libre);
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(lado); ro.observe(scroller);
+    return () => ro.disconnect();
+  }, [f._idx]);
 
   // Reloj del estado (mismo de la tarjeta, decisión del usuario 2026-10-28):
   // «N días sin iniciar / sin completar» desde la asignación; rojo desde el
@@ -310,7 +334,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   if (citaTxt) pasosRec.push({ q: 'Audiencia', d: citaTxt, st: 'luego', rojo: !!(cita && cita.urgente) });
 
   return (
-    <div className={'fv' + (conGestion ? ' fv-con-gestion' : '')} ref={raizRef}>
+    <div className={'fv' + (conGestion ? ' fv-con-gestion' : '') + (ladoFijo ? ' fv-lado-fijo' : '')} ref={raizRef}>
       {pidiendoCita && (
         <PedirCitaGlobal usuario={usuario}
           casoInicial={{ radicado: rad, ordenPolicia: normOrdenAudiencias(ordenCita) ? ordenCita : '' }}
@@ -328,6 +352,13 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
       {/* Visitas del caso: decide de qué visita es todo lo que sigue. */}
       {conVisitasCaso && <_VisitasCasoFV visitas={visitas} actual={f} onElegir={onElegirVisita} />}
 
+      {/* ── Dos columnas desde arriba (≥820 px): a la izquierda la cabecera,
+          el caso y la lectura; a la derecha el panel de propiedades, que arranca
+          a la altura de la dirección. Angosto: una sola columna con order. El
+          mapa siempre en el mismo sitio del árbol: cada instancia nueva es una
+          carga facturable. ── */}
+      <div className={'fv-cuerpo' + (!empezada ? ' fv-sin-datos' : '')}>
+      <div className="fv-prin">
       {/* ── Lo fijo: estado · dirección · acción principal ── */}
       <div className={'fv-fija' + (onCerrar ? ' con-cerrar' : '')} ref={fijaRef}>
         <div className="fv-fija-id">
@@ -376,7 +407,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
           {exp && <div><dt>Expediente</dt><dd>{exp}</dd></div>}
           <div>
             <dt>Radicado</dt>
-            <dd>{rad || '—'}{deOficio && <span className="fv-tag">De oficio</span>}</dd>
+            <dd>{rad || '—'}</dd>
           </div>
           {nVisita && !conVisitasCaso && <div><dt>Visita N°</dt><dd>{nVisita}</dd></div>}
           {denunciante && <div><dt>Denunciante</dt><dd>{denunciante}</dd></div>}
@@ -398,9 +429,6 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
         </dl>
       </section>
 
-      {/* ── Lectura | panel lateral. El mapa siempre en el mismo sitio del
-          árbol: cada instancia nueva es una carga facturable. ── */}
-      <div className={'fv-cuerpo' + (!empezada ? ' fv-sin-datos' : '')}>
         {(empezada || esAdmin) && (
           <div className="fv-datos">
             {empezada && bloques.map(b => <_BloqueFV key={b.clave} b={b} />)}
@@ -408,7 +436,11 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
             {esAdmin && <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} />}
           </div>
         )}
+      </div>
         <aside className="fv-lado" aria-label="Propiedades de la visita">
+          {/* El envoltorio es el que se queda fijo al bajar cuando cabe; el
+              fondo gris del aside sigue llegando hasta abajo. */}
+          <div className="fv-lado-in" ref={ladoRef}>
           {/* Para cerrar (iniciada) · Documentos (completada / cerrada con
               documentos): lo que el inspector necesita en 5 s. */}
           {cierre && (
@@ -450,6 +482,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
             <MapaPanelMV f={f} />
             <_PredioFV pares={predio} sinTitulo />
           </section>
+          </div>
         </aside>
       </div>
 

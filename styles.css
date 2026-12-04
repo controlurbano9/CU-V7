@@ -2989,8 +2989,6 @@ button.sv-col-head {
 .fv-lugar-l { font-size: var(--fs-2); color: var(--ink-3); overflow-wrap: anywhere; }
 .fv-lugar-l b { color: var(--ink-2); font-weight: 600; }
 .fv-acc2 { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.fv-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: var(--r-ctl);
-  font-size: var(--fs-1); font-weight: 600; color: var(--ink-2); vertical-align: 1px; }
 .fv-nota { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
 .fv-reits { display: flex; flex-direction: column; gap: 2px; }
 
@@ -3050,7 +3048,7 @@ button.sv-col-head {
    order, sin duplicar contenido: el mapa no cambia de lugar en el árbol de
    React (cada instancia nueva es una carga facturable). */
 .fv-cuerpo { display: flex; flex-direction: column; }
-.fv-datos, .fv-lado { display: contents; }
+.fv-prin, .fv-datos, .fv-lado, .fv-lado-in { display: contents; }
 .fv-datos > * { order: 2; padding-left: var(--fv-pad); padding-right: var(--fv-pad); }
 .fv-datos > :first-child { padding-top: 22px; }
 .fv-lat { order: 3; padding: 18px var(--fv-pad); }
@@ -3058,7 +3056,7 @@ button.sv-col-head {
 .fv-lat-lugar { order: 4; }
 /* Sin mapa (sin punto o sin señal) y sin predio: no queda un rótulo suelto. */
 .fv-lat-lugar:not(:has(> .fv-bloque, > .mv-bloque:not([hidden]))) { display: none; }
-.fv-lado > :last-child { padding-bottom: 28px; }
+.fv-lado-in > :last-child { padding-bottom: 28px; }
 .fv .mv-bloque { margin: 0 0 8px; }
 .fv .mv-mapa { width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 320px; border-radius: var(--r-panel); }
 .fv .mv-mapa-pie { display: none; }
@@ -3092,28 +3090,23 @@ button.sv-col-head {
 /* La acción principal en el celular: abajo, al alcance del pulgar. */
 .fv-dock { display: none; }
 
-/* Ficha ancha (≥820 px de contenedor): la lectura a la izquierda y el panel
-   de propiedades a la derecha, el carril a todo el alto del cuerpo. Entre
+/* Ficha ancha (≥820 px de contenedor): la cabecera, el caso y la lectura a la
+   izquierda; el panel de propiedades a la derecha desde arriba (a la altura
+   de la dirección), el carril a todo el alto. Si cabe en lo visible, su
+   contenido se queda fijo al bajar (.fv-lado-fijo, lo decide ficha-visita.jsx). Entre
    columnas no hay gap: la separación la dan los rellenos (20 + 20 px) y el
    filete del carril. */
 @container (min-width: 820px) {
   .fv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 36%); align-items: stretch; }
-  .fv-datos, .fv-lado { display: block; min-width: 0; }
+  .fv-prin, .fv-datos, .fv-lado, .fv-lado-in { display: block; min-width: 0; }
+  .fv-lado-fijo .fv-lado-in { position: sticky; top: 0; }
   .fv-datos { padding: 22px var(--fv-pad) 28px; }
   .fv-datos > * { padding-left: 0; padding-right: 0; }
   .fv-datos > :first-child { padding-top: 0; }
   .fv-lado { background: var(--carril); border-left: 1px solid var(--line); padding: 6px var(--fv-pad) 14px; }
   .fv-lat { order: 0; padding: 14px 0 16px; }
   .fv-lat-cierre { border-bottom: 0; }
-  .fv-lado > :last-child { padding-bottom: 16px; }
-  /* Visita sin empezar (asignada / pendiente): sin columna izquierda;
-     recorrido y lugar, a dos columnas iguales, sin carril. */
-  .fv-cuerpo.fv-sin-datos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .fv-cuerpo.fv-sin-datos .fv-datos, .fv-cuerpo.fv-sin-datos .fv-lado { display: contents; }
-  .fv-cuerpo.fv-sin-datos .fv-lat { padding: 20px var(--fv-pad) 28px; }
-  .fv-cuerpo.fv-sin-datos .fv-lat-rec { grid-column: 1; }
-  .fv-cuerpo.fv-sin-datos .fv-lat-lugar { grid-column: 2; }
-  .fv-cuerpo.fv-sin-datos .fv-datos > * { order: 2; grid-column: 1 / -1; padding: 22px var(--fv-pad) 28px; }
+  .fv-lado-in > :last-child { padding-bottom: 16px; }
 }
 /* Muy ancha: el panel lateral de 400 px; el texto largo a la izquierda, con
    su tope de lectura, y los datos a su derecha (2026-10-30, decisión del
