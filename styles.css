@@ -2999,7 +2999,7 @@ button.sv-col-head {
    2026-12-04; nunca el radicado más grande) —, la etiqueta arriba y el
    valor debajo. */
 .fv-caso { padding: 14px var(--fv-pad) 18px; border-bottom: 1px solid var(--line); }
-.fv-caso dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 24px; margin: 0; }
+.fv-caso dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 24px; margin: 0; }
 .fv-caso dt { font-size: var(--fs-1); font-weight: 500; color: var(--ink-3); }
 .fv-caso dd { margin: 2px 0 0; font-size: var(--fs-3); font-weight: 600; color: var(--ink);
   overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
@@ -3056,6 +3056,8 @@ button.sv-col-head {
 .fv-lat { order: 3; padding: 18px var(--fv-pad); }
 .fv-lat-cierre { order: 1; border-bottom: 1px solid var(--line-2); }
 .fv-lat-lugar { order: 4; }
+/* Sin mapa (sin punto o sin señal) y sin predio: no queda un rótulo suelto. */
+.fv-lat-lugar:not(:has(> .fv-bloque, > .mv-bloque:not([hidden]))) { display: none; }
 .fv-lado > :last-child { padding-bottom: 28px; }
 .fv .mv-bloque { margin: 0 0 8px; }
 .fv .mv-mapa { width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 320px; border-radius: var(--r-panel); }
