@@ -355,7 +355,7 @@ async function asignarVisitaAdmin(fila, inspector, f, fechaAsignacion, expedient
   // aquí movía su día sin mirar la hora ni los cruces (2026-11-09). Las
   // pantallas no la ofrecen (Semana: puedeReasignar); esto queda de red.
   if (f && esInspeccionLugar(f) && estActual !== 'INICIADO') {
-    await appAlert('La inspección al lugar se cambia en Programación, donde se revisa la hora.',
+    await appAlert('La inspección al lugar se cambia en la Agenda de visitas, donde se revisa la hora.',
       { titulo: 'Inspección al lugar' });
     return false;
   }

@@ -920,7 +920,7 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onAbrirReglas, onNavegar
               <div className="adm-ajuste-rot">Visitas de la agenda</div>
               <div className="adm-ajuste-val">
                 <b>{recibeAgenda ? 'Las recibe' : 'No las recibe'}</b>
-                <button type="button" className="adm-enlace" onClick={onAbrirReglas}>Cambiar en Programación › Reglas</button>
+                <button type="button" className="adm-enlace" onClick={onAbrirReglas}>Cambiar en Agenda de visitas › Reglas</button>
               </div>
             </div>
           )}

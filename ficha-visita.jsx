@@ -323,7 +323,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
       {f['NOTA_DILIGENCIA'] && <span className="fv-nota">{f['NOTA_DILIGENCIA']}</span>}
       {veAgendaInsp && (
         <button type="button" className="fv-lnk fv-lnk-bloque" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion',
-          { detail: { fecha: fechaInsp, fila: f._idx, radicado: rad } }))}>Ver en Programación</button>
+          { detail: { fecha: fechaInsp, fila: f._idx, radicado: rad } }))}>Ver en la Agenda de visitas</button>
       )}</>,
   });
   // («Sin iniciar»: anillo si está asignada — donde está detenida; hueco si

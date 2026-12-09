@@ -275,7 +275,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
       <div className="bq-seg">
         <span className="bq-gestion-tit" aria-hidden="true">Gestión</span>
         {inspSinIniciar && (est === 'PENDIENTE' || est === 'ASIGNADO') && (
-          <button type="button" className="vc-btn" onClick={irAgendaInsp}>Cambiar en Programación</button>
+          <button type="button" className="vc-btn" onClick={irAgendaInsp}>Cambiar en la Agenda de visitas</button>
         )}
         {est === 'PENDIENTE' && !inspSinIniciar && (
           <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>

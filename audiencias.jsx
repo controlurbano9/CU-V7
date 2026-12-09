@@ -2475,14 +2475,14 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   const escalon = useEscalera(cargando);
 
   // ═ early returns: todos los hooks ya corrieron ═
-  const titulo = modo === 'hoja' ? 'Programación' : (esInsp ? 'Citaciones' : 'Audiencias');
+  const titulo = esInsp && modo !== 'hoja' ? 'Citaciones' : 'Audiencias';
   // Mientras carga, la cabecera ya está: antes la pantalla perdía hasta el
   // título (propuesta de esperas, 2026-11-04).
   if (cargando) {
     return (
       <div className="au-pantalla" aria-busy="true">
         <header className="au-cab"><h1>{titulo}</h1></header>
-        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo()} setModo={function () {}} />}
+        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo('audiencias')} setModo={function () {}} />}
         <AvisoEspera escalon={escalon} que={esInsp ? 'las citaciones' : 'la agenda de audiencias'} />
         <Esqueleto tipo="renglon" n={6} />
       </div>
@@ -2492,7 +2492,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     return (
       <div className="au-pantalla">
         <header className="au-cab"><h1>{titulo}</h1></header>
-        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo()} setModo={function () {}} />}
+        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo('audiencias')} setModo={function () {}} />}
         <ErrorCarga titulo={esInsp ? 'No se pudieron cargar las citaciones.' : 'No se pudo cargar la agenda de audiencias.'}
           detalle={error} onReintentar={function () { cargar(); }} />
       </div>
@@ -2504,7 +2504,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     return (
       <div className="au-pantalla">
         <header className="au-cab"><h1>{titulo}</h1></header>
-        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo()} setModo={function () {}} />}
+        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo('audiencias')} setModo={function () {}} />}
         <div className="au-vacio">
           <b>Sin cupos cargados</b>
           La hoja AUDIENCIAS está vacía: falta pegar la lista CUPOS_CU del Excel del despacho.

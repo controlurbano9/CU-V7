@@ -30,7 +30,7 @@ function _abrirProgramacionEnDia(fecha, onNavegar) {
   const d = fecha instanceof Date ? fecha : parsearFecha(fecha);
   if (!d) return;
   try { sessionStorage.setItem('cu_prog_dia', formatearFecha(d)); } catch (e) {}
-  onNavegar('programacion');
+  onNavegar('agenda');
   window.dispatchEvent(new Event('cu-prog-marca'));
 }
 

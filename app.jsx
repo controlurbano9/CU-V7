@@ -511,7 +511,7 @@ function AppV6() {
     const ir = (e) => {
       try { sessionStorage.setItem('cu_prog_inspeccion', JSON.stringify(e.detail || {})); } catch (err) {}
       if (window.cerrarVisitaDetail) window.cerrarVisitaDetail();
-      navegarRefApp.current('programacion');
+      navegarRefApp.current('agenda');
       // Con Programación ya abierta navegar no hace nada: la hoja toma la marca
       // con este aviso (si no está montada, la lee al montar).
       window.dispatchEvent(new Event('cu-prog-marca'));
@@ -825,14 +825,15 @@ function AppV6() {
   // en dos renglones, y la agenda se arma en el escritorio.
   // Tablero territorial (E7): admin y supervisor. Pestaña solo en escritorio;
   // en el celular va al menú de usuario, como la Agenda (2026-10-29).
-  if (veTodas && isDesktop) tabs.push({ k: 'tablero', label: 'Tablero', Icono: Icon.Tablero });
-  if (veTodas && isDesktop) tabs.push({ k: 'agenda', label: 'Agenda', Icono: Icon.Agenda });
+  // Agenda y Audiencias son las dos hojas de la antigua «Programación», cada una
+  // en su pestaña (2026-12-09, decisión del usuario): reemplazan a las pantallas
+  // viejas de Agenda y Audiencias. El inspector conserva «Citaciones».
+  if (veTodas && isDesktop) tabs.push({ k: 'agenda', label: 'Agenda de visitas', Icono: Icon.Agenda });
   if (veTodas) tabs.push({ k: 'audiencias', label: 'Audiencias', Icono: Icon.Audiencia });
-  // Programación (propuesta D «La hoja», 2026-12-01): convive con Agenda y Audiencias
-  // mientras se construye. En el celular va al menú de usuario, como la Agenda.
-  if (veTodas && isDesktop) tabs.push({ k: 'programacion', label: 'Programación', Icono: Icon.Agenda });
   else if (isDesktop) tabs.push({ k: 'audiencias', label: 'Citaciones', Icono: Icon.Audiencia });
   tabs.push({ k: 'consulta-norma', label: 'Norma',     Icono: Icon.Norma  });
+  // Tablero al final de la lista (2026-12-09, decisión del usuario).
+  if (veTodas && isDesktop) tabs.push({ k: 'tablero', label: 'Tablero', Icono: Icon.Tablero });
   }
 
   const enFormulario = pantalla === 'nueva-visita';
@@ -875,11 +876,6 @@ function AppV6() {
               <b>{titleCaseNombre(usuario.usuario)}</b>
               {usuario.cargo && <small>{usuario.cargo}</small>}
             </div>
-            {veTodas && !isDesktop && (
-              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('tablero'); }}>
-                <Icon.Tablero size={18} /> Tablero
-              </button>
-            )}
             {!veTodas && !radicador && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('audiencias'); }}>
                 <Icon.Audiencia size={18} /> Citaciones
@@ -887,12 +883,12 @@ function AppV6() {
             )}
             {veTodas && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('agenda'); }}>
-                <Icon.Agenda size={18} /> Agenda
+                <Icon.Agenda size={18} /> Agenda de visitas
               </button>
             )}
-            {veTodas && (
-              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('programacion'); }}>
-                <Icon.Agenda size={18} /> Programación
+            {veTodas && !isDesktop && (
+              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('tablero'); }}>
+                <Icon.Tablero size={18} /> Tablero
               </button>
             )}
             {esAdmin && (
@@ -966,9 +962,10 @@ function AppV6() {
           {pantalla === 'mis-visitas' && <MisVisitasScreen usuario={usuario} onContinuar={irContinuar} />}
           {pantalla === 'buscar' && <BuscarScreen usuario={usuario}
             onContinuar={radicador ? null : irContinuar} onNuevaVisita={radicador ? null : irNuevaVisitaRadicado} />}
-          {pantalla === 'agenda' && <AgendaScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
-          {pantalla === 'audiencias' && <AudienciasScreen usuario={usuario} />}
-          {pantalla === 'programacion' && <ProgramacionScreen usuario={usuario} onNavegar={navegar} />}
+          {(pantalla === 'agenda' || pantalla === 'programacion') && veTodas && <HojaVisitas usuario={usuario} onNavegar={navegar} />}
+          {pantalla === 'audiencias' && (veTodas
+            ? <AudienciasScreen usuario={usuario} modo="hoja" onNavegar={navegar} />
+            : <AudienciasScreen usuario={usuario} />)}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}
           {pantalla === 'nueva-visita' && <NuevaVisitaScreen
             usuario={usuario}
@@ -983,7 +980,7 @@ function AppV6() {
             onAbrirReglasAgenda={() => {
               // Programación › Visitas abre ⚙ Reglas al montar si encuentra esta marca.
               try { sessionStorage.setItem('cu_prog_abrir_reglas', '1'); } catch (e) {}
-              navegar('programacion');
+              navegar('agenda');
             }} />}
         </div>
 

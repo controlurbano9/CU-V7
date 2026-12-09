@@ -7180,6 +7180,12 @@ button.au-ped-r { cursor: pointer; }
 .ph-tabla tr.ph-hoy-fila > td { background: var(--valla-bg); }
 .ph-tabla tr.ph-dia-ini > td { border-top: 2px solid var(--line-2); }
 .ph-hoja.ph-caja { overscroll-behavior: contain; }
+/* En el celular la tabla editable deja ver su desborde (.ph-hoja-ed); dentro
+   de la caja de la Lista tiene que seguir desplazando (2026-12-09). */
+@media (max-width: 899px) { .ph-hoja-ed.ph-caja { overflow: auto; } }
+/* Lista de la Agenda (2026-12-09): el botón de los tramos («Ver N anteriores»)
+   al tope de la caja, con el mismo aire que las celdas de la tabla. */
+.ph-mas-ant { padding: 10px 10px 6px; }
 /* Tabla del Excel: lo ya copiado en gris (lo por copiar resalta) y el número del botón «Por copiar». */
 .ph-tabla tr.ph-copiada-fila > td { color: var(--ink-3); }
 .ph-tabla td.ph-est-excel { white-space: nowrap; height: auto; padding-top: 6px; padding-bottom: 6px; }
@@ -7352,3 +7358,71 @@ button.au-ped-r { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .mv-sig.con-panel .mv-sig-acc .tv-btn:hover { background: rgba(21,20,15,.2); }
 }
+/* Agenda de visitas · Lista (2026-12-09, maqueta propuesta-programacion-v2.html):
+   Fecha y Hora primero, la fecha larga en el primer renglón del día y en gris en
+   los demás; raya y carril lateral por día (dos grises alternos, amarillo hoy);
+   en la fecha, la carga de cada visitador y «Agendar aquí». */
+.ph-lista td.pc-dia-n .ph-celda > span:first-child, .ph-lista td.pc-dia-n > span { color: var(--ink-4); }
+@media (min-width: 900px) {
+  .ph-lista td.pc-dia-1 .ph-celda > span:first-child, .ph-lista td.pc-dia-1 > span:first-child {
+    font-family: var(--font-cond, inherit); font-weight: 700; font-size: var(--fs-3); color: var(--ink); }
+}
+.ph-dia-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.ph-dia-cab .ph-hoy { margin: 0; }
+.ph-dc { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph-dc.pasa { color: var(--amber); font-weight: 600; }
+.ph-ag-aqui { border: 0; border-radius: var(--r-ctl); background: var(--surface-2, #ECE5D9); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; padding: 4px 8px; cursor: pointer; }
+.ph-ag-aqui:hover { background: var(--line); }
+.ph-ag-aqui.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1px var(--ink); cursor: default; }
+@media (min-width: 900px) {
+  .ph-tabla.ph-lista { table-layout: fixed; width: 100%; }
+  .ph-tabla.ph-lista col.pl-fecha { width: 168px; }
+  .ph-tabla.ph-lista col.pl-hora { width: 84px; }
+  .ph-tabla.ph-lista col.pl-caso { width: 17%; }
+  .ph-tabla.ph-lista col.pl-dir { width: 22%; }
+  .ph-tabla.ph-lista col.pl-prio { width: 11%; }
+  .ph-tabla.ph-lista col.pl-est { width: 15%; }
+  .ph-tabla.ph-lista col.pl-ins { width: 170px; }
+  .ph-tabla.ph-lista td.pc-diacab { display: none; }
+  .ph-tabla.ph-lista td { vertical-align: top; }
+  .ph-tabla.ph-lista td.pc-dir, .ph-tabla.ph-lista td.pc-est, .ph-tabla.ph-lista td.pc-caso, .ph-tabla.ph-lista td.pc-prio { white-space: normal; }
+  .ph-tabla.ph-lista td.pc-fecha { box-shadow: inset 4px 0 0 var(--carril); padding-left: 12px; height: auto; padding-top: 6px; padding-bottom: 6px; }
+  .ph-tabla.ph-lista tr.ph-dia-b td.pc-fecha { box-shadow: inset 4px 0 0 var(--line-2); }
+  .ph-tabla.ph-lista tr.ph-hoy-fila td.pc-fecha { box-shadow: inset 4px 0 0 var(--valla); }
+  .ph-tabla.ph-lista td.pc-dir { max-width: none; }
+}
+@media (max-width: 899px) {
+  .ph-tabla.ph-lista tr:not(.ph-grupo) { box-shadow: inset 4px 0 0 var(--carril); padding-left: 16px; }
+  .ph-tabla.ph-lista tr.ph-dia-b:not(.ph-grupo) { box-shadow: inset 4px 0 0 var(--line-2); }
+  .ph-tabla.ph-lista tr.ph-hoy-fila:not(.ph-grupo) { background: var(--valla-bg); box-shadow: inset 4px 0 0 var(--valla); }
+  .ph-tabla.ph-lista tr.ph-hoy-fila > td { background: transparent; }
+  .ph-tabla.ph-lista tr.ph-dia-ini:not(.ph-grupo) { border-top: 2px solid var(--line-2); }
+  .ph-tabla.ph-lista tr.ph-dia-1:not(.ph-grupo) {
+    grid-template-areas: "diacab diacab diacab diacab" "ck dir dir est" "ck caso caso caso" "ck prio prio prio" "ck fecha ins hora"; }
+  .ph-tabla.ph-lista tr.ph-dia-1:not(.ph-grupo):has(td.pc-est .dos) {
+    grid-template-areas: "diacab diacab diacab diacab" "ck dir dir dir" "ck est est est" "ck caso caso caso" "ck prio prio prio" "ck fecha ins hora"; }
+  .ph-tabla.ph-lista td.pc-diacab { grid-area: diacab; padding-bottom: 6px !important; }
+  .ph-tabla.ph-lista tr.ph-dia-ini > td { border-top: 0; }
+  .ph-tabla.ph-lista td.pc-diacab { display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .ph-tabla.ph-lista .ph-dia-tit { font-family: var(--font-cond, inherit); font-size: var(--fs-3); font-weight: 700; color: var(--ink); }
+  .ph-tabla.ph-lista td.pc-diacab .ph-dia-cab { margin-top: 0; font-size: 13px; }
+  .ph-tabla.ph-lista .ph-dia-cab-in { display: none; }
+  .ph-ag-aqui { min-height: 44px; padding: 0 12px; }
+}
+/* Agenda de visitas (2026-12-09): horas de la inspección en «Mañana» y «Tarde»
+   con la leyenda de las tachadas; filtro «Casos de» de «Por agendar». */
+.ph-mov-franja { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; }
+.ph-mov-franja + .ph-mov-franja { margin-top: 6px; }
+.ph-mov-fr { font-size: 12px; color: var(--ink-3); }
+.ph-mov-ley { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
+.ph-casos { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ph-casos-b { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-ctl);
+  background: var(--surface-2); color: var(--ink); font: inherit; font-size: var(--fs-1); font-weight: 600; cursor: pointer; }
+.ph-casos-b:hover { background: var(--line); }
+.ph-casos-b:focus-visible { outline: 3px solid var(--valla); outline-offset: 1px; }
+.ph-semv-casos { margin: 2px 0 8px; }
+.ph-cd { display: flex; flex-direction: column; gap: 6px; width: min(340px, calc(100vw - 32px)); }
+.ph-cd-op { width: 100%; }
+.ph-cd-coms { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 2px; }
+.ph-cd-coms .ph-mov-op:disabled { opacity: 1; text-decoration: none; cursor: default; }
+@media (hover: none), (max-width: 899px) { .ph-casos-b { min-height: 44px; } }

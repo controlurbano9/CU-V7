@@ -6699,6 +6699,25 @@ function filasPorAgendarHoja(datos, candidatas, opts) {
   return out;
 }
 
+// Filtro «Casos de» de «Por agendar» (2026-12-09, decisión del usuario):
+//   modo 'dia'   → solo las comunas del día que se planea (comunasDia)
+//   modo 'mas'   → las del día más las que la persona eligió (extra)
+//   modo 'todas' → todas las zonas
+// rows = filasPorAgendarHoja(..., { soloZona: false }). Las inspecciones
+// decretadas (grupo 'insp') pasan siempre: se programan en la zona de su caso.
+// La pantalla usa este filtro para 'mas'; en 'dia' sigue con soloZona: true
+// (el mismo resultado, con las inspecciones de la zona primero).
+function filtrarPorAgendarComunas(rows, modo, comunasDia, extra) {
+  var lista = rows || [];
+  if (modo === 'todas') return lista.slice();
+  var ok = {};
+  (comunasDia || []).concat(modo === 'mas' ? (extra || []) : []).forEach(function (c) {
+    var k = claveComunaAgenda(c);
+    if (k) ok[k] = true;
+  });
+  return lista.filter(function (r) { return r && (r.grupo === 'insp' || !!ok[claveComunaAgenda(r.comuna)]); });
+}
+
 // Lo ya programado de la semana como renglones: día, inspector, tipo, hora y
 // estado (semana = semanaEquipo). `soloDia`: un día (0–4) o todos.
 function filasProgramadasHoja(semana, soloDia) {
@@ -6925,6 +6944,44 @@ function filasProgramadasDesdeHoja(datos, desde) {
   return out.sort(function (a, b) {
     return a._t - b._t || (horaAudienciasMin(a.hora) || 0) - (horaAudienciasMin(b.hora) || 0);
   });
+}
+
+// Lista de la Agenda (modo «Lista» de la hoja Visitas, 2026-12-09): TODO lo
+// programado — asignadas, iniciadas y completadas, las anteriores incluidas —
+// de la más antigua a la más nueva y por hora dentro del día. Mismo renglón
+// que filasProgramadasDesdeHoja (que sigue exportada para las pruebas).
+function filasListaAgenda(datos) {
+  var out = [];
+  (datos || []).forEach(function (f) {
+    if (!f) return;
+    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    var est = (e === 'ASIGNADO' || e === 'ASIGNADA') ? 'asignada'
+      : (e === 'INICIADO' || e === 'INICIADA') ? 'iniciada'
+      : (e === 'COMPLETADO' || e === 'COMPLETADA') ? 'completada' : '';
+    if (!est) return;
+    var d = fechaAgendaVisita(f);
+    if (!d) return;
+    var caso = casoDeVisitaAudiencias(f);
+    out.push({ fecha: formatearFecha(d), _t: d.getTime(), inspector: primerVisitador(visitadoresBD(f)),
+      tipo: esInspeccionLugar(f) ? 'inspeccion' : 'visita', hora: esInspeccionLugar(f) ? horaProgramadaDe(f) : '',
+      estado: est, f: f, direccion: caso.direccion, barrio: caso.barrio, comuna: claveComunaAgenda(f['COMUNA']) });
+  });
+  return out.sort(function (a, b) {
+    return a._t - b._t || (horaAudienciasMin(a.hora) || 0) - (horaAudienciasMin(b.hora) || 0);
+  });
+}
+
+// Índice del renglón donde arranca la lista: el primero de hoy o, si hoy no
+// tiene nada, el primero posterior; si todo es anterior, el último (la caja
+// se pega al final, que es lo más cercano a hoy). Lista vacía → -1.
+function indiceHoyListaAgenda(rows, hoyTxt) {
+  var h = parsearFecha(hoyTxt);
+  if (!h) return -1;
+  for (var i = 0; i < (rows || []).length; i++) {
+    var d = parsearFecha(rows[i].fecha);
+    if (d && d.getTime() >= h.getTime()) return i;
+  }
+  return (rows || []).length - 1;
 }
 
 // Expediente que acompaña un guardado (panel «Agendar / Mover», 2026-12-02):
@@ -7483,6 +7540,12 @@ function zonaDelDia(fecha) {
 // revés (día → sus comunas). La zona 5 es rural.
 var COMUNAS_ZONA_EQUIPO = { 1: ['1', '2', '3'], 2: ['4', '5', '6'],
   3: ['7', '8', '9'], 4: ['10', '11', '12'] };
+
+// Las comunas de una zona como claves de claveComunaAgenda; la 5 es ['RURAL'].
+function comunasDeZonaDia(zona) {
+  if (zona === 5) return ['RURAL'];
+  return (COMUNAS_ZONA_EQUIPO[zona] || []).slice();
+}
 
 // «Comunas 1 · 2 · 3» … «Comunas 10 · 11 · 12», corto «C 1-2-3» … «C
 // 10-11-12»; «Rural» en los dos. '' si la zona no existe (fin de semana).
@@ -8506,6 +8569,8 @@ function fichaImpresionNorma(fichas, catastrales) {
 }
 
 var _cuUtilsExports = {
+  comunasDeZonaDia: comunasDeZonaDia,
+  filtrarPorAgendarComunas: filtrarPorAgendarComunas,
   PREDIO_PUBLICO_CONSECUENCIA: PREDIO_PUBLICO_CONSECUENCIA,
   condicionaNorma: condicionaNorma,
   fichasMunicipalPrimero: fichasMunicipalPrimero,
@@ -8856,7 +8921,7 @@ var _cuUtilsExports = {
   bloqueoEdicionHoja: bloqueoEdicionHoja,
   faltaGuardadoHoja: faltaGuardadoHoja,
   planGuardadoHoja: planGuardadoHoja,
-  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, planCancelarInspeccionHoja: planCancelarInspeccionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, casoHoja: casoHoja, filaRefleja: filaRefleja,
+  planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, planCancelarInspeccionHoja: planCancelarInspeccionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, filasListaAgenda: filasListaAgenda, indiceHoyListaAgenda: indiceHoyListaAgenda, casoHoja: casoHoja, filaRefleja: filaRefleja,
   opcionesFechaHoja: opcionesFechaHoja,
   horasOcupadasHoja: horasOcupadasHoja,
   CONTRAVENCION_GRUPOS: CONTRAVENCION_GRUPOS,
