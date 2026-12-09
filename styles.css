@@ -7512,3 +7512,39 @@ button.au-ped-r { cursor: pointer; }
   .ph-tabla.ph-lista tr.ph-mes-fila { position: sticky; top: 0; z-index: 2; background: var(--paper) !important; }
   .ph-tabla.ph-lista tr.ph-mes-fila > td { position: static; background: var(--paper); }
 }
+/* Lista · jerarquía de textos (2026-12-09, decisión del usuario): cuatro
+   niveles y nada más. Mes 17 condensada > día 15 condensada > dato principal
+   del renglón 13/600 (caso y dirección, misma letra) > dato 13/500 y
+   secundario 12/400 gris. Las celdas que se editan se ven como las de solo
+   lectura (mismo peso y mismo borde izquierdo); solo la flecha las distingue.
+   Todo arranca arriba del renglón. */
+@media (min-width: 900px) {
+  .ph-tabla.ph-lista tbody tr > td { vertical-align: top; height: auto; padding-top: 10px; padding-bottom: 10px; line-height: 18px; }
+  .ph-tabla.ph-lista td.pc-fecha, .ph-tabla.ph-lista td.pc-dir, .ph-tabla.ph-lista td.pc-caso { padding-top: 10px; padding-bottom: 10px; line-height: 18px; }
+  .ph-tabla.ph-lista tr.ph-mes-fila > td { font-size: var(--fs-3); padding-top: 16px; padding-bottom: 6px; }
+  .ph-lista td.pc-dia-1 .ph-celda > span:first-child, .ph-lista td.pc-dia-1 > span:first-child {
+    font-size: var(--fs-2); line-height: 18px; }
+  .ph-tabla.ph-lista .ph-celda { height: auto; min-width: 0; padding: 3px 6px; margin: -3px -6px; font-weight: 500; line-height: 18px; }
+  .ph-tabla.ph-lista .ph-celda .ph-flecha { margin-left: 2px; }
+  .ph-tabla.ph-lista td.pc-hora, .ph-tabla.ph-lista td.pc-ins, .ph-tabla.ph-lista td.pc-prio { font-weight: 500; }
+  .ph-tabla.ph-lista .ph-dir { font-family: var(--font-sans); font-weight: 600; }
+  .ph-tabla.ph-lista .ph-dir small, .ph-tabla.ph-lista .ph-caso small { font-family: var(--font-sans); font-size: 12px; font-weight: 400; color: var(--ink-3); line-height: 16px; }
+  .ph-tabla.ph-lista .ph-caso { gap: 2px; line-height: 18px; }
+  .ph-tabla.ph-lista .ph-caso b { font-weight: 600; }
+  .ph-tabla.ph-lista .pc-prio b { font-weight: 600; }
+  .ph-tabla.ph-lista .ph-dia-cab { margin-top: 6px; }
+}
+/* Agenda de visitas · filtros de estado e inspector (2026-12-09). Rótulo y
+   select en una pieza; con filtro puesto, en tinta (no en color: el color es
+   del estado de la visita). */
+.ph-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ph-filtro { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 4px 0 10px; border-radius: var(--r-ctl);
+  background: var(--surface-2); font-size: var(--fs-1); color: var(--ink-3); cursor: pointer; }
+.ph-filtro select { height: 34px; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--ink); padding: 0 4px; cursor: pointer; }
+.ph-filtro select:focus-visible { outline: 3px solid var(--valla); outline-offset: 2px; border-radius: 4px; }
+.ph-filtro.on { box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--surface); }
+@media (max-width: 899px) {
+  .ph-filtros { width: 100%; }
+  .ph-filtro { flex: 1 1 140px; height: 44px; }
+  .ph-filtro select { height: 42px; flex: 1; min-width: 0; }
+}

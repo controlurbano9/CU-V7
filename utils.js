@@ -6992,6 +6992,29 @@ function indiceHoyListaAgenda(rows, hoyTxt) {
 // día con algo, si va más lejos), cada día de lunes a viernes sale aunque no
 // tenga nada: un renglón { vacio: true, fecha, festivo }. Más atrás solo salen
 // los días con algo (la historia vieja no se llena de días vacíos).
+// Filtros de la Agenda de visitas (Lista, Semana y Mes; 2026-12-09, decisión
+// del usuario). `filtro` = { estado, inspector }; vacío = todos.
+//   estado: 'asignada' (también la inspección programada), 'iniciada',
+//           'completada' o 'inspeccion' (solo inspecciones al lugar).
+//   inspector: nombre completo; casa con el primero de VISITADOR(ES).
+function pasaFiltroAgenda(f, filtro) {
+  if (!f) return false;
+  var est = (filtro && filtro.estado) || '', ins = (filtro && filtro.inspector) || '';
+  if (est) {
+    if (est === 'inspeccion') { if (!esInspeccionLugar(f)) return false; }
+    else {
+      var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+      var k = (e === 'ASIGNADO' || e === 'ASIGNADA') ? 'asignada'
+        : (e === 'INICIADO' || e === 'INICIADA') ? 'iniciada'
+        : (e === 'COMPLETADO' || e === 'COMPLETADA') ? 'completada' : '';
+      if (k !== est) return false;
+    }
+  }
+  if (ins && String(primerVisitador(visitadoresBD(f)) || '').toUpperCase().trim() !== String(ins).toUpperCase().trim()) return false;
+  return true;
+}
+function hayFiltroAgenda(filtro) { return !!(filtro && (filtro.estado || filtro.inspector)); }
+
 function conDiasVaciosLista(rows, hoyTxt) {
   var lista = rows || [];
   var h = parsearFecha(hoyTxt);
@@ -8609,6 +8632,8 @@ function fichaImpresionNorma(fichas, catastrales) {
 
 var _cuUtilsExports = {
   conDiasVaciosLista: conDiasVaciosLista,
+  pasaFiltroAgenda: pasaFiltroAgenda,
+  hayFiltroAgenda: hayFiltroAgenda,
   comunasDeZonaDia: comunasDeZonaDia,
   filtrarPorAgendarComunas: filtrarPorAgendarComunas,
   PREDIO_PUBLICO_CONSECUENCIA: PREDIO_PUBLICO_CONSECUENCIA,

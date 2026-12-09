@@ -1044,6 +1044,18 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // «Casos de» en «Por agendar» (2026-12-09): 'dia' | 'mas' (+ extra) | 'todas'.
   // No se guarda entre sesiones.
   const [casosDe, setCasosDe] = useStatePR({ modo: 'dia', extra: [] });
+  // Filtros de estado e inspector (Lista, Semana y Mes); se recuerdan en la sesión.
+  const [filtroAg, setFiltroAgRaw] = useStatePR(function () {
+    try { const v = JSON.parse(sessionStorage.getItem('cu_prog_filtro_visitas_v1') || '{}'); return { estado: v.estado || '', inspector: v.inspector || '' }; }
+    catch (e) { return { estado: '', inspector: '' }; }
+  });
+  const setFiltroAg = function (cambio) {
+    setFiltroAgRaw(function (f0) {
+      const n = Object.assign({}, f0, cambio);
+      try { sessionStorage.setItem('cu_prog_filtro_visitas_v1', JSON.stringify(n)); } catch (e) { /* sin sessionStorage */ }
+      return n;
+    });
+  };
   const [menuCasos, setMenuCasos] = useStatePR(null);
   // Lista (2026-12-09, decisión del usuario): «Agendar aquí» abre bajo ese día
   // su «Por agendar»; uno a la vez. `verTodosDia`: más allá de los 8 primeros.
@@ -1297,16 +1309,27 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // La Lista: todo lo programado (asignadas, iniciadas y completadas, las
   // anteriores incluidas), de la más vieja a la más nueva; el buscador la
   // filtra entera.
-  const rowsList = useMemoPR(function () { return filasListaAgenda(datosVista).filter(filtraQ); }, [datosVista, q]);
-  const mes = useMemoPR(function () { return mesHojaVisitas(d0, mesRef.anio, mesRef.mes, inspectores, visitadores, meta); },
-    [datos, mesRef, inspectores, visitadores, meta]);
+  const conFiltro = hayFiltroAgenda(filtroAg);
+  const pasaF = function (f) { return pasaFiltroAgenda(f, filtroAg); };
+  const rowsList = useMemoPR(function () {
+    return filasListaAgenda(datosVista).filter(function (r) { return filtraQ(r) && pasaF(r.f); });
+  }, [datosVista, q, filtroAg]);
+  // Con filtro, el Mes cuenta lo filtrado pero el cupo de cada día sigue
+  // siendo la carga real del equipo (es capacidad, no un conteo de la vista).
+  const mes = useMemoPR(function () {
+    const real = mesHojaVisitas(d0, mesRef.anio, mesRef.mes, inspectores, visitadores, meta);
+    if (!conFiltro) return real;
+    const fil = mesHojaVisitas(d0.filter(pasaF), mesRef.anio, mesRef.mes, inspectores, visitadores, meta);
+    return fil.map(function (sem, i) { return sem.map(function (d, k) { return Object.assign({}, d, { cupos: real[i][k].cupos }); }); });
+  }, [datos, mesRef, inspectores, visitadores, meta, filtroAg]);
   // Lo programado del día abierto en el Mes, con los mismos renglones (y la
   // misma edición en la celda) que la Tabla.
   const rowsDiaMesV = useMemoPR(function () {
     const d = diaMesV ? parsearFecha(diaMesV) : null;
     if (!d || d.getDay() < 1 || d.getDay() > 5) return [];
-    return filasProgramadasHoja(semanaEquipo(datosVista, d, inspectores), d.getDay() - 1).filter(filtraQ);
-  }, [diaMesV, datosVista, inspectores, q]);
+    return filasProgramadasHoja(semanaEquipo(datosVista, d, inspectores), d.getDay() - 1)
+      .filter(function (r) { return filtraQ(r) && pasaF(r.f); });
+  }, [diaMesV, datosVista, inspectores, q, filtroAg]);
 
   const porIdx = useMemoPR(function () {
     const m = {};
@@ -1320,8 +1343,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const anclaTxt = anclaFecha || formatearFecha(new Date());
   // Con todos los días (también los vacíos) salvo al buscar.
   const rowsListDias = useMemoPR(function () {
-    return q.trim() ? rowsList : conDiasVaciosLista(rowsList, formatearFecha(new Date()));
-  }, [rowsList, q]);
+    // Al buscar o filtrar no van los días vacíos: «Nada programado» no sería cierto.
+    return q.trim() || conFiltro ? rowsList : conDiasVaciosLista(rowsList, formatearFecha(new Date()));
+  }, [rowsList, q, conFiltro]);
   const anclaIdx = indiceHoyListaAgenda(rowsListDias, anclaTxt);
   // Tramos: solo los `nAntes` renglones anteriores al ancla se ven de entrada.
   const desdeList = Math.max(0, anclaIdx - nAntes);
@@ -1467,6 +1491,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
   // Filas de la semana: los visitadores de ⚙ Reglas y quien tenga algo esa semana.
   const filasSemana = semana.filas.filter(function (f) {
+    if (filtroAg.inspector && f.inspector.toUpperCase() !== filtroAg.inspector.toUpperCase()) return false;
     return visitadores.indexOf(f.inspector) !== -1 || f.dias.some(function (d) { return d.total > 0; });
   });
   const hoyTxt = formatearFecha(new Date());
@@ -2473,6 +2498,36 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       </div>
     </PopoverPR>
   );
+  // Filtros de estado e inspector (a la derecha de la barra).
+  const insFiltro = (function () {
+    const vistos = {};
+    const out = [];
+    inspectores.concat(filtroAg.inspector ? [filtroAg.inspector] : []).forEach(function (n) {
+      const k = String(n || '').toUpperCase();
+      if (k && !vistos[k]) { vistos[k] = true; out.push(n); }
+    });
+    return out;
+  })();
+  const filtrosAg = (
+    <div className="ph-filtros" role="group" aria-label="Filtrar">
+      <label className={'ph-filtro' + (filtroAg.estado ? ' on' : '')}><span>Estado</span>
+        <select value={filtroAg.estado} onChange={function (e) { setFiltroAg({ estado: e.target.value }); }}>
+          <option value="">Todos</option>
+          <option value="asignada">Asignadas y programadas</option>
+          <option value="iniciada">Iniciadas</option>
+          <option value="completada">Completadas</option>
+          <option value="inspeccion">Inspecciones al lugar</option>
+        </select></label>
+      <label className={'ph-filtro' + (filtroAg.inspector ? ' on' : '')}><span>Inspector</span>
+        <select value={filtroAg.inspector} onChange={function (e) { setFiltroAg({ inspector: e.target.value }); }}>
+          <option value="">Todos</option>
+          {insFiltro.map(function (n) { return <option key={n} value={n}>{nombreCorto(n)}</option>; })}
+        </select></label>
+      {conFiltro && (
+        <button type="button" className="btn-texto btn-chico" onClick={function () { setFiltroAg({ estado: '', inspector: '' }); }}>Quitar filtros</button>
+      )}
+    </div>
+  );
   // Cabecera de «Por agendar»: cuántas y de qué comunas.
   const cabPend = (
     <div className="ph-sub-fila">
@@ -2494,6 +2549,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             title="Volver a hoy en la lista">Hoy</button>
         )}
         <span className="sp"></span>
+        {filtrosAg}
       </div>
 
       {modo === 'tabla' && propuestas.length > 0 && !diaAbierto && (
@@ -2596,7 +2652,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                           arrastreRef.current = null;
                           if (ok) moverA(a, dSem.fecha, f.inspector, e.currentTarget);
                         }}>
-                        {dia.items.map(function (it, i) {
+                        {dia.items.filter(function (it) { return pasaF(it.f); }).map(function (it, i) {
                           const caso = casoDeVisitaAudiencias(it.f);
                           const mov = movible(it.f);
                           const o = ov[it.f._idx];
