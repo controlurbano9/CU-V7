@@ -297,6 +297,17 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const [ordenT, setOrdenT]       = useStateB(null);    // { k, dir } o null = el de «Ordenar»
   const [limiteT, setLimiteT]     = useStateB(BQT_LIMITE);
   const [colsAbierto, setColsAbierto] = useStateB(false);
+  // Menú «⋯» de la cabecera de resultados: Exportar y Copiar enlace (2026-12-09).
+  const [masAbierto, setMasAbierto] = useStateB(false);
+  const masRef = useRefB(null);
+  useEffectB(() => {
+    if (!masAbierto) return;
+    const fuera = e => { if (masRef.current && !masRef.current.contains(e.target)) setMasAbierto(false); };
+    const esc = e => { if (e.key === 'Escape') setMasAbierto(false); };
+    document.addEventListener('pointerdown', fuera);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', fuera); document.removeEventListener('keydown', esc); };
+  }, [masAbierto]);
   const anchoTabla = useMinAnchoBQ(BQT_ANCHO);
 
   // Sugerencias de la casilla: lista + índice activo.
@@ -786,6 +797,9 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
     if (S.listas) ch.push({ k: 'listas', l: 'Listas para cerrar', quitar: () => parcharS({ listas: false }) });
     return ch;
   }, [S]);
+  const chipsPanel = chipsActivos.filter(c => c.k !== 'q');
+  // «Quitar filtros» solo cuando hay algo que quitar: texto, estados o panel.
+  const hayFiltros = !!S.q || !!qInput.trim() || S.estados.length > 0 || chipsPanel.length > 0;
 
   const listo = !cargando && !error;
   const escalon = useEscalera(cargando);
@@ -840,18 +854,16 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
         </div>
 
         {/* Estados: ninguno marcado de fábrica = todos (2026-10-25). El conteo es facetado
-            (respeta los demás filtros, ignora la selección). */}
+            (respeta los demás filtros, ignora la selección) y solo sale si hay
+            casos: «Pendientes 0» era ruido (2026-12-09). */}
         <div className="bq-estados">
           {BUSCAR_ESTADOS.map(est => (
-            <React.Fragment key={est}>
-              <button type="button" className={'bq-est' + (S.estados.includes(est) ? ' on' : '')}
-                aria-pressed={S.estados.includes(est)}
-                onClick={() => parcharS({ estados: normEstadosBuscar(toggleEnArr(S.estados, est)) })}>
-                <span className={'bq-dot ' + BQ_EST_DOT[est]} aria-hidden="true" />
-                {BQ_EST_L[est]} <i>{cargando ? '—' : _n0BQ(conteosEstado[est])}</i>
-              </button>
-              {est === 'INICIADO' && <span className="bq-sep-v" aria-hidden="true" />}
-            </React.Fragment>
+            <button key={est} type="button" className={'bq-est' + (S.estados.includes(est) ? ' on' : '')}
+              aria-pressed={S.estados.includes(est)}
+              onClick={() => parcharS({ estados: normEstadosBuscar(toggleEnArr(S.estados, est)) })}>
+              <span className={'bq-dot ' + BQ_EST_DOT[est]} aria-hidden="true" />
+              {BQ_EST_L[est]}{!cargando && conteosEstado[est] > 0 && <i>{_n0BQ(conteosEstado[est])}</i>}
+            </button>
           ))}
           {/* Solo <1600: abre el cajón de filtros. El número dice cuántos hay
               activos aunque esté cerrado. */}
@@ -1040,15 +1052,13 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
         <div className="bq-lista">
           {listo && (
             <div className="bq-res-cab">
+              {/* Solo el número y una forma de volver a empezar (2026-12-09): los
+                  chips ya dicen qué estados se ven y la casilla, qué se buscó. */}
               <span className="bq-conteo">
-                <b>{_n0BQ(lista.length)}</b> {lista.length === 1 ? 'caso' : 'casos'} de {_n0BQ(totalGrupos)}
-                {/* Qué estados se están viendo, en palabras: con dos chips
-                    marcados había que sumar para saber qué era la lista. */}
-                <span className="bq-conteo-est">
-                  {' · '}{S.estados.length && S.estados.length < BUSCAR_ESTADOS.length
-                    ? BUSCAR_ESTADOS.filter(e => S.estados.includes(e)).map(e => BQ_EST_L[e]).join(' + ')
-                    : 'Todos los estados'}
-                </span>
+                <b>{_n0BQ(lista.length)}</b> {lista.length === 1 ? 'caso' : 'casos'}
+                {hayFiltros && (
+                  <button type="button" className="bq-quitar-filtros" onClick={limpiarTodo}>Quitar filtros</button>
+                )}
               </span>
               <div className="bq-res-acc">
                 {anchoTabla && (
@@ -1076,34 +1086,36 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                     Una fila por visita
                   </label>
                 )}
-                <label className="bq-orden">Ordenar
-                  <select value={orden} onChange={e => { setOrden(e.target.value); setOrdenT(null); }} aria-label="Ordenar resultados">
-                    {BQ_ORDENES.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}
-                  </select>
-                </label>
-                {veTodo && (
-                  <button type="button" className="vc-btn" onClick={() => setExportando(true)}
-                    disabled={!lista.length} title="Exportar lo filtrado a Excel">Exportar</button>
-                )}
-                <button type="button" className="vc-btn bq-ico" onClick={copiarEnlace}
-                  title="Copiar enlace con estos filtros" aria-label="Copiar enlace con estos filtros">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
-                    <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
-                  </svg>
-                </button>
+                <select className="bq-orden" value={orden} onChange={e => { setOrden(e.target.value); setOrdenT(null); }} aria-label="Ordenar resultados">
+                  {BQ_ORDENES.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}
+                </select>
+                {/* Exportar y Copiar enlace se usan poco: van en «⋯» (2026-12-09). */}
+                <div className="bq-mas" ref={masRef}>
+                  <button type="button" className="vc-btn bq-ico" aria-label="Más acciones" title="Más acciones"
+                    aria-haspopup="menu" aria-expanded={masAbierto} onClick={() => setMasAbierto(!masAbierto)}>
+                    <Icon.More size={16} />
+                  </button>
+                  {masAbierto && (
+                    <div className="bq-mas-menu" role="menu">
+                      {veTodo && (
+                        <button type="button" role="menuitem" disabled={!lista.length}
+                          onClick={() => { setMasAbierto(false); setExportando(true); }}>Exportar a Excel</button>
+                      )}
+                      <button type="button" role="menuitem"
+                        onClick={() => { setMasAbierto(false); copiarEnlace(); }}>Copiar enlace con estos filtros</button>
+                    </div>
+                  )}
+                </div>
               </div>
-              {chipsActivos.length > 0 && (
+              {/* Solo los filtros del panel: el texto buscado ya está en la casilla. */}
+              {chipsPanel.length > 0 && (
                 <div className="bq-activos">
-                  {chipsActivos.map(c => (
+                  {chipsPanel.map(c => (
                     <button key={c.k} type="button" className="chip-filtro-activo"
                       onClick={c.quitar} title={'Quitar filtro ' + c.l} aria-label={'Quitar filtro ' + c.l}>
                       {c.l}<Icon.Close size={12} />
                     </button>
                   ))}
-                  {chipsActivos.length > 1 && (
-                    <button type="button" className="bq-limpiar-todo" onClick={limpiarTodo}>Limpiar todo</button>
-                  )}
                 </div>
               )}
             </div>
@@ -1174,11 +1186,8 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
           {listo && lista.length === 0 && !registrando && !noEstaEnBase && !sinCasoEnDir && (
             <div className="bq-vacio">
               <b>Ningún caso con estos filtros</b>
-              Quita alguno de los chips de arriba o <button type="button" className="bq-volver" onClick={limpiarTodo}>limpia todo</button>.
+              Quita alguno de los chips de arriba o <button type="button" className="bq-volver" onClick={limpiarTodo}>quita todos los filtros</button>.
             </div>
-          )}
-          {listo && lista.length > 0 && (chipsActivos.length > 0 || !!S.q) && (
-            <ResumenBQ casos={lista} veTodo={veTodo} />
           )}
           {listo && completadasOcultas > 0 && (
             <div className="bq-tambien">
@@ -1648,39 +1657,6 @@ function CuandoBQ({ S, parcharS, base, hoy }) {
 const BQ_EST_RES = [['PENDIENTE', 'Pendientes', 'var(--brand)'], ['ASIGNADO', 'Asignadas', 'var(--amarillo)'],
   ['INICIADO', 'Iniciadas', 'var(--azul)'], ['COMPLETADO', 'Completadas', 'var(--verde)'],
   ['CERRADO', 'Cerradas sin visita', 'var(--ink-4)']];
-
-// Lo filtrado se lee como informe (nota 8): estados, suspensiones, mediana
-// radicado → visita (solo PQR con visita) y reparto por inspector (quien ve todo).
-function ResumenBQ({ casos, veTodo }) {
-  if (!casos.length) return null;
-  const porE = {}; casos.forEach(c => { porE[c.estado] = (porE[c.estado] || 0) + 1; });
-  const susp = casos.filter(c => c.susp).length;
-  const lapsos = casos.filter(c => c.fVis && c.fRad && c.tipo === 'PQR')
-    .map(c => Math.round((c.fVis - c.fRad) / 86400000)).filter(d => d >= 0).sort((a, b) => a - b);
-  const med = lapsos.length ? lapsos[Math.floor(lapsos.length / 2)] : null;
-  const porI = {}; casos.forEach(c => { if (c.vis[0]) porI[c.vis[0]] = (porI[c.vis[0]] || 0) + 1; });
-  const insp = Object.entries(porI).sort((a, b) => b[1] - a[1]);
-  const est = BQ_EST_RES.filter(e => porE[e[0]]);
-  const nombre = k => { const p = k.split(' ')[0]; return p.charAt(0) + p.slice(1).toLowerCase(); };
-  return (
-    <div className="bq-resumen">
-      <div className="bq-resumen-tit">Lo filtrado</div>
-      <div className="bq-barra" aria-hidden="true">
-        {est.map(e => <span key={e[0]} style={{ width: (porE[e[0]] / casos.length * 100) + '%', background: e[2] }} />)}
-      </div>
-      <div className="bq-cifras">
-        {est.map(e => <span key={e[0]}><span className="bq-res-dot" style={{ background: e[2] }} />{e[1]} <b>{_n0BQ(porE[e[0]])}</b></span>)}
-        {susp > 0 && <span>Con suspensión <b>{_n0BQ(susp)}</b></span>}
-        {med !== null && <span>Radicado → visita <b>{med} días</b> (mediana)</span>}
-        {veTodo && insp.length > 0 && (
-          <span className="bq-insp">Por inspector: {insp.slice(0, 4).map(([k, cn], i) => (
-            <React.Fragment key={k}>{i > 0 && ' · '}{nombre(k)} <b>{_n0BQ(cn)}</b></React.Fragment>
-          ))}{insp.length > 4 && ' · +' + (insp.length - 4)}</span>
-        )}
-      </div>
-    </div>
-  );
-}
 
 // ── Exportar (E5d) ────────────────────────────────────────────
 // Solo admin y supervisor. Exporta los casos de la lista (lo filtrado) a Excel

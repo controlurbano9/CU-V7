@@ -3620,7 +3620,6 @@ button.sv-col-head {
 .bq-dot.pend { background: var(--ink-4); } .bq-dot.asig { background: var(--amber); }
 .bq-dot.curso { background: var(--info); } .bq-dot.hecha { background: var(--green); }
 .bq-dot.cerr { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-4); }
-.bq-sep-v { width: 1px; height: 20px; background: var(--line-2); margin: 0 4px; }
 .bq-btn-filtros { margin-left: auto; display: none; }
 
 /* ── Panel de filtros ── */
@@ -3684,17 +3683,26 @@ button.sv-col-head {
 
 /* ── Cabecera de resultados ── */
 .bq-res-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding-bottom: 8px; }
-.bq-conteo { font-size: var(--fs-1); color: var(--ink-3); margin-right: 4px; }
-.bq-conteo b { font: 600 var(--fs-3) var(--font-sans); color: var(--ink); }
-.bq-conteo-est { color: var(--ink-2); font-weight: 600; }
+.bq-conteo { display: inline-flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: var(--fs-1); color: var(--ink-3); margin-right: 4px; }
+.bq-conteo b { font: 600 var(--fs-3) var(--font-sans); color: var(--ink); margin-right: -8px; }
+/* «Quitar filtros» (2026-12-09): borra texto, estados y panel de un toque. */
+.bq-quitar-filtros { border: 0; background: none; padding: 0; min-height: 32px; cursor: pointer;
+  font: 600 var(--fs-1) var(--font-sans); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.bq-quitar-filtros:hover { color: var(--ink); }
 .bq-res-acc { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-.bq-orden { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-1); color: var(--ink-3); }
-.bq-orden select { height: 32px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); font: 600 var(--fs-1) var(--font-sans); color: var(--ink-2); padding: 0 6px; }
+.bq-orden { height: 32px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); font: 600 var(--fs-1) var(--font-sans); color: var(--ink-2); padding: 0 6px; }
 .bq-ico { width: 32px; height: 32px; padding: 0; }
+.bq-mas { position: relative; }
+.bq-mas > .vc-btn[aria-expanded="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.bq-mas-menu { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; min-width: 240px;
+  background: var(--surface); border-radius: var(--r-ctl); padding: 4px;
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--line-2); display: flex; flex-direction: column; }
+.bq-mas-menu button { border: 0; background: none; text-align: left; padding: 0 12px; min-height: 40px;
+  border-radius: var(--r-sm); font: 500 var(--fs-2) var(--font-sans); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.bq-mas-menu button:hover:not(:disabled) { background: var(--surface-2); }
+.bq-mas-menu button:disabled { color: var(--ink-4); cursor: default; }
 .bq-activos { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; order: 3; }
 .bq-activos:empty { display: none; }
-.bq-limpiar-todo { border: 0; background: none; padding: 0 6px; min-height: 26px;
-  font: 600 var(--fs-1) var(--font-sans); color: var(--brand-ink); cursor: pointer; }
 
 /* ── Lista ── */
 .bq-tambien { display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 8px;
@@ -3844,8 +3852,6 @@ button.sv-col-head {
   .bq-omni { flex-basis: 100%; }
   .bq-kbd { display: none; }
   .bq-q-x { right: 6px; }
-  .bq-res-acc { margin-left: 0; flex-basis: 100%; }
-  .bq-orden { flex: 1; } .bq-orden select { flex: 1; }
 }
 
 /* ── Buscar E5c2: Dónde (mapa de comunas → barrios del POT) · Cuándo · Resumen ── */
@@ -3885,15 +3891,6 @@ button.sv-col-head {
 .bq-rango-in label { font: 600 var(--fs-1) var(--font-sans); color: var(--ink-3); }
 .bq-rango-in input { display: block; width: 100%; box-sizing: border-box; height: 36px; margin-top: 3px; padding: 0 8px;
   border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); font: var(--fs-1) var(--font-sans); color: var(--ink); }
-.bq-resumen { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; margin-bottom: 8px; }
-.bq-resumen-tit { font: 600 var(--fs-2) var(--font-sans); letter-spacing: 0; color: var(--ink-3); }
-.bq-barra { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-2); margin: 8px 0; }
-.bq-barra span { display: block; height: 100%; }
-.bq-cifras { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-1); color: var(--ink-3); }
-.bq-cifras > span { display: inline-flex; align-items: center; gap: 5px; }
-.bq-cifras b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.bq-cifras .bq-insp { flex-basis: 100%; display: block; }
-.bq-res-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 @media (max-width: 1199px) {
   .bq-campo .adm-tab, .bq-rango-in input { min-height: var(--tap-min); }
 }
@@ -3959,9 +3956,10 @@ button.sv-col-head {
   /* Táctil: 44 px los botones sueltos, 36 (--tap-min) los chips en fila. */
   .sv-nav-btn { width: var(--tap); height: var(--tap); }
   .sv-hoy, .sv-chip { min-height: var(--tap-min); height: auto; }
-  .bq-orden select { height: var(--tap); }
+  .bq-orden { height: var(--tap); }
+  .bq-quitar-filtros { min-height: var(--tap); }
+  .bq-mas-menu button { min-height: var(--tap); }
   .bq-gestion .vc-btn { min-height: var(--tap); }
-  .bq-orden ~ .vc-btn { min-height: var(--tap); }
   .bq-ico { width: var(--tap); height: var(--tap); }
   .header .btn-logout { min-height: var(--tap-min); }
   .adm-tab, .adm-enlace { min-height: var(--tap-min); height: auto; }
