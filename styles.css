@@ -3073,7 +3073,10 @@ button.sv-col-head {
    de 290 px no caben en un panel de ~300. */
 .fv-lado .fv-ents { grid-template-columns: minmax(0, 1fr); }
 .fv-npn { font-weight: 600; letter-spacing: .02em; word-spacing: .15em; }
-.fv-texto { margin: 0 0 12px; max-width: 70ch; font-size: var(--fs-2); line-height: 1.55; color: var(--ink); white-space: pre-wrap; }
+/* Justificado como el acta (decisión del usuario 2026-12-09). Con guiones para que
+   no queden huecos en columnas angostas; el último renglón de cada párrafo, a la izquierda. */
+.fv-texto { margin: 0 0 12px; max-width: 70ch; font-size: var(--fs-2); line-height: 1.55; color: var(--ink); white-space: pre-wrap;
+  text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
 .fv-copiar { display: inline-flex; align-items: center; min-height: 44px; margin-left: 4px; padding: 0 4px; border: 0; background: none;
   font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px;
   letter-spacing: 0; word-spacing: 0; cursor: pointer; vertical-align: baseline; }
