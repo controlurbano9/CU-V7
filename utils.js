@@ -6984,6 +6984,42 @@ function indiceHoyListaAgenda(rows, hoyTxt) {
   return (rows || []).length - 1;
 }
 
+// La Lista con todos los días (2026-12-09, decisión del usuario): entre el
+// lunes de la semana anterior y el viernes de la semana siguiente (o el último
+// día con algo, si va más lejos), cada día de lunes a viernes sale aunque no
+// tenga nada: un renglón { vacio: true, fecha, festivo }. Más atrás solo salen
+// los días con algo (la historia vieja no se llena de días vacíos).
+function conDiasVaciosLista(rows, hoyTxt) {
+  var lista = rows || [];
+  var h = parsearFecha(hoyTxt);
+  if (!h) return lista.slice();
+  var lunes = new Date(h.getFullYear(), h.getMonth(), h.getDate() - ((h.getDay() + 6) % 7));
+  var desde = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 7);
+  var hasta = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 11);
+  var hay = {};
+  lista.forEach(function (r) {
+    var d = parsearFecha(r.fecha);
+    if (!d) return;
+    hay[formatearFecha(d)] = true;
+    if (d.getTime() > hasta.getTime()) hasta = d;
+  });
+  var vacios = [];
+  for (var d = new Date(desde); d.getTime() <= hasta.getTime(); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    if (d.getDay() === 0 || d.getDay() === 6) continue;
+    var t = formatearFecha(d);
+    if (!hay[t]) vacios.push({ vacio: true, fecha: t, festivo: !esDiaHabil(d), _t: d.getTime() });
+  }
+  if (!vacios.length) return lista.slice();
+  var out = [], i = 0;
+  lista.forEach(function (r) {
+    var d = parsearFecha(r.fecha), ms = d ? d.getTime() : Infinity;
+    while (i < vacios.length && vacios[i]._t < ms) out.push(vacios[i++]);
+    out.push(r);
+  });
+  while (i < vacios.length) out.push(vacios[i++]);
+  return out;
+}
+
 // Expediente que acompaña un guardado (panel «Agendar / Mover», 2026-12-02):
 // solo números, hasta 6; vacío no borra el que ya tenga (el backend lo ignora).
 function _expedienteCambio(cambio) {
@@ -8569,6 +8605,7 @@ function fichaImpresionNorma(fichas, catastrales) {
 }
 
 var _cuUtilsExports = {
+  conDiasVaciosLista: conDiasVaciosLista,
   comunasDeZonaDia: comunasDeZonaDia,
   filtrarPorAgendarComunas: filtrarPorAgendarComunas,
   PREDIO_PUBLICO_CONSECUENCIA: PREDIO_PUBLICO_CONSECUENCIA,
