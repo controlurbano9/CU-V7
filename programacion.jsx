@@ -10,7 +10,8 @@
 //            abre su semana.
 // Paso 2: la hoja Visitas, en lectura (tabla, semana y mes con la zona y la meta
 // de la Agenda; cada fila abre la ficha). Editar en la celda es el paso 3.
-// Convive con Agenda y Audiencias (que no cambian).
+// Desde 2026-12-09 reemplaza a las pantallas viejas (agenda.jsx y
+// agenda-semana.jsx salieron del bundle).
 //
 // No tiene datos propios: AudienciasScreen (modo="hoja") le presta su carga,
 // su copia local, sus acciones (copiar al Excel, apartar, liberar, decretar) y
@@ -20,6 +21,100 @@
 // tests/hoja-audiencias.test.js). docs/AUDITORIA_2026-12-01_agenda-audiencias.md.
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStatePR, useMemo: useMemoPR, useEffect: useEffectPR, useRef: useRefPR } = React;
+
+// ── Lo que quedó de agenda.jsx y agenda-semana.jsx (2026-12-09) ──
+// Esas pantallas salieron del bundle (las reemplazó la Agenda de visitas);
+// esto lo siguen usando esta hoja y audiencias.jsx.
+
+// Reglas de fábrica si no se pueden leer: los visitadores de fábrica del backend
+// (leerConfigAgenda) y la meta de 2 por día (decisión del usuario 2026-11-10).
+const AGENDA_CONFIG_FABRICA = { visitasPorInspector: 2, inspectoresAgenda: ['ALEJANDRO', 'MAURICIO'] };
+
+// La config guarda palabras clave; se casa por palabra completa,
+// case-insensitive, para que "MAURICIO" también pase con "Mauricio Pérez".
+function esInspectorAgenda(nombre, palabrasClave) {
+  const n = String(nombre || '').trim().toUpperCase();
+  if (!n) return false;
+  return (palabrasClave || []).some(k => {
+    k = String(k || '').trim().toUpperCase();
+    return n === k || n.indexOf(k + ' ') === 0 || n.indexOf(' ' + k + ' ') !== -1 || n.lastIndexOf(' ' + k) === n.length - k.length - 1;
+  });
+}
+
+function _capitalizar(p) {
+  return p ? p.charAt(0) + p.slice(1).toLowerCase() : '';
+}
+// «ALEJANDRO HERNANDEZ MUÑOZ» → «Alejandro Hernandez», «Alejandro».
+// Declaraciones de función: audiencias.jsx va antes en el bundle y las usa igual.
+function nombreCorto(n) {
+  const p = String(n || '').trim().split(/\s+/);
+  return [_capitalizar(p[0]), _capitalizar(p[1])].filter(Boolean).join(' ');
+}
+function nombrePila(n) { return _capitalizar(String(n || '').trim().split(/\s+/)[0]); }
+
+// ⚙ Reglas: quién recibe visitas de la agenda y la meta por inspector. Es el
+// único sitio que escribe CONFIG_AGENDA. Vive aquí desde que agenda.jsx salió
+// del bundle (2026-12-09); lo abre la Agenda de visitas.
+function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
+  const [sel, setSel] = useStatePR(() => {
+    const s = {};
+    activos.forEach(i => { s[i.nombre] = esInspectorAgenda(i.nombre, cfg && cfg.inspectoresAgenda); });
+    return s;
+  });
+  const [n, setN] = useStatePR((cfg && cfg.visitasPorInspector) || 3);
+  const [busy, setBusy] = useStatePR(false);
+  const [msg, setMsg] = useStatePR('');
+  const ref = useRefPR(null);
+
+  useEffectPR(() => {
+    function onKey(e) { if (e.key === 'Escape') onCerrar(); }
+    function onClick(e) {
+      if (ref.current && !ref.current.contains(e.target) && !e.target.closest('[aria-expanded]')) onCerrar();
+    }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onClick);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick); };
+  }, []);
+
+  async function guardar() {
+    const insp = activos.filter(i => sel[i.nombre]).map(i => i.nombre);
+    if (!insp.length) { setMsg('Marca al menos a una persona.'); return; }
+    setBusy(true); setMsg('');
+    try {
+      const r = await guardarConfigAgenda({ visitasPorInspector: n, inspectoresAgenda: insp });
+      if (r && r.ok === false) throw new Error(r.error || 'Error desconocido');
+      onGuardado({ visitasPorInspector: n, inspectoresAgenda: insp });
+    } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  }
+
+  return (
+    <div className="ag-reglas" ref={ref} role="dialog" aria-labelledby="ag-reglas-t">
+      <h3 id="ag-reglas-t">Reglas de la agenda</h3>
+      <div className="ag-reglas-t">Quién recibe visitas de la agenda</div>
+      {activos.map(i => (
+        <label key={i.nombre} className="ag-hab">
+          <input type="checkbox" checked={!!sel[i.nombre]}
+            onChange={() => setSel(s => Object.assign({}, s, { [i.nombre]: !s[i.nombre] }))} />
+          <b>{i.nombre}</b>
+        </label>
+      ))}
+      <div className="ag-reglas-fila">
+        <div><b>Visitas por inspector al día</b><small>Es la meta: puedes asignar más o menos.</small></div>
+        <div className="agenda-stepper">
+          <button type="button" aria-label="Una menos" disabled={n <= 1} onClick={() => setN(n - 1)}>−</button>
+          <span aria-live="polite">{n}</span>
+          <button type="button" aria-label="Una más" disabled={n >= 10} onClick={() => setN(n + 1)}>+</button>
+        </div>
+      </div>
+      {msg && <div className="ag-reglas-msg" role="alert">{msg}</div>}
+      <div className="ag-reglas-pie">
+        <button type="button" className="ag-bar-btn" onClick={guardar} disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className="vc-btn" onClick={onCerrar}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
 
 // El modo de cada hoja se recuerda aparte (2026-12-09): Agenda entra en la
 // Semana y Audiencias en la Lista (decisión del usuario). Audiencias ya no tiene Semana.
@@ -1255,10 +1350,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
   const inspectores = useMemoPR(function () { return inspectoresAsignables(activos).map(function (i) { return i.nombre; }); }, [activos]);
   const visitadores = useMemoPR(function () {
-    const kw = (cfg && cfg.inspectoresAgenda) || AS_CONFIG_FABRICA.inspectoresAgenda;
+    const kw = (cfg && cfg.inspectoresAgenda) || AGENDA_CONFIG_FABRICA.inspectoresAgenda;
     return kw && kw.length ? inspectores.filter(function (n) { return esInspectorAgenda(n, kw); }) : inspectores;
   }, [inspectores, cfg]);
-  const meta = (cfg && cfg.visitasPorInspector) || AS_CONFIG_FABRICA.visitasPorInspector;
+  const meta = (cfg && cfg.visitasPorInspector) || AGENDA_CONFIG_FABRICA.visitasPorInspector;
   // Días bloqueados (2026-12-09): llegan con las reglas de la Agenda.
   const bloqueos = (cfg && cfg.bloqueos) || [];
   const d0 = datos || [];

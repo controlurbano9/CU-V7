@@ -27,13 +27,12 @@ test('Semana de Inicio: mover de día y ordenar lo ajeno solo con puedeGestionar
   assert.match(home, /onAbrirDia=\{veTodo \?/);
 });
 
-test('Agenda: no se arrastra una inspección sin hora; el borrador es por usuario', () => {
-  const ag = leer('agenda-semana.jsx');
-  assert.match(ag, /if \(it\.tipo === 'insp' && !it\.hora\) return false;/);
-  assert.match(ag, /function _asClave\(quien\)/);
-  assert.match(ag, /_asGuardarBorrador\(borrador, quien\)/);
-  // Las reglas no bloquean la pantalla si no se pueden leer.
-  assert.match(ag, /leerConfigAgenda\(\{ onActualizado: setCfg \}\)\.catch\(\(\) => null\)/);
+test('Agenda de visitas: las reglas no bloquean la pantalla si no se pueden leer', () => {
+  // agenda-semana.jsx salió del bundle (2026-12-09); la hoja de programacion.jsx
+  // lee las reglas igual y cae a las de fábrica.
+  const pr = leer('programacion.jsx');
+  assert.match(pr, /leerConfigAgenda\(\{ onActualizado: setCfg \}\)\.catch\(function \(\) \{ return null; \}\)/);
+  assert.match(pr, /\|\| AGENDA_CONFIG_FABRICA\.visitasPorInspector/);
 });
 
 test('backend: el supervisor lee las reglas de la agenda; guardar sigue siendo del admin', conBack, () => {

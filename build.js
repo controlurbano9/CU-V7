@@ -46,10 +46,8 @@ const ARCHIVOS = [
   'ficha-visita.jsx',
   'mis-visitas.jsx',
   'buscar.jsx',
-  'agenda.jsx',
-  // agenda-semana.jsx después de agenda.jsx (consume PanelReglasAgenda,
-  // nombrePila, inicialesInsp y las marcas AGENDA_*_KEY).
-  'agenda-semana.jsx',
+  // agenda.jsx y agenda-semana.jsx salieron el 2026-12-09: la Agenda de
+  // visitas (programacion.jsx) las reemplazó y trae el panel ⚙ Reglas.
   // audiencias.jsx antes de app.jsx (la pestaña de audiencias del router)
   'audiencias.jsx',
   // programacion.jsx después de audiencias.jsx: la hoja usa AudienciasScreen y sus piezas
