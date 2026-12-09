@@ -427,20 +427,23 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
   const [enviando, setEnviando] = useStateAU(false);
   const [error, setError] = useStateAU('');
   const [hecho, setHecho] = useStateAU(null);
+  // Días bloqueados de la Agenda (2026-12-09): las fechas sugeridas los saltan.
+  const [bloqueosAg, setBloqueosAg] = useStateAU([]);
   useEffectAU(function () {
     listarInspectoresActivos().then(function (l) { setActivos(l || []); }).catch(function () { setActivos([]); });
+    leerConfigAgenda().then(function (c) { setBloqueosAg((c && c.bloqueos) || []); }).catch(function () { /* sin reglas: sin bloqueos */ });
   }, []);
   const delCaso = useMemoAU(function () { return visitasDelCaso(visitas, fila); }, [visitas, fila]);
   const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, rol); }, [delCaso, rol]);
   const inspectores = useMemoAU(function () {
     return inspectoresAsignables(activos || []).map(function (i) { return i.nombre; });
   }, [activos]);
-  const sugeridas = useMemoAU(function () { return sugerenciasInspeccion(fila, visitas, inspector, new Date()); },
-    [fila, visitas, inspector]);
+  const sugeridas = useMemoAU(function () { return sugerenciasInspeccion(fila, visitas, inspector, new Date(), bloqueosAg); },
+    [fila, visitas, inspector, bloqueosAg]);
   const otros = useMemoAU(function () {
     const ya = {}; sugeridas.forEach(function (s0) { ya[s0.fecha] = 1; });
-    return opcionesFechaHoja(fila, new Date(), 15).filter(function (o) { return !ya[o.fecha]; });
-  }, [fila, sugeridas]);
+    return opcionesFechaHoja(fila, new Date(), 15).filter(function (o) { return !ya[o.fecha] && !bloqueoDelDia(bloqueosAg, o.fecha, inspector); });
+  }, [fila, sugeridas, bloqueosAg, inspector]);
   const ocupadas = fecha && inspector ? horasOcupadasHoja(visitas, fecha, inspector) : {};
   const nEse = function (n) {
     return fecha ? visitasDelDia(visitas, parsearFecha(fecha), n, true).filter(esInspeccionLugar).length : 0;

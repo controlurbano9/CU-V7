@@ -6747,7 +6747,7 @@ function filasProgramadasHoja(semana, soloDia) {
 //                 cupos, habil, porInspector: [{ inspector, total }] }]]
 // `porInspector` (2026-12-03): cuánto lleva cada uno ese día, en el orden de
 // la semana del equipo y solo quien tiene algo.
-function mesHojaVisitas(datos, anio, mes, inspectores, visitadores, meta) {
+function mesHojaVisitas(datos, anio, mes, inspectores, visitadores, meta, bloqueos) {
   var primero = new Date(anio, mes, 1), ultimo = new Date(anio, mes + 1, 0);
   var l = lunesInspecciones(primero);
   if (l > primero) l = new Date(l.getFullYear(), l.getMonth(), l.getDate() - 7);
@@ -6755,7 +6755,7 @@ function mesHojaVisitas(datos, anio, mes, inspectores, visitadores, meta) {
   for (var s = new Date(l); s <= ultimo; s = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7)) {
     var sem = semanaEquipo(datos, s, inspectores);
     semanas.push(sem.dias.map(function (d, k) {
-      var c = cuposDiaEquipo(sem, k, visitadores, meta);
+      var c = cuposDiaEquipo(sem, k, visitadores, meta, bloqueos);
       var total = 0, hechas = 0, insp = 0, porInspector = [];
       sem.filas.forEach(function (fila) {
         var x = fila.dias[k];
@@ -6763,7 +6763,8 @@ function mesHojaVisitas(datos, anio, mes, inspectores, visitadores, meta) {
         if (x.total > 0) porInspector.push({ inspector: fila.inspector, total: x.total });
       });
       return { fecha: d.fecha, dia: d.date.getDate(), fuera: d.date.getMonth() !== mes, zona: textoZonaDia(d.zona, true),
-        total: total, hechas: hechas, inspecciones: insp, cupos: c, habil: d.habil, porInspector: porInspector };
+        total: total, hechas: hechas, inspecciones: insp, cupos: c, habil: d.habil, porInspector: porInspector,
+        bloqueos: bloqueosDelDia(bloqueos, d.fecha) };
     }));
   }
   return semanas;
@@ -7309,7 +7310,8 @@ function diaGrupoInspeccion(f) {
 // inspecciones lleva ya y la primera hora libre (del inspector, si se sabe;
 // si no, de nadie). Sin comuna: las 3 próximas fechas hábiles.
 //   → [{ fecha: 'DD/MM/YYYY', n, hora }]
-function sugerenciasInspeccion(f, datos, inspector, hoy) {
+// `bloqueos` (opcional, 2026-12-09): salta los días bloqueados para ese inspector.
+function sugerenciasInspeccion(f, datos, inspector, hoy, bloqueos) {
   var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
   var dia = diaGrupoInspeccion(f);
   var d = _soloFecha(ref);
@@ -7317,7 +7319,7 @@ function sugerenciasInspeccion(f, datos, inspector, hoy) {
   var quien = normNombreAudiencias(inspector);
   var out = [];
   for (var i = 0; i < 60 && out.length < 3; i++) {
-    if (esDiaHabil(d) && (!dia || d.getDay() === dia)) {
+    if (esDiaHabil(d) && (!dia || d.getDay() === dia) && !bloqueoDelDia(bloqueos, d, inspector)) {
       var fecha = formatearFecha(d);
       var ese = (datos || []).filter(function (x) {
         return esInspeccionLugar(x) && formatearFecha(x['FECHA ASIGNACION VISITA'] || '') === fecha;
@@ -7807,9 +7809,57 @@ function porAgendarDia(datos, candidatas, fecha) {
 // Cuentan visitas e inspecciones al lugar. Es meta, no tope: libres puede
 // quedar negativo. semana = semanaEquipo(...); k = día (0–4).
 //   → { total, usados, libres }
-function cuposDiaEquipo(semana, k, visitadores, meta) {
+// ── Días bloqueados de la Agenda (2026-12-09, decisiones del usuario) ──
+// `bloqueos` = [{ id, desde, hasta, inspector ('' = todo el equipo), motivo }],
+// como los manda leerConfigAgenda. Misma regla que el backend
+// (_bloqueoAgendaPara): por primer nombre, y uno del equipo gana.
+function _primerNombreBloq(n) {
+  return String(n || '').split('/')[0].trim().toUpperCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/)[0];
+}
+// El bloqueo que cae en `fecha` para `inspector`, o null. Sin inspector, solo
+// el del equipo.
+function bloqueoDelDia(bloqueos, fecha, inspector) {
+  var d = fecha instanceof Date ? fecha : parsearFecha(fecha);
+  if (!d || !bloqueos || !bloqueos.length) return null;
+  var t = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  var yo = _primerNombreBloq(inspector);
+  var personal = null;
+  for (var i = 0; i < bloqueos.length; i++) {
+    var b = bloqueos[i];
+    var de = parsearFecha(b.desde), a = parsearFecha(b.hasta);
+    if (!de || !a || t < de.getTime() || t > a.getTime()) continue;
+    if (!b.inspector) return b;
+    if (yo && _primerNombreBloq(b.inspector) === yo && !personal) personal = b;
+  }
+  return personal;
+}
+// Todos los bloqueos que tocan `fecha` (el del equipo y los personales), para pintarlos.
+function bloqueosDelDia(bloqueos, fecha) {
+  var d = fecha instanceof Date ? fecha : parsearFecha(fecha);
+  if (!d || !bloqueos || !bloqueos.length) return [];
+  var t = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return bloqueos.filter(function (b) {
+    var de = parsearFecha(b.desde), a = parsearFecha(b.hasta);
+    return de && a && t >= de.getTime() && t <= a.getTime();
+  }).sort(function (a, b) { return (a.inspector ? 1 : 0) - (b.inspector ? 1 : 0); });
+}
+// Texto corto para el día: 'Bloqueado · Capacitación' o 'Mauricio: Vacaciones'.
+function textoBloqueoDia(b) {
+  if (!b) return '';
+  return b.inspector ? titleCaseNombre(String(b.inspector).split(/\s+/)[0]) + ': ' + b.motivo : 'Bloqueado · ' + b.motivo;
+}
+
+// `bloqueos` (opcional): un día bloqueado para el equipo no tiene cupo, y una
+// persona bloqueada no suma su meta (lo que ya tenga sigue contando).
+function cuposDiaEquipo(semana, k, visitadores, meta, bloqueos) {
   var lista = visitadores || [];
+  var diaK = semana && semana.dias && semana.dias[k];
+  if (bloqueos && diaK) {
+    lista = lista.filter(function (n) { return !bloqueoDelDia(bloqueos, diaK.fecha, n); });
+  }
   var total = (Number(meta) || 0) * lista.length;
+  lista = visitadores || [];
   var usados = 0;
   ((semana && semana.filas) || []).forEach(function (fila) {
     if (lista.indexOf(fila.inspector) < 0) return;
@@ -8633,6 +8683,9 @@ function fichaImpresionNorma(fichas, catastrales) {
 var _cuUtilsExports = {
   conDiasVaciosLista: conDiasVaciosLista,
   pasaFiltroAgenda: pasaFiltroAgenda,
+  bloqueoDelDia: bloqueoDelDia,
+  bloqueosDelDia: bloqueosDelDia,
+  textoBloqueoDia: textoBloqueoDia,
   hayFiltroAgenda: hayFiltroAgenda,
   comunasDeZonaDia: comunasDeZonaDia,
   filtrarPorAgendarComunas: filtrarPorAgendarComunas,

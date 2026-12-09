@@ -963,11 +963,34 @@ async function guardarConfigAgenda(config) {
   // mayúsculas).
   if (r && r.ok !== false) {
     try {
+      const prev = JSON.parse(localStorage.getItem(_LS_CONFIG_AGENDA) || 'null') || {};
       localStorage.setItem(_LS_CONFIG_AGENDA, JSON.stringify({
         visitasPorInspector: parseInt(config.visitasPorInspector, 10),
-        inspectoresAgenda: (config.inspectoresAgenda || []).map(x => String(x || '').trim().toUpperCase()).filter(Boolean) }));
+        inspectoresAgenda: (config.inspectoresAgenda || []).map(x => String(x || '').trim().toUpperCase()).filter(Boolean),
+        bloqueos: prev.bloqueos || [] }));
     } catch (e) {}
   }
+  return r;
+}
+
+// Días bloqueados de la Agenda (2026-12-09; solo ADMIN). El backend devuelve
+// la lista vigente, que queda en la copia local de las reglas.
+function _guardarBloqueosLocal(bloqueos) {
+  try {
+    const prev = JSON.parse(localStorage.getItem(_LS_CONFIG_AGENDA) || 'null') || {};
+    prev.bloqueos = bloqueos || [];
+    localStorage.setItem(_LS_CONFIG_AGENDA, JSON.stringify(prev));
+  } catch (e) {}
+}
+// { desde, hasta, inspector ('' = todo el equipo), motivo }
+async function bloquearDiaAgenda(datos) {
+  const r = await gasPost(Object.assign({ accion: 'bloquearDiaAgenda' }, datos));
+  if (r && r.ok !== false && r.bloqueos) _guardarBloqueosLocal(r.bloqueos);
+  return r;
+}
+async function quitarBloqueoAgenda(id) {
+  const r = await gasPost({ accion: 'quitarBloqueoAgenda', id: id });
+  if (r && r.ok !== false && r.bloqueos) _guardarBloqueosLocal(r.bloqueos);
   return r;
 }
 
@@ -2487,7 +2510,7 @@ Object.assign(window, {
   generarPinTemporal, cambiarMiPin, cambiarRol, leerPendientesAdmin, marcarHallazgoRevisado,
   leerReportesEvidencias, generarReporteEvidencias,
   registrarExportacion, cargarXLSX,
-  leerConfigAgenda, guardarConfigAgenda,
+  leerConfigAgenda, guardarConfigAgenda, bloquearDiaAgenda, quitarBloqueoAgenda,
   agendaAudiencias, guardarNovedadAudiencias,
   desactivarNovedadAudiencias, liberarCupoAudiencias,
   reprogramarCupoAudiencias, marcarPegadasExcelAudiencias, guardarObservacionAudiencia,

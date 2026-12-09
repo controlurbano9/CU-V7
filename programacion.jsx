@@ -1086,6 +1086,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const [selDia, setSelDia] = useStatePR('');
   // Panel «Mover» / «Agendar» de la Semana: la tarjeta y lo elegido en él.
   const [panelMov, setPanelMov] = useStatePR(null);
+  // Panel «Bloquear día» (admin) y el de un bloqueo ya puesto (ver / quitar).
+  const [panelBloq, setPanelBloq] = useStatePR(null);
   // ⚙ Reglas (admin), «Registrar radicado» y «Programar inspección» desde el buscador.
   const [reglas, setReglas] = useStatePR(false);
   const [registrando, setRegistrando] = useStatePR(false);
@@ -1257,6 +1259,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     return kw && kw.length ? inspectores.filter(function (n) { return esInspectorAgenda(n, kw); }) : inspectores;
   }, [inspectores, cfg]);
   const meta = (cfg && cfg.visitasPorInspector) || AS_CONFIG_FABRICA.visitasPorInspector;
+  // Días bloqueados (2026-12-09): llegan con las reglas de la Agenda.
+  const bloqueos = (cfg && cfg.bloqueos) || [];
   const d0 = datos || [];
   const candidatas = useMemoPR(function () { return candidatasAgenda(d0, new Date()); }, [datos]);
   // La Semana y lo programado muestran lo que se está guardando en su nuevo
@@ -1317,11 +1321,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Con filtro, el Mes cuenta lo filtrado pero el cupo de cada día sigue
   // siendo la carga real del equipo (es capacidad, no un conteo de la vista).
   const mes = useMemoPR(function () {
-    const real = mesHojaVisitas(d0, mesRef.anio, mesRef.mes, inspectores, visitadores, meta);
+    const real = mesHojaVisitas(d0, mesRef.anio, mesRef.mes, inspectores, visitadores, meta, bloqueos);
     if (!conFiltro) return real;
-    const fil = mesHojaVisitas(d0.filter(pasaF), mesRef.anio, mesRef.mes, inspectores, visitadores, meta);
+    const fil = mesHojaVisitas(d0.filter(pasaF), mesRef.anio, mesRef.mes, inspectores, visitadores, meta, bloqueos);
     return fil.map(function (sem, i) { return sem.map(function (d, k) { return Object.assign({}, d, { cupos: real[i][k].cupos }); }); });
-  }, [datos, mesRef, inspectores, visitadores, meta, filtroAg]);
+  }, [datos, mesRef, inspectores, visitadores, meta, filtroAg, cfg]);
   // Lo programado del día abierto en el Mes, con los mismos renglones (y la
   // misma edición en la celda) que la Tabla.
   const rowsDiaMesV = useMemoPR(function () {
@@ -1361,7 +1365,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const tr = el.querySelector('tr[data-ancla="hoy"]');
     if (!tr) { el.scrollTop = el.scrollHeight; return; }
     const th = el.querySelector('thead');
-    el.scrollTop += tr.getBoundingClientRect().top - el.getBoundingClientRect().top - (th ? th.offsetHeight : 0);
+    // El renglón del mes queda fijo bajo la cabecera: sin descontarlo, tapaba el primero de hoy.
+    const mesF = el.querySelector('tr.ph-mes-fila');
+    el.scrollTop += tr.getBoundingClientRect().top - el.getBoundingClientRect().top - (th ? th.offsetHeight : 0) - (mesF ? mesF.offsetHeight : 0);
   }
   // Fijar el ancla en un día (marca de otra pantalla, «Planear este día» del
   // Mes) o volver a hoy ('') con el botón «Hoy» de la barra.
@@ -1475,7 +1481,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const diaAnterior = moverDiaHabil(diaPlan, -1);
   const puedeAtras = diaAnterior.getTime() >= hoyD.getTime();
   const moverDiaPlan = function (k) { setDiaPlan(function (d) { const n = moverDiaHabil(d, k); return n.getTime() < hoyD.getTime() ? d : n; }); };
-  const cuposPlan = cuposDiaEquipo(semanaPlan, kPlan, visitadores, meta);
+  const cuposPlan = cuposDiaEquipo(semanaPlan, kPlan, visitadores, meta, bloqueos);
   const totSemana = semana.filas.reduce(function (t, f) { return t + f.dias.reduce(function (a, d) { return a + d.total; }, 0); }, 0);
   const hechasSemana = semana.filas.reduce(function (t, f) { return t + f.dias.reduce(function (a, d) { return a + d.hechas; }, 0); }, 0);
   const frase = 'Esta semana van ' + hechasSemana + ' de ' + totSemana + ' hechas' +
@@ -1627,7 +1633,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Si a una inspección le falta la hora y hay dónde anclar el menú, se abre.
   function ponerCambio(f, parcial, ancla) {
     const ff = fresca(f);
-    const cambio = Object.assign({}, valoresDe(ff), parcial);
+    const antes = valoresDe(ff);
+    const cambio = Object.assign({}, antes, parcial);
+    // Día bloqueado para esa persona o el equipo (2026-12-09): solo si cambia el día o la persona.
+    const mueve = cambio.fecha !== antes.fecha || normNombreAudiencias(cambio.inspector) !== normNombreAudiencias(antes.inspector);
+    const bq = mueve && cambio.fecha && cambio.inspector ? bloqueoDelDia(bloqueos, cambio.fecha, cambio.inspector) : null;
+    if (bq) { setAviso({ texto: 'El ' + _prDiaCorto(cambio.fecha).toLowerCase() + ' está bloqueado' + (bq.inspector ? ' para ' + nombrePila(bq.inspector) : '') + ': ' + bq.motivo + '.' }); return; }
     const plan = planGuardadoHoja(ff, cambio, d0, rol);
     if (plan.bloqueo) { setAviso({ texto: plan.bloqueo }); return; }
     if (plan.falta) {
@@ -1696,7 +1707,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       (insp && pm.hora !== ini.hora);
     const cambio = movido || expCambio;
     const horaLibre = !insp || (pm.hora && !oc[horaAudienciasMin(pm.hora)]);
-    const listo = !!(pm.fecha && pm.inspector && horaLibre && cambio);
+    const bqPm = pm.fecha && pm.inspector && movido ? bloqueoDelDia(bloqueos, pm.fecha, pm.inspector) : null;
+    const listo = !!(pm.fecha && pm.inspector && horaLibre && cambio && !bqPm);
     const actualTxt = ini.fecha
       ? _prDiaCorto(ini.fecha) + (insp && ini.hora ? ' · ' + horaCortaInspeccion(ini.hora) : '') + (ini.inspector ? ' · ' + nombreCorto(ini.inspector) : '')
       : 'Sin agendar';
@@ -1721,10 +1733,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           <span className="ph-mov-l">Día</span>
           <div className="ph-mov-ops dias">
             {dias.map(function (o) {
+              const bqD = bloqueoDelDia(bloqueos, o.fecha, '');
               return (
-                <button type="button" key={o.fecha} aria-pressed={pm.fecha === o.fecha ? 'true' : 'false'}
-                  className={'ph-mov-op' + (pm.fecha === o.fecha ? ' on' : '')} onClick={function () { set('fecha', o.fecha); }}>
-                  <b>{o.dia}</b><small>{o.suZona ? 'su zona' : o.zona}</small>
+                <button type="button" key={o.fecha} aria-pressed={pm.fecha === o.fecha ? 'true' : 'false'} disabled={!!bqD && pm.fecha !== o.fecha}
+                  title={bqD ? 'Bloqueado: ' + bqD.motivo : ''}
+                  className={'ph-mov-op' + (pm.fecha === o.fecha ? ' on' : '') + (bqD ? ' bloq' : '')} onClick={function () { set('fecha', o.fecha); }}>
+                  <b>{o.dia}</b><small>{bqD ? 'bloqueado' : o.suZona ? 'su zona' : o.zona}</small>
                 </button>
               );
             })}
@@ -1737,11 +1751,14 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               const u = pm.fecha ? cargaDe(pm.fecha, n) : 0;
               const on = normNombreAudiencias(pm.inspector) === normNombreAudiencias(n);
               const prev = anterior && _primerNombreInsp(n) === anterior;
+              const bqI = pm.fecha ? bloqueoDelDia(bloqueos, pm.fecha, n) : null;
               return (
-                <button type="button" key={n} aria-pressed={on ? 'true' : 'false'}
-                  className={'ph-mov-op' + (on ? ' on' : '')} onClick={function () { set('inspector', n); }}>
+                <button type="button" key={n} aria-pressed={on ? 'true' : 'false'} disabled={!!bqI && !on}
+                  title={bqI ? 'Bloqueado: ' + bqI.motivo : ''}
+                  className={'ph-mov-op' + (on ? ' on' : '') + (bqI ? ' bloq' : '')} onClick={function () { set('inspector', n); }}>
                   <b>{nombreCorto(n)}</b>
-                  <small>{prev ? 'visita anterior · ' : ''}{pm.fecha ? (insp ? u + ' ese día' : u + ' de ' + meta) : ''}{!insp && pm.fecha && u >= meta ? ' · lleno' : ''}</small>
+                  {bqI ? <small>bloqueado · {bqI.motivo}</small>
+                    : <small>{prev ? 'visita anterior · ' : ''}{pm.fecha ? (insp ? u + ' ese día' : u + ' de ' + meta) : ''}{!insp && pm.fecha && u >= meta ? ' · lleno' : ''}</small>}
                 </button>
               );
             })}
@@ -1795,6 +1812,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             {pm.agendar ? 'Agendar' : movido ? 'Mover' : 'Guardar'}</button>
         </div>
         {insp && pm.hora && !horaLibre && <p className="ph-mov-aviso">Esa hora ya la tiene ocupada. Elige otra.</p>}
+        {bqPm && <p className="ph-mov-aviso">Ese día está bloqueado{bqPm.inspector ? ' para ' + nombrePila(bqPm.inspector) : ''}: {bqPm.motivo}.</p>}
       </PopoverPR>
     );
   }
@@ -1941,7 +1959,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         barrios: c ? c.items.map(function (it) { return String(it.f['BARRIO/VEREDA'] || ''); }) : [] };
     });
     // Y los mismos visitadores: quien ese día tiene inspección en otra zona no recibe.
-    const elegibles = visitadores.filter(function (n) { return !choqueZonaDia(d0, n, diaPlan); });
+    // Ni quien tiene el día bloqueado (2026-12-09).
+    const bqEq = bloqueoDelDia(bloqueos, diaPlan, '');
+    if (bqEq) { setAviso({ texto: 'El ' + planTxt.toLowerCase() + ' está bloqueado: ' + bqEq.motivo + '.' }); return; }
+    const elegibles = visitadores.filter(function (n) { return !choqueZonaDia(d0, n, diaPlan) && !bloqueoDelDia(bloqueos, diaPlan, n); });
     const props = proponerDiaAgenda(pa, ocupados, elegibles, meta);
     if (!props.length) {
       setAviso({ texto: pa.length ? 'Los visitadores ya tienen su meta ' + delDia + '.' : 'No quedan visitas por agendar en la zona ' + delDia + '.' });
@@ -2178,25 +2199,182 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Cabecera del día en la Lista (primer renglón de cada día de hoy en adelante):
   // «Hoy», la carga de cada visitador («A 1/2 · M 3/2», ocre si pasa la meta) y
   // «Agendar aquí», que fija ese día como el que se planea en «Por agendar».
+  // ── Días bloqueados (2026-12-09, decisiones del usuario) ──
+  // Etiqueta por bloqueo del día (del equipo primero); tocarla abre el detalle.
+  const etiquetasBloq = function (fecha) {
+    return bloqueosDelDia(bloqueos, fecha).map(function (b) {
+      return (
+        <button type="button" key={b.id} className={'ph-bloq-tag' + (b.inspector ? ' pers' : '')}
+          title={(b.inspector ? nombrePila(b.inspector) + ' no recibe visitas ni inspecciones' : 'Nadie recibe visitas ni inspecciones') + ' · ' + b.motivo}
+          onClick={function (e) { e.stopPropagation(); setPanelBloq({ modo: 'ver', b: b, rect: e.currentTarget.getBoundingClientRect(), ancla: e.currentTarget }); }}>
+          <Icon.Lock size={12} />{textoBloqueoDia(b)}
+        </button>
+      );
+    });
+  };
+  const botonBloquear = function (fecha) {
+    const d = parsearFecha(fecha);
+    if (!esAdmin || !d || d.getTime() < hoyD.getTime() || !esDiaHabil(d) || bloqueoDelDia(bloqueos, fecha, '')) return null;
+    return (
+      <button type="button" className="ph-bloq-b" title="Bloquear este día para el equipo o para una persona"
+        onClick={function (e) {
+          e.stopPropagation();
+          setPanelBloq({ modo: 'nuevo', rect: e.currentTarget.getBoundingClientRect(), ancla: e.currentTarget,
+            desde: fecha, hasta: fecha, inspector: '', motivo: '', enviando: false, error: '' });
+        }}>Bloquear</button>
+    );
+  };
+  // 'DD/MM/YYYY' ↔ 'YYYY-MM-DD' (el input de fecha).
+  const aIso = function (t) { const d = parsearFecha(t); return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : ''; };
+  const deIso = function (t) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+  // Lo que ya está agendado (sin completar) en el tramo, para el aviso.
+  const agendadasEnTramo = function (desde, hasta, inspector) {
+    const a = parsearFecha(desde), b = parsearFecha(hasta);
+    if (!a || !b) return { n: 0, por: {} };
+    const yo = inspector ? normNombreAudiencias(primerVisitador(inspector)) : '';
+    const por = {};
+    let n = 0;
+    d0.forEach(function (f) {
+      const e = _normEstadoVisitaBD(f && f['ESTADO VISITA'] || '');
+      if (e !== 'ASIGNADO' && e !== 'ASIGNADA' && e !== 'INICIADO' && e !== 'INICIADA') return;
+      const d = fechaAgendaVisita(f);
+      if (!d || d < a || d > b) return;
+      const quien = primerVisitador(visitadoresBD(f));
+      if (yo && normNombreAudiencias(quien) !== yo) return;
+      n++; por[quien] = (por[quien] || 0) + 1;
+    });
+    return { n: n, por: por };
+  };
+  async function enviarBloqueo() {
+    const pb = panelBloq;
+    setPanelBloq(Object.assign({}, pb, { enviando: true, error: '' }));
+    try {
+      const r = await bloquearDiaAgenda({ desde: pb.desde, hasta: pb.hasta, inspector: pb.inspector, motivo: pb.motivo.trim() });
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'sin respuesta');
+      setCfg(function (c) { return Object.assign({}, c || {}, { bloqueos: r.bloqueos || [] }); });
+      setPanelBloq(null);
+      const tramo = pb.desde === pb.hasta ? 'El ' + _prDiaCorto(pb.desde).toLowerCase() : 'Del ' + _prDiaCorto(pb.desde).toLowerCase() + ' al ' + _prDiaCorto(pb.hasta).toLowerCase();
+      setAviso({ texto: tramo + ' queda bloqueado' + (pb.inspector ? ' para ' + nombrePila(pb.inspector) : '') + ': ' + pb.motivo.trim() + '.' });
+    } catch (e) {
+      setPanelBloq(function (x) { return x ? Object.assign({}, x, { enviando: false, error: (e && e.message) || 'No se pudo bloquear.' }) : x; });
+    }
+  }
+  async function quitarBloqueo(b) {
+    setPanelBloq(function (x) { return x ? Object.assign({}, x, { enviando: true, error: '' }) : x; });
+    try {
+      const r = await quitarBloqueoAgenda(b.id);
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'sin respuesta');
+      setCfg(function (c) { return Object.assign({}, c || {}, { bloqueos: r.bloqueos || [] }); });
+      setPanelBloq(null);
+      const tramoQ = b.desde === b.hasta ? 'del ' + _prDiaCorto(b.desde).toLowerCase() : 'del ' + _prDiaCorto(b.desde).toLowerCase() + ' al ' + _prDiaCorto(b.hasta).toLowerCase();
+      setAviso({ texto: 'Se quitó el bloqueo ' + tramoQ + (b.inspector ? ' para ' + nombrePila(b.inspector) : '') + ' (' + b.motivo + ').' });
+    } catch (e) {
+      setPanelBloq(function (x) { return x ? Object.assign({}, x, { enviando: false, error: (e && e.message) || 'No se pudo quitar.' }) : x; });
+    }
+  }
+  const MOTIVOS_BLOQ = ['Capacitación', 'Operativo', 'Vacaciones', 'Incapacidad'];
+  function cerrarPanelBloq(foco) {
+    const a = panelBloq && panelBloq.ancla;
+    setPanelBloq(null);
+    if (foco && a && document.body.contains(a)) a.focus();
+  }
+  function renderPanelBloq() {
+    const pb = panelBloq;
+    const set = function (k, v) { setPanelBloq(function (x) { const n = Object.assign({}, x); n[k] = v; n.error = ''; return n; }); };
+    if (pb.modo === 'ver') {
+      const b = pb.b;
+      const tramo = b.desde === b.hasta ? 'El ' + _prDiaMes(b.desde).toLowerCase() : 'Del ' + _prDiaMes(b.desde).toLowerCase() + ' al ' + _prDiaMes(b.hasta).toLowerCase();
+      return (
+        <PopoverPR rect={pb.rect} etiqueta="Día bloqueado" onCerrar={cerrarPanelBloq}>
+          <div className="ph-mov-cab">
+            <b>{b.motivo}</b>
+            <span>{tramo} · {b.inspector ? nombreCorto(b.inspector) : 'Todo el equipo'}</span>
+            <span className="ph-mov-caso">{b.inspector ? nombrePila(b.inspector) + ' no recibe visitas ni inspecciones al lugar.' : 'Nadie recibe visitas ni inspecciones al lugar.'}{b.por ? ' Lo puso ' + titleCaseNombre(b.por) + '.' : ''}</span>
+          </div>
+          {pb.error && <p className="ph-mov-aviso">{pb.error}</p>}
+          <div className="ph-mov-pie"><span className="sp"></span>
+            {esAdmin
+              ? <button type="button" className="btn-neutro btn-chico" disabled={pb.enviando} onClick={function () { quitarBloqueo(b); }}>{pb.enviando ? 'Quitando…' : 'Quitar el bloqueo'}</button>
+              : <button type="button" className="btn-neutro btn-chico" onClick={function () { cerrarPanelBloq(true); }}>Cerrar</button>}
+          </div>
+        </PopoverPR>
+      );
+    }
+    const dA = parsearFecha(pb.desde), dB = parsearFecha(pb.hasta);
+    const malTramo = !dA || !dB || dB < dA;
+    const ag = malTramo ? { n: 0, por: {} } : agendadasEnTramo(pb.desde, pb.hasta, pb.inspector);
+    const desglose = Object.keys(ag.por).length > 1 && !pb.inspector
+      ? ' (' + Object.keys(ag.por).map(function (k) { return ag.por[k] + ' de ' + nombrePila(k); }).join(', ') + ')' : '';
+    const listo = !malTramo && pb.motivo.trim() && !pb.enviando;
+    return (
+      <PopoverPR rect={pb.rect} etiqueta="Bloquear día" onCerrar={cerrarPanelBloq}>
+        <div className="ph-mov-cab"><b>Bloquear</b><span>Ese día no se agendan visitas ni inspecciones al lugar.</span></div>
+        <div className="ph-mov-g ph-bloq-fechas">
+          <label className="ph-mov-l" htmlFor="ph-bq-de">Desde</label>
+          <input id="ph-bq-de" type="date" value={aIso(pb.desde)} min={aIso(hoyTxt)}
+            onChange={function (e) { const v = deIso(e.target.value); if (!v) return; set('desde', v); if (parsearFecha(pb.hasta) < parsearFecha(v)) set('hasta', v); }} />
+          <label className="ph-mov-l" htmlFor="ph-bq-a">Hasta</label>
+          <input id="ph-bq-a" type="date" value={aIso(pb.hasta)} min={aIso(pb.desde)}
+            onChange={function (e) { const v = deIso(e.target.value); if (v) set('hasta', v); }} />
+        </div>
+        <div className="ph-mov-g">
+          <span className="ph-mov-l">Quién</span>
+          <div className="ph-mov-ops">
+            {[''].concat(inspectores).map(function (n) {
+              const on = normNombreAudiencias(pb.inspector) === normNombreAudiencias(n);
+              return (
+                <button type="button" key={n || 'eq'} aria-pressed={on ? 'true' : 'false'} className={'ph-mov-op' + (on ? ' on' : '')}
+                  onClick={function () { set('inspector', n); }}><b>{n ? nombreCorto(n) : 'Todo el equipo'}</b></button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="ph-mov-g">
+          <label className="ph-mov-l" htmlFor="ph-bq-mot">Motivo</label>
+          <div className="ph-mov-ops">
+            {MOTIVOS_BLOQ.map(function (m) {
+              const on = pb.motivo.trim() === m;
+              return <button type="button" key={m} aria-pressed={on ? 'true' : 'false'} className={'ph-mov-op' + (on ? ' on' : '')}
+                onClick={function () { set('motivo', m); }}><b>{m}</b></button>;
+            })}
+          </div>
+          <input id="ph-bq-mot" type="text" className="ph-bloq-mot" maxLength={120} value={pb.motivo}
+            placeholder="U otro motivo" onChange={function (e) { set('motivo', e.target.value); }}
+            onKeyDown={function (e) { if (e.key === 'Enter' && listo) enviarBloqueo(); }} />
+        </div>
+        {ag.n > 0 && (
+          <p className="ph-bloq-aviso">{(pb.desde === pb.hasta ? 'Ese día hay ' : 'En esos días hay ') + ag.n + (ag.n === 1 ? ' visita agendada' : ' visitas agendadas') +
+            (pb.inspector ? ' de ' + nombrePila(pb.inspector) : desglose) + (ag.n === 1 ? '. Queda ahí; muévela si hace falta.' : '. Quedan ahí; muévelas si hace falta.')}</p>
+        )}
+        {malTramo && <p className="ph-mov-aviso">La fecha final no puede ser anterior a la de inicio.</p>}
+        {pb.error && <p className="ph-mov-aviso">{pb.error}</p>}
+        <div className="ph-mov-pie"><span className="sp"></span>
+          <button type="button" className="btn-principal btn-chico" disabled={!listo} onClick={enviarBloqueo}>{pb.enviando ? 'Bloqueando…' : 'Bloquear'}</button>
+        </div>
+      </PopoverPR>
+    );
+  }
   const cabDiaLista = function (fecha) {
     const d = parsearFecha(fecha);
     if (!d || d.getTime() < hoyD.getTime()) return null;
     const habil = esDiaHabil(d);
     const esHoy = fecha === hoyTxt;
     const aqui = fecha === diaAbierto;
+    const bqEq = bloqueoDelDia(bloqueos, fecha, '');
     return (
       <div className="ph-dia-cab">
         {esHoy && <span className="ph-hoy">Hoy</span>}
-        {habil && visitadores.length > 0 && (
+        {etiquetasBloq(fecha)}
+        {habil && !bqEq && visitadores.length > 0 && (
           <span className="ph-dia-carga" title={'Meta: ' + meta + ' por visitador; cuentan visitas e inspecciones'}>
-            {visitadores.map(function (n, k) {
+            {visitadores.filter(function (n) { return !bloqueoDelDia(bloqueos, fecha, n); }).map(function (n, k) {
               const u = cargaDe(fecha, n);
               return <React.Fragment key={n}>{k > 0 ? ' · ' : ''}<span className={'ph-dc' + (u > meta ? ' pasa' : '')}
                 title={nombrePila(n) + ': ' + u + ' de ' + meta}>{nombrePila(n).charAt(0)} {u}/{meta}</span></React.Fragment>;
             })}
           </span>
         )}
-        {habil && verPend && (
+        {habil && verPend && !bqEq && (
           <button type="button" className={'ph-ag-aqui' + (aqui ? ' on' : '')} aria-expanded={aqui ? 'true' : 'false'}
             onClick={function (e) {
               e.stopPropagation();
@@ -2204,6 +2382,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               setDiaPlan(d); setDiaAbierto(fecha); setVerTodosDia(false);
             }}>{aqui ? 'Agendando aquí' : 'Agendar aquí'}</button>
         )}
+        {botonBloquear(fecha)}
       </div>
     );
   };
@@ -2265,6 +2444,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                       ) : esAdmin ? visitadores.map(function (n) {
                         const u = cargaDe(fecha, n);
                         const prop = o.estado === 'prop' && normNombreAudiencias(o.inspector) === normNombreAudiencias(n);
+                        const bqN = bloqueoDelDia(bloqueos, fecha, n);
+                        if (bqN) return <span key={n} className="ph-agd-b bloq" title={'Bloqueado: ' + bqN.motivo}>{nombrePila(n)}<small>bloqueado</small></span>;
                         return (
                           <button type="button" key={n} className={'ph-agd-b' + (prop ? ' on' : '')}
                             title={nombrePila(n) + ' lleva ' + u + ' de ' + meta + ' ese día' + (prop ? ' · propuesta' : '')}
@@ -2328,7 +2509,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               return (
                 <tr key={'v' + r.fecha} className={claseV} data-ancla={i === c.anclaIdx ? 'hoy' : undefined}>
                   <td className="pc-fecha pc-dia-1"><span>{_prDiaMes(r.fecha)}</span>{cabV && <div className="ph-dia-cab-in">{cabV}</div>}</td>
-                  <td className="pc-vacio" colSpan={6}><div className="ph-vacio-l"><span className="ph-gris">{r.festivo ? 'Festivo' : 'Nada programado'}</span>
+                  <td className="pc-vacio" colSpan={6}><div className="ph-vacio-l"><span className="ph-gris">{r.festivo ? 'Festivo' : bloqueoDelDia(bloqueos, r.fecha, '') ? 'Sin visitas: día bloqueado' : 'Nada programado'}</span>
                     {cabV && <div className="ph-dia-cab-m">{cabV}</div>}</div></td>
                 </tr>
               );
@@ -2347,7 +2528,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                 <td className="pc-caso"><CasoPR f={r.f} /></td>
                 {celdaDir(r)}
                 <td className="ph-wrap pc-prio">{np ? <b>{np.nivel}</b> : <span className="ph-gris">—</span>}</td>
-                <td className="pc-est">{estadoFila(fresca(r.f), r.tipo, ov[r.f._idx] ? null : r.estado)}</td>
+                <td className="pc-est">{estadoFila(fresca(r.f), r.tipo, ov[r.f._idx] ? null : r.estado)}
+                  {r.estado !== 'completada' && bloqueoDelDia(bloqueos, r.fecha, r.inspector) && (
+                    <span className="ph-bloq-fila" title={'Día bloqueado: ' + bloqueoDelDia(bloqueos, r.fecha, r.inspector).motivo}>Día bloqueado · muévela</span>)}</td>
                 <td className="pc-ins">{pt.ins}</td>
               </React.Fragment>
             ), r.fecha + r.f._idx + '-' + i, { ancla: i === c.anclaIdx, clase: clase });
@@ -2606,7 +2789,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             style={{ gridTemplateColumns: '120px repeat(5, minmax(120px, 1fr))' }}>
             <div className="ph-sem-h esq" role="columnheader"></div>
             {semana.dias.map(function (d, k) {
-              const c = cuposDiaEquipo(semana, k, visitadores, meta);
+              const c = cuposDiaEquipo(semana, k, visitadores, meta, bloqueos);
               const hoy = d.fecha === hoyTxt;
               return (
                 <div key={d.fecha} role="columnheader" className={'ph-sem-h' + (hoy ? ' hoy' : '') + (verPend && d.fecha === planFecha ? ' sel' : '')}>
@@ -2620,8 +2803,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                   ) : (
                     <React.Fragment>
                       <b>{_prDiaCorto(d.fecha)}{hoy && <span className="ph-hoy">Hoy</span>}</b>
-                      <span>{textoZonaDia(d.zona, true)}{d.habil ? ' · ' + c.usados + ' de ' + c.total : ' · festivo'}</span>
+                      <span>{textoZonaDia(d.zona, true)}{!d.habil ? ' · festivo' : bloqueoDelDia(bloqueos, d.fecha, '') && !c.usados ? '' : ' · ' + c.usados + ' de ' + c.total}</span>
                     </React.Fragment>
+                  )}
+                  {(bloqueosDelDia(bloqueos, d.fecha).length > 0 || (d.habil && esAdmin)) && (
+                    <span className="ph-sem-bloq">{etiquetasBloq(d.fecha)}{botonBloquear(d.fecha)}</span>
                   )}
                 </div>
               );
@@ -2635,13 +2821,15 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                     const dSem = semana.dias[k];
                     const kc = f.inspector + '|' + dSem.fecha;
                     // ¿Esta celda recibe la tarjeta que se arrastra? (visita: solo visitadores)
+                    const bqC = bloqueoDelDia(bloqueos, dSem.fecha, f.inspector);
                     const puedeSoltar = function () {
                       const a = arrastreRef.current;
-                      if (!a || !recibe(dSem)) return false;
+                      if (!a || !recibe(dSem) || bqC) return false;
                       return esInspeccionHoja(a) || visitadores.indexOf(f.inspector) !== -1;
                     };
                     return (
-                      <div key={k} role="gridcell" className={'ph-sem-c' + (dSem.fecha === hoyTxt ? ' hoy' : '') + (dropCelda === kc ? ' drop' : '')}
+                      <div key={k} role="gridcell" className={'ph-sem-c' + (dSem.fecha === hoyTxt ? ' hoy' : '') + (dropCelda === kc ? ' drop' : '') + (bqC ? ' bloq' : '')}
+                        title={bqC ? 'Bloqueado: ' + bqC.motivo : undefined}
                         aria-label={nombreCorto(f.inspector) + ', ' + _prDiaCorto(dSem.fecha) + ': ' + dia.total}
                         onDragOver={function (e) { if (puedeSoltar()) { e.preventDefault(); if (dropCelda !== kc) setDropCelda(kc); } }}
                         onDragLeave={function () { if (dropCelda === kc) setDropCelda(''); }}
@@ -2724,7 +2912,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             return (
               <React.Fragment>
                 <span className="ph-mes-l">{d.zona}</span>
-                {d.habil ? (
+                {(d.bloqueos || []).map(function (b) {
+                  return <span key={b.id} className={'ph-mes-l ph-mes-bloq' + (b.inspector ? ' pers' : '')} title={b.motivo}>{textoBloqueoDia(b)}</span>;
+                })}
+                {d.habil && (d.bloqueos || []).some(function (b) { return !b.inspector; }) && !d.total ? null : d.habil ? (
                   <React.Fragment>
                     <span className="ph-mes-l"><b>{d.cupos.usados}</b> de {d.cupos.total}{pasa ? <span className="ph-falta"> · pasa la meta</span> : ''}</span>
                     <span className="ph-medida" aria-hidden="true"><i style={{ width: Math.min(100, d.cupos.total ? d.cupos.usados / d.cupos.total * 100 : 0) + '%' }}></i></span>
@@ -2750,6 +2941,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             return (
               <DiaFranjaPR fechaTxt={diaMesV} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMesV(''); }}
                 acciones={<React.Fragment>
+                  {etiquetasBloq(diaMesV)}
+                  {botonBloquear(diaMesV)}
                   {planeable && <button type="button" className="ph-enlace-osc" onClick={function () {
                     setDiaPlan(dd); setModo('tabla'); setDiaMesV('');
                     anclarLista(formatearFecha(dd));
@@ -2765,6 +2958,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
       {menu && <MenuCeldaPR menu={menu} opciones={opcionesDe(menu)} onElegir={elegir} onCerrar={cerrarMenu} />}
       {panelMov && renderPanelMov()}
+      {panelBloq && renderPanelBloq()}
       {menuCasosDe}
       <div className={'ph-aviso' + (aviso ? ' on' : '') + (aviso && aviso.confirma ? ' conf' : '')} role="status" aria-live="polite">
         {aviso && <React.Fragment>
