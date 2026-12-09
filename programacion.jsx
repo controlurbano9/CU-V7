@@ -1368,6 +1368,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       const nav = document.querySelector('.nav-inferior');
       const abajo = (nav && nav.offsetParent ? nav.offsetHeight : 0) + 16;
       el.style.maxHeight = Math.max(320, Math.floor(window.innerHeight - el.getBoundingClientRect().top - abajo)) + 'px';
+      // El renglón del mes queda fijo justo bajo la cabecera (en el celular no hay cabecera).
+      const th = el.querySelector('thead');
+      el.style.setProperty('--ph-lista-thead', (th ? th.offsetHeight : 0) + 'px');
     }
     medir();
     window.addEventListener('resize', medir);

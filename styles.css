@@ -7504,3 +7504,11 @@ button.au-ped-r { cursor: pointer; }
   .ph-tabla.ph-lista tr.ph-mes-fila { display: block; padding: 0; box-shadow: none; background: transparent; }
   .ph-tabla.ph-lista tr.ph-mes-fila > td { display: block; padding: 14px 4px 6px !important; background: transparent; }
 }
+/* El mes y el año quedan fijos bajo la cabecera al bajar por la Lista; el del
+   mes siguiente lo tapa al llegar (2026-12-09, decisión del usuario). */
+.ph-tabla.ph-lista th { z-index: 3; }
+.ph-tabla.ph-lista tr.ph-mes-fila > td { position: sticky; top: var(--ph-lista-thead, 0px); z-index: 2; }
+@media (max-width: 899px) {
+  .ph-tabla.ph-lista tr.ph-mes-fila { position: sticky; top: 0; z-index: 2; background: var(--paper) !important; }
+  .ph-tabla.ph-lista tr.ph-mes-fila > td { position: static; background: var(--paper); }
+}
