@@ -66,3 +66,13 @@ test('indiceHoyListaAgenda: hoy arriba; sin hoy, el posterior; todo anterior, el
   assert.equal(indiceHoyListaAgenda([], HOY), -1, 'lista vacía (la caja no ancla)');
   assert.equal(indiceHoyListaAgenda(rows, ''), -1, 'hoy sin fecha válida (la caja no ancla)');
 });
+
+test('las fechas imposibles (año mal escrito) no entran a la Lista', function () {
+  const { filasListaAgenda: fl } = require('../utils.js');
+  const filas = [
+    { _idx: 1, 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': '15/03/2022', 'VISITADOR(ES)': AH },
+    { _idx: 2, 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': new Date(22, 2, 15), 'VISITADOR(ES)': AH },
+    { _idx: 3, 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': new Date(20220, 2, 15), 'VISITADOR(ES)': AH }
+  ];
+  assert.deepEqual(fl(filas).map(function (x) { return x.f._idx; }), [1]);
+});

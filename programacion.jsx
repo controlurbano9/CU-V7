@@ -68,9 +68,19 @@ function _prDiaCorto(fechaTxt) {
   return d ? _AU_DIAS_CORTO[d.getDay()] + ' ' + d.getDate() : fechaTxt;
 }
 // 'Mié 9 dic': la fecha del primer renglón de cada día en la Lista de la Agenda.
+// Con el año cuando no es el de hoy ('Lun 3 nov 2025').
 function _prDiaMes(fechaTxt) {
   const d = parsearFecha(fechaTxt);
-  return d ? _AU_DIAS_CORTO[d.getDay()] + ' ' + d.getDate() + ' ' + _AU_MESES[d.getMonth()].slice(0, 3) : fechaTxt;
+  if (!d) return fechaTxt;
+  return _AU_DIAS_CORTO[d.getDay()] + ' ' + d.getDate() + ' ' + _AU_MESES[d.getMonth()].slice(0, 3) +
+    (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+}
+// 'Diciembre de 2026': renglón al cambiar de mes en la Lista.
+function _prMesAnio(fechaTxt) {
+  const d = parsearFecha(fechaTxt);
+  if (!d) return '';
+  const m = _AU_MESES[d.getMonth()];
+  return m.charAt(0).toUpperCase() + m.slice(1) + ' de ' + d.getFullYear();
 }
 // 'Lun 05/04/2027': en «Todas» las filas cruzan meses y años, y «Lun 5» no basta.
 function _prFechaCompleta(fechaTxt) {
@@ -2003,7 +2013,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const larga = !!(opt && opt.fechaLarga);
     return {
       fecha: <CeldaPR col="fecha" etiqueta="Fecha" editable={editable} motivo={bloqueo} prop={prop}
-          texto={v.fecha ? (larga ? _prDiaMes(v.fecha) : _prDiaCorto(v.fecha)) : ''} vacio="Elegir día" falta={o.falta === 'fecha'}
+          texto={(function () {
+            // En la Lista, una iniciada o completada va en el día de su visita.
+            const fx = !editable && opt && opt.fechaFila ? opt.fechaFila : v.fecha;
+            return fx ? (larga ? _prDiaMes(fx) : _prDiaCorto(fx)) : '';
+          })()} vacio="Elegir día" falta={o.falta === 'fecha'}
           onAbrir={function (e) { abrirMenu(e, ff, 'fecha'); }} />,
       ins: <CeldaPR col="inspector" etiqueta="Inspector" editable={editable} motivo={bloqueo} prop={prop}
           texto={v.inspector ? nombreCorto(v.inspector) : ''} vacio="Elegir" falta={o.falta === 'inspector'}
@@ -2264,11 +2278,16 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             <col className="pl-prio" /><col className="pl-est" /><col className="pl-ins" /></colgroup>
           <thead><tr><th>Fecha</th><th>Hora</th><th>Caso</th><th>Dirección</th><th>Prioridad</th><th>Estado</th><th>Inspector</th></tr></thead>
           <tbody>{rows.map(function (r, i) {
-            const fila = filaLista(r, i);
-            if (r.fecha !== diaAbierto || (i + 1 < rows.length && rows[i + 1].fecha === r.fecha)) return fila;
-            return [fila, (
-              <tr key={'agd' + r.fecha} className="ph-agd-fila"><td colSpan={7}>{bandaAgendar(r.fecha)}</td></tr>
-            )];
+            const out = [];
+            const mes = _prMesAnio(r.fecha);
+            if (mes && (i === 0 || _prMesAnio(rows[i - 1].fecha) !== mes)) {
+              out.push(<tr key={'mes' + r.fecha} className="ph-mes-fila"><td colSpan={7}>{mes}</td></tr>);
+            }
+            out.push(filaLista(r, i));
+            if (r.fecha === diaAbierto && !(i + 1 < rows.length && rows[i + 1].fecha === r.fecha)) {
+              out.push(<tr key={'agd' + r.fecha} className="ph-agd-fila"><td colSpan={7}>{bandaAgendar(r.fecha)}</td></tr>);
+            }
+            return out;
           })}</tbody>
         </table>
       </div>
@@ -2288,7 +2307,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             }
             const primera = i === 0 || rows[i - 1].fecha !== r.fecha;
             const np = r.tipo !== 'inspeccion' ? nivelPrioridad(parseInt(String(r.f['PRIORIDAD'] || ''), 10)) : null;
-            const pt = celdasPartes(r.f, { fechaLarga: primera });
+            const pt = celdasPartes(r.f, { fechaLarga: primera, fechaFila: r.fecha });
             const cab = primera ? cabDiaLista(r.fecha) : null;
             const clase = [r.fecha === c.hoyTxt ? 'ph-hoy-fila' : '', primera ? 'ph-dia-1' : '', primera && i > 0 ? 'ph-dia-ini' : '',
               diaIdx[i] % 2 ? 'ph-dia-b' : 'ph-dia-a'].filter(Boolean).join(' ');

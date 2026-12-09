@@ -39,3 +39,10 @@ test('llega hasta el último día con algo si va más lejos, y marca festivos', 
   const navidad = out.filter(function (x) { return x.fecha === '25/12/2026'; })[0];
   assert.ok(navidad && navidad.vacio && navidad.festivo);
 });
+
+test('un renglón sin fecha legible no arrastra los días vacíos ni rompe el orden', function () {
+  const out = conDiasVaciosLista([r('01/12/2026'), { fecha: '15/03/0022', f: { _idx: 'x' } }, r('10/12/2026')], HOY);
+  const i = out.findIndex(function (x) { return x.f && x.f._idx === 'x'; });
+  assert.equal(out[i - 1].fecha, '01/12/2026');
+  assert.equal(out[0].fecha, '30/11/2026');
+});

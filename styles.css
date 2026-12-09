@@ -7497,3 +7497,10 @@ button.au-ped-r { cursor: pointer; }
   .ph-agd-x { width: 44px; }
   .ph-agd-mot { text-align: left; max-width: none; }
 }
+/* Lista: renglón con el mes y el año al cambiar de mes (2026-12-09). */
+.ph-tabla.ph-lista tr.ph-mes-fila > td { height: auto; padding: 14px 12px 6px; background: var(--surface); border-bottom: 2px solid var(--ink);
+  font-family: var(--font-cond); font-weight: 700; font-size: var(--fs-2); color: var(--ink); white-space: nowrap; }
+@media (max-width: 899px) {
+  .ph-tabla.ph-lista tr.ph-mes-fila { display: block; padding: 0; box-shadow: none; background: transparent; }
+  .ph-tabla.ph-lista tr.ph-mes-fila > td { display: block; padding: 14px 4px 6px !important; background: transparent; }
+}

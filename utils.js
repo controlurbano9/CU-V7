@@ -6960,7 +6960,10 @@ function filasListaAgenda(datos) {
       : (e === 'COMPLETADO' || e === 'COMPLETADA') ? 'completada' : '';
     if (!est) return;
     var d = fechaAgendaVisita(f);
-    if (!d) return;
+    // Una fecha que no se puede ubicar en un día (año mal escrito en filas
+    // viejas de V2) no entra: rompía el orden y la Lista no abría en hoy.
+    if (!d || isNaN(d.getTime()) || d.getFullYear() < 2000 || d.getFullYear() > 2100) return;
+    if (!parsearFecha(formatearFecha(d))) return;
     var caso = casoDeVisitaAudiencias(f);
     out.push({ fecha: formatearFecha(d), _t: d.getTime(), inspector: primerVisitador(visitadoresBD(f)),
       tipo: esInspeccionLugar(f) ? 'inspeccion' : 'visita', hora: esInspeccionLugar(f) ? horaProgramadaDe(f) : '',
@@ -7012,8 +7015,8 @@ function conDiasVaciosLista(rows, hoyTxt) {
   if (!vacios.length) return lista.slice();
   var out = [], i = 0;
   lista.forEach(function (r) {
-    var d = parsearFecha(r.fecha), ms = d ? d.getTime() : Infinity;
-    while (i < vacios.length && vacios[i]._t < ms) out.push(vacios[i++]);
+    var d = parsearFecha(r.fecha);
+    if (d) { while (i < vacios.length && vacios[i]._t < d.getTime()) out.push(vacios[i++]); }
     out.push(r);
   });
   while (i < vacios.length) out.push(vacios[i++]);
