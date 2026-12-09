@@ -7546,6 +7546,21 @@ button.au-ped-r { cursor: pointer; }
   .ph-filtro { flex: 1 1 140px; height: 44px; }
   .ph-filtro select { height: 42px; flex: 1; min-width: 0; }
 }
+/* Lista ≥900: Estado e Inspector se filtran en el encabezado (2026-12-09,
+   decisión del usuario); arriba solo queda «Quitar filtros». El <select> va
+   transparente sobre la celda; el texto visible dice el filtro puesto. */
+@media (min-width: 900px) {
+  .ph-filtros-lista .ph-filtro { display: none; }
+}
+.ph-tabla th.ph-th-f { cursor: pointer; padding-right: 26px; }
+.ph-th-f-t { display: block; overflow: hidden; text-overflow: ellipsis; }
+.ph-th-f-t b { font-weight: 700; color: var(--ink); }
+.ph-tabla th.ph-th-f::after { content: ''; position: absolute; right: 10px; top: 50%; width: 7px; height: 7px; margin-top: -6px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); pointer-events: none; }
+.ph-th-f select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; font: inherit; }
+.ph-tabla th.ph-th-f:hover { color: var(--ink); background: var(--surface-2); }
+.ph-tabla th.ph-th-f.on { color: var(--ink); background: var(--valla-bg); }
+.ph-tabla th.ph-th-f:focus-within { outline: 3px solid var(--valla); outline-offset: -3px; }
 /* Agenda de visitas · días bloqueados (2026-12-09, decisiones del usuario).
    Rayado gris = no se agenda; la etiqueta dice el motivo y abre el detalle.
    Sin color de estado: el bloqueo no es un estado de la visita. */

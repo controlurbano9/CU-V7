@@ -2580,7 +2580,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         <table className="ph-tabla ph-ed ph-lista">
           <colgroup><col className="pl-fecha" /><col className="pl-hora" /><col className="pl-caso" /><col className="pl-dir" />
             <col className="pl-prio" /><col className="pl-est" /><col className="pl-ins" /></colgroup>
-          <thead><tr><th>Fecha</th><th>Hora</th><th>Caso</th><th>Dirección</th><th>Prioridad</th><th>Estado</th><th>Inspector</th></tr></thead>
+          {/* Estado e Inspector se filtran en su propio encabezado, como en
+              Excel (2026-12-09, decisión del usuario). */}
+          <thead><tr><th>Fecha</th><th>Hora</th><th>Caso</th><th>Dirección</th><th>Prioridad</th>
+            {thFiltroAg('estado')}{thFiltroAg('inspector')}</tr></thead>
           <tbody>{rows.map(function (r, i) {
             const out = [];
             const mes = _prMesAnio(r.fecha);
@@ -2786,20 +2789,47 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     });
     return out;
   })();
+  // [valor, opción del menú, texto corto del encabezado]
+  const estadosFiltroAg = [['asignada', 'Asignadas y programadas', 'Asignadas'], ['iniciada', 'Iniciadas', 'Iniciadas'],
+    ['completada', 'Completadas', 'Completadas'], ['inspeccion', 'Inspecciones al lugar', 'Inspecciones']];
+  const opcionesFiltroAg = function (campo) {
+    return campo === 'estado'
+      ? estadosFiltroAg.map(function (o) { return <option key={o[0]} value={o[0]}>{o[1]}</option>; })
+      : insFiltro.map(function (n) { return <option key={n} value={n}>{nombreCorto(n)}</option>; });
+  };
+  const cambiarFiltroAg = function (campo) {
+    return function (e) { const c = {}; c[campo] = e.target.value; setFiltroAg(c); };
+  };
+  // Encabezado de la Lista que es también el filtro: el <select> va
+  // transparente sobre toda la celda (teclado y lector de pantalla intactos).
+  function thFiltroAg(campo) {
+    const v = filtroAg[campo];
+    const titulo = campo === 'estado' ? 'Estado' : 'Inspector';
+    const corto = !v ? '' : campo === 'estado'
+      ? ((estadosFiltroAg.find(function (o) { return o[0] === v; }) || [])[2] || v) : nombreCorto(v);
+    return (
+      <th className={'ph-th-f' + (v ? ' on' : '')}>
+        <span className="ph-th-f-t">{titulo}{v && <b>: {corto}</b>}</span>
+        <select value={v} onChange={cambiarFiltroAg(campo)} aria-label={'Filtrar por ' + titulo.toLowerCase()}>
+          <option value="">{campo === 'estado' ? 'Todos los estados' : 'Todos los inspectores'}</option>
+          {opcionesFiltroAg(campo)}
+        </select>
+      </th>
+    );
+  }
+  // En la Lista (≥900) las cajas se ocultan por CSS: el filtro está en el
+  // encabezado. Semana, Mes y el celular no tienen columnas y las conservan.
   const filtrosAg = (
-    <div className="ph-filtros" role="group" aria-label="Filtrar">
+    <div className={'ph-filtros' + (modo === 'tabla' ? ' ph-filtros-lista' : '')} role="group" aria-label="Filtrar">
       <label className={'ph-filtro' + (filtroAg.estado ? ' on' : '')}><span>Estado</span>
-        <select value={filtroAg.estado} onChange={function (e) { setFiltroAg({ estado: e.target.value }); }}>
+        <select value={filtroAg.estado} onChange={cambiarFiltroAg('estado')}>
           <option value="">Todos</option>
-          <option value="asignada">Asignadas y programadas</option>
-          <option value="iniciada">Iniciadas</option>
-          <option value="completada">Completadas</option>
-          <option value="inspeccion">Inspecciones al lugar</option>
+          {opcionesFiltroAg('estado')}
         </select></label>
       <label className={'ph-filtro' + (filtroAg.inspector ? ' on' : '')}><span>Inspector</span>
-        <select value={filtroAg.inspector} onChange={function (e) { setFiltroAg({ inspector: e.target.value }); }}>
+        <select value={filtroAg.inspector} onChange={cambiarFiltroAg('inspector')}>
           <option value="">Todos</option>
-          {insFiltro.map(function (n) { return <option key={n} value={n}>{nombreCorto(n)}</option>; })}
+          {opcionesFiltroAg('inspector')}
         </select></label>
       {conFiltro && (
         <button type="button" className="btn-texto btn-chico" onClick={function () { setFiltroAg({ estado: '', inspector: '' }); }}>Quitar filtros</button>
