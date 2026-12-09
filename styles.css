@@ -3092,14 +3092,15 @@ button.sv-col-head {
 
 /* Ficha ancha (≥820 px de contenedor): la cabecera, el caso y la lectura a la
    izquierda; el panel de propiedades a la derecha desde arriba (a la altura
-   de la dirección), el carril a todo el alto. Si cabe en lo visible, su
-   contenido se queda fijo al bajar (.fv-lado-fijo, lo decide ficha-visita.jsx). Entre
+   de la dirección), el carril a todo el alto. Su contenido se queda fijo al
+   bajar (.fv-lado-fijo, lo decide ficha-visita.jsx): arriba si cabe; si no,
+   con su final a la vista (--fv-lado-top negativo). Entre
    columnas no hay gap: la separación la dan los rellenos (20 + 20 px) y el
    filete del carril. */
 @container (min-width: 820px) {
   .fv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 36%); align-items: stretch; }
   .fv-prin, .fv-datos, .fv-lado, .fv-lado-in { display: block; min-width: 0; }
-  .fv-lado-fijo .fv-lado-in { position: sticky; top: 0; }
+  .fv-lado-fijo .fv-lado-in { position: sticky; top: var(--fv-lado-top, 0px); }
   .fv-datos { padding: 22px var(--fv-pad) 28px; }
   .fv-datos > * { padding-left: 0; padding-right: 0; }
   .fv-datos > :first-child { padding-top: 0; }

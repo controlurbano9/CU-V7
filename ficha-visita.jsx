@@ -157,6 +157,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   const fijaRef = useRefFV(null);
   const ladoRef = useRefFV(null);
   const [ladoFijo, setLadoFijo] = useStateFV(false);
+  const [ladoTop, setLadoTop] = useStateFV(0);
   // La visita se está abriendo (irContinuar, app.jsx): el botón lo dice.
   const abriendoIdx = useAbriendoVisita();
   const abriendo = !!f && abriendoIdx === f._idx;
@@ -215,10 +216,11 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
     return () => scroller.removeEventListener('scroll', alScroll);
   }, []);
 
-  // Panel derecho fijo al bajar, solo si cabe entero en lo visible (menos la
-  // gestión del pie, que tapa el final). Si no cabe, baja con el resto: fijo,
-  // lo de abajo quedaría oculto hasta el final de la ficha. Angosto (el aside
-  // va con display: contents): nunca.
+  // Panel derecho fijo al bajar (en ancho; angosto el aside va con display:
+  // contents). Si cabe entero en lo visible (menos la gestión del pie, que
+  // tapa el final), se queda arriba. Si no cabe, baja con el resto hasta que
+  // asoma su final y ahí se queda (top negativo): antes subía entero y dejaba
+  // el carril vacío al llegar abajo (2026-12-09).
   useEffectFV(() => {
     const raiz = raizRef.current, lado = ladoRef.current;
     if (!raiz || !lado || typeof ResizeObserver === 'undefined') return;
@@ -229,7 +231,8 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
       const ancho = !!aside && getComputedStyle(aside).display !== 'contents';
       const pie = raiz.querySelector('.fv-gestion-pie');
       const libre = scroller.clientHeight - (pie ? pie.offsetHeight : 0);
-      setLadoFijo(ancho && lado.offsetHeight <= libre);
+      setLadoFijo(ancho);
+      setLadoTop(Math.min(0, Math.round(libre - lado.offsetHeight)));
     };
     medir();
     const ro = new ResizeObserver(medir);
@@ -440,7 +443,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
         <aside className="fv-lado" aria-label="Propiedades de la visita">
           {/* El envoltorio es el que se queda fijo al bajar cuando cabe; el
               fondo gris del aside sigue llegando hasta abajo. */}
-          <div className="fv-lado-in" ref={ladoRef}>
+          <div className="fv-lado-in" ref={ladoRef} style={ladoFijo ? { '--fv-lado-top': ladoTop + 'px' } : undefined}>
           {/* Para cerrar (iniciada) · Documentos (completada / cerrada con
               documentos): lo que el inspector necesita en 5 s. */}
           {cierre && (
