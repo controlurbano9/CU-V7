@@ -1,3 +1,18 @@
 {
-  "buildPath": "code"
+  "buildPath": "code",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-10T20:01:14.725Z",
+        "reason": "El único barrido es el esqueleto de carga aprobado (DESIGN.md, Esperas); se detiene con movimiento reducido"
+      }
+    ]
+  }
 }

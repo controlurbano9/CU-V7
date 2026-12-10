@@ -977,15 +977,6 @@ textarea.input-campo { resize: vertical; min-height: 80px; line-height: 1.5; }
   position: relative;
   overflow: hidden;
 }
-.stat-box-v2::before {
-  content: '';
-  position: absolute; left: 0; top: 0; bottom: 0;
-  width: 3px;
-  background: var(--ink-4);
-  border-radius: 0 2px 2px 0;
-}
-.stat-box-v2.acento::before { background: var(--brand); }
-.stat-box-v2.verde::before  { background: var(--green); }
 .stat-num-v2 {
   font-family: var(--font-serif);
   font-size: var(--fs-display); font-weight: 700;
@@ -2022,11 +2013,6 @@ button.fg-celda { width: 100%; padding: 0; appearance: none; cursor: pointer; }
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--red);
   flex-shrink: 0;
-  animation: offline-pulse 2s ease-in-out infinite;
-}
-@keyframes offline-pulse {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: .4; }
 }
 .offline-banner .offline-reconn {
   font-size: var(--fs-1); font-weight: 400;
@@ -6503,7 +6489,7 @@ button.au-cel { cursor: pointer; }
 .au-cel .s { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .au-cel.libre { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
 .au-cel.libre .e { color: var(--green-ink); }
-.au-cel.reservado { background: var(--info-bg); box-shadow: inset 3px 0 0 var(--info); }
+.au-cel.reservado { background: var(--info-bg); }
 .au-cel.bloqueado { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, var(--surface-3) 6px 8px); color: var(--ink-3); }
 .au-cel.bloqueado .e { color: var(--ink-2); }
 .au-cel.por_apartar { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--amber); }
