@@ -7053,8 +7053,11 @@ button.au-ped-r { cursor: pointer; }
 .ph-busca-est { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .ph-busca-est small { font-size: 12px; color: var(--ink-3); }
 @media (max-width: 899px) { .ph-busca-i { grid-template-columns: 1fr; } }
-.ph-pedir-caso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+/* Pedir cita para un caso buscado: bajo el «Ninguna audiencia con…» del
+   vacío de la tabla de Audiencias (2026-12-10, decisión del usuario). */
+.ph-pedir-caso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
 .ph-pedir-caso .btn-neutro small { font-weight: 400; color: var(--ink-3); }
+.ph-vacio-pedir p { margin: 0; }
 @media (max-width: 899px), (pointer: coarse) { .ph-pedir-caso .btn-neutro { min-height: 44px; } }
 
 /* Programación: «Todas» y la cita al lado de la tabla (2026-12-02) */

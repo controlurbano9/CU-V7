@@ -6822,13 +6822,23 @@ function bloqueoEdicionHoja(f, rol) {
 //   → { f, accion: 'agendar' | 'mover' | '', motivo }
 //   'agendar': sin día (pendiente o inspección decretada sin programar);
 //   'mover': ya tiene día (asignada o inspección programada sin iniciar);
-//   '': no se puede desde la Agenda, con el motivo de bloqueoEdicionHoja.
+//   '': no se puede desde la Agenda, con el motivo: el de bloqueoEdicionHoja o
+//   el de inspeccionDelCaso en una decretada sin programar (el caso no está en
+//   condiciones de montar la inspección). En pantalla, `movible(f)` sigue
+//   siendo la puerta final: este motivo es lo que se enseña cuando tampoco se
+//   puede.
 function accionAgendarCaso(caso, rol) {
   var visitas = (caso && caso.visitas) || [];
   for (var i = 0; i < visitas.length; i++) {
     var f = visitas[i];
     if (bloqueoEdicionHoja(f, rol)) continue;
     var decretada = !esInspeccionLugar(f) && !!String(f['INSPECCION_DECRETADA'] || '').trim();
+    // Decretada sin programar: el caso tiene que poder montar la inspección
+    // (inspeccionDelCaso); si hay una visita iniciada, no se agenda.
+    if (decretada) {
+      var pl = inspeccionDelCaso(visitas, rol);
+      if (pl && pl.puede === false) return { f: f, accion: '', motivo: pl.motivo || bloqueoEdicionHoja(f, rol) };
+    }
     var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
     var asignada = !decretada && (e === 'ASIGNADO' || e === 'ASIGNADA');
     return { f: f, accion: asignada ? 'mover' : 'agendar', motivo: '' };

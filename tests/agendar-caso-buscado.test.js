@@ -58,6 +58,19 @@ test('dos visitas: actúa sobre la que se puede tocar (la más nueva primero)', 
   assert.equal(a.f._idx, 11);
 });
 
+test('inspección decretada con otra visita iniciada: sin acción y con el motivo', function () {
+  // Regla 3 de inspeccionDelCaso: la visita iniciada manda; la decretada de la
+  // completada no se agenda hasta completar aquella.
+  const v1 = fila(10, { 'ESTADO VISITA': 'COMPLETADO', 'INSPECCION_DECRETADA': '05/12/2026 · VICTOR' });
+  const v2 = fila(11, { 'N VISITA': '2', 'ESTADO VISITA': 'INICIADO' });
+  const c = buscarCasos([v1, v2], '20241010101').casos[0];
+  const a = accionAgendarCaso(c, 'ADMIN');
+  assert.equal(a.accion, '');
+  assert.equal(a.f._idx, 10);
+  assert.match(a.motivo, /iniciada/);
+  assert.ok(a.motivo.length > 0);
+});
+
 test('sin caso: sin acción ni error', function () {
   assert.deepEqual(accionAgendarCaso(null, 'ADMIN'), { f: null, accion: '', motivo: '' });
 });

@@ -837,8 +837,10 @@ function AppV6() {
   }
 
   const enFormulario = pantalla === 'nueva-visita';
-  // El supervisor no pide citas (como hoy en Audiencias): su «+» es solo Nueva visita.
-  const puedePedirCita = !radicador && (!veTodas || esAdmin);
+  // «Pedir cita» es entrada global para todos menos el radicador
+  // (2026-12-10, decisión del usuario): la barra lateral y el «+» también
+  // para el supervisor, que ya reservaba desde una cita.
+  const puedePedirCita = !radicador;
   const iniciales = titleCaseNombre(usuario.usuario).split(/\s+/).filter(Boolean)
     .slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || '?';
   function abrirMas() {
@@ -996,8 +998,8 @@ function AppV6() {
 
         {/* ── FAB «+»: solo sin barra lateral. Abre Nueva visita / Pedir cita
             (decisión 4: el oficio en campo pide la cita solo con el N° de
-            orden, sin abrir el formulario). Al supervisor lo lleva directo a
-            Nueva visita: no pide citas. En la Agenda no sale: pisaba el botón
+            orden, sin abrir el formulario). Lo ven admin, supervisor e
+            inspector; el radicador no. En la Agenda no sale: pisaba el botón
             «Asignar» de su barra fija (2026-10-30, decisión del usuario). ── */}
         {!isDesktop && !enFormulario && pantalla !== 'agenda' && menuMas && (<>
           <div className="cab-velo" onClick={() => setMenuMas(false)}></div>
