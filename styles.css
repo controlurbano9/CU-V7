@@ -7642,3 +7642,47 @@ button.au-ped-r { cursor: pointer; }
 @media (max-width: 899px), (pointer: coarse) {
   .au-cita-acc > *, .au-cpie .au-cita-liberar { min-height: var(--tap); }
 }
+
+/* ── Tabla de Audiencias angosta (2026-12-10): con la cita abierta al lado
+   (panel de 380 px) o en ventanas de 1200-1366, las columnas de ancho fijo
+   se comían «Observaciones» («E s c r i b i r» letra por letra). La tabla es
+   su propio contenedor y, según el ancho que le queda, suelta primero lo que
+   el panel ya muestra: Quejoso, luego Accionado y, muy angosta, Dirección
+   (el caso sigue en su columna). Observaciones conserva siempre su ancho. */
+@media (min-width: 900px) {
+  .ph-hoja:has(> .ph-tabla.ph-aud) { container: ph-aud / inline-size; }
+  .ph-tabla.ph-aud .pa-c-fecha { width: 132px; }
+  .ph-tabla.ph-aud .pa-c-hora { width: 98px; }
+  .ph-tabla.ph-aud td.pa-hora { white-space: nowrap; }
+  .ph-tabla.ph-aud .pa-c-caso { width: 170px; }
+  .ph-tabla.ph-aud .pa-c-sus { width: 13%; }
+  .ph-tabla.ph-aud .pa-c-quejoso { width: 14%; }
+  .ph-tabla.ph-aud .pa-c-acc { width: 14%; }
+  .ph-tabla.ph-aud .pa-c-dir { width: 15%; }
+}
+@container ph-aud (max-width: 1179px) {
+  .ph-tabla.ph-aud .pa-c-quejoso { display: none; }
+  .ph-tabla.ph-aud .pa-quejoso { display: none; }
+  .ph-tabla.ph-aud .pa-c-fecha { width: 116px; }
+  .ph-tabla.ph-aud .pa-c-hora { width: 94px; }
+  .ph-tabla.ph-aud .pa-c-caso { width: 150px; }
+  .ph-tabla.ph-aud .pa-c-sus { width: 14%; }
+  .ph-tabla.ph-aud .pa-c-acc { width: 16%; }
+  .ph-tabla.ph-aud .pa-c-dir { width: 18%; }
+}
+@container ph-aud (max-width: 899px) {
+  .ph-tabla.ph-aud .pa-c-acc { display: none; }
+  .ph-tabla.ph-aud .pa-acc { display: none; }
+  .ph-tabla.ph-aud .pa-c-fecha { width: 112px; }
+  .ph-tabla.ph-aud .pa-c-hora { width: 92px; }
+  .ph-tabla.ph-aud .pa-c-sus { width: 17%; }
+  .ph-tabla.ph-aud .pa-c-dir { width: 22%; }
+}
+@container ph-aud (max-width: 699px) {
+  .ph-tabla.ph-aud .pa-c-dir { display: none; }
+  .ph-tabla.ph-aud .pa-dir { display: none; }
+  .ph-tabla.ph-aud .pa-c-fecha { width: 98px; }
+  .ph-tabla.ph-aud .pa-c-hora { width: 88px; }
+  .ph-tabla.ph-aud .pa-c-caso { width: 124px; }
+  .ph-tabla.ph-aud .pa-c-sus { width: 20%; }
+}

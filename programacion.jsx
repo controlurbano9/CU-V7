@@ -290,7 +290,7 @@ function TablaHojaAU({ rows, filas, onAbrir, puedeAbrir, vacio, hoyTxt, porDias,
           <col className="pa-c-acc" /><col className="pa-c-caso" /><col className="pa-c-dir" /><col className="pa-c-obs" />
         </colgroup>
         <thead><tr>
-          {!sinFecha && <th>Fecha</th>}<th>Hora</th><th>Sustanciador</th><th>Quejoso</th><th>Accionado</th><th>Caso</th><th>Dirección</th><th>Observaciones</th>
+          {!sinFecha && <th>Fecha</th>}<th>Hora</th><th>Sustanciador</th><th className="pa-quejoso">Quejoso</th><th className="pa-acc">Accionado</th><th>Caso</th><th className="pa-dir">Dirección</th><th>Observaciones</th>
         </tr></thead>
         <tbody>
           {rows.map(function (r, i) {
