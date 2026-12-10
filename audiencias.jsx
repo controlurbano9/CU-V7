@@ -166,6 +166,40 @@ function ChipAU({ on, onClick, children }) {
 function _auSust(nombre) { return nombre ? 'Sust.\u00a0' + titleCaseNombre(nombre) : 'sin sustanciador'; }
 function _auInsp(nombre) { return nombre ? 'Insp.\u00a0' + titleCaseNombre(nombre) : ''; }
 
+// ── El caso arriba de cada hoja (2026-12-10) ───────────────────
+// La dirección manda; debajo, en gris, el expediente (o «Sin expediente»),
+// el radicado, la fecha de radicación y el barrio. `children`: un renglón
+// más (el citado, la visita anterior).
+function FichaCasoAU({ caso, children }) {
+  const k = caso || {};
+  const exp = k.expediente && k.expediente !== 'NUEVO' ? k.expediente : '';
+  const id = k.radicado || (k.ordenPolicia ? 'Orden ' + k.ordenPolicia : '');
+  const resto = [k.direccion ? id : '', k.fechaRad ? 'rad. ' + k.fechaRad : '',
+    k.barrio ? titleCaseNombre(k.barrio) : ''].filter(Boolean).join(' · ');
+  return (
+    <div className="au-ficha">
+      <b>{k.direccion || id || 'Caso sin datos'}</b>
+      <span>{exp ? <span className="exp-tag">Exp. {exp}</span> : 'Sin expediente'}{resto ? ' · ' + resto : ''}</span>
+      {children}
+    </div>
+  );
+}
+
+// El caso con lo que falte tomado de su visita más reciente.
+function _auCasoConVisita(base, f) {
+  const v = f ? casoDeVisitaAudiencias(f) : {};
+  const b = base || {};
+  const d = f ? parsearFecha(f['FECHA RADICADO'] || '') : null;
+  return {
+    radicado: b.radicado || v.radicado || '',
+    ordenPolicia: b.ordenPolicia || v.ordenPolicia || '',
+    direccion: b.direccion || v.direccion || '',
+    barrio: b.barrio || v.barrio || '',
+    expediente: (b.expediente && b.expediente !== 'NUEVO' ? b.expediente : '') || v.expediente || '',
+    fechaRad: d ? formatearFecha(d) : ''
+  };
+}
+
 // ── Hoja «Pedir cita» ──────────────────────────────────────────
 // Caso (agenda de hoy del inspector o escrito) y uno de los 5 cupos más
 // próximos; sin señal, sus cupos apartados. Al reservar, la fecha, la hora y
@@ -213,6 +247,29 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     ? (normOrdenAudiencias(texto) ? { radicado: '', ordenPolicia: texto.trim() } : { radicado: texto.trim(), ordenPolicia: '' })
     : null;
   const casoFinal = caso || casoEscrito;
+  // Pedida desde un caso (la cita, la ficha, la visita, «Pedir cita para…»):
+  // el caso queda fijo, sin la agenda de hoy ni «Otro caso» (2026-12-10,
+  // decisión del usuario). Dirección y barrio salen de su visita.
+  const fijo = !!casoInicial;
+  const casoVer = useMemoAU(function () {
+    if (!fijo) return null;
+    const rad = claveRadicado(casoInicial.radicado || '');
+    const ord = normOrdenAudiencias(casoInicial.ordenPolicia || '');
+    let f = null;
+    filas.forEach(function (x) {
+      if (rad ? claveRadicado(x['RADICADO'] || '') === rad : ord && normOrdenAudiencias(ordenPoliciaDe(x)) === ord) f = x;
+    });
+    return _auCasoConVisita(casoInicial, f);
+  }, [filas, casoInicial]);
+  // Los cupos por día: el día una vez, cada cupo con su hora y sustanciador.
+  const cuposPorDia = useMemoAU(function () {
+    const g = [];
+    (cupos || []).forEach(function (c) {
+      const u = g[g.length - 1];
+      if (u && u.fecha === c.fecha) u.cupos.push(c); else g.push({ fecha: c.fecha, cupos: [c] });
+    });
+    return g;
+  }, [cupos]);
   // «Programar nueva audiencia» (2026-12-03) sale de la audiencia de hoy: esa
   // (o una pasada) no la impide; solo una cita de mañana en adelante (para
   // moverla está «Reprogramar»).
@@ -252,14 +309,15 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
           <p className="f">{_auMayus(_auFechaLarga(hecha.cupo.fecha))}</p>
           <p className="h">{horaBonitaAudiencias(hecha.cupo.hora)}</p>
           {hecha.cupo.sustanciador && <p className="s">Ante <b>{titleCaseNombre(hecha.cupo.sustanciador)}</b></p>}
-          <p className="caso">{hecha.caso.radicado ? 'Rad. ' + hecha.caso.radicado : 'Orden ' + hecha.caso.ordenPolicia}</p>
           {hecha.encolado && <p className="nota">Es tu cupo apartado: puedes entregarla.</p>}
         </div>
+        <FichaCasoAU caso={fijo ? casoVer : hecha.caso} />
         <div className="au-pbotones">
-          <button type="button" className="btn-neutro" onClick={otra}>Pedir otra</button>
+          {!fijo && <button type="button" className="btn-neutro" onClick={otra}>Pedir otra</button>}
           <button type="button" className="btn-principal" onClick={onCerrar}>Listo</button>
         </div>
       </>) : (<>
+        {fijo ? <FichaCasoAU caso={casoVer} /> : (
         <fieldset className="au-pgrupo">
           <legend>Caso</legend>
           {agendaHoy.map(function (c) {
@@ -271,13 +329,14 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
                 onClick={function () { setCaso(on ? null : c); setTexto(''); }}>
                 <span className="t">{c.direccion || etiquetaCaso(c)}
                   <small>{c.expediente ? <span className="exp-tag">Exp. {c.expediente}</span> : etiquetaCaso(c)}
-                    {[c.barrio, cita ? 'cita ' + _auDiaCorto(cita.fecha) : ''].filter(Boolean).map(function (x) { return ' · ' + x; }).join('')}</small>
+                    {[titleCaseNombre(c.barrio || ''), cita ? 'cita ' + _auDiaCorto(cita.fecha) : ''].filter(Boolean).map(function (x) { return ' · ' + x; }).join('')}</small>
                 </span>
               </button>
             );
           })}
-          <label className="au-potro">Otro caso
-            <input type="text" value={texto} autoComplete="off" placeholder="Radicado o N° de orden"
+          {/* Sin agenda de hoy la casilla es el caso: sin el rótulo «Otro caso». */}
+          <label className="au-potro">{agendaHoy.length ? 'Otro caso' : null}
+            <input type="text" value={texto} autoComplete="off" placeholder="Radicado o N° de orden" aria-label="Radicado o N° de orden"
               onChange={function (e) { setTexto(e.target.value); setCaso(null); }} />
           </label>
           {!caso && sugerencias.length > 0 && (
@@ -291,9 +350,10 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
           )}
           {noEnBase && <p className="au-sindoc">No está en la base</p>}
         </fieldset>
+        )}
 
         <div className="au-pgrupo">
-          <b className="au-pleg">Fecha</b>
+          <b className="au-pleg">Cupo</b>
           {sinSenal && <p className="au-aviso-linea">Sin señal · tus cupos apartados</p>}
           {yaTiene ? (
             <p className="au-aviso-linea">Ya tiene cita: {_auDiaCorto(yaTiene.fecha)} · {horaBonitaAudiencias(yaTiene.hora)} · {titleCaseNombre(yaTiene.sustanciador)}</p>
@@ -301,14 +361,21 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
             <div aria-busy="true"><Esqueleto tipo="renglon" n={3} /></div>
           ) : !cupos.length ? (
             <p className="au-vacio-hoy">{sinSenal ? 'Sin señal y sin cupos apartados' : 'Sin cupos libres'}</p>
-          ) : cupos.map(function (c) {
-            const on = elegido && elegido.idCupo === c.idCupo;
+          ) : cuposPorDia.map(function (g) {
             return (
-              <label className={'au-pcupo' + (on ? ' on' : '')} key={c.idCupo}>
-                <input type="radio" name="au-pcupo" checked={!!on} onChange={function () { setElegido(c); }} />
-                <span className="t">{_auDiaCorto(c.fecha)}/{(parsearFecha(c.fecha) || hoyD).getFullYear()} · {horaBonitaAudiencias(c.hora)}
-                  <span className="sus"> · {titleCaseNombre(c.sustanciador)}</span></span>
-              </label>
+              <div className="au-pdia" key={g.fecha}>
+                <p className="au-pdia-t">{_auMayus(_auFechaLarga(g.fecha))}</p>
+                {g.cupos.map(function (c) {
+                  const on = elegido && elegido.idCupo === c.idCupo;
+                  return (
+                    <label className={'au-pcupo' + (on ? ' on' : '')} key={c.idCupo}>
+                      <input type="radio" name="au-pcupo" checked={!!on} onChange={function () { setElegido(c); }} />
+                      <span className="t"><b className="hr">{horaBonitaAudiencias(c.hora)}</b>
+                        <span className="sus">{titleCaseNombre(c.sustanciador)}</span></span>
+                    </label>
+                  );
+                })}
+              </div>
             );
           })}
         </div>
@@ -450,9 +517,9 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
   };
   // Una hora que deja de estar libre al cambiar día o inspector se suelta.
   useEffectAU(function () { if (hora && ocupadas[horaAudienciasMin(hora)]) setHora(''); }, [fecha, inspector]);
-  const caso = casoDeVisitaAudiencias(fila);
-  // El radicado (el expediente va en su propio renglón); sin radicado, lo de la cita.
-  const casoTxt = caso.radicado || (cita ? _auCaso(cita) : '');
+  // El caso arriba de la hoja, con el expediente que se está escribiendo.
+  const casoFicha = Object.assign(_auCasoConVisita(cita ? { radicado: cita.radicado, ordenPolicia: cita.ordenPolicia } : null, fila),
+    { expediente: expediente.trim() });
   const completo = !!(fecha && inspector && hora);
 
   async function confirmar() {
@@ -484,19 +551,16 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
           <p className="h">{horaLargaInspeccion(hecho.hora)}</p>
           <p className="s">Inspector <b>{titleCaseNombre(hecho.inspector)}</b></p>
         </div>
-        <dl className="au-cita-datos">
-          <dt>Caso</dt><dd>{casoTxt}</dd>
-          {expediente && <><dt>Expediente</dt><dd>{expediente}</dd></>}
-          {caso.direccion && <><dt>Dirección</dt><dd>{caso.direccion}</dd></>}
-        </dl>
+        <FichaCasoAU caso={casoFicha} />
         <button type="button" className="btn-principal au-preservar" onClick={onCerrar}>Listo</button>
       </HojaAU>
     );
   }
   return (
     <HojaAU titulo={soloProgramar ? 'Programar inspección al lugar' : 'Decretar inspección al lugar'} clase="au-pedir au-decretar" onCerrar={onCerrar}>
-      <p className="au-cl-info">{casoTxt}{caso.direccion ? ' · ' + caso.direccion : ''}
-        {plan.inspector && plan.fijo && <><br /><span className="au-sindoc">Visita anterior: {titleCaseNombre(plan.inspector)}</span></>}</p>
+      <FichaCasoAU caso={casoFicha}>
+        {plan.inspector && plan.fijo && <span>Visita anterior: {titleCaseNombre(plan.inspector)}</span>}
+      </FichaCasoAU>
       {!plan.puede ? (
         <>
           <p className="au-perror">{plan.motivo || 'Este caso no deja programar la inspección todavía.'}</p>
@@ -527,7 +591,6 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
                 })}
               </div>
             )}
-            <p className="au-sindoc">Primero los días de su zona, con 3 días hábiles para citar a las partes.</p>
           </div>
           <div className="au-pgrupo">
             <b className="au-pleg">Inspector</b>
@@ -551,7 +614,6 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
                 );
               })}
             </div>
-            {!(fecha && inspector) && <p className="au-sindoc">Con el día y el inspector se apagan las horas que ya tiene.</p>}
           </div>
           <div className="au-cl-campo">
             <label htmlFor="au-dec-exp">Expediente</label>
@@ -599,53 +661,55 @@ function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLib
     orden: (fila && fila['LINK_ORDEN_POLICIA']) || ''
   };
   const Marco = comoPanel ? PanelCitaAU : HojaAU;
+  const casoC = _auCasoConVisita({ radicado: c.radicado, ordenPolicia: c.ordenPolicia, direccion: c.direccion,
+    expediente: c.expediente }, fila);
+  const hayDocs = docs.pqr || docs.acta || docs.informe || docs.orden || !c.sinVisita;
+  const prog = onDecretar && !c.sinVisita && inspeccion && inspeccion.programada;
   return (
     <Marco titulo="Cita" clase="au-cita" onCerrar={onCerrar}>
-      <div className={'au-pconf ' + (pasada ? 'pasada' : 'ok')}>
-        <p className="est">{pasada ? 'Audiencia pasada' : '✓ Cita confirmada'}</p>
+      {/* Sin «Cita confirmada»: una cita que existe ya está confirmada. */}
+      <div className={'au-pconf' + (pasada ? ' pasada' : '')}>
+        {pasada && <p className="est">Ya pasó</p>}
         <p className="f">{_auMayus(_auFechaLarga(c.fecha))}</p>
         <p className="h">{horaBonitaAudiencias(c.hora)}</p>
-        {c.sustanciador && <p className="s">Audiencia ante <b>{titleCaseNombre(c.sustanciador)}</b></p>}
+        {c.sustanciador && <p className="s">Ante <b>{titleCaseNombre(c.sustanciador)}</b></p>}
       </div>
-      <dl className="au-cita-datos">
-        <dt>Caso</dt><dd>{(function () {
-          const k = casoHoja(fila, c);
-          return k.arriba ? [k.etiqueta, k.fecha ? 'rad. ' + k.fecha : ''].filter(Boolean).join(' · ') : _auCaso(c);
-        })()}</dd>
-        {c.citado && <><dt>Citado</dt><dd>{c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</dd></>}
-        {c.direccion && <><dt>Dirección</dt><dd>{c.direccion}</dd></>}
-        {c.manual ? <><dt>Cita</dt><dd>Anotada en la visita</dd></>
-          : <><dt>Pedida por</dt><dd>{titleCaseNombre(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</dd></>}
-        {c.nota && <><dt>Nota</dt><dd>{c.nota}</dd></>}
-      </dl>
-      <div className="au-cita-acc">
-        {docs.pqr && typeof abrirPqr === 'function' && <button type="button" className="btn-neutro" onClick={function () { abrirPqr(docs.pqr); }}>PQR</button>}
-        {docs.acta && <a className="btn-neutro" href={docs.acta} target="_blank" rel="noopener">Acta</a>}
-        {docs.informe && <a className="btn-neutro" href={docs.informe} target="_blank" rel="noopener">Informe</a>}
-        {docs.orden && <a className="btn-neutro" href={docs.orden} target="_blank" rel="noopener">Orden</a>}
-        {!c.sinVisita && <button type="button" className="btn-neutro" onClick={onVerVisita}>Ver visita</button>}
+      <FichaCasoAU caso={casoC}>
+        {c.citado && <span className="au-ficha-cit">Citado: {c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}
+      </FichaCasoAU>
+      {c.nota && <p className="au-cnota">{c.nota}</p>}
+      {hayDocs && (
+        <div className="au-cita-acc" aria-label="Documentos del caso">
+          {docs.pqr && typeof abrirPqr === 'function' && <button type="button" className="btn-neutro" onClick={function () { abrirPqr(docs.pqr); }}>PQR</button>}
+          {docs.acta && <a className="btn-neutro" href={docs.acta} target="_blank" rel="noopener">Acta</a>}
+          {docs.informe && <a className="btn-neutro" href={docs.informe} target="_blank" rel="noopener">Informe</a>}
+          {docs.orden && <a className="btn-neutro" href={docs.orden} target="_blank" rel="noopener">Orden</a>}
+          {!c.sinVisita && <button type="button" className="btn-neutro" onClick={onVerVisita}>Ver visita</button>}
+        </div>
+      )}
+      {prog && <p className="au-decreto ok">{_auInspTxt(inspeccion.programada)}</p>}
+      <div className="au-cacc">
+        {/* Otra audiencia para el mismo caso (2026-12-03, admin y supervisores). */}
+        {onNuevaAudiencia && (c.radicado || c.ordenPolicia) && (
+          <button type="button" className="btn-neutro" onClick={function () { onNuevaAudiencia(c); }}>Programar nueva audiencia</button>
+        )}
+        {onDecretar && !c.sinVisita && !prog && (
+          <button type="button" className="btn-neutro" disabled={decreto === 'enviando'} onClick={decretar}>
+            {decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección decretada' : 'Decretar inspección al lugar'}
+          </button>
+        )}
+        {esAdmin && !pasada && !c.manual && (
+          <button type="button" className="btn-neutro" disabled={ocupado}
+            onClick={function () { setReprogramando(true); }}>Reprogramar</button>
+        )}
       </div>
-      {!c.sinVisita && (!docs.acta && !docs.informe) && <p className="au-sindoc">Falta el acta o el informe.</p>}
-      {onDecretar && !c.sinVisita && (
-        inspeccion && inspeccion.programada
-          ? <p className="au-decreto ok">{_auInspTxt(inspeccion.programada)}</p>
-          : <>
-              {inspeccion && inspeccion.decretada && <p className="au-decreto">Inspección decretada, sin programar</p>}
-              <button type="button" className="btn-neutro au-decreto-btn" disabled={decreto === 'enviando'} onClick={decretar}>
-                {decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección' : 'Decretar inspección al lugar'}
-              </button>
-              {decreto && decreto !== 'enviando' && <p className="au-decreto error" role="alert">{decreto}</p>}
-            </>
+      {decreto && decreto !== 'enviando' && <p className="au-decreto error" role="alert">{decreto}</p>}
+      {(!c.manual || (esAdmin && !pasada)) && (
+        <div className="au-cpie">
+          {!c.manual && <span>Pedida por {titleCaseNombre(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</span>}
+          {esAdmin && !pasada && !c.manual && <button type="button" className="au-cita-liberar" disabled={ocupado} onClick={onLiberar}>Liberar cita</button>}
+        </div>
       )}
-      {/* Otra audiencia para el mismo caso (2026-12-03, admin y supervisores). */}
-      {onNuevaAudiencia && (c.radicado || c.ordenPolicia) && (
-        <button type="button" className="btn-neutro au-decreto-btn" onClick={function () { onNuevaAudiencia(c); }}>Programar nueva audiencia</button>
-      )}
-      {esAdmin && !pasada && !c.manual && (<>
-        <button type="button" className="btn-neutro au-decreto-btn" disabled={ocupado}
-          onClick={function () { setReprogramando(true); }}>Reprogramar</button>
-        <button type="button" className="au-cita-liberar" disabled={ocupado} onClick={onLiberar}>Liberar cita</button>
-      </>)}
       {reprogramando && (
         <ReprogramarHoja cita={c} onCerrar={function () { setReprogramando(false); }}
           onListo={function (r) { setReprogramando(false); onReprogramada(r); }} />
