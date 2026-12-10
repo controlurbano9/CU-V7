@@ -552,7 +552,7 @@ function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja }) {
 function HojaAudiencias(p) {
   const { usuario, esAdmin, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
     pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, onCopiarFila, onMarcarCopiadas, copiadoApartar, onCopiarApartar,
-    onConfirmarApartar, onNovedades, onNavegar, onHoja, cuposEl } = p;
+    onConfirmarApartar, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita } = p;
   const soySus = esSup && sustanciadores.some(function (s) { return s.norm === yo; });
   // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
   const filas = useMemoPR(function () { return conExpedienteDelCaso(filasProp); }, [filasProp]);
@@ -667,6 +667,11 @@ function HojaAudiencias(p) {
   completadas.forEach(function (r) { idsCompletadas[r.idCupo] = 1; });
 
   const buscando = !!q.trim();
+  // Pedir cita para un caso buscado (2026-12-10, decisión del usuario): lo
+  // escrito se busca en toda la base como en «Nueva visita» (radicado,
+  // reiterado, expediente, orden o dirección). «Pedir cita» avisa si ya tiene.
+  const casosPedir = onPedirCita && q.trim().length >= 3 && modo === 'tabla' && vista === 'agenda'
+    ? buscarCasos(filas, q.trim()).casos : [];
   // C1: «Hay cupos solo hasta el …», con la regla del riel de Audiencias
   // (quedanCupos): solo el admin y solo si quedan menos de 30 días hábiles.
   const cuposHasta = (function () {
@@ -774,6 +779,9 @@ function HojaAudiencias(p) {
         <span className="sp"></span>
         <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); }}
           placeholder="Buscar citado, radicado, expediente o dirección" aria-label="Buscar en las audiencias" />
+        {onPedirCita && (
+          <button type="button" className="btn-accion btn-chico" aria-haspopup="dialog" onClick={function () { onPedirCita(null); }}>Pedir cita</button>
+        )}
         {(esSup || esAdmin) && (
           <button type="button" className="btn-neutro btn-chico" aria-haspopup="dialog" onClick={onNovedades}>Días sin audiencias</button>
         )}
@@ -820,6 +828,22 @@ function HojaAudiencias(p) {
             {esAdmin ? 'Administrar cupos' : 'Cupos'}</button>
         )}
       </div>
+
+      {casosPedir.length > 0 && (
+        <div className="ph-pedir-caso" role="region" aria-label="Pedir cita para un caso">
+          <span className="ph-gris">Pedir cita para</span>
+          {casosPedir.slice(0, 3).map(function (c) {
+            const caso = casoDeVisitaAudiencias(c.ultima);
+            return (
+              <button type="button" key={c.clave} className="btn-neutro btn-chico" aria-haspopup="dialog"
+                title={'Pedir cita para ' + c.radicado + (caso.direccion ? ' · ' + caso.direccion : '')}
+                onClick={function () { onPedirCita(caso); }}>
+                {c.radicado}{caso.direccion ? <small> · {caso.direccion}</small> : null}</button>
+            );
+          })}
+          {casosPedir.length > 3 && <span className="ph-gris">y {casosPedir.length - 3} más: escribe el radicado completo</span>}
+        </div>
+      )}
 
       {enAgenda && (
         <TablaHojaAU rows={rowsAgenda} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir}
@@ -1371,7 +1395,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const verPend = usuario.rol === 'ADMIN' || veTodasLasVisitas(usuario.rol);
   // 'dia' sigue con soloZona (las inspecciones de la zona primero, como la
   // Agenda); 'mas' filtra todas las zonas por las comunas elegidas.
+  // Con algo escrito en el buscador se busca en todas las zonas (2026-12-10,
+  // decisión del usuario): buscar un caso es para agendarlo, sea de donde sea.
   const rowsPend = useMemoPR(function () {
+    if (q.trim()) return filasPorAgendarHoja(d0, candidatas, { soloZona: false, q: q });
     if (casosDe.modo === 'dia') return filasPorAgendarHoja(d0, candidatas, { fecha: diaPlan, soloZona: true, q: q });
     const rs = filasPorAgendarHoja(d0, candidatas, { soloZona: false, q: q });
     return casosDe.modo === 'mas' ? filtrarPorAgendarComunas(rs, 'mas', comunasDeZonaDia(zonaDelDia(diaPlan)), casosDe.extra) : rs;
@@ -2635,46 +2662,68 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     }
   };
 
-  // Lo buscado no está en la tabla: los casos de la base que coinciden (para
-  // programarles una inspección al lugar, p. ej. uno ya completado) y, si es
+  // Casos con lo buscado (2026-12-10, decisión del usuario): toda la base, de
+  // cualquier zona y año (la misma búsqueda de «Nueva visita»: radicado,
+  // reiterado, expediente, orden o dirección), con «Agendar» / «Mover», que
+  // abren el panel en el día que se planea. Sale en Lista, Semana y Mes. Si es
   // un radicado que no existe, «Registrar radicado» (admin y supervisores).
-  const visibles = rowsList.length + filasPendTodas.length;
   const qLimpio = q.trim();
-  const otros = modo === 'tabla' && qLimpio.length >= 3 && !visibles ? buscarCasos(d0, qLimpio).casos.slice(0, 5) : [];
-  const registrable = modo === 'tabla' && qLimpio && !visibles && !otros.length && puedeRegistrarRadicado(qLimpio, d0, rol);
+  const BUSCA_MAX = 5;
+  // Sin hook: aquí ya pasaron los early return del componente.
+  const hallados = qLimpio.length >= 3 ? buscarCasos(d0, qLimpio).casos : [];
+  const registrable = !!qLimpio && !hallados.length && puedeRegistrarRadicado(qLimpio, d0, rol);
   function abrirRegistro() {
     setRegistrando(true);
     if (!idxBarrios && typeof _cargarIdxBarriosBQ === 'function') _cargarIdxBarriosBQ().then(setIdxBarrios).catch(function () {});
   }
-  const otrosCasos = (otros.length || registrable) ? (
-    <div className="ph-otros">
-      {otros.length > 0 && (
+  const otrosCasos = (hallados.length || registrable) ? (
+    <section className="ph-otros" aria-label={'Casos con ' + qLimpio}>
+      {hallados.length > 0 && (
         <React.Fragment>
-          <p className="ph-meta">Fuera de esta vista, con «{qLimpio}»:</p>
-          <div className="ph-hoja">
-            <table className="ph-tabla">
-              <tbody>{otros.map(function (c) {
-                const f = c.ultima;
-                const caso = casoDeVisitaAudiencias(f);
-                const pl = veTodasLasVisitas(rol) ? inspeccionDelCaso(c.visitas, rol) : null;
-                return (
-                  <tr key={c.clave}>
-                    <td className="ph-dir">{caso.direccion || '—'}</td>
-                    <td>{c.radicado}</td>
-                    <td>{estadoFila(f, esInspeccionLugar(f) ? 'inspeccion' : 'visita')}</td>
-                    <td className="ph-otros-acc">
-                      <button type="button" className="btn-neutro btn-chico" onClick={function () { _prAbrirFicha(f); }}>Ver la ficha</button>
-                      {pl && pl.puede && (
-                        <button type="button" className="btn-neutro btn-chico" onClick={function () { setProgramarDe(f); }}>
-                          {pl.modo === 'reprogramar' ? 'Cambiar la inspección' : 'Programar inspección al lugar'}</button>
-                      )}
-                      {pl && !pl.puede && pl.motivo && <span className="ph-gris">{pl.motivo}</span>}
-                    </td>
-                  </tr>
-                );
-              })}</tbody>
-            </table>
-          </div>
+          <h2 className="ph-sub">Casos con «{qLimpio}»<span>{hallados.length}</span></h2>
+          {hallados.length > BUSCA_MAX && (
+            <p className="ph-meta">Se ven {BUSCA_MAX} de {hallados.length}: escribe el radicado o la dirección completa para afinar.</p>
+          )}
+          <ul className="ph-busca-l">
+            {hallados.slice(0, BUSCA_MAX).map(function (c) {
+              const acc = accionAgendarCaso(c, rol);
+              const f = fresca(acc.f || c.ultima);
+              const caso = casoDeVisitaAudiencias(f);
+              const insp = esInspeccionHoja(f);
+              const puedeAcc = !!acc.accion && movible(f);
+              const pl = !puedeAcc && veTodasLasVisitas(rol) ? inspeccionDelCaso(c.visitas, rol) : null;
+              const v = valoresDe(f);
+              const comuna = claveComunaAgenda(f['COMUNA']);
+              const motivo = puedeAcc || (pl && pl.puede) ? '' : (pl && pl.motivo) || acc.motivo;
+              return (
+                <li key={c.clave} className="ph-busca-i">
+                  <button type="button" className="ph-agd-caso" onClick={function () { _prAbrirFicha(f); }} title="Ver la ficha">
+                    <b>{caso.direccion || '—'}{insp && <span className="ph-tipo-tag">Inspección</span>}</b>
+                    <span>{[titleCaseNombre(caso.barrio), comuna ? (comuna === 'RURAL' ? 'Rural' : 'C' + comuna) : '', diaDeComunaHoja(f['COMUNA']) ? 'su día: ' + diaDeComunaHoja(f['COMUNA']).toLowerCase() : ''].filter(Boolean).join(' · ')}</span>
+                    <span className="ph-tv-caso">{_prCasoLinea(f, { radicado: c.radicado })}{c.reiterado ? ' · reitera ' + c.reiterado : ''}</span>
+                  </button>
+                  <span className="ph-busca-est">
+                    {estadoFila(f, insp ? 'inspeccion' : 'visita')}
+                    {acc.accion === 'mover' && v.fecha && (
+                      <small>{_prDiaCorto(v.fecha)}{v.inspector ? ' · ' + nombrePila(v.inspector) : ''}{v.hora ? ' · ' + horaBonitaAudiencias(v.hora) : ''}</small>
+                    )}
+                  </span>
+                  <span className="ph-otros-acc">
+                    {puedeAcc && (
+                      <button type="button" className="btn-accion btn-chico" aria-haspopup="dialog"
+                        onClick={function (e) { abrirPanelMov(e, f, acc.accion === 'agendar', planFecha); }}>
+                        {acc.accion === 'mover' ? 'Mover' : 'Agendar'}</button>
+                    )}
+                    {pl && pl.puede && (
+                      <button type="button" className="btn-neutro btn-chico" onClick={function () { setProgramarDe(f); }}>
+                        {pl.modo === 'reprogramar' ? 'Cambiar la inspección' : 'Programar inspección al lugar'}</button>
+                    )}
+                    {motivo && <span className="ph-gris">{motivo}</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </React.Fragment>
       )}
       {registrable && !registrando && (
@@ -2686,11 +2735,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           <RegistrarRadicadoBQ radicado={claveRadicado(qLimpio)} idxBarrios={idxBarrios} filas={d0} rol={rol}
             onCancelar={function () { setRegistrando(false); }}
             onRegistrado={function (rad) { setRegistrando(false); invalidarCache('visitas'); cargar();
-              setAviso({ texto: 'Radicado ' + (rad || claveRadicado(qLimpio)) + ' registrado. Ya sale en «Por agendar».' }); }}
+              setAviso({ texto: 'Radicado ' + (rad || claveRadicado(qLimpio)) + ' registrado. Búscalo y agéndalo desde aquí.' }); }}
             onRecargar={function () { setRegistrando(false); invalidarCache('visitas'); cargar(); }} />
         </div>
       )}
-    </div>
+    </section>
   ) : null;
 
   // «Planear el ‹ día ›»: elige el día a planear y con él la zona de «Por
@@ -2727,7 +2776,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const etqComuna = function (c) { return c === 'RURAL' ? 'Rural' : c; };
   const textoCasosDe = casosDe.modo === 'todas' ? 'Todas las zonas'
     : zonaPlan + (casosDe.modo === 'mas' && casosDe.extra.length ? ' + ' + casosDe.extra.map(etqComuna).join(' · ') : '');
-  const botonCasosDe = (
+  // Buscando, «Casos de» no cuenta: se dice en su lugar (la búsqueda va por todas las zonas).
+  const botonCasosDe = q.trim() ? (
+    <span className="ph-casos"><span className="ph-gris">Buscando en todas las zonas</span></span>
+  ) : (
     <span className="ph-casos">
       <span className="ph-gris">Casos de</span>
       <button type="button" className="ph-casos-b" aria-haspopup="dialog" aria-expanded={menuCasos ? 'true' : 'false'}
@@ -2859,6 +2911,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         <span className="sp"></span>
         {filtrosAg}
       </div>
+      {otrosCasos}
 
       {modo === 'tabla' && propuestas.length > 0 && !diaAbierto && (
         <div className="ph-lote" role="region" aria-label="Propuesta">
@@ -2895,7 +2948,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               mas: verMas, masN: Math.min(200, faltanAntes) })}
         </React.Fragment>
       )}
-      {otrosCasos}
       {programarDe && (
         <DecretarHoja fila={programarDe} visitas={d0} rol={rol} soloProgramar
           onCerrar={function () { setProgramarDe(null); }}

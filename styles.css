@@ -7041,11 +7041,21 @@ button.au-ped-r { cursor: pointer; }
 /* Programación: ⚙ Reglas, casos fuera de la vista, registrar (2026-12-02) */
 .ph-reglas-ancla { position: relative; display: inline-flex; }
 .ph-reglas-ancla .btn-neutro { display: inline-flex; align-items: center; gap: 6px; }
-.ph-otros { margin-top: 12px; }
 .ph-otros-acc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ph-registrar { margin-top: 10px; background: var(--surface); border-radius: var(--r-panel); box-shadow: 0 0 0 1px var(--line); padding: 14px 16px; }
 .ph-cupos { margin-top: 4px; }
-@media (max-width: 899px), (pointer: coarse) { .ph-otros-acc .btn-neutro { min-height: 44px; } }
+@media (max-width: 899px), (pointer: coarse) { .ph-otros-acc .btn-neutro, .ph-otros-acc .btn-accion { min-height: 44px; } }
+/* Casos con lo buscado en la Agenda de visitas (2026-12-10) */
+.ph-otros { margin: 4px 0 16px; }
+.ph-busca-l { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ph-busca-i { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; align-items: center; gap: 6px 14px;
+  background: var(--surface); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line); padding: 10px 14px; }
+.ph-busca-est { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.ph-busca-est small { font-size: 12px; color: var(--ink-3); }
+@media (max-width: 899px) { .ph-busca-i { grid-template-columns: 1fr; } }
+.ph-pedir-caso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.ph-pedir-caso .btn-neutro small { font-weight: 400; color: var(--ink-3); }
+@media (max-width: 899px), (pointer: coarse) { .ph-pedir-caso .btn-neutro { min-height: 44px; } }
 
 /* Programación: «Todas» y la cita al lado de la tabla (2026-12-02) */
 .ph-sub { margin: 16px 0 8px; font-family: var(--font-cond); font-weight: 700; font-size: var(--fs-3); color: var(--ink); }

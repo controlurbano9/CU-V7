@@ -2584,7 +2584,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
       )}
       {hoja && hoja.t === 'pedir' && (
         <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir} casoInicial={hoja.caso || null}
-          nuevaAudiencia={!!hoja.caso}
+          nuevaAudiencia={!!hoja.nueva}
           onCerrar={function () { setHoja(null); }}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
       )}
@@ -2600,7 +2600,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
           onNuevaAudiencia={(esAdmin || esSup) ? function (c) {
             const f = visitaDeCitaAudiencias(filas || [], c);
-            setHoja({ t: 'pedir', caso: f ? casoDeVisitaAudiencias(f) : { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
+            setHoja({ t: 'pedir', nueva: true, caso: f ? casoDeVisitaAudiencias(f) : { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
           } : null} />
       )}
       {hoja && hoja.t === 'decretar' && (
@@ -2624,6 +2624,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           onCopiarFila={copiarFilaExcel} onMarcarCopiadas={esAdmin ? marcarCopiadasExcel : null}
           copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar}
           onConfirmarApartar={confirmarApartar} onNovedades={function () { setHoja({ t: 'novedades' }); }}
+          onPedirCita={(esAdmin || esSup) ? function (caso) { setHoja({ t: 'pedir', caso: caso || null }); } : null}
           onNavegar={onNavegar || function () {}} onHoja={onHoja}
           cuposEl={(esAdmin || esSup) ? (
             <VistaCupos datos={datos} novedades={novedades} esAdmin={esAdmin} hoyTxt={hoyTxt}

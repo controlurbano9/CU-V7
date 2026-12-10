@@ -6814,6 +6814,29 @@ function bloqueoEdicionHoja(f, rol) {
   return rol === 'ADMIN' ? '' : 'Solo el admin asigna visitas.';
 }
 
+// Agendar un caso buscado (2026-12-10, decisión del usuario): el buscador de la
+// Agenda de visitas encuentra cualquier caso (otra zona, radicado de antes de
+// 2025) y lo agenda desde ahí. `caso` = uno de buscarCasos(); se actúa sobre la
+// visita más nueva que se pueda tocar (las visitas vienen de la más nueva a la
+// más vieja).
+//   → { f, accion: 'agendar' | 'mover' | '', motivo }
+//   'agendar': sin día (pendiente o inspección decretada sin programar);
+//   'mover': ya tiene día (asignada o inspección programada sin iniciar);
+//   '': no se puede desde la Agenda, con el motivo de bloqueoEdicionHoja.
+function accionAgendarCaso(caso, rol) {
+  var visitas = (caso && caso.visitas) || [];
+  for (var i = 0; i < visitas.length; i++) {
+    var f = visitas[i];
+    if (bloqueoEdicionHoja(f, rol)) continue;
+    var decretada = !esInspeccionLugar(f) && !!String(f['INSPECCION_DECRETADA'] || '').trim();
+    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    var asignada = !decretada && (e === 'ASIGNADO' || e === 'ASIGNADA');
+    return { f: f, accion: asignada ? 'mover' : 'agendar', motivo: '' };
+  }
+  var ult = (caso && caso.ultima) || visitas[0] || null;
+  return { f: ult, accion: '', motivo: ult ? bloqueoEdicionHoja(ult, rol) : '' };
+}
+
 // Qué falta para guardar la fila, en el orden en que se pide.
 function faltaGuardadoHoja(f, cambio) {
   var c = cambio || {};
@@ -9037,6 +9060,7 @@ var _cuUtilsExports = {
   conocidoDeFila: conocidoDeFila,
   esInspeccionHoja: esInspeccionHoja,
   bloqueoEdicionHoja: bloqueoEdicionHoja,
+  accionAgendarCaso: accionAgendarCaso,
   faltaGuardadoHoja: faltaGuardadoHoja,
   planGuardadoHoja: planGuardadoHoja,
   planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, planCancelarInspeccionHoja: planCancelarInspeccionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, filasListaAgenda: filasListaAgenda, indiceHoyListaAgenda: indiceHoyListaAgenda, casoHoja: casoHoja, filaRefleja: filaRefleja,
