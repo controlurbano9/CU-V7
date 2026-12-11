@@ -8680,21 +8680,130 @@ function filasNormaImpresion(r, comunaLabel) {
 // puede decir que «nada restringe el predio».
 var PREDIO_PUBLICO_CONSECUENCIA = 'No se licencia ni se puede construir en él.';
 
+// Que una ficha sea del Municipio no hace público el terreno. El dígito 22 del
+// NPN (condición de propiedad, IGAC) dice qué es la ficha: 0 predio no
+// reglamentado en PH, 3 bien de uso público, 4 vía, 7 parque cementerio y
+// 8 condominio son el TERRENO; 2 informal, 5 y 6 mejoras en terreno ajeno y
+// 9 una unidad de PH no lo son. Caso real (2026-12-11): la escuela I.E. La
+// Unión es una mejora (5) del Municipio en un terreno de una sociedad privada
+// con 222 mejoras más; la app marcaba el lote entero «Predio público». Así
+// estaban 68 terrenos de Bello (44 con mejoras del Municipio, 24 con unidades).
+var CONDICION_TERRENO_NPN = '03478';
+var CONDICION_MEJORA_NPN = '256';
+
+function condicionPropiedadNPN(catastral) {
+  var s = String(catastral == null ? '' : catastral).replace(/\D/g, '');
+  return s.length >= 22 ? s.charAt(21) : '';
+}
+
+// Ficha que es el terreno (o sin código legible: se trata como terreno, que
+// era la regla de antes y no deja pasar un predio público).
+function _esFichaTerreno(r) {
+  var c = condicionPropiedadNPN(r && r.catastral);
+  return !c || CONDICION_TERRENO_NPN.indexOf(c) >= 0;
+}
+
+// Ficha del Municipio que hace público el terreno.
+function fichaEsPublica(r) {
+  return !!(r && r.municipal) && _esFichaTerreno(r);
+}
+
+// Qué tiene el Municipio en el terreno de estas fichas:
+//   'publico' → el terreno es suyo (predio público);
+//   'mejora'  → solo una edificación en terreno ajeno;
+//   'unidad'  → solo unidades de una propiedad horizontal;
+//   ''        → nada.
+// `terreno` = la ficha del dueño del terreno (null si catastro no la trae).
+function situacionMunicipalPredio(fichas) {
+  var lista = (fichas || []).filter(Boolean);
+  var munis = lista.filter(function (r) { return r.municipal; });
+  var tipo = '';
+  if (munis.some(fichaEsPublica)) tipo = 'publico';
+  else if (munis.some(function (r) { return CONDICION_MEJORA_NPN.indexOf(condicionPropiedadNPN(r.catastral)) >= 0; })) tipo = 'mejora';
+  else if (munis.length) tipo = 'unidad';
+  var terreno = tipo && tipo !== 'publico'
+    ? (lista.find(function (r) { return !r.municipal && _esFichaTerreno(r); }) || null)
+    : null;
+  return {
+    tipo: tipo,
+    municipales: munis.map(function (r) { return String(r.catastral); }),
+    fichasMunicipio: munis,
+    terreno: terreno,
+  };
+}
+
+function _catastralesElegidos(elegidos) {
+  if (elegidos == null || elegidos === '') return [];
+  return (Array.isArray(elegidos) ? elegidos : [elegidos]).map(String);
+}
+
+// ¿Lo que se inspecciona es del Municipio? Sí si el terreno es suyo o si la
+// ficha elegida (la edificación o la unidad) es la del Municipio.
+function predioPublicoMunicipal(sit, elegidos) {
+  if (!sit || !sit.tipo) return false;
+  if (sit.tipo === 'publico') return true;
+  var cats = _catastralesElegidos(elegidos);
+  return sit.municipales.some(function (c) { return cats.indexOf(c) >= 0; });
+}
+
+// Aviso para pantalla y hoja impresa. nivel 'publico' = rojo (y A3 en la
+// visita); 'info' = solo se informa: el predio no es público.
+function avisoMunicipalPredio(sit, elegidos) {
+  if (!sit || !sit.tipo) return null;
+  if (sit.tipo === 'publico') {
+    return { nivel: 'publico', corto: 'Predio público',
+      titulo: 'Predio público del Municipio de Bello', detalle: PREDIO_PUBLICO_CONSECUENCIA };
+  }
+  var dueno = sit.terreno && sit.terreno.propietario
+    ? 'El terreno es de ' + nombrePropio(sit.terreno.propietario) + '.'
+    : 'El dueño del terreno no aparece en catastro.';
+  var cats = _catastralesElegidos(elegidos);
+  var elegida = sit.fichasMunicipio.find(function (r) { return cats.indexOf(String(r.catastral)) >= 0; });
+  var dirs = sit.fichasMunicipio.map(function (r) { return direccionCatastroValida(r.direccion); })
+    .filter(Boolean);
+  var donde = dirs.length
+    ? dirs.slice(0, 2).join(', ') + (dirs.length > 2 ? ' y ' + (dirs.length - 2) + ' más' : '') + '. '
+    : '';
+  if (sit.tipo === 'mejora') {
+    if (elegida) {
+      return { nivel: 'publico', corto: 'Edificación del Municipio',
+        titulo: 'Edificación del Municipio de Bello',
+        detalle: 'Esta edificación es del Municipio, en terreno ajeno. ' + dueno };
+    }
+    return { nivel: 'info', corto: '',
+      titulo: 'El Municipio tiene una edificación en este terreno',
+      detalle: donde + dueno + ' No es un predio público.' };
+  }
+  if (elegida) {
+    return { nivel: 'publico', corto: 'Unidad del Municipio',
+      titulo: 'Unidad del Municipio de Bello',
+      detalle: 'Esta unidad es del Municipio; el resto de la propiedad horizontal no es público.' };
+  }
+  var n = sit.fichasMunicipio.length;
+  return { nivel: 'info', corto: '',
+    titulo: n === 1 ? 'El Municipio tiene una unidad en esta propiedad horizontal'
+      : 'El Municipio tiene ' + n + ' unidades en esta propiedad horizontal',
+    detalle: donde + 'El predio no es público.' };
+}
+
+// `municipal`: true → «Predio público»; un texto → ese rótulo (p. ej.
+// «Edificación del Municipio»); falso → nada.
 function condicionaNorma(filas, municipal) {
   var lista = (filas || []).filter(function (f) { return f.condiciona; })
     .map(function (f) { return f.corto; });
-  if (municipal) lista.unshift('Predio público');
+  if (municipal) lista.unshift(typeof municipal === 'string' ? municipal : 'Predio público');
   return lista;
 }
 
 // En un predio del Municipio, catastro trae también las fichas de quienes lo
 // ocupan (poseedores, mejoras en predio ajeno). El titular real es el
 // Municipio: su ficha va primero y es la que se imprime, aunque la búsqueda
-// haya calzado con la de un poseedor.
+// haya calzado con la de un poseedor. Solo si el TERRENO es del Municipio:
+// una mejora o unidad suya no lo vuelve titular del predio.
 function fichasMunicipalPrimero(fichas) {
   var lista = fichas || [];
-  return lista.filter(function (r) { return r && r.municipal; })
-    .concat(lista.filter(function (r) { return !(r && r.municipal); }));
+  return lista.filter(fichaEsPublica)
+    .concat(lista.filter(function (r) { return !fichaEsPublica(r); }));
 }
 
 // Catastro marca con «S.N» (sin nomenclatura) los predios sin dirección, como
@@ -8708,8 +8817,12 @@ function fichaImpresionNorma(fichas, catastrales) {
   var lista = fichas || [];
   var cats = catastrales || [];
   var hallada = lista.find(function (r) { return cats.indexOf(r.catastral) >= 0; }) || null;
-  var muni = lista.find(function (r) { return r.municipal; }) || null;
-  var ficha = muni ? (hallada && hallada.municipal ? hallada : muni) : (hallada || lista[0] || null);
+  var muni = lista.find(fichaEsPublica) || null;
+  // Sin terreno del Municipio: la que calzó o, si no, la del terreno (no una
+  // mejora cualquiera de las que ocupan el lote).
+  var ficha = muni ? (hallada && fichaEsPublica(hallada) ? hallada : muni)
+    : (hallada || lista.find(function (r) { return !r.municipal && _esFichaTerreno(r); }) ||
+      lista.find(function (r) { return !r.municipal; }) || lista[0] || null);
   return { ficha: ficha, coincide: !!hallada && ficha === hallada, municipal: !!muni };
 }
 
@@ -8723,6 +8836,11 @@ var _cuUtilsExports = {
   comunasDeZonaDia: comunasDeZonaDia,
   filtrarPorAgendarComunas: filtrarPorAgendarComunas,
   PREDIO_PUBLICO_CONSECUENCIA: PREDIO_PUBLICO_CONSECUENCIA,
+  condicionPropiedadNPN: condicionPropiedadNPN,
+  fichaEsPublica: fichaEsPublica,
+  situacionMunicipalPredio: situacionMunicipalPredio,
+  predioPublicoMunicipal: predioPublicoMunicipal,
+  avisoMunicipalPredio: avisoMunicipalPredio,
   condicionaNorma: condicionaNorma,
   fichasMunicipalPrimero: fichasMunicipalPrimero,
   fichaImpresionNorma: fichaImpresionNorma,

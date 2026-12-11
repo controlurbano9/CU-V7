@@ -2379,8 +2379,10 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
   const titular = r.propietario || '—';
   return (
     <div style={{
-      borderRadius: 8, border: '1px solid ' + (r.municipal ? 'var(--rojo)' : 'var(--borde)'),
-      background: r.municipal ? 'var(--rojo-bg)' : 'var(--superficie)',
+      // Rojo solo si la ficha hace público el terreno: una mejora o una
+      // unidad del Municipio en un predio privado no (fichaEsPublica).
+      borderRadius: 8, border: '1px solid ' + (fichaEsPublica(r) ? 'var(--rojo)' : 'var(--borde)'),
+      background: fichaEsPublica(r) ? 'var(--rojo-bg)' : 'var(--superficie)',
       overflow: 'hidden',
       flexShrink: 0,           // evita que se aplaste dentro de flex-column con scroll
       marginBottom: 4,
@@ -2440,6 +2442,24 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
 }
 window._TarjetaFichaCatastral = _TarjetaFichaCatastral;
 
+// Aviso de lo que tiene el Municipio en el predio (avisoMunicipalPredio):
+// rojo si lo inspeccionado es suyo; neutro si solo tiene una mejora o una
+// unidad y el predio no es público. Lo usan el formulario y Consulta norma.
+function AvisoMunicipal({ aviso, style }) {
+  if (!aviso) return null;
+  const info = aviso.nivel === 'info';
+  return (
+    <div className={'muni-aviso' + (info ? ' info' : '')} role={info ? 'note' : 'alert'} style={style}>
+      {info ? <Icon.Info size={16} /> : <Icon.Alert size={16} />}
+      <div>
+        <b>{aviso.titulo}</b>
+        <span>{aviso.detalle}</span>
+      </div>
+    </div>
+  );
+}
+window.AvisoMunicipal = AvisoMunicipal;
+
 // Lista filtrable de fichas catastrales. Reutilizada en Nueva visita y Norma.
 // Si hay >10 fichas, muestra input para filtrar por ficha, dirección o titular.
 function _ListaFichasCatastrales({ fichas, onSeleccionar, maxAlto }) {
@@ -2456,8 +2476,8 @@ function _ListaFichasCatastrales({ fichas, onSeleccionar, maxAlto }) {
       const ma = !!(a.r && String(a.r.matricula || '').trim());
       const mb = !!(b.r && String(b.r.matricula || '').trim());
       if (ma !== mb) return ma ? -1 : 1;
-      const mua = !!(a.r && a.r.municipal);
-      const mub = !!(b.r && b.r.municipal);
+      const mua = fichaEsPublica(a.r);
+      const mub = fichaEsPublica(b.r);
       if (mua !== mub) return mua ? -1 : 1;
       return a.i - b.i;
     });
@@ -2642,6 +2662,7 @@ function _PanelPredio(p) {
       )}
       {/* Propiedad horizontal: la lista vive solo aquí; elegir la unidad es
           parte de la confirmación. Con la ficha ya elegida, su tarjeta. */}
+      {p.cmp.estado !== 'distinto' && <AvisoMunicipal aviso={p.avisoMuni} style={{ marginBottom: 8 }} />}
       {p.cmp.estado === 'distinto' ? null : !p.catastral && p.faltaUnidad ? (
         <div>
           <div className="predio-nota">
@@ -2671,11 +2692,6 @@ function _PanelPredio(p) {
         </div>
       ) : p.fichaInfo ? (
         <>
-          {p.fichaInfo.municipal && (
-            <div className="predio-municipal">
-              <Icon.Alert size={16} /> Predio del <strong>Municipio de Bello</strong>
-            </div>
-          )}
           {/* Con la ubicación confirmada la ficha queda resumida (ficha,
               dirección, titular): NPN, matrícula y avalúo se abren tocándola.
               La `key` la vuelve a montar al confirmar o desconfirmar. */}
@@ -3345,7 +3361,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   // este flag se setea SIEMPRE que la búsqueda catastral encuentre fichas
   // municipales, sin importar si es 1 ficha o muchas. Crítico para que la
   // advertencia de tipificación A3 no se "pierda" en predios de 1 sola ficha.
-  const [predioMunicipal, setPredioMunicipal] = React.useState(false);
+  const [predioMunicipal, setPredioMunicipal] = React.useState(null); // situacionMunicipalPredio
   // Estado para la advertencia de tipificación (predio público / suelo protección).
   // Cuando el inspector toca "Ignorar" no volvemos a mostrarla hasta que cambien
   // las señales (nuevo punto GPS, nueva consulta catastral, etc.).
@@ -4401,9 +4417,14 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     setAdvertTipifIgnorada(false);
   }, [d.sueloProt, d.quebrada, catResultados, predioMunicipal, d.catastral]);
 
-  // Detección "es público": prioriza el flag predioMunicipal (siempre confiable);
-  // como fallback, mira catResultados (caso PH cuando aún no se setea el flag).
-  const _esPublico = predioMunicipal || !!(catResultados && catResultados.some(r => r.municipal));
+  // Detección "es público": el terreno es del Municipio, o la ficha elegida
+  // (una edificación o unidad suya) lo es. Una mejora o unidad del Municipio
+  // en un predio privado no lo vuelve público (2026-12-11). predioMunicipal
+  // guarda la situación de las fichas del predio aunque catResultados no esté.
+  const _sitMuni = (catResultados && catResultados.length)
+    ? situacionMunicipalPredio(catResultados) : predioMunicipal;
+  const _esPublico = predioPublicoMunicipal(_sitMuni, d.catastral);
+  const _avisoMuni = avisoMunicipalPredio(_sitMuni, d.catastral);
   const _esProtegido = d.sueloProt === 'SI';
   const _enRetiroQ = d.quebrada === 'SI';
   const _sugerenciasA = (function() {
@@ -4417,7 +4438,9 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       s.push({ val: 'A1: Área protegida o afectada', razon: razon });
     }
     if (_esPublico) {
-      s.push({ val: 'A3: Bien de uso público o espacio público', razon: 'el predio es del Municipio de Bello' });
+      s.push({ val: 'A3: Bien de uso público o espacio público',
+        razon: _sitMuni && _sitMuni.tipo === 'publico' ? 'el predio es del Municipio de Bello'
+          : 'la ficha elegida es del Municipio de Bello' });
     }
     return s;
   })();
@@ -5274,7 +5297,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     setBusyCat(true);
     setConsultaFallida(false);
     setCatRes(null);
-    setPredioMunicipal(false);   // reset al iniciar nueva búsqueda
+    setPredioMunicipal(null);    // reset al iniciar nueva búsqueda
     try {
       let res = await buscarCatastroGPS(lat, lon);
       // Si el pin coincide con el predio de la dirección (dentro o a ≤ 10 m:
@@ -5288,12 +5311,11 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           fichaAplicadaRef.current = c.tcod;
         }
       }
-      // Flag municipal: SIEMPRE se setea si alguna ficha del predio
-      // pertenece al Municipio de Bello, sin importar cuántas fichas haya.
-      // Crítico para que la sugerencia A3 funcione también en predios
-      // de 1 sola ficha (la mayoría).
-      const esMunicipal = res.some(r => r.municipal);
-      setPredioMunicipal(esMunicipal);
+      // Situación municipal: SIEMPRE se guarda, sin importar cuántas fichas
+      // haya. Crítico para que la sugerencia A3 funcione también en predios
+      // de 1 sola ficha (la mayoría). Que el predio sea público lo decide la
+      // condición de propiedad (situacionMunicipalPredio), no cualquier ficha.
+      setPredioMunicipal(situacionMunicipalPredio(res));
 
       // Al abrir, lo guardado manda: se muestra la ficha guardada si está en
       // el predio y nunca se reescribe el código ni se avisa nada.
@@ -5359,8 +5381,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     try {
       const res = await fichasCatastroTerreno(tcod);
       if (!res.length) return;
-      const esMunicipal = res.some(r => r.municipal);
-      setPredioMunicipal(esMunicipal);
+      setPredioMunicipal(situacionMunicipalPredio(res));
       if (res.length === 1) {
         setCampo('catastral', res[0].catastral);
         setCampo('ficha', String(res[0].ficha));
@@ -6973,6 +6994,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           onElegirUnidad={() => { setCampo('catastral', ''); setCampo('ficha', ''); }}
           vigente={ubicVigente}
           fichaInfo={fichaAplicada}
+          avisoMuni={_avisoMuni}
           coords={d.lat != null && d.lat !== '' && d.lon != null && d.lon !== ''
             ? Number(d.lat).toFixed(6) + ', ' + Number(d.lon).toFixed(6) : 'Sin coordenadas'}
           onUsarDireccion={() => _pinEnPredioDireccion(cmpUbic.tcod)}

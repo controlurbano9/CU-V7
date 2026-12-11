@@ -188,10 +188,10 @@ function _HojaImpresionNorma({ d }) {
         <div className="cnp-coord">Coordenadas<b>{d.coord}</b></div>
       </section>
 
-      {d.municipal && (
-        <div className="cnp-aviso">
-          <span className="cnp-aviso-ic">!</span>
-          <span><b>Predio público del Municipio de Bello.</b> {PREDIO_PUBLICO_CONSECUENCIA} Razón social {d.municipal}.</span>
+      {d.aviso && (
+        <div className={'cnp-aviso' + (d.aviso.nivel === 'info' ? ' info' : '')}>
+          <span className="cnp-aviso-ic">{d.aviso.nivel === 'info' ? 'i' : '!'}</span>
+          <span><b>{d.aviso.titulo}.</b> {d.aviso.detalle}</span>
         </div>
       )}
 
@@ -246,7 +246,8 @@ function _HojaImpresionNorma({ d }) {
             <div className="cnp-mas">
               {d.nMas === 1 ? 'Otra ficha en el mismo predio.' : d.nMas + ' fichas más en el mismo predio.'} Se imprime
               {d.delMunicipio ? ' la del Municipio, titular del predio.'
-                : d.coincide ? ' la que coincide con la búsqueda.' : ' la primera.'}
+                : d.coincide ? ' la que coincide con la búsqueda.'
+                : d.delTerreno ? ' la del terreno.' : ' la primera.'}
             </div>
           )}
         </div>
@@ -668,12 +669,14 @@ function ConsultaNormaScreen() {
           mapa = { src: m.url, escala: m.escala, conContorno: anillos.length > 0 };
         }
       }
-      // Ficha a imprimir: en predio del Municipio, la del Municipio (titular
-      // real, no un poseedor); si no, la que coincidió con la búsqueda o la primera.
+      // Ficha a imprimir: si el terreno es del Municipio, la suya (titular
+      // real, no un poseedor); si no, la que coincidió con la búsqueda o la
+      // del terreno. Una mejora o unidad del Municipio no hace público el predio.
       var fichas = catastro || [];
-      var elegida = fichaImpresionNorma(fichas, (hallado && hallado.catastrales) || []);
+      var catsHallado = (hallado && hallado.catastrales) || [];
+      var elegida = fichaImpresionNorma(fichas, catsHallado);
       var ficha = elegida.ficha;
-      var muni = elegida.municipal ? ficha : null;
+      var avisoMuni = avisoMunicipalPredio(situacionMunicipalPredio(fichas), catsHallado);
       var filas = filasNormaImpresion(resultado, _comunaLabelCN(resultado));
       var s = (typeof SESSION !== 'undefined') ? SESSION.leer() : null;
       // Sin dirección en la ficha («S.N»), la escrita en la búsqueda; nunca una
@@ -692,14 +695,17 @@ function ConsultaNormaScreen() {
           _comunaLabelCN(resultado) !== '—' ? _comunaLabelCN(resultado) : '',
           resultado.clasificacion || ''].filter(Boolean).join(' · '),
         coord: punto.lat.toFixed(6) + ', ' + punto.lon.toFixed(6),
-        municipal: muni ? (muni.propietario || 'MUNICIPIO DE BELLO') : '',
-        condiciona: condicionaNorma(filas, !!muni),
+        aviso: avisoMuni,
+        condiciona: condicionaNorma(filas, avisoMuni && avisoMuni.nivel === 'publico' ? avisoMuni.corto : ''),
         mapa: mapa,
         ficha: ficha,
         fichasTexto: fichas.length > 1 ? '1 de ' + fichas.length + ' fichas' : '1 ficha',
         nMas: Math.max(0, fichas.length - 1),
         coincide: elegida.coincide,
         delMunicipio: elegida.municipal,
+        // Lote con mejoras (o PH): se imprime la ficha del terreno, no «la primera».
+        delTerreno: !elegida.municipal && !elegida.coincide && !!ficha &&
+          '03478'.indexOf(condicionPropiedadNPN(ficha.catastral) || '-') >= 0,
         filas: filas,
       });
     } finally {
@@ -854,19 +860,9 @@ function ConsultaNormaScreen() {
 
       {/* Alerta predio municipal: fuera del panel de catastro, justo después del mapa */}
       <div className="cn-col cn-col-der" ref={resultadosRef} style={{ scrollMarginTop: 12 }}>
-      {!busyCat && catastro && catastro.some(r => r.municipal) && (
-        <div style={{
-          padding: '12px 14px', borderRadius: 'var(--r-md)', marginBottom: 12,
-          background: 'var(--rojo-bg)', border: '1.5px solid var(--rojo)',
-          color: 'var(--brand-ink)', fontSize: 13, fontWeight: 600,
-          display: 'flex', alignItems: 'flex-start', gap: 8,
-        }}>
-          <Icon.Alert size={18} />
-          <div>
-            Predio público del <strong>Municipio de Bello</strong>
-            <div style={{ fontWeight: 400, marginTop: 2 }}>{PREDIO_PUBLICO_CONSECUENCIA}</div>
-          </div>
-        </div>
+      {!busyCat && catastro && catastro.length > 0 && (
+        <AvisoMunicipal style={{ marginBottom: 12 }}
+          aviso={avisoMunicipalPredio(situacionMunicipalPredio(catastro), hallado ? hallado.catastrales : [])} />
       )}
 
       {/* Consulta Catastro — acordeón, encima del panel POT */}

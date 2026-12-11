@@ -7,6 +7,8 @@ const {
   codificarPolilinea, simplificarAnillo, zoomMapaEstatico, escalaMapaEstatico,
   urlMapaEstatico, filasNormaImpresion, condicionaNorma,
   fichaImpresionNorma, fichasMunicipalPrimero, direccionCatastroValida,
+  condicionPropiedadNPN, fichaEsPublica, situacionMunicipalPredio,
+  predioPublicoMunicipal, avisoMunicipalPredio,
 } = require('../utils.js');
 
 test('codificarPolilinea — ejemplo de la documentación de Google', () => {
@@ -117,4 +119,85 @@ test('fichaImpresionNorma — en predio del Municipio se imprime su ficha, no la
   assert.equal(direccionCatastroValida('SAN NICOLAS'), 'SAN NICOLAS');
   // En pantalla, la del Municipio arriba.
   assert.deepEqual(fichasMunicipalPrimero([poseedor, muni, otro]), [muni, poseedor, otro]);
+});
+
+// Caso real (2026-12-11): la escuela I.E. La Unión es una mejora (dígito 22 = 5)
+// del Municipio en el terreno (dígito 22 = 0) de una sociedad privada.
+const TERR = '050880001000000050001';
+const terrenoPriv = { catastral: TERR + '000000000', ficha: 3280652, direccion: 'VEREDA LOS ESPEJOS',
+  propietario: 'INVERSIONES CERRO SOL Y CIA S.A.S', esRazonSocial: true, matricula: 169444, municipal: false };
+const escuela = { catastral: TERR + '500001095', ficha: 3321047, direccion: 'I.E. LA UNION',
+  propietario: 'MUNICIPIO DE BELLO', esRazonSocial: true, matricula: null, municipal: true };
+const mejoraPart = { catastral: TERR + '500001096', ficha: 1064495, direccion: 'S.N. VEREDA LOS ESPEJOS',
+  propietario: 'JUAN PEREZ', municipal: false };
+
+test('condicionPropiedadNPN — dígito 22 del código catastral', () => {
+  assert.equal(condicionPropiedadNPN(terrenoPriv.catastral), '0');
+  assert.equal(condicionPropiedadNPN(escuela.catastral), '5');
+  assert.equal(condicionPropiedadNPN('A3'), '');
+  assert.equal(fichaEsPublica(escuela), false);
+  assert.equal(fichaEsPublica({ catastral: TERR + '000000000', municipal: true }), true);
+  assert.equal(fichaEsPublica({ catastral: TERR + '300000000', municipal: true }), true);
+  // Sin código legible: como antes, cuenta como terreno.
+  assert.equal(fichaEsPublica({ catastral: 'A3', municipal: true }), true);
+});
+
+test('situacionMunicipalPredio — mejora del Municipio en terreno privado no es predio público', () => {
+  const sit = situacionMunicipalPredio([terrenoPriv, escuela, mejoraPart]);
+  assert.equal(sit.tipo, 'mejora');
+  assert.equal(sit.terreno, terrenoPriv);
+  assert.equal(predioPublicoMunicipal(sit, ''), false);
+  assert.equal(predioPublicoMunicipal(sit, mejoraPart.catastral), false);
+  // La ficha elegida es la escuela: esa sí es del Municipio.
+  assert.equal(predioPublicoMunicipal(sit, escuela.catastral), true);
+  assert.equal(predioPublicoMunicipal(sit, [mejoraPart.catastral, escuela.catastral]), true);
+
+  const info = avisoMunicipalPredio(sit, mejoraPart.catastral);
+  assert.equal(info.nivel, 'info');
+  assert.match(info.detalle, /I\.E\. LA UNION/);
+  assert.match(info.detalle, /El terreno es de Inversiones Cerro Sol y Cia S\.A\.S\./);
+  assert.match(info.detalle, /No es un predio público/);
+  const fuerte = avisoMunicipalPredio(sit, escuela.catastral);
+  assert.equal(fuerte.nivel, 'publico');
+  assert.equal(fuerte.corto, 'Edificación del Municipio');
+
+  // Sin ficha del terreno en catastro.
+  const sinTerr = avisoMunicipalPredio(situacionMunicipalPredio([escuela, mejoraPart]), '');
+  assert.match(sinTerr.detalle, /El dueño del terreno no aparece en catastro/);
+});
+
+test('situacionMunicipalPredio — terreno del Municipio, unidad en PH y nada', () => {
+  const muniTerr = { catastral: TERR + '000000000', propietario: 'MUNICIPIO DE BELLO', municipal: true };
+  let sit = situacionMunicipalPredio([muniTerr, mejoraPart]);
+  assert.equal(sit.tipo, 'publico');
+  assert.equal(predioPublicoMunicipal(sit, mejoraPart.catastral), true);
+  assert.equal(avisoMunicipalPredio(sit).titulo, 'Predio público del Municipio de Bello');
+
+  const ap101 = { catastral: TERR + '901010101', direccion: 'CL 22A N 60A-25 AP 101', municipal: true };
+  const ap102 = { catastral: TERR + '901010102', direccion: 'CL 22A N 60A-25 AP 102', municipal: false };
+  sit = situacionMunicipalPredio([ap101, ap102]);
+  assert.equal(sit.tipo, 'unidad');
+  assert.equal(predioPublicoMunicipal(sit, ap102.catastral), false);
+  assert.equal(avisoMunicipalPredio(sit, ap102.catastral).nivel, 'info');
+  assert.equal(avisoMunicipalPredio(sit, ap101.catastral).corto, 'Unidad del Municipio');
+
+  sit = situacionMunicipalPredio([terrenoPriv, mejoraPart]);
+  assert.equal(sit.tipo, '');
+  assert.equal(avisoMunicipalPredio(sit), null);
+  assert.equal(predioPublicoMunicipal(sit, terrenoPriv.catastral), false);
+});
+
+test('fichaImpresionNorma y orden — una mejora del Municipio no se vuelve titular del predio', () => {
+  // Sin búsqueda: la ficha del terreno, no la escuela ni la primera mejora.
+  let r = fichaImpresionNorma([mejoraPart, escuela, terrenoPriv], []);
+  assert.equal(r.ficha, terrenoPriv);
+  assert.equal(r.municipal, false);
+  // Calzó con la escuela: se imprime la escuela.
+  r = fichaImpresionNorma([mejoraPart, escuela, terrenoPriv], [escuela.catastral]);
+  assert.equal(r.ficha, escuela);
+  assert.equal(r.coincide, true);
+  assert.equal(r.municipal, false);
+  // La escuela no sube primero en pantalla.
+  assert.deepEqual(fichasMunicipalPrimero([mejoraPart, escuela]), [mejoraPart, escuela]);
+  assert.deepEqual(condicionaNorma([], 'Edificación del Municipio'), ['Edificación del Municipio']);
 });
