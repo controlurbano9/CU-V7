@@ -4907,7 +4907,9 @@ function revisarTextoLocal(e) {
   var req = String(e.requiereLicencia || '').trim().toUpperCase();
   // Con A1 no se pide A4: la obra en suelo de protección o retiro no es
   // licenciable y A1 tiene prioridad; los dos juntos solo en lote mixto (R16).
-  if (req === 'SI' && String(e.licenciaAportada || '').trim().toUpperCase() === 'NO' && !tiene('A4') && !tiene('A1')) {
+  // Con A3 tampoco (2026-12-14, decisión del usuario): lo hecho en bienes de
+  // uso público es A3, no A4, igual que en conclusionDeterminativa.
+  if (req === 'SI' && String(e.licenciaAportada || '').trim().toUpperCase() === 'NO' && !tiene('A4') && !tiene('A1') && !tiene('A3')) {
     add('R14', 'area', 'En Verificación documental: «¿Las obras requieren licencia?» = SI y «¿Se aportó licencia?» = NO, pero en Tipificación no está marcado A4 (sin licencia o caducada).');
   }
   if (req === 'NO' && tiene('A4')) {
