@@ -100,9 +100,15 @@ function sugerenciasRequiereLicencia(d) {
   if (r === 'SI') {
     var mods = det.split(/\s*,\s*/).filter(Boolean).map(function (m) { return m.toLowerCase(); });
     if (!mods.length) return [];
+    // La de espacio público es otra licencia, no modalidad de la de construcción (2026-12-14).
+    var ep = 'intervención del espacio público';
+    var cons = mods.filter(function (m) { return m !== ep; });
+    var conEP = cons.length < mods.length;
+    var lic = (cons.length ? 'licencia de construcción en ' + (cons.length > 1 ? 'esas modalidades' : 'esa modalidad') +
+      ' (Decreto 1077 de 2015, art. 2.2.6.1.1.7)' : '') +
+      (conEP ? (cons.length ? ' y ' : '') + 'licencia de intervención y ocupación del espacio público (Decreto 1077 de 2015, art. 2.2.6.1.1.12)' : '');
     return [{
-      texto: 'Las obras corresponden a ' + _unirConY(mods) + ' y requieren licencia de construcción en ' +
-        (mods.length > 1 ? 'esas modalidades' : 'esa modalidad') + ' (Decreto 1077 de 2015, art. 2.2.6.1.1.7).',
+      texto: 'Las obras corresponden a ' + _unirConY(mods) + ' y requieren ' + lic + '.',
       motivo: '¿Requiere licencia? SI'
     }];
   }

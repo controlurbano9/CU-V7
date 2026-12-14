@@ -659,6 +659,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
             <label><input type="checkbox" class="tt-chk" value="Licencia de urbanización" onchange="toggleModalidades()"> Licencia de urbanización</label>
             <label><input type="checkbox" class="tt-chk" value="Licencia de parcelación" onchange="toggleModalidades()"> Licencia de parcelación</label>
             <label><input type="checkbox" class="tt-chk" value="Licencia de subdivisión" onchange="toggleModalidades()"> Licencia de subdivisión</label>
+            <label><input type="checkbox" class="tt-chk" value="Licencia de intervención y ocupación del espacio público" onchange="toggleModalidades()"> Licencia de intervención y ocupación del espacio público</label>
           </div>
         </div>
         <div class="f ff hidden" id="modalidad-wrap"><label>Modalidad (puede seleccionar varias)</label>
@@ -967,7 +968,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script src="../env.js"></script>
 <!-- utils.js: puntoDesdeTextoCoord para el mapa (dirección que es una coordenada). -->
-<script src="../utils.js?v=228"></script>
+<script src="../utils.js?v=229"></script>
 <script>
 // Webhook único — fuente: env.js (auditoría 2026-07, hallazgo Arch#6/MP1).
 // Fallback load-bearing en producción: GitHub Pages NO sirve env.js (404) y
@@ -2830,6 +2831,7 @@ async function construirPromptF43(ctx) {
     + '(b) Decreto 1077 de 2015: art. 2.2.6.1.1.7 (licencia de construccion y sus modalidades: obra nueva, ampliacion, '
     + 'adecuacion, modificacion, restauracion, reforzamiento estructural, demolicion, reconstruccion, cerramiento), '
     + 'art. 2.2.6.1.1.10 (reparaciones locativas, que no requieren licencia), '
+    + 'art. 2.2.6.1.1.12 (licencia de intervencion y ocupacion del espacio publico), '
     + 'arts. 2.2.6.4.1.1 y siguientes (reconocimiento de edificaciones) y art. 2.2.6.4.2.2 (requisitos del '
     + 'reconocimiento, incluido el peritaje tecnico); '
     + '(c) Reglamento Colombiano de Construccion Sismo Resistente NSR-10 (Ley 400 de 1997); '
@@ -2850,7 +2852,9 @@ async function construirPromptF43(ctx) {
     + (d.requiere_licencia === 'SI'
         ? '  a-bis) DATOS.requiere_licencia = SI (dato del inspector, no lo infieras): las obras requieren licencia de '
           + 'construccion en la(s) modalidad(es) de DATOS.requiere_detalle (Decreto 1077 de 2015, art. 2.2.6.1.1.7). '
-          + 'Usa esas modalidades, no otras.\n'
+          + 'Usa esas modalidades, no otras. "Intervencion del espacio publico" no es modalidad de la licencia de '
+          + 'construccion: si esta en DATOS.requiere_detalle, las obras requieren licencia de intervencion y ocupacion '
+          + 'del espacio publico (Decreto 1077 de 2015, art. 2.2.6.1.1.12).\n'
         : d.requiere_licencia === 'NO'
         ? '  a-bis) DATOS.requiere_licencia = NO (dato del inspector, no lo infieras): di que las obras no requieren '
           + 'licencia urbanistica y por que, segun DATOS.requiere_detalle. Si el motivo es "Reparacion locativa", '
@@ -5133,6 +5137,6 @@ async function subirInformeAlDrive(blob) {
      editor.js solo actúa con ?ui=doc y deja el asistente vivo y oculto
      (body.modo-doc) como almacén de datos. -->
 <link rel="stylesheet" href="editor.css?v=15">
-<script src="editor.js?v=19"></script>
+<script src="editor.js?v=20"></script>
 </body>
 </html>

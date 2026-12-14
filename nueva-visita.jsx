@@ -4203,7 +4203,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
         </_Campo>
         {r.respuesta === 'SI' && (
           <_Campo label="Modalidad que exige" fullWidth>
-            {_chipsReqLic(LICENCIA_MODALIDADES, 'modalidades')}
+            {_chipsReqLic(MODALIDADES_EXIGIBLES, 'modalidades')}
           </_Campo>
         )}
         {r.respuesta === 'NO' && (

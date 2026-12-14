@@ -4589,6 +4589,7 @@ var _R23_NOMBRE_MODALIDAD = {
   'Reforzamiento estructural': 'reforzamiento',
   'Demolición total': 'demolicion',
   'Demolición parcial': 'demolicion',
+  'Intervención del espacio público': 'espacio publico|anden|antejardin|zona verde|via publica',
 };
 var _R23_FORMAS_VERBO = {
   construir: {
@@ -5060,6 +5061,7 @@ var LICENCIA_TRAMITES = [
   'Licencia de urbanización',
   'Licencia de parcelación',
   'Licencia de subdivisión',
+  'Licencia de intervención y ocupación del espacio público',
 ];
 var LICENCIA_MODALIDADES = [
   'Obra nueva',
@@ -5072,6 +5074,13 @@ var LICENCIA_MODALIDADES = [
   'Demolición parcial',
   'Cerramiento',
 ];
+// La licencia de intervención y ocupación del espacio público (Decreto 1077
+// de 2015, art. 2.2.6.1.1.12) no es modalidad de la de construcción: es otra
+// licencia. Va solo en «Modalidad que exige» de «¿Las obras requieren
+// licencia?» (2026-12-14, decisión del usuario); la licencia aportada la
+// registra como trámite.
+var MODALIDAD_ESPACIO_PUBLICO = 'Intervención del espacio público';
+var MODALIDADES_EXIGIBLES = LICENCIA_MODALIDADES.concat([MODALIDAD_ESPACIO_PUBLICO]);
 
 // Normaliza sin tildes ni mayúsculas para comparar contra el catálogo.
 function _normCatalogoLic(s) {
@@ -5160,7 +5169,7 @@ function parsearRequiereLicencia(requiere, detalle, repLocativaVieja) {
   var t = String(detalle || '').trim();
   if (out.respuesta === 'SI') {
     var modNorm = {};
-    LICENCIA_MODALIDADES.forEach(function (m) { modNorm[_normCatalogoLic(m)] = m; });
+    MODALIDADES_EXIGIBLES.forEach(function (m) { modNorm[_normCatalogoLic(m)] = m; });
     t.split(/\s*,\s*/).forEach(function (tok) {
       var m = modNorm[_normCatalogoLic(tok)];
       if (m && out.modalidades.indexOf(m) < 0) out.modalidades.push(m);
@@ -5285,13 +5294,14 @@ var _MOD_NOMBRE_ART = {
   'Reforzamiento estructural': 'un reforzamiento estructural',
   'Demolición total': 'una demolición total',
   'Demolición parcial': 'una demolición parcial',
+  'Intervención del espacio público': 'una intervención del espacio público',
 };
 // «…de la edificación existente» salvo cuando la modalidad la reemplaza.
-var _MOD_SIN_SUFIJO = ['Obra nueva', 'Cerramiento', 'Demolición total'];
+var _MOD_SIN_SUFIJO = ['Obra nueva', 'Cerramiento', 'Demolición total', MODALIDAD_ESPACIO_PUBLICO];
 // Verbo rector por modalidad (tabla del § 6.3): orden construir → intervenir → demoler.
 var _VERBO_MODALIDADES = {
   construir: ['Obra nueva', 'Ampliación', 'Cerramiento'],
-  intervenir: ['Modificación', 'Adecuación', 'Restauración', 'Reforzamiento estructural'],
+  intervenir: ['Modificación', 'Adecuación', 'Restauración', 'Reforzamiento estructural', MODALIDAD_ESPACIO_PUBLICO],
   demoler: ['Demolición total', 'Demolición parcial'],
 };
 
@@ -5321,13 +5331,23 @@ function conclusionDeterminativa(o) {
   var mods = (Array.isArray(o.modalidades) ? o.modalidades : [])
     .filter(function(m) { return _MOD_NOMBRE_ART[m]; });
   // En orden del catálogo, para que salga siempre igual.
-  mods = LICENCIA_MODALIDADES.filter(function(m) { return mods.indexOf(m) >= 0; });
+  mods = MODALIDADES_EXIGIBLES.filter(function(m) { return mods.indexOf(m) >= 0; });
   var nombres = mods.map(function(m) { return _MOD_NOMBRE_ART[m]; });
   if (mods.length && !mods.some(function(m) { return _MOD_SIN_SUFIJO.indexOf(m) >= 0; }))
     nombres = [_unirConY(nombres) + ' de la edificación existente'];
   else nombres = [_unirConY(nombres)];
   var nombresTxt = nombres[0];
-  var esa = mods.length === 1 ? 'esa modalidad' : 'esas modalidades';
+  // Licencia que exigen: la de construcción por sus modalidades y, aparte, la
+  // de intervención y ocupación del espacio público (art. 2.2.6.1.1.12).
+  var modsCons = mods.filter(function(m) { return m !== MODALIDAD_ESPACIO_PUBLICO; });
+  var conEP = mods.length > modsCons.length;
+  var esa = modsCons.length === 1 ? 'esa modalidad' : 'esas modalidades';
+  var LIC_CONS_ART = ' (Decreto 1077 de 2015, art. 2.2.6.1.1.7)';
+  var LIC_EP = 'licencia de intervención y ocupación del espacio público (Decreto 1077 de 2015, art. 2.2.6.1.1.12)';
+  var licExige = (modsCons.length ? 'licencia de construcción en ' + esa + LIC_CONS_ART : '') +
+    (conEP ? (modsCons.length ? ' y ' : '') + LIC_EP : '');
+  var licExigeCorta = (modsCons.length ? 'licencia de construcción' + LIC_CONS_ART : '') +
+    (conEP ? (modsCons.length ? ' y ' : '') + LIC_EP : '');
   var requiereConc = mods.length === 1 ? 'requiere' : 'requieren';
   var verbos = Object.keys(_VERBO_MODALIDADES).filter(function(v) {
     return _VERBO_MODALIDADES[v].some(function(m) { return mods.indexOf(m) >= 0; });
@@ -5411,11 +5431,11 @@ function conclusionDeterminativa(o) {
     if (cod.A3) lugares.push('sobre bienes de uso público');
     oraciones.push('Las obras corresponden a ' + nombresTxt + ', ' +
       (mods.length === 1 ? 'modalidad que exige' : 'modalidades que exigen') +
-      ' licencia de construcción (Decreto 1077 de 2015, art. 2.2.6.1.1.7), pero no pueden licenciarse ni reconocerse por haberse ejecutado ' +
+      ' ' + licExigeCorta + ', pero no pueden licenciarse ni reconocerse por haberse ejecutado ' +
       lugares.join(' y ') + '.');
   } else if (req === 'SI' && mods.length) {
     var s1 = 'Las obras corresponden a ' + nombresTxt + ', que ' + requiereConc +
-      ' licencia de construcción en ' + esa + ' (Decreto 1077 de 2015, art. 2.2.6.1.1.7)';
+      ' ' + licExige;
     if (!si(o.licenciaAportada)) s1 += ', y no se aportó licencia.';
     else if (vig.estado === 'VENCIDA')
       s1 += licTxt === 'la licencia aportada'
@@ -5479,10 +5499,14 @@ function conclusionDeterminativa(o) {
   // Oración 3: la vía de regularización (solo A2/A4 con requiere y modalidades).
   if (a24 && req === 'SI' && mods.length) {
     var via, terminada = String(o.estadoObra || '').trim() === 'Terminada';
+    // El reconocimiento es de la edificación: no alcanza a la intervención del espacio público.
+    var viaCons = modsCons.length ? 'licencia de construcción en ' + esa : '';
+    var viaEP = conEP ? 'licencia de intervención y ocupación del espacio público' : '';
     if (cod.A4 || (cod.A2 && vig.estado === 'VENCIDA'))
       via = terminada
-        ? 'Para legalizarlas se requiere licencia de construcción en ' + esa + ' o, si procede, el reconocimiento de la edificación.'
-        : 'Para continuarlas se requiere licencia de construcción en ' + esa + '.';
+        ? 'Para legalizarlas se requiere ' +
+          (viaCons ? viaCons + ' o, si procede, el reconocimiento de la edificación' + (viaEP ? ', y ' + viaEP : '') : viaEP) + '.'
+        : 'Para continuarlas se requiere ' + [viaCons, viaEP].filter(Boolean).join(' y ') + '.';
     else
       via = 'Para legalizarlas se requiere la modificación de la licencia aportada.';
     if (a13) via = via.replace(/^Para (continuarlas|legalizarlas) se requiere/, 'Para el resto, se requiere');
@@ -5575,7 +5599,7 @@ function pistaIntervencion(o) {
   var chips = String(o.infraccion || '');
   if (!chips.trim() || chips.indexOf('No se evidencia infracción') >= 0 ||
       chips.indexOf(CONTRAVENCION_INDETERMINADA) >= 0) return '';
-  var mods = LICENCIA_MODALIDADES.filter(function(m) {
+  var mods = MODALIDADES_EXIGIBLES.filter(function(m) {
     return Array.isArray(o.modalidades) && o.modalidades.indexOf(m) >= 0 && _MOD_NOMBRE_ART[m];
   });
   if (!mods.length || !o.estadoObra) return '';
@@ -5585,9 +5609,13 @@ function pistaIntervencion(o) {
     return _VERBO_MODALIDADES[v].some(function(m) { return mods.indexOf(m) >= 0; });
   });
   var term = String(o.estadoObra).trim() === 'Terminada';
+  // Solo el espacio público entre las de intervenir: no hay edificación que intervenir.
+  var soloEP = mods.indexOf(MODALIDAD_ESPACIO_PUBLICO) >= 0 &&
+    !_VERBO_MODALIDADES.intervenir.some(function(m) { return m !== MODALIDAD_ESPACIO_PUBLICO && mods.indexOf(m) >= 0; });
   var ej = {
     construir: term ? 'se construyó ' + nombres : 'se está construyendo ' + nombres,
-    intervenir: term ? 'se intervino la edificación existente mediante ' + nombres.replace(/ de la edificación existente$/, '')
+    intervenir: soloEP ? (term ? 'se intervino el espacio público' : 'se está interviniendo el espacio público')
+      : term ? 'se intervino la edificación existente mediante ' + nombres.replace(/ de la edificación existente$/, '')
                      : 'se está interviniendo la edificación existente mediante ' + nombres.replace(/ de la edificación existente$/, ''),
     demoler: term ? 'se demolió la edificación' : 'se está demoliendo la edificación'
   }[verbos[0]];
@@ -9144,6 +9172,8 @@ var _cuUtilsExports = {
   bloquesFicha: bloquesFicha,
   LICENCIA_TRAMITES: LICENCIA_TRAMITES,
   LICENCIA_MODALIDADES: LICENCIA_MODALIDADES,
+  MODALIDAD_ESPACIO_PUBLICO: MODALIDAD_ESPACIO_PUBLICO,
+  MODALIDADES_EXIGIBLES: MODALIDADES_EXIGIBLES,
   parsearTipoModalidad: parsearTipoModalidad,
   formatearTipoModalidad: formatearTipoModalidad,
   REQUIERE_INDETERMINADO: REQUIERE_INDETERMINADO,
