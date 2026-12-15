@@ -167,12 +167,14 @@ const _ACCIONES_SOLO_LECTURA = {
   obtenerPdfPqr: true,
   // Audiencias (TASK 3a): agenda completa y novedades se pueden repetir.
   agendaAudiencias: true, listarNovedades: true, listarCupos: true,
+  // Procesos (2026-12-15): la base de procesos entera, con firma «sin cambios».
+  listarProcesos: true,
 };
 // Tiempo límite por intento, solo en lecturas: abortar una escritura en curso
 // no la cancela en el servidor. leerHoja trae la BD completa y en campo, con
 // señal débil, tarda más en bajar.
 const _TIMEOUT_LECTURA_MS = 20000;
-const _TIMEOUT_POR_ACCION_MS = { login: 15000, leerHoja: 45000, agendaAudiencias: 45000, obtenerPdfPqr: 60000 };
+const _TIMEOUT_POR_ACCION_MS = { login: 15000, leerHoja: 45000, agendaAudiencias: 45000, listarProcesos: 45000, obtenerPdfPqr: 60000 };
 
 function _politicaReintento(body) {
   const accion = body && body.accion;
@@ -992,6 +994,28 @@ async function quitarBloqueoAgenda(id) {
   const r = await gasPost({ accion: 'quitarBloqueoAgenda', id: id });
   if (r && r.ok !== false && r.bloqueos) _guardarBloqueosLocal(r.bloqueos);
   return r;
+}
+
+// ── Procesos (2026-12-15): base de procesos, audiencias y consecutivo ──
+// Contrato: procesos_hojas.js (PROYECTO CODE). Solo admin y supervisores;
+// pedirNumeroSuelto, cualquier sesión. Las escrituras viajan con requestId
+// (gasPost): un reintento devuelve el mismo número, no reparte otro.
+async function listarProcesos(opts) {
+  const p = { accion: 'listarProcesos' };
+  if (opts && opts.firma) p.firma = opts.firma;
+  return gasPost(p);
+}
+async function abrirProceso(datos) {
+  return gasPost(Object.assign({ accion: 'abrirProceso' }, datos));
+}
+async function guardarActuaciones(datos) {
+  return gasPost(Object.assign({ accion: 'guardarActuaciones' }, datos));
+}
+async function pedirNumeroSuelto(datos) {
+  return gasPost(Object.assign({ accion: 'pedirNumeroSuelto' }, datos));
+}
+async function moverCarpeta(datos) {
+  return gasPost(Object.assign({ accion: 'moverCarpeta' }, datos));
 }
 
 // ── Audiencias (TASK 3a): agenda de cupos, novedades y lista del Excel ──

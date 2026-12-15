@@ -403,3 +403,15 @@ test('listaDiariaExcel y listarNovedades ya no existen (agendaAudiencias trae la
   assert.match(m.post({ accion: 'listaDiariaExcel', ...m.ses.admin }).error, /no reconocida/);
   assert.match(m.post({ accion: 'listarNovedades', ...m.ses.admin }).error, /no reconocida/);
 });
+
+// Decisión del usuario (2026-12-15): el visitador no ve la agenda, solo las citas que pidió él.
+test('agenda: el inspector recibe solo sus citas; el admin, todo', opts, () => {
+  const m = mundo();
+  assert.equal(m.post({ accion: 'reservarCupo', idCupo: '20270414-0900-PATRICIA', radicado: '20271110003', ...m.ses.insp }).ok, true);
+  const insp = m.post({ accion: 'agendaAudiencias', incluirPasadas: true, ...m.ses.insp });
+  assert.ok(insp.cupos.length >= 1);
+  insp.cupos.forEach(c => { assert.equal(c.estado, 'RESERVADO'); assert.equal(c.reservadoPor, 'MAURICIO HERRERA'); });
+  assert.deepEqual(insp.novedades, []);
+  const adm = m.post({ accion: 'agendaAudiencias', incluirPasadas: true, ...m.ses.admin });
+  assert.ok(adm.cupos.some(c => c.estado !== 'RESERVADO'), 'el admin ve también los libres');
+});

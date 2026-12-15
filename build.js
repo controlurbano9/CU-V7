@@ -55,6 +55,8 @@ const ARCHIVOS = [
   // tablero.jsx reusa el índice de barrios de buscar.jsx (_cargarIdxBarriosBQ)
   // y FichaVisita; no consume nada de nueva-visita.
   'tablero.jsx',
+  // procesos.jsx: pantalla «Procesos»; su lógica pura va en procesos-logica.js (script aparte)
+  'procesos.jsx',
   // escaner-orden.jsx antes de nueva-visita.jsx (que lo consume)
   'escaner-orden.jsx',
   'nueva-visita.jsx',

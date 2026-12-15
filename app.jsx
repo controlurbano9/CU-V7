@@ -831,6 +831,9 @@ function AppV6() {
   if (veTodas && isDesktop) tabs.push({ k: 'agenda', label: 'Agenda de visitas', Icono: Icon.Agenda });
   if (veTodas) tabs.push({ k: 'audiencias', label: 'Audiencias', Icono: Icon.Audiencia });
   else if (isDesktop) tabs.push({ k: 'audiencias', label: 'Citaciones', Icono: Icon.Audiencia });
+  // Procesos (2026-12-15, maqueta propuesta-procesos.html): base de procesos,
+  // solo admin y supervisores y solo en escritorio.
+  if (veTodas && isDesktop) tabs.push({ k: 'procesos', label: 'Procesos', Icono: Icon.Folder });
   tabs.push({ k: 'consulta-norma', label: 'Norma',     Icono: Icon.Norma  });
   // Tablero al final de la lista (2026-12-09, decisión del usuario).
   if (veTodas && isDesktop) tabs.push({ k: 'tablero', label: 'Tablero', Icono: Icon.Tablero });
@@ -968,6 +971,7 @@ function AppV6() {
           {pantalla === 'audiencias' && (veTodas
             ? <AudienciasScreen usuario={usuario} modo="hoja" onNavegar={navegar} />
             : <AudienciasScreen usuario={usuario} />)}
+          {pantalla === 'procesos' && veTodas && <ProcesosScreen usuario={usuario} />}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}
           {pantalla === 'nueva-visita' && <NuevaVisitaScreen
             usuario={usuario}
