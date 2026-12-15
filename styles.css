@@ -7094,6 +7094,14 @@ button.au-ped-r { cursor: pointer; }
 .ph-mov-op.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .ph-mov-op:disabled { opacity: .4; cursor: not-allowed; text-decoration: line-through; }
 .ph-mov-op:focus-visible { outline: 3px solid var(--valla); outline-offset: 1px; }
+/* «Otro día…»: calendario bajo los 8 días (2026-12-15) */
+.ph-mov-otro { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: var(--fs-1); color: var(--ink-2); }
+.ph-mov-otro label { font-weight: 600; }
+.ph-mov-otro input { height: 36px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 0 8px; font: inherit; background: var(--surface); color: var(--ink); }
+.ph-mov-otro input:focus-visible { outline: 3px solid var(--valla); outline-offset: 1px; }
+.ph-mov-otro input[aria-invalid="true"] { border-color: var(--amber); }
+.ph-mov-otro.on input { background: var(--valla-bg); border-color: var(--ink); box-shadow: inset 0 0 0 .5px var(--ink); }
+.ph-mov-otro span { color: var(--ink-3); }
 .ph-mov-pie { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 .ph-mov-pie .sp { flex: 1; }
 .ph-mov-aviso { margin: 8px 0 0; color: var(--amber); font-size: var(--fs-1); }
@@ -7109,6 +7117,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-tv.pend .ph-pend-urg { color: var(--ink); font-weight: 600; }
 @media (max-width: 899px), (pointer: coarse) {
   .ph-mov-op { min-height: 44px; }
+  .ph-mov-otro input { height: 44px; }
   .ph-enlace-osc { min-height: 44px; }
 }
 

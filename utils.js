@@ -7157,6 +7157,38 @@ function opcionesFechaHoja(f, hoy, n) {
   return out.filter(function (o) { return o.suZona; }).concat(out.filter(function (o) { return !o.suZona; }));
 }
 
+// «Otro día…» del panel Agendar/Mover y de la celda Fecha (2026-12-15,
+// decisión del usuario): una fecha del calendario, más allá de los días que se
+// ofrecen. Mismas reglas que esos días: de hoy en adelante y hábil (ni fin de
+// semana ni festivo), y como mucho a un año. `iso` = 'AAAA-MM-DD' del
+// <input type="date">. → { fecha, dia, zona, suZona } (la forma de
+// opcionesFechaHoja, con el mes en `dia`) o { error }.
+var DIAS_MAX_OTRO_DIA_HOJA = 366;
+var _MESES_CORTOS_HOJA = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+function opcionFechaLibreHoja(f, iso, hoy) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+  if (!m) return { error: 'Elige una fecha.' };
+  var d = new Date(+m[1], +m[2] - 1, +m[3]);
+  if (d.getFullYear() !== +m[1] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return { error: 'Esa fecha no existe.' };
+  var h = _soloFecha(hoy || new Date());
+  var fecha = formatearFecha(d);
+  if (d < h) return { error: 'El ' + fecha + ' ya pasó.' };
+  if (Math.round((d - h) / 86400000) > DIAS_MAX_OTRO_DIA_HOJA) return { error: 'Elige una fecha dentro del próximo año.' };
+  if (!esDiaHabil(d)) return { error: 'El ' + fecha + ' no es día hábil.' };
+  var g = f ? diaGrupoInspeccion(f) : null;
+  return { fecha: fecha,
+    dia: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][d.getDay()] + ' ' + d.getDate() + ' ' + _MESES_CORTOS_HOJA[d.getMonth()] +
+      (d.getFullYear() !== h.getFullYear() ? ' ' + d.getFullYear() : ''),
+    zona: textoZonaDia(zonaDelDia(d), true), suZona: !!g && d.getDay() === g };
+}
+
+// 'DD/MM/YYYY' → 'AAAA-MM-DD' para el value de un <input type="date">; '' si no se lee.
+function isoDeFechaHoja(fecha) {
+  var d = fecha instanceof Date ? fecha : parsearFecha(fecha);
+  if (!d) return '';
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+
 // Horas de inspección ocupadas por `inspector` el día `fecha` (otras filas).
 function horasOcupadasHoja(datos, fecha, inspector, excepto) {
   var yo = _primerNombreInsp(inspector);
@@ -9225,6 +9257,7 @@ var _cuUtilsExports = {
   planGuardadoHoja: planGuardadoHoja,
   planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, planCancelarInspeccionHoja: planCancelarInspeccionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, filasListaAgenda: filasListaAgenda, indiceHoyListaAgenda: indiceHoyListaAgenda, casoHoja: casoHoja, filaRefleja: filaRefleja,
   opcionesFechaHoja: opcionesFechaHoja,
+  opcionFechaLibreHoja: opcionFechaLibreHoja, isoDeFechaHoja: isoDeFechaHoja, DIAS_MAX_OTRO_DIA_HOJA: DIAS_MAX_OTRO_DIA_HOJA,
   horasOcupadasHoja: horasOcupadasHoja,
   CONTRAVENCION_GRUPOS: CONTRAVENCION_GRUPOS,
   CONTRAVENCION_ESPECIAL: CONTRAVENCION_ESPECIAL,

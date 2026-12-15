@@ -162,6 +162,15 @@ function _prDiaCorto(fechaTxt) {
   const d = parsearFecha(fechaTxt);
   return d ? _AU_DIAS_CORTO[d.getDay()] + ' ' + d.getDate() : fechaTxt;
 }
+// 'Mié 16' si cae en las próximas dos semanas; si no, con el mes ('Mié 13 ene
+// 2027'): con «Otro día…» la fecha puede quedar lejos y «mié 13» no basta.
+function _prDiaCortoLejos(fechaTxt) {
+  const d = parsearFecha(fechaTxt);
+  if (!d) return fechaTxt;
+  const h = new Date(); const hoy = new Date(h.getFullYear(), h.getMonth(), h.getDate());
+  const dias = Math.round((d - hoy) / 86400000);
+  return dias >= -14 && dias <= 14 ? _prDiaCorto(fechaTxt) : _prDiaMes(fechaTxt);
+}
 // 'Mié 9 dic': la fecha del primer renglón de cada día en la Lista de la Agenda.
 // Con el año cuando no es el de hoy ('Lun 3 nov 2025').
 function _prDiaMes(fechaTxt) {
@@ -1697,7 +1706,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       inspector: titleCaseNombre(c.inspector || ''), radicado: caso.radicado || '', expediente: exp, direccion: dirDe(f) };
   }
   function textoGuardado(f, c) {
-    const dia = _prDiaCorto(c.fecha);
+    const dia = _prDiaCortoLejos(c.fecha);
     return esInspeccionHoja(f)
       ? dirDe(f) + ': inspección con ' + nombreCorto(c.inspector) + ' el ' + dia.toLowerCase() + ' a las ' + horaCortaInspeccion(c.hora) + '. Guardado.'
       : dirDe(f) + ' asignada a ' + nombreCorto(c.inspector) + ' para el ' + dia.toLowerCase() + '. Guardado.';
@@ -1770,7 +1779,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     // Día bloqueado para esa persona o el equipo (2026-12-09): solo si cambia el día o la persona.
     const mueve = cambio.fecha !== antes.fecha || normNombreAudiencias(cambio.inspector) !== normNombreAudiencias(antes.inspector);
     const bq = mueve && cambio.fecha && cambio.inspector ? bloqueoDelDia(bloqueos, cambio.fecha, cambio.inspector) : null;
-    if (bq) { setAviso({ texto: 'El ' + _prDiaCorto(cambio.fecha).toLowerCase() + ' está bloqueado' + (bq.inspector ? ' para ' + nombrePila(bq.inspector) : '') + ': ' + bq.motivo + '.' }); return; }
+    if (bq) { setAviso({ texto: 'El ' + _prDiaCortoLejos(cambio.fecha).toLowerCase() + ' está bloqueado' + (bq.inspector ? ' para ' + nombrePila(bq.inspector) : '') + ': ' + bq.motivo + '.' }); return; }
     const plan = planGuardadoHoja(ff, cambio, d0, rol);
     if (plan.bloqueo) { setAviso({ texto: plan.bloqueo }); return; }
     if (plan.falta) {
@@ -1832,6 +1841,20 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const lista = insp ? inspectores : visitadores;
     const oc = pm.fecha && pm.inspector ? horasOcupadasHoja(d0, pm.fecha, pm.inspector, f) : {};
     const set = function (k, val) { setPanelMov(function (x) { const n = Object.assign({}, x); n[k] = val; return n; }); };
+    const setVarios = function (o) { setPanelMov(function (x) { return Object.assign({}, x, o); }); };
+    // «Otro día…» (2026-12-15): una fecha del calendario fuera de los 8 días.
+    const enLista = dias.some(function (o) { return o.fecha === pm.fecha; });
+    const hoyD = new Date();
+    const otro = pm.fecha && !enLista ? opcionFechaLibreHoja(f, isoDeFechaHoja(pm.fecha), hoyD) : null;
+    const otroIso = pm.otroIso != null ? pm.otroIso : (pm.fecha && !enLista ? isoDeFechaHoja(pm.fecha) : '');
+    const otroMax = isoDeFechaHoja(new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate() + DIAS_MAX_OTRO_DIA_HOJA));
+    const elegirOtro = function (val) {
+      if (!val) { setVarios({ otroIso: '', otroErr: '' }); return; }
+      const r = opcionFechaLibreHoja(f, val, new Date());
+      // Fecha que no sirve: se vacía el día para que no quede guardable el anterior.
+      if (r.error) setVarios({ otroIso: val, otroErr: r.error, fecha: '' });
+      else setVarios({ otroIso: val, otroErr: '', fecha: r.fecha });
+    };
     const ini = pm.inicial;
     // El expediente también cuenta como cambio (se guarda con la misma fila).
     const expCambio = String(pm.expediente || '') !== String(ini.expediente || '');
@@ -1842,7 +1865,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const bqPm = pm.fecha && pm.inspector && movido ? bloqueoDelDia(bloqueos, pm.fecha, pm.inspector) : null;
     const listo = !!(pm.fecha && pm.inspector && horaLibre && cambio && !bqPm);
     const actualTxt = ini.fecha
-      ? _prDiaCorto(ini.fecha) + (insp && ini.hora ? ' · ' + horaCortaInspeccion(ini.hora) : '') + (ini.inspector ? ' · ' + nombreCorto(ini.inspector) : '')
+      ? _prDiaCortoLejos(ini.fecha) + (insp && ini.hora ? ' · ' + horaCortaInspeccion(ini.hora) : '') + (ini.inspector ? ' · ' + nombreCorto(ini.inspector) : '')
       : 'Sin agendar';
     let anterior = '';
     if (insp && !esInspeccionLugar(f)) {
@@ -1869,12 +1892,21 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               return (
                 <button type="button" key={o.fecha} aria-pressed={pm.fecha === o.fecha ? 'true' : 'false'} disabled={!!bqD && pm.fecha !== o.fecha}
                   title={bqD ? 'Bloqueado: ' + bqD.motivo : ''}
-                  className={'ph-mov-op' + (pm.fecha === o.fecha ? ' on' : '') + (bqD ? ' bloq' : '')} onClick={function () { set('fecha', o.fecha); }}>
+                  className={'ph-mov-op' + (pm.fecha === o.fecha ? ' on' : '') + (bqD ? ' bloq' : '')}
+                  onClick={function () { setVarios({ fecha: o.fecha, otroIso: null, otroErr: '' }); }}>
                   <b>{o.dia}</b><small>{bqD ? 'bloqueado' : o.suZona ? 'su zona' : o.zona}</small>
                 </button>
               );
             })}
           </div>
+          <div className={'ph-mov-otro' + (otro && !otro.error ? ' on' : '')}>
+            <label htmlFor="ph-mov-otro">Otro día</label>
+            <input id="ph-mov-otro" type="date" min={isoDeFechaHoja(hoyD)} max={otroMax} value={otroIso}
+              aria-invalid={pm.otroErr ? 'true' : 'false'} aria-describedby={pm.otroErr ? 'ph-mov-otro-err' : undefined}
+              onChange={function (e) { elegirOtro(e.target.value); }} />
+            {otro && !otro.error && <span>{otro.dia} · {otro.suZona ? 'su zona' : otro.zona}</span>}
+          </div>
+          {pm.otroErr && <p id="ph-mov-otro-err" className="ph-mov-aviso">{pm.otroErr}</p>}
         </div>
         <div className="ph-mov-g">
           <span className="ph-mov-l">{insp ? 'Inspector' : 'Visitador'}</span>
@@ -2041,6 +2073,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         if (i > 0 && ops[i - 1].suZona && !o.suZona) out.push({ rotulo: 'Otros días hábiles' });
         out.push({ valor: o.fecha, texto: o.dia, nota: o.zona + (o.fecha === v.fecha ? ' · actual' : '') });
       });
+      // Una fecha más lejana se elige en el calendario del panel (2026-12-15).
+      out.push({ accion: 'otro', texto: 'Otro día…', nota: 'calendario' });
       if (esInspeccionLugar(f) && planDevolverInspeccionHoja(f)) out.push({ accion: 'devolver', texto: 'Devolver a «Por programar»' });
       else if (v.inspector && rol === 'ADMIN' && !esInspeccionHoja(f)) out.push({ accion: 'quitar', texto: 'Quitar la asignación (vuelve a «Por agendar»)' });
       return out;
@@ -2073,6 +2107,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     cerrarMenu(true);
     if (o.accion === 'devolver') { devolver(m.f); return; }
     if (o.accion === 'quitar') { quitarAsignacion(m.f); return; }
+    // «Otro día…»: el panel Agendar/Mover, con el foco en su calendario.
+    if (o.accion === 'otro') {
+      abrirPanelMov({ currentTarget: m.ancla }, m.f, !valoresDe(fresca(m.f)).fecha);
+      setTimeout(function () { const el = document.getElementById('ph-mov-otro'); if (el) el.focus(); }, 60);
+      return;
+    }
     if (m.base) { ponerCambio(m.f, Object.assign({}, m.base, { hora: o.valor })); return; }
     poner(m.f, m.campo, o.valor);
   }
