@@ -10,7 +10,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const PF = require('./procesos-fuente');
-// Este archivo no va en el repo (como el backend): siempre corre junto a apps_script_unificado.js.
+// Sin apps_script_unificado.js al lado (GitHub Actions, otra copia) estas pruebas se saltan.
+if (!PF.hayBackend()) {
+  test('reglas de Procesos (backend no disponible aquí)', { skip: 'falta apps_script_unificado.js' }, () => {});
+  return;
+}
 
 function cargar() {
   const src = PF.fuente('procesos_reglas.js');
