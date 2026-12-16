@@ -6733,7 +6733,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-dir { font-family: var(--font-cond); font-weight: 700; }
 .ph-cap { caption-side: top; text-align: left; padding: 10px 12px 2px; font-size: var(--fs-1); color: var(--ink-3); white-space: normal; }
 .ph-excel td:first-child { padding-right: 4px; }
-.ph-copiar { min-height: 32px; }
+.ph-copiar, .ph-lista .au-ped-r { min-height: var(--tap); }
 /* «Por copiar»: día, hora y sustanciador de la audiencia a la vista (2026-12-03). */
 .ph-aud-excel { white-space: nowrap; }
 .ph-aud-excel b { display: block; font-family: var(--font-cond); font-size: var(--fs-2); }
@@ -7149,8 +7149,13 @@ button.au-ped-r { cursor: pointer; }
 .ph-seg button { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-1); }
 .ph-seg-n { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--ink-4); }
 .ph-seg button[aria-pressed="true"] .ph-seg-n { color: var(--ink-3); }
-.ph-seg-grupo { display: inline-flex; align-items: center; gap: 8px; }
-.ph-seg-et { font-family: var(--font-cond); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+/* Excel queda en tinte cuando solo se consulta. Las tres listas se ven al abrirlo. */
+.ph-excel-btn { width: auto; margin: 0; padding: 11px 16px; border-radius: var(--r-ctl); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ph-excel-btn[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.ph-vistas-excel { margin-bottom: 10px; }
+.ph-vistas-excel .ph-seg { flex-wrap: wrap; }
+.ph-vistas-excel button { min-height: var(--tap); }
+.ph-vistas-excel button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .ph-cupos-btn.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
 .ph-subbarra { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: -2px 0 10px; font-size: var(--fs-1); color: var(--ink-3); }
 .ph-subbarra b { color: var(--ink); font-weight: 600; }
@@ -7165,8 +7170,6 @@ button.au-ped-r { cursor: pointer; }
   .ph-subbarra .ph-enlace-osc { min-height: 44px; }
 }
 .ph-barra > .sp { flex: 1; }
-.ph-seg-grupo { max-width: 100%; min-width: 0; }
-.ph-seg-grupo .ph-seg { min-width: 0; flex: 0 1 auto; }
 .ph-dia-sel { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ph-nav-dia b { min-width: 64px; text-align: center; }
 .ph-nav-dia b small { font-weight: 500; color: var(--ink-3); }
@@ -7221,10 +7224,9 @@ button.au-ped-r { cursor: pointer; }
 /* Lista de la Agenda (2026-12-09): el botón de los tramos («Ver N anteriores»)
    al tope de la caja, con el mismo aire que las celdas de la tabla. */
 .ph-mas-ant { padding: 10px 10px 6px; }
-/* Tabla del Excel: lo ya copiado en gris (lo por copiar resalta) y el número del botón «Por copiar». */
+/* Tabla del Excel: lo ya copiado en gris para resaltar lo que falta. */
 .ph-tabla tr.ph-copiada-fila > td { color: var(--ink-3); }
 .ph-tabla td.ph-est-excel { white-space: nowrap; height: auto; padding-top: 6px; padding-bottom: 6px; }
-.ph-btn-n { margin-left: 6px; }
 /* Quejoso y accionado (tabla de Audiencias): se parten en renglones, más angostos que .ph-wrap. */
 .ph-tabla td.ph-wrap-q { min-width: 120px; max-width: 200px; }
 /* ── Tabla de Audiencias (2026-12-03): sin desplazamiento de lado. Anchos fijos que

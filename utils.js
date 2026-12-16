@@ -6708,21 +6708,35 @@ function celdasFilaExcel(filaTSV) {
   return c.slice(0, COLUMNAS_EXCEL_AUDIENCIAS.length);
 }
 
-// La frase de arriba de la hoja: cómo va el día y qué falta en el Excel.
-//   n.hoy, n.porCopiar, n.porApartar (números); n.mias (vista de la
-//   sustanciadora); n.esAdmin (el Excel solo es suyo); n.cuposHasta
-//   ('DD/MM/YYYY' del último cupo cuando quedan menos de 30 días hábiles —
-//   el aviso del riel de Audiencias, que aquí solo ve el admin).
+// El acceso al Excel cuenta toda la hoja, sin filtros. La copia de esta
+// sesión prevalece sobre la del servidor. Las correcciones vuelven a contar,
+// pero solo las filas sin marca se pueden marcar en bloque.
+function pendientesExcelAudiencias(completadas, cupos, pegadas, copiadasLocal) {
+  var marcas = Object.assign({}, pegadas, copiadasLocal);
+  var sinCopiar = [];
+  var cambios = 0;
+  completadas.forEach(function (r) {
+    var marca = marcas[r.idCupo];
+    if (!marca) sinCopiar.push(r);
+    else if (filaCopiadaAntes(r, marca)) cambios++;
+  });
+  var porApartar = cupos.filter(function (c) { return c.estado === 'POR_APARTAR'; });
+  var nCopiar = sinCopiar.length + cambios;
+  return {
+    marcas: marcas, sinCopiar: sinCopiar, porApartar: porApartar,
+    nCopiar: nCopiar, total: nCopiar + porApartar.length,
+    vistaInicial: nCopiar ? 'copiar' : porApartar.length ? 'apartar' : 'pedidas'
+  };
+}
+
+// La frase resume el día y conserva el aviso de cupos del administrador.
+// El total de pendientes se muestra solo en el acceso al Excel.
 function fraseHojaAudiencias(n) {
   var pl = function (k, uno, muchos) { return k + ' ' + (k === 1 ? uno : muchos); };
   var hoy = n.hoy ? (n.mias ? 'Hoy tienes ' : 'Hoy hay ') + pl(n.hoy, 'audiencia', 'audiencias') + '.'
     : (n.mias ? 'Hoy no tienes audiencias.' : 'Hoy no hay audiencias.');
   if (!n.esAdmin) return hoy;
-  var excel = [];
-  if (n.porCopiar) excel.push(pl(n.porCopiar, 'citación por copiar', 'citaciones por copiar'));
-  if (n.porApartar) excel.push(pl(n.porApartar, 'cupo por apartar', 'cupos por apartar'));
-  return hoy + (excel.length ? ' Para el Excel: ' + excel.join(' y ') + '.' : ' El Excel está al día.') +
-    (n.cuposHasta ? ' Hay cupos solo hasta el ' + n.cuposHasta + ': hay que apartar más en el Excel.' : '');
+  return hoy + (n.cuposHasta ? ' Hay cupos solo hasta el ' + n.cuposHasta + ': hay que apartar más en el Excel.' : '');
 }
 
 // ── Programación · hoja Visitas (2026-12-01, paso 2 de la propuesta D) ───
@@ -9452,6 +9466,7 @@ var _cuUtilsExports = {
   mesHojaAudiencias: mesHojaAudiencias,
   COLUMNAS_EXCEL_AUDIENCIAS: COLUMNAS_EXCEL_AUDIENCIAS,
   celdasFilaExcel: celdasFilaExcel,
+  pendientesExcelAudiencias: pendientesExcelAudiencias,
   fraseHojaAudiencias: fraseHojaAudiencias,
   tablaHojaAudiencias: tablaHojaAudiencias,
   nombrePropio: nombrePropio,

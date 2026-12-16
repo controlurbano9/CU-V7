@@ -11,7 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   diasSemanaHoja, faltantesAudiencia, filasHojaAudiencias, semanaHojaAudiencias, tablaHojaAudiencias, indiceHoyHojaAudiencias,
-  COLUMNAS_EXCEL_AUDIENCIAS, celdasFilaExcel, fraseHojaAudiencias
+  COLUMNAS_EXCEL_AUDIENCIAS, celdasFilaExcel, pendientesExcelAudiencias, fraseHojaAudiencias
 } = require('../utils.js');
 
 function cupo(extra) {
@@ -106,13 +106,57 @@ test('celdasFilaExcel: las diez columnas del Excel, en orden', () => {
   assert.deepEqual(celdasFilaExcel('a\tb'), ['a', 'b', '', '', '', '', '', '', '', '']);
 });
 
-test('fraseHojaAudiencias: el día y lo que falta en el Excel, en singular o plural', () => {
+test('pendientesExcelAudiencias: seis por copiar y dos por apartar suman ocho, al copiar una quedan siete', () => {
+  const filas = Array.from({ length: 6 }, (_, i) => ({ idCupo: 'v' + i, filaTSV: 'R' + i }));
+  const cupos = [cupo({ idCupo: 'a', estado: 'POR_APARTAR' }), cupo({ idCupo: 'b', estado: 'POR_APARTAR' }),
+    cupo({ reservadoEn: '05/04/2027 08:00' }), cupo({ idCupo: 'c', estado: 'LIBRE' })];
+  const inicio = pendientesExcelAudiencias(filas, cupos, {}, {});
+  assert.equal(inicio.total, 8);
+  assert.equal(inicio.nCopiar, 6);
+  assert.equal(inicio.vistaInicial, 'copiar');
+  assert.deepEqual(inicio.porApartar.map(c => c.idCupo), ['a', 'b']);
+  const despues = pendientesExcelAudiencias(filas, cupos, {}, { v0: { fila: 'R0' } });
+  assert.equal(despues.total, 7);
+  assert.deepEqual(despues.sinCopiar, filas.slice(1));
+});
+
+test('pendientesExcelAudiencias: una fila cambiada vuelve a contar sin entrar al marcado en bloque', () => {
+  const fila = { idCupo: 'v', filaTSV: 'R1\t05/04/2027' };
+  const pegadas = { v: { fila: fila.filaTSV } };
+  assert.equal(pendientesExcelAudiencias([fila], [], pegadas, {}).total, 0);
+  const editada = { ...fila, filaTSV: 'R1\t06/04/2027' };
+  const cambio = pendientesExcelAudiencias([editada], [], pegadas, {});
+  assert.equal(cambio.total, 1);
+  assert.equal(cambio.nCopiar, 1);
+  assert.equal(cambio.vistaInicial, 'copiar');
+  assert.deepEqual(cambio.sinCopiar, []);
+  const local = { v: { fila: editada.filaTSV } };
+  assert.equal(pendientesExcelAudiencias([editada], [], pegadas, local).total, 0);
+  assert.equal(pegadas.v.fila, fila.filaTSV, 'conserva la marca del servidor');
+  assert.equal(pendientesExcelAudiencias([fila], [], pegadas, local).total, 1, 'también detecta cambios tras una copia local');
+});
+
+test('pendientesExcelAudiencias: al confirmar el último apartado queda Pedidas hoy como consulta', () => {
+  const filas = [{ idCupo: 'v', filaTSV: 'R1' }];
+  const pegadas = { v: { en: '05/04/2027 08:00' } }; // Marca antigua sin fila guardada.
+  const apartado = cupo({ idCupo: 'a', estado: 'POR_APARTAR' });
+  const pedida = cupo({ reservadoEn: '05/04/2027 09:00' });
+  const antes = pendientesExcelAudiencias(filas, [apartado, pedida], pegadas, {});
+  assert.equal(antes.total, 1);
+  assert.equal(antes.vistaInicial, 'apartar');
+  const despues = pendientesExcelAudiencias(filas, [{ ...apartado, estado: 'LIBRE' }, pedida], pegadas, {});
+  assert.equal(despues.total, 0);
+  assert.equal(despues.vistaInicial, 'pedidas');
+  assert.equal(pendientesExcelAudiencias([], [], {}, {}).vistaInicial, 'pedidas');
+});
+
+test('fraseHojaAudiencias: resume el día sin repetir los pendientes ni anunciar que el Excel está al día', () => {
   assert.equal(fraseHojaAudiencias({ hoy: 4, porCopiar: 3, porApartar: 6, esAdmin: true }),
-    'Hoy hay 4 audiencias. Para el Excel: 3 citaciones por copiar y 6 cupos por apartar.');
+    'Hoy hay 4 audiencias.');
   assert.equal(fraseHojaAudiencias({ hoy: 1, porCopiar: 1, porApartar: 0, esAdmin: true }),
-    'Hoy hay 1 audiencia. Para el Excel: 1 citación por copiar.');
+    'Hoy hay 1 audiencia.');
   assert.equal(fraseHojaAudiencias({ hoy: 0, porCopiar: 0, porApartar: 0, esAdmin: true }),
-    'Hoy no hay audiencias. El Excel está al día.');
+    'Hoy no hay audiencias.');
   assert.equal(fraseHojaAudiencias({ hoy: 3, mias: true, porCopiar: 5, esAdmin: false }), 'Hoy tienes 3 audiencias.');
 });
 
@@ -231,11 +275,10 @@ test('indiceHoyHojaAudiencias: la primera fila de hoy, o la del siguiente día c
 
 test('fraseHojaAudiencias: «Hay cupos solo hasta el …», solo para el admin', () => {
   assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: true, cuposHasta: '15/01/2027' }),
-    'Hoy hay 2 audiencias. El Excel está al día. Hay cupos solo hasta el 15/01/2027: hay que apartar más en el Excel.');
+    'Hoy hay 2 audiencias. Hay cupos solo hasta el 15/01/2027: hay que apartar más en el Excel.');
   assert.equal(fraseHojaAudiencias({ hoy: 1, porCopiar: 2, esAdmin: true, cuposHasta: '15/01/2027' }),
-    'Hoy hay 1 audiencia. Para el Excel: 2 citaciones por copiar. Hay cupos solo hasta el 15/01/2027: hay que apartar más en el Excel.');
-  // sin cuposHasta la frase queda igual que hoy
-  assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: true }), 'Hoy hay 2 audiencias. El Excel está al día.');
+    'Hoy hay 1 audiencia. Hay cupos solo hasta el 15/01/2027: hay que apartar más en el Excel.');
+  assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: true }), 'Hoy hay 2 audiencias.');
   // y quien no es admin no ve el aviso, aunque venga la fecha
   assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: false, cuposHasta: '15/01/2027' }), 'Hoy hay 2 audiencias.');
 });

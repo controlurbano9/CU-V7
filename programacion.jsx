@@ -657,12 +657,10 @@ function HojaAudiencias(p) {
     if (q.trim()) cajaRef.current.scrollTop = 0; else irHoy();
   }, [q]);
 
-  const copiada = function (id) { return !!(pegadas[id] || copiadasLocal[id]); };
-  // La marca local (la copia de esta sesión) manda sobre la del servidor.
-  const marcaDe = function (id) { return copiadasLocal[id] || pegadas[id]; };
-  const filaAntesDe = function (r) { return filaCopiadaAntes(r, marcaDe(r.idCupo)); };
-  const porCopiar = completadas.filter(function (r) { return !copiada(r.idCupo); });
-  const cambiadas = completadas.filter(function (r) { return !!filaAntesDe(r); });
+  const excel = useMemoPR(function () {
+    return pendientesExcelAudiencias(completadas, cupos, pegadas, copiadasLocal);
+  }, [completadas, cupos, pegadas, copiadasLocal]);
+  const { sinCopiar, porApartar } = excel;
   // La tabla del Excel (2026-12-02, decisión del usuario): todas las citaciones
   // de visitas completadas en una sola tabla, en su orden; copiar cambia el
   // estado de la fila (Por copiar → Copiada) sin sacarla, con «Copiar otra
@@ -670,10 +668,7 @@ function HojaAudiencias(p) {
   const filasExcel = completadas.filter(function (r) {
     return coincideTextoAudiencias([r.citado, r.radicado, r.ordenPolicia, r.expediente, r.direccion, r.sustanciador, r.fecha], q);
   });
-  const porApartar = cupos.filter(function (c) { return c.estado === 'POR_APARTAR'; });
   const pedidas = esAdmin ? _auPedidasTodas(cupos, pendientes, hoyTxt) : [];
-  const idsCompletadas = {};
-  completadas.forEach(function (r) { idsCompletadas[r.idCupo] = 1; });
 
   const buscando = !!q.trim();
   // Pedir cita para un caso buscado (2026-12-10, decisión del usuario): lo
@@ -693,8 +688,7 @@ function HojaAudiencias(p) {
     return n != null && n < 30 ? datos.ultimaFechaConCupo : '';
   })();
   const frase = fraseHojaAudiencias({ hoy: rowsHoy.filter(function (r) { return r.tipo === 'cita'; }).length,
-    porCopiar: porCopiar.length + cambiadas.length, porApartar: porApartar.length, mias: mias, esAdmin: esAdmin,
-    cuposHasta: cuposHasta });
+    mias: mias, esAdmin: esAdmin, cuposHasta: cuposHasta });
 
   // Toda cita abre su panel (decretar inspección, nueva audiencia, documentos):
   // también la anotada en la visita (2026-12-03). La inspección abre su ficha.
@@ -737,17 +731,13 @@ function HojaAudiencias(p) {
     );
   };
 
-  // Sin las vistas Hoy · Esta semana · Cupos libres · Todas (2026-12-02): la
-  // tabla es una sola. «Agenda» solo sirve para volver de las vistas del Excel.
-  const vistas = [['agenda', 'Agenda']];
-  // Para el Excel: solo si tienen algo (o están elegidas). «Por copiar» es un
-  // botón al lado de «Administrar cupos» (2026-12-02, decisión del usuario).
-  const vistasExcel = esAdmin ? [['pedidas', 'Pedidas hoy', pedidas.length, 'Citas que pidieron hoy los inspectores'],
-    ['apartar', 'Por apartar', porApartar.length, 'Cupos nuevos por apartar en el Excel']].filter(function (v) {
-    return v[2] > 0 || vista === v[0];
-  }) : [];
-  const nCopiar = porCopiar.length + cambiadas.length;
-  const enCopiar = modo === 'tabla' && vista === 'copiar';
+  // Al completar la última tarea se conserva la lista abierta para revisarla.
+  const vistasExcel = esAdmin ? [
+    { k: 'copiar', texto: 'Por copiar', n: excel.nCopiar || null, titulo: 'Citaciones de visitas completadas para pegar en el Excel' },
+    { k: 'apartar', texto: 'Por apartar', n: porApartar.length || null, titulo: 'Cupos nuevos por apartar en el Excel' },
+    { k: 'pedidas', texto: 'Pedidas hoy', n: pedidas.length || null, titulo: 'Citas que pidieron hoy los inspectores' }
+  ] : [];
+  const enExcel = modo === 'tabla' && vistasExcel.some(function (v) { return v.k === vista; });
   const conSemanaNav = modo === 'semana';
 
   // La franja del día en el Mes: los renglones de la Tabla (sin la fecha) y,
@@ -802,23 +792,15 @@ function HojaAudiencias(p) {
       <HojasFilaPR hoja="audiencias" modo={modo} setModo={setModo} />
 
       <div className="ph-barra">
-        {modo === 'tabla' && vistasExcel.length > 0 && (
-          <SegPR etiqueta="Qué ver" valor={vista} onCambio={setVista}
-            opciones={vistas.map(function (v) { return { k: v[0], texto: v[1] }; })} />
-        )}
-        {modo === 'tabla' && vistasExcel.length > 0 && (
-          <div className="ph-seg-grupo">
-            <span className="ph-seg-et">Excel</span>
-            <SegPR etiqueta="Para el Excel" valor={vista} onCambio={setVista}
-              opciones={vistasExcel.map(function (v) { return { k: v[0], texto: v[1], n: v[2], titulo: v[3] }; })} />
-          </div>
+        {modo === 'tabla' && vista !== 'agenda' && (
+          <button type="button" className="btn-neutro btn-chico" onClick={function () { setVista('agenda'); }}>Volver a la agenda</button>
         )}
         {conSemanaNav && nav(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && nav(mesTxt, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
         {enAgenda && rowsAgenda.length > 0 && (
           <button type="button" className="btn-neutro btn-chico" onClick={irHoy} title="Ir a las audiencias de hoy">Hoy</button>
         )}
-        {(esAdmin || esSup) && sustanciadores.length > 0 && vista !== 'copiar' && vista !== 'cupos' && (
+        {(esAdmin || esSup) && sustanciadores.length > 0 && !enExcel && vista !== 'cupos' && (
           <SegPR etiqueta="Sustanciador" valor={filtroSus} onCambio={setFiltroSus}
             opciones={[{ k: '', texto: 'Todos' }].concat(sustanciadores.map(function (x) {
               return { k: x.norm, texto: nombrePropio(String(x.nombre || '').split(' ')[0]) };
@@ -826,10 +808,12 @@ function HojaAudiencias(p) {
         )}
         <span className="sp"></span>
         {esAdmin && (
-          <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (enCopiar ? ' on' : '')}
-            aria-pressed={enCopiar ? 'true' : 'false'} title="Citaciones de visitas completadas para pegar en el Excel"
-            onClick={function () { if (modo !== 'tabla') setModo('tabla'); setVista(enCopiar ? 'agenda' : 'copiar'); }}>
-            Por copiar{nCopiar > 0 && <span className="ph-seg-n ph-btn-n">{nCopiar}</span>}</button>
+          <button type="button" className={excel.total ? 'btn-principal ph-excel-btn' : 'btn-neutro ph-excel-btn'}
+            aria-expanded={enExcel} onClick={function () {
+              if (modo !== 'tabla') setModo('tabla');
+              setVista(enExcel ? 'agenda' : excel.vistaInicial);
+            }}>
+            {excel.total ? 'Excel · ' + _prPlural(excel.total, 'pendiente', 'pendientes') : 'Excel'}</button>
         )}
         {cuposEl && (
           <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (modo === 'tabla' && vista === 'cupos' ? ' on' : '')}
@@ -838,6 +822,12 @@ function HojaAudiencias(p) {
             {esAdmin ? 'Administrar cupos' : 'Cupos'}</button>
         )}
       </div>
+
+      {enExcel && (
+        <div className="ph-vistas-excel">
+          <SegPR etiqueta="Excel" valor={vista} onCambio={setVista} opciones={vistasExcel} />
+        </div>
+      )}
 
       {/* La búsqueda no encontró audiencias pero hay casos con ese texto
           (2026-12-10, decisión del usuario): el vacío de la tabla es el
@@ -867,19 +857,19 @@ function HojaAudiencias(p) {
           onToco={function () { tocoRef.current = true; }}
           vacio={buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.')} />
       )}
-      {modo === 'tabla' && vista === 'pedidas' && (
+      {enExcel && vista === 'pedidas' && (
         pedidas.length
           ? <div className="ph-hoja ph-lista"><AuPedidasRenglones items={pedidas} usuario={usuario} yo={yo} clicableCita={clicableCita} onAbrirCita={onAbrirCita} /></div>
           : <p className="ph-vacio">Hoy no se han pedido citas.</p>
       )}
-      {modo === 'tabla' && vista === 'copiar' && (
+      {enExcel && vista === 'copiar' && (
         <React.Fragment>
           {/* Las que ya están en el Excel (la app no lo sabía): se marcan de una vez. */}
-          {porCopiar.length > 0 && onMarcarCopiadas && (
+          {sinCopiar.length > 0 && onMarcarCopiadas && (
             <p className="ph-meta">
-              <b>{porCopiar.length}</b> {porCopiar.length === 1 ? 'citación por copiar.' : 'citaciones por copiar.'} ¿Ya están en el Excel?{' '}
-              <button type="button" className="ph-enlace-osc" disabled={ocupado} onClick={function () { onMarcarCopiadas(porCopiar); }}>
-                Marcar {porCopiar.length === 1 ? 'la' : 'las ' + porCopiar.length} como copiadas</button>
+              {sinCopiar.length === 1 ? '¿La citación nueva ya está en el Excel?' : '¿Las citaciones nuevas ya están en el Excel?'}{' '}
+              <button type="button" className="ph-enlace-osc ph-copiar" disabled={ocupado} onClick={function () { onMarcarCopiadas(sinCopiar); }}>
+                {sinCopiar.length === 1 ? 'Marcarla como copiada' : 'Marcar las ' + sinCopiar.length + ' como copiadas'}</button>
             </p>
           )}
           {filasExcel.length ? (
@@ -889,8 +879,8 @@ function HojaAudiencias(p) {
                 <thead><tr><th>Estado</th><th>Audiencia</th><th><span className="sr-only">Copiar</span></th>{COLUMNAS_EXCEL_AUDIENCIAS.map(function (c) { return <th key={c}>{c}</th>; })}</tr></thead>
                 <tbody>
                   {filasExcel.map(function (r) {
-                    const antes = filaAntesDe(r);
-                    const m = marcaDe(r.idCupo);
+                    const m = excel.marcas[r.idCupo];
+                    const antes = filaCopiadaAntes(r, m);
                     const est = antes ? 'cambio' : m ? 'copiada' : 'pendiente';
                     const c = celdasFilaExcel(r.filaTSV);
                     const ch = {};
@@ -913,7 +903,7 @@ function HojaAudiencias(p) {
                           {c[7] ? <span>{nombrePropio(c[7])}</span> : <span className="ph-falta">Por asignar en el Excel</span>}
                         </td>
                         {/* Lo copiado lleva un enlace, no un botón: así resalta lo que falta. */}
-                        <td><button type="button" className={est === 'copiada' ? 'ph-enlace-osc' : 'btn-neutro btn-chico ph-copiar'}
+                        <td><button type="button" className={est === 'copiada' ? 'ph-enlace-osc ph-copiar' : 'btn-neutro btn-chico ph-copiar'}
                           onClick={function () { onCopiarFila(r); }}>
                           {est === 'pendiente' ? 'Copiar' : est === 'cambio' ? 'Copiar corregida' : 'Copiar otra vez'}</button></td>
                         {c.map(function (v, i) {
@@ -934,7 +924,7 @@ function HojaAudiencias(p) {
         </React.Fragment>
       )}
       {modo === 'tabla' && vista === 'cupos' && cuposEl && <div className="ph-cupos">{cuposEl}</div>}
-      {modo === 'tabla' && vista === 'apartar' && (
+      {enExcel && vista === 'apartar' && (
         porApartar.length ? (
           <div className="ph-hoja">
             <table className="ph-tabla">
