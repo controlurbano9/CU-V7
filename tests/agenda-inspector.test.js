@@ -185,7 +185,8 @@ test('visitasDelDia: lo que el inspector ya tiene ese día cuenta para su meta',
     { 'ESTADO VISITA': 'PENDIENTE', 'VISITADOR(ES)': 'MAURICIO HERRERA LOPERA', 'FECHA ASIGNACION VISITA': '05/10/2026' },
     { 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': 'ALEJANDRO HERNANDEZ MUÑOZ', 'FECHA ASIGNACION VISITA': '05/10/2026' },
   ];
-  assert.equal(visitasDelDia(filas, new Date(2026, 9, 5), 'MAURICIO HERRERA LOPERA').length, 1);
+  assert.equal(visitasDelDia(filas, new Date(2026, 9, 5), 'MAURICIO HERRERA LOPERA').length, 2,
+    'también ocupa cupo la pendiente que ya tiene inspector y día');
   assert.equal(visitasDelDia(filas, new Date(2026, 9, 5), 'ALEJANDRO HERNANDEZ MUÑOZ').length, 1);
 });
 

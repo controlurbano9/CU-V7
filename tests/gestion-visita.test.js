@@ -6,19 +6,21 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ui = require('../utils.js');
 const source = fs.readFileSync(path.join(__dirname, '..', 'gestion-visita.jsx'), 'utf8');
+const card = fs.readFileSync(path.join(__dirname, '..', 'visita-card.jsx'), 'utf8');
+const actionsSource = card.slice(card.indexOf('async function enviarAsignacionVisita('), card.indexOf('function _isoSumandoDias('))
+  + /function useGestionVisita\([\s\S]*?\n\}/.exec(source)[0];
 const visit = { _idx: 2, ID_VISITA: 'V2', RADICADO: '20261234567', 'ESTADO VISITA': 'INICIADO',
   'VISITADOR(ES)': 'LUIS', 'FECHA ASIGNACION VISITA': '07/04/2027' };
 
 test('gestión de una ordinaria iniciada: desasignar requiere confirmar y envía lo que se vio', async () => {
   const requests = [], confirmations = [];
-  const hook = /function useGestionVisita\([\s\S]*?\n\}/.exec(source)[0];
   const ctx = vm.createContext({
     ...ui, useRefGV: current => ({ current }), useStateGV: value => [value, () => {}],
     appConfirm: async text => { confirmations.push(text); return confirmations.length === 2; },
     gasPost: async request => { requests.push(request); return { ok: true }; },
     invalidarCache() {},
   });
-  vm.runInContext(hook, ctx);
+  vm.runInContext(actionsSource, ctx);
   const actions = ctx.useGestionVisita({ datos: [visit], recargar() {} });
   await actions.desasignar(visit);
   assert.match(confirmations[0], /Vuelve a pendiente, sin inspector\. Lo que se haya diligenciado queda guardado\./);
@@ -27,6 +29,44 @@ test('gestión de una ordinaria iniciada: desasignar requiere confirmar y envía
   assert.equal(requests.length, 1);
   assert.deepEqual({ ...requests[0] }, { accion: 'desasignarRadicado', fila: visit._idx,
     radicadoConocido: visit.RADICADO, idVisita: visit.ID_VISITA, conocido: ui.conocidoDeFila(visit) });
+});
+
+test('reasignar una iniciada muestra origen y destino, cancelar no escribe y confirmar manda conocido', async () => {
+  const pedidos = [], mensajes = [];
+  const ctx = vm.createContext({
+    ...ui, useRefGV: current => ({ current }), useStateGV: value => [value, () => {}],
+    appConfirm: async texto => { mensajes.push(texto); return mensajes.length === 2; },
+    gasPost: async pedido => { pedidos.push(pedido); return { ok: true }; },
+    invalidarCache() {},
+  });
+  vm.runInContext(actionsSource, ctx);
+  const acciones = ctx.useGestionVisita({ datos: [visit], recargar() {} });
+  await acciones.asignar(2, 'ANA', visit, '08/04/2027');
+  assert.equal(pedidos.length, 0);
+  assert.match(mensajes[0], /LUIS · 07\/04\/2027 → ANA · 08\/04\/2027/);
+  assert.ok(mensajes[0].includes('Se conserva lo guardado. El borrador pendiente de LUIS no se transfiere.'));
+  await acciones.asignar(2, 'ANA', visit, '08/04/2027');
+  assert.equal(pedidos.length, 1);
+  assert.deepEqual(pedidos[0].conocido, ui.conocidoDeFila(visit));
+  assert.equal(pedidos[0].idVisita, visit.ID_VISITA);
+  assert.equal(pedidos[0].radicadoConocido, visit.RADICADO);
+});
+
+test('la ficha recarga y avisa una sola vez ante un conflicto al asignar o quitar', async () => {
+  const pasos = [];
+  const ctx = vm.createContext({
+    ...ui, useRefGV: current => ({ current }), useStateGV: value => [value, () => {}],
+    appConfirm: async () => true, appAlert: async texto => pasos.push(texto),
+    gasPost: async () => { throw Object.assign(new Error('rechazo'), { respuesta: { conflicto: true } }); },
+    invalidarCache: clave => pasos.push(clave),
+  });
+  vm.runInContext(actionsSource, ctx);
+  const f = { ...visit, 'ESTADO VISITA': 'ASIGNADO' };
+  const acciones = ctx.useGestionVisita({ datos: [f], recargar: () => pasos.push('recarga') });
+  await acciones.asignar(2, 'ANA', f, '08/04/2027');
+  await acciones.desasignar(f);
+  const esperado = ['visitas', 'recarga', ui.avisoConflictoAsignacion({ conflicto: true })];
+  assert.deepEqual(pasos, [...esperado, ...esperado]);
 });
 
 test('la Agenda solo devuelve o cancela inspecciones sin iniciar y nunca las desasigna', () => {

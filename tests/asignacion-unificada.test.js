@@ -1,0 +1,180 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ui = require('../utils.js');
+
+const fila = { _idx: 7, RADICADO: '20261010101', ID_VISITA: 'V7', COMUNA: '7',
+  'FECHA RADICADO': '05/04/2027',
+  'ESTADO VISITA': 'PENDIENTE', 'VISITADOR(ES)': 'LUIS', 'FECHA ASIGNACION VISITA': '7/4/2027' };
+const cambio = { inspector: 'ANA', fecha: '08/04/2027' };
+const antes = { estado: 'PENDIENTE', visitador: 'LUIS', fecha: '07/04/2027' };
+const despues = { estado: 'ASIGNADO', visitador: 'ANA', fecha: cambio.fecha };
+const libre = { estado: 'PENDIENTE', visitador: '', fecha: '' };
+
+test('el constructor protege cada operación y su inversa con la identidad y el estado esperado', () => {
+  const pendiente = { ...fila, 'VISITADOR(ES)': '', 'FECHA ASIGNACION VISITA': '' };
+  const asignada = { ...fila, 'ESTADO VISITA': 'ASIGNADO' };
+  const iniciada = { ...fila, 'ESTADO VISITA': 'INICIADA' };
+  for (const [f, operacion, conocido] of [
+    [pendiente, cambio, despues], [asignada, cambio, despues],
+    [asignada, { ...cambio, inspector: 'LUIS' }, { ...despues, visitador: 'LUIS' }],
+    [asignada, { quitar: true }, libre], [iniciada, cambio, null], [iniciada, { quitar: true }, null],
+  ]) {
+    const plan = ui.planAsignacionVisita(f, operacion);
+    assert.deepEqual(plan.payload.conocido, ui.conocidoDeFila(f));
+    assert.equal(plan.payload.accion, operacion.quitar ? 'desasignarRadicado' : 'asignarRadicado');
+    if (conocido) assert.deepEqual(plan.deshacer.conocido, conocido);
+    else assert.equal(plan.deshacer, null);
+    for (const p of [plan.payload, plan.deshacer].filter(Boolean)) {
+      assert.equal(p.fila, fila._idx);
+      assert.equal(p.radicadoConocido, fila.RADICADO);
+      assert.equal(p.idVisita, fila.ID_VISITA);
+    }
+  }
+  assert.ok(ui.planAsignacionVisita(null, cambio).bloqueo);
+  assert.ok(ui.planAsignacionVisita(fila, { fecha: cambio.fecha }).bloqueo);
+  assert.ok(ui.planAsignacionVisita(fila, { ...cambio, fecha: '31/02/2027' }).bloqueo);
+  assert.ok(ui.planAsignacionVisita({ ...asignada, DILIGENCIA: 'INSPECCIÓN AL LUGAR' }, cambio).bloqueo);
+});
+
+test('F06 ocupa su día, figura como asignada y no se ofrece de nuevo en Por agendar', () => {
+  const datos = [fila];
+  const caso = ui.buscarCasos(datos, fila.RADICADO).casos[0];
+  assert.equal(ui.accionAgendarCaso(caso, 'ADMIN').accion, 'mover');
+  assert.deepEqual(ui.valoresEdicionHoja(fila), { inspector: 'LUIS', fecha: antes.fecha, hora: '' });
+  assert.equal(ui.candidatasAgenda(datos, new Date(2027, 3, 5)).totalPendientes, 0);
+  assert.equal(ui.filasListaAgenda(datos)[0].estado, 'asignada');
+  assert.equal(ui.filasProgramadasDesdeHoja(datos, '06/04/2027')[0].estado, 'asignada');
+  assert.equal(ui.pasaFiltroAgenda(fila, { estado: 'asignada', inspector: 'LUIS' }), true);
+  assert.equal(ui.semanaEquipo(datos, new Date(2027, 3, 5), ['LUIS']).filas[0].dias[2].total, 1);
+  assert.equal(ui.filaRefleja(fila, { inspector: '', fecha: '' }), false);
+  assert.deepEqual(ui.conocidoDeFila(fila), antes);
+  for (const parcial of [{ 'VISITADOR(ES)': '  ' }, { 'FECHA ASIGNACION VISITA': '' }]) {
+    const f = { ...fila, ...parcial };
+    assert.equal(ui.accionAgendarCaso({ visitas: [f] }, 'ADMIN').accion, 'agendar');
+    assert.deepEqual(ui.valoresEdicionHoja(f), { inspector: '', fecha: '', hora: '' });
+    assert.equal(ui.planQuitarAsignacionHoja(f), null);
+    assert.equal(ui.candidatasAgenda([f], new Date(2027, 3, 5)).totalPendientes, 1);
+  }
+});
+
+test('F06 conserva el estado leído y Deshacer recupera inspector y día al mover o quitar', () => {
+  const mover = ui.planGuardadoHoja(fila, cambio, [fila], 'ADMIN');
+  const quitar = ui.planQuitarAsignacionHoja(fila);
+  assert.equal(quitar.payload.accion, 'desasignarRadicado');
+  for (const plan of [mover, quitar, ui.planQuitarAsignacionHoja(fila, antes)]) {
+    assert.deepEqual(plan.payload.conocido, antes);
+    assert.equal(plan.deshacer.accion, 'asignarRadicado');
+    assert.equal(plan.deshacer.inspector, 'LUIS');
+    assert.equal(plan.deshacer.fechaAsignacion, antes.fecha);
+    assert.deepEqual(plan.deshacer.conocido, plan === mover ? despues : libre);
+  }
+});
+
+// Ejecutar los manejadores reales de las pantallas con red y estado simulados.
+function funciones(archivo, nombres) {
+  const fuente = fs.readFileSync(path.join(__dirname, '..', archivo), 'utf8');
+  return nombres.map(nombre => {
+    const patron = new RegExp('^( *)(?:async )?function ' + nombre + '\\([\\s\\S]*?\\n\\1\\}', 'm');
+    const encontrada = patron.exec(fuente);
+    assert.ok(encontrada, nombre);
+    return encontrada[0];
+  }).join('\n');
+}
+const envio = funciones('visita-card.jsx', ['enviarAsignacionVisita', 'avisarErrorAsignacion']);
+const semana = funciones('semana-visitas.jsx', ['moverDeDia', 'aplicarMovimiento']);
+const agenda = funciones('programacion.jsx', ['enviar', 'guardarFila', 'recargarConflicto', 'deshacerFilas', 'deshacerFila']);
+
+test('Semana mueve y deshace con el día recién guardado como conocido', async () => {
+  const pedidos = [];
+  let deshacer;
+  const ctx = vm.createContext({ ...ui, setAjustes() {}, setAviso() {}, invalidarCache() {},
+    mostrarAviso: (_, fn) => { deshacer = fn; },
+    gasPost: async p => { pedidos.push(p); return { ok: true }; } });
+  vm.runInContext(envio + '\n' + semana, ctx);
+  const f = { ...fila, 'ESTADO VISITA': 'ASIGNADO' };
+  await ctx.moverDeDia(f, new Date(2027, 3, 8));
+  await deshacer();
+  assert.deepEqual(pedidos.map(p => p.fechaAsignacion), [cambio.fecha, antes.fecha]);
+  assert.deepEqual(pedidos[0].conocido, ui.conocidoDeFila(f));
+  assert.deepEqual(pedidos[1].conocido, { ...despues, visitador: 'LUIS' });
+});
+
+test('Semana descarta la fecha local y recarga una vez ante conflicto al mover o deshacer', async () => {
+  for (const alDeshacer of [false, true]) {
+    let ajustes = { 8: { orden: 'otro' } }, deshacer, intentos = 0;
+    const pasos = [];
+    const ctx = vm.createContext({ ...ui,
+      setAjustes: aplicar => { ajustes = aplicar(ajustes); }, setAviso: () => { deshacer = null; },
+      mostrarAviso: (_, fn) => { deshacer = fn; },
+      gasPost: async () => {
+        intentos++;
+        if (!alDeshacer) return { ok: false, conflicto: true };
+        if (intentos === 1) return { ok: true };
+        throw Object.assign(new Error('cambió'), { respuesta: { conflicto: true } });
+      },
+      invalidarCache: clave => pasos.push(clave),
+      onRecargar: () => { assert.equal(ajustes[7], undefined); pasos.push('recarga'); },
+      appAlert: async texto => pasos.push(texto),
+    });
+    vm.runInContext(envio + '\n' + semana, ctx);
+    await ctx.moverDeDia({ ...fila, 'ESTADO VISITA': 'ASIGNADO' }, new Date(2027, 3, 8));
+    if (alDeshacer) { pasos.length = 0; await deshacer(); }
+    assert.equal(deshacer, null);
+    assert.equal(ajustes[8].orden, 'otro');
+    assert.deepEqual(pasos, ['visitas', 'recarga', ui.avisoConflictoAsignacion({ conflicto: true })]);
+  }
+});
+
+test('un refresco con el panel abierto no sustituye lo que vio la persona al elegir Mover', () => {
+  const actual = { ...fila, 'VISITADOR(ES)': 'MARTA', 'FECHA ASIGNACION VISITA': '09/04/2027' };
+  let enviado;
+  const ctx = vm.createContext({ ...ui, rol: 'ADMIN', d0: [actual], ov: {}, bloqueos: [],
+    fresca: () => actual, guardarFila: (_, __, plan) => { enviado = plan; } });
+  vm.runInContext(funciones('programacion.jsx', ['ponerCambio', 'valoresDe']), ctx);
+  ctx.ponerCambio(fila, cambio);
+  assert.deepEqual(enviado.payload.conocido, antes);
+  assert.equal(enviado.deshacer.inspector, 'LUIS');
+});
+
+test('Agenda borra el cambio local y fuerza la lectura en conflictos de guardado y Deshacer', async () => {
+  const plan = ui.planGuardadoHoja(fila, cambio, [fila], 'ADMIN');
+  for (const deshacer of [false, true]) {
+    let marca = { estado: 'ok' }, aviso;
+    const recargas = [];
+    const ctx = vm.createContext({ ...ui, retener() {}, encolar: (_, tarea) => tarea(),
+      ponerOv: (_, valor) => { marca = valor; }, setAviso: valor => { aviso = valor; },
+      gasPost: async () => ({ ok: false, conflicto: true }), invalidarCache() {},
+      cargar: forzar => recargas.push(forzar) });
+    vm.runInContext(envio + '\n' + agenda, ctx);
+    if (deshacer) await ctx.deshacerFilas([{ f: fila, deshacer: plan.deshacer }]);
+    else await ctx.guardarFila(fila, cambio, plan);
+    assert.equal(marca, null);
+    assert.deepEqual(recargas, [true]);
+    assert.equal(aviso.texto, ui.avisoConflictoAsignacion({ conflicto: true }));
+    assert.ok(!aviso.reintentar);
+  }
+});
+
+test('el encabezado de Semana abre la Agenda en la fecha elegida, incluso sin visitas', () => {
+  const marcas = new Map();
+  const ctx = vm.createContext({ ...ui, Date, Event, sessionStorage: {
+    getItem: k => marcas.get(k), setItem: (k, v) => marcas.set(k, v), removeItem: k => marcas.delete(k),
+  }, window: { dispatchEvent: e => assert.equal(e.type, 'cu-prog-marca') },
+  _PR_MARCAS: ['cu_prog_dia'], setQ() {}, setFiltroAgRaw() {}, setDiaPlan() {},
+  setModo: modo => assert.equal(modo, 'tabla'), anclarLista: fecha => { ctx.fecha = fecha; } });
+  vm.runInContext(funciones('home.jsx', ['_abrirProgramacionEnDia']) + '\n' +
+    funciones('programacion.jsx', ['_prTomarMarcas', 'tomar']), ctx);
+  for (const fecha of ['08/12/2025', '12/03/2027']) {
+    ctx._abrirProgramacionEnDia(ui.parsearFecha(fecha), destino => assert.equal(destino, 'agenda'));
+    assert.equal(marcas.get('cu_prog_dia'), fecha);
+    ctx.tomar();
+    assert.equal(ctx.fecha, fecha);
+    assert.equal(marcas.size, 0);
+    const dias = ui.conDiasVaciosLista([], '15/12/2026', fecha);
+    assert.equal(dias[ui.indiceHoyListaAgenda(dias, fecha)].fecha, fecha);
+  }
+});

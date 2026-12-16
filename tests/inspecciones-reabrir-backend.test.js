@@ -128,6 +128,15 @@ test('desasignar una inspección directamente no escribe y siempre libera el blo
   }
 });
 
+test('el servidor acepta quitar una pendiente con inspector y fecha usando el estado real de la hoja', options, () => {
+  const fila = { ...inspection, DILIGENCIA: '', INSPECCION_DECRETADA: '', HORA_PROGRAMADA: '',
+    'ESTADO VISITA': 'PENDIENTE' };
+  const { ctx } = setup([fila]);
+  const { payload, deshacer } = ui.planQuitarAsignacionHoja(fila);
+  assert.equal(ctx.desasignarRadicado(payload.fila, auth, payload.conocido).ok, true);
+  assert.deepEqual(ui.conocidoDeFila(fila), deshacer.conocido);
+});
+
 test('desasignar una ordinaria iniciada respeta el bloqueo, lo visto y los datos diligenciados', options, () => {
   const row = { ...inspection, DILIGENCIA: '', INSPECCION_DECRETADA: '', HORA_PROGRAMADA: '',
     'ESTADO VISITA': 'INICIADO', CONCLUSIONES: 'Borrador' };

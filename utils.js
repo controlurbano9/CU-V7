@@ -1821,6 +1821,7 @@ function candidatasAgenda(filas, hoy) {
     var estado = String(f['ESTADO VISITA'] || '').trim().toUpperCase();
     if (estado === 'PENDIENTES') estado = 'PENDIENTE';
     if (AGENDA_ESTADOS.indexOf(estado) === -1) return;
+    if (estadoVisitaAgenda(f) === 'ASIGNADO') return;
     // NO COMPETENCIA fuera de la agenda, sin excepciones (como el backend).
     if (/NO\s+COMPETENCIA/.test(String(f['ATENCION PQR'] || '').toUpperCase())) return;
     var comunaRaw = String(f['COMUNA'] || '').trim().toUpperCase();
@@ -1966,7 +1967,7 @@ function fechaLargaAgenda(fecha) {
 function visitasDelDia(filas, fecha, nombre, conCompletadas) {
   var t = _soloFecha(fecha).getTime();
   return (filas || []).filter(function (f) {
-    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    var e = estadoVisitaAgenda(f);
     var comp = e === 'COMPLETADO' || e === 'COMPLETADA';
     if (e !== 'ASIGNADO' && e !== 'INICIADO' && !(conCompletadas && comp)) return false;
     var d = fechaAgendaVisita(f);
@@ -6932,6 +6933,76 @@ function conocidoDeFila(f) {
   };
 }
 
+// En la Agenda una pendiente con responsable y día ya ocupa su cupo.
+// El estado que viaja al servidor sigue siendo el que se leyó en la hoja.
+function estadoVisitaAgenda(f, visto) {
+  var e = _normEstadoVisitaBD(visto ? visto.estado : f && f['ESTADO VISITA']);
+  if (_PENDIENTE_BUSCAR[e]) {
+    var inspector = visto ? visto.visitador : f['VISITADOR(ES)'];
+    var fecha = visto ? visto.fecha : f['FECHA ASIGNACION VISITA'];
+    if (String(inspector || '').trim() && parsearFecha(fecha) && !esInspeccionHoja(f)) return 'ASIGNADO';
+  }
+  return e;
+}
+
+// Valores de las celdas y del panel. Una decretada no hereda la cita de
+// la visita anterior. La edición local puede vaciar un campo explícitamente.
+function valoresEdicionHoja(f, edicion) {
+  var o = edicion || {};
+  var inspeccion = esInspeccionLugar(f);
+  var decretada = !inspeccion && !!String(f['INSPECCION_DECRETADA'] || '').trim();
+  var propia = !decretada && !_PENDIENTE_BUSCAR[estadoVisitaAgenda(f)];
+  return {
+    fecha: o.fecha !== undefined ? o.fecha : (propia ? formatearFecha(parsearFecha(f['FECHA ASIGNACION VISITA'])) : ''),
+    inspector: o.inspector !== undefined ? o.inspector : (propia ? primerVisitador(visitadoresBD(f)) : ''),
+    hora: o.hora !== undefined ? o.hora : (inspeccion ? horaProgramadaDe(f) : '')
+  };
+}
+
+// El cambio y su inverso comparten identidad. Para deshacer se compara
+// contra lo que acaba de quedar, nunca contra una lectura posterior.
+function planAsignacionVisita(f, cambio, visto) {
+  if (!f || f._idx == null) return { bloqueo: 'Faltan los datos de la visita.' };
+  var antes = visto || conocidoDeFila(f);
+  var estado = estadoVisitaAgenda(f, antes);
+  var iniciada = estado === 'INICIADO' || estado === 'INICIADA';
+  var quitar = !!(cambio && cambio.quitar);
+  if (esInspeccionLugar(f) && (!iniciada || quitar)) {
+    return { bloqueo: 'La inspección al lugar se cambia en la Agenda de visitas, donde se revisa la hora.' };
+  }
+  var inspector = String((cambio && cambio.inspector) || '').trim();
+  var fecha = formatearFecha(parsearFecha(cambio && cambio.fecha));
+  if (!quitar && !inspector) return { bloqueo: 'Falta el inspector.' };
+  if (!quitar && !fecha) return { bloqueo: 'Falta una fecha válida.' };
+
+  function pedido(conocido, nombre, dia) {
+    var p = { accion: nombre ? 'asignarRadicado' : 'desasignarRadicado', fila: f._idx,
+      radicadoConocido: String(f['RADICADO'] || ''), idVisita: String(f['ID_VISITA'] || ''), conocido: conocido };
+    if (nombre) { p.inspector = nombre; p.fechaAsignacion = dia; }
+    return p;
+  }
+  var payload = quitar ? pedido(antes) : pedido(antes, inspector, fecha);
+  if (!quitar) payload.expediente = _expedienteCambio(cambio);
+  if (iniciada) {
+    if (quitar) return { payload: payload, deshacer: null };
+    var actual = primerVisitador(antes.visitador) || 'Responsable sin registrar';
+    var confirmacion = actual + ' · ' + (antes.fecha || 'Sin fecha') + ' → ' + inspector + ' · ' + fecha +
+      '\n\nSe conserva lo guardado. El borrador pendiente' +
+      (antes.visitador ? ' de ' + actual : '') + ' no se transfiere.';
+    return { payload: payload, deshacer: null, confirmacion: confirmacion };
+  }
+  var despues = quitar ? { estado: 'PENDIENTE', visitador: '', fecha: '' }
+    : { estado: 'ASIGNADO', visitador: inspector, fecha: fecha };
+  var restaurar = antes.visitador && antes.fecha && (estado === 'ASIGNADO' || estado === 'ASIGNADA');
+  var deshacer = restaurar ? pedido(despues, antes.visitador, antes.fecha) : quitar ? null : pedido(despues);
+  return { payload: payload, deshacer: deshacer };
+}
+
+function avisoConflictoAsignacion(error) {
+  var r = error && (error.respuesta || error);
+  return r && r.conflicto ? 'Otra persona cambió la visita. Revisa los datos actuales.' : '';
+}
+
 // ¿La fila es (o será) una inspección al lugar? La programada (DILIGENCIA) o
 // la decretada que espera hora (INSPECCION_DECRETADA).
 function esInspeccionHoja(f) {
@@ -6983,7 +7054,7 @@ function accionAgendarCaso(caso, rol) {
       var pl = inspeccionDelCaso(visitas, rol);
       if (pl && pl.puede === false) return { f: f, accion: '', motivo: pl.motivo || bloqueoEdicionHoja(f, rol) };
     }
-    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    var e = estadoVisitaAgenda(f);
     var asignada = !decretada && (e === 'ASIGNADO' || e === 'ASIGNADA');
     return { f: f, accion: asignada ? 'mover' : 'agendar', motivo: '' };
   }
@@ -7011,8 +7082,6 @@ function planGuardadoHoja(f, cambio, datos, rol) {
   var falta = faltaGuardadoHoja(f, cambio);
   if (falta) return { falta: falta };
   var rad = String(f['RADICADO'] || '');
-  var idv = String(f['ID_VISITA'] || '');
-  var vio = conocidoDeFila(f);
   if (esInspeccionHoja(f)) {
     var plan = esInspeccionLugar(f)
       ? { modo: 'reprogramar', fila: f._idx, radicado: rad,
@@ -7029,16 +7098,7 @@ function planGuardadoHoja(f, cambio, datos, rol) {
       deshacer: null
     };
   }
-  var payload = { accion: 'asignarRadicado', fila: f._idx, inspector: cambio.inspector,
-    fechaAsignacion: cambio.fecha, radicadoConocido: rad, idVisita: idv, conocido: vio,
-    expediente: _expedienteCambio(cambio) };
-  var queda = { estado: 'ASIGNADO', visitador: cambio.inspector, fecha: cambio.fecha };
-  var antes = _normEstadoVisitaBD(vio.estado);
-  var deshacer = (antes === 'ASIGNADO' || antes === 'ASIGNADA') && vio.visitador && vio.fecha
-    ? { accion: 'asignarRadicado', fila: f._idx, inspector: vio.visitador, fechaAsignacion: vio.fecha,
-        radicadoConocido: rad, idVisita: idv, conocido: queda }
-    : { accion: 'desasignarRadicado', fila: f._idx, radicadoConocido: rad, idVisita: idv, conocido: queda };
-  return { payload: payload, deshacer: deshacer };
+  return planAsignacionVisita(f, cambio);
 }
 
 // Quitar la asignación de una visita ASIGNADA (vuelve a PENDIENTE), desde el
@@ -7048,14 +7108,9 @@ function planGuardadoHoja(f, cambio, datos, rol) {
 function planQuitarAsignacionHoja(f, vio) {
   if (!f || esInspeccionHoja(f)) return null;
   var v = vio || conocidoDeFila(f);
-  var e = _normEstadoVisitaBD(v.estado);
+  var e = estadoVisitaAgenda(f, v);
   if ((e !== 'ASIGNADO' && e !== 'ASIGNADA') || !v.visitador) return null;
-  var rad = String(f['RADICADO'] || ''), idv = String(f['ID_VISITA'] || '');
-  return {
-    payload: { accion: 'desasignarRadicado', fila: f._idx, radicadoConocido: rad, idVisita: idv, conocido: v },
-    deshacer: { accion: 'asignarRadicado', fila: f._idx, inspector: v.visitador, fechaAsignacion: v.fecha,
-      radicadoConocido: rad, idVisita: idv, conocido: { estado: 'PENDIENTE', visitador: '', fecha: '' } }
-  };
+  return planAsignacionVisita(f, { quitar: true }, v);
 }
 
 // ¿Los datos de la fila ya traen lo que se guardó? (`cambio` = { fecha,
@@ -7065,7 +7120,7 @@ function planQuitarAsignacionHoja(f, vio) {
 function filaRefleja(f, cambio) {
   if (cambio && cambio.cancelada) return !f || _normEstadoVisitaBD(f['ESTADO VISITA'] || '') === 'CANCELADO';
   if (!f || !cambio) return false;
-  var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+  var e = estadoVisitaAgenda(f);
   var asignada = e === 'ASIGNADO' || e === 'ASIGNADA';
   if (!cambio.inspector) return !asignada || (!esInspeccionLugar(f) && !!String(f['INSPECCION_DECRETADA'] || '').trim());
   if (!asignada) return false;
@@ -7109,7 +7164,7 @@ function filasProgramadasDesdeHoja(datos, desde) {
   var out = [];
   (datos || []).forEach(function (f) {
     if (!f) return;
-    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    var e = estadoVisitaAgenda(f);
     var est = (e === 'ASIGNADO' || e === 'ASIGNADA') ? 'asignada' : (e === 'INICIADO' || e === 'INICIADA') ? 'iniciada' : '';
     if (!est) return;
     var d = fechaAgendaVisita(f);
@@ -7132,7 +7187,7 @@ function filasListaAgenda(datos) {
   var out = [];
   (datos || []).forEach(function (f) {
     if (!f) return;
-    var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    var e = estadoVisitaAgenda(f);
     var est = (e === 'ASIGNADO' || e === 'ASIGNADA') ? 'asignada'
       : (e === 'INICIADO' || e === 'INICIADA') ? 'iniciada'
       : (e === 'COMPLETADO' || e === 'COMPLETADA') ? 'completada' : '';
@@ -7181,7 +7236,7 @@ function pasaFiltroAgenda(f, filtro) {
   if (est) {
     if (est === 'inspeccion') { if (!esInspeccionLugar(f)) return false; }
     else {
-      var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+      var e = estadoVisitaAgenda(f);
       var k = (e === 'ASIGNADO' || e === 'ASIGNADA') ? 'asignada'
         : (e === 'INICIADO' || e === 'INICIADA') ? 'iniciada'
         : (e === 'COMPLETADO' || e === 'COMPLETADA') ? 'completada' : '';
@@ -7193,7 +7248,7 @@ function pasaFiltroAgenda(f, filtro) {
 }
 function hayFiltroAgenda(filtro) { return !!(filtro && (filtro.estado || filtro.inspector)); }
 
-function conDiasVaciosLista(rows, hoyTxt) {
+function conDiasVaciosLista(rows, hoyTxt, anclaFecha) {
   var lista = rows || [];
   var h = parsearFecha(hoyTxt);
   if (!h) return lista.slice();
@@ -7208,12 +7263,18 @@ function conDiasVaciosLista(rows, hoyTxt) {
     if (d.getTime() > hasta.getTime()) hasta = d;
   });
   var vacios = [];
+  // La Semana puede abrir un día vacío fuera del intervalo habitual.
+  var ancla = parsearFecha(anclaFecha);
+  if (ancla && (ancla < desde || ancla > hasta) && !hay[formatearFecha(ancla)]) {
+    vacios.push({ vacio: true, fecha: formatearFecha(ancla), festivo: !esDiaHabil(ancla), _t: ancla.getTime() });
+  }
   for (var d = new Date(desde); d.getTime() <= hasta.getTime(); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
     if (d.getDay() === 0 || d.getDay() === 6) continue;
     var t = formatearFecha(d);
     if (!hay[t]) vacios.push({ vacio: true, fecha: t, festivo: !esDiaHabil(d), _t: d.getTime() });
   }
   if (!vacios.length) return lista.slice();
+  if (ancla) vacios.sort(function (a, b) { return a._t - b._t; });
   var out = [], i = 0;
   lista.forEach(function (r) {
     var d = parsearFecha(r.fecha);
@@ -9403,6 +9464,9 @@ var _cuUtilsExports = {
   filasProgramadasHoja: filasProgramadasHoja,
   mesHojaVisitas: mesHojaVisitas,
   conocidoDeFila: conocidoDeFila,
+  estadoVisitaAgenda: estadoVisitaAgenda, planAsignacionVisita: planAsignacionVisita,
+  valoresEdicionHoja: valoresEdicionHoja,
+  avisoConflictoAsignacion: avisoConflictoAsignacion,
   esInspeccionHoja: esInspeccionHoja,
   bloqueoEdicionHoja: bloqueoEdicionHoja,
   accionAgendarCaso: accionAgendarCaso,

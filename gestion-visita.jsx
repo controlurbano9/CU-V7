@@ -39,12 +39,14 @@ function useGestionVisita({ datos, recargar }) {
     // (visita-card.jsx), compartida con la Semana de Inicio.
     setBusyFila(fila);
     try {
-      if (await asignarVisitaAdmin(fila, inspector, f, fechaAsignacion, expediente)) {
+      if (await asignarVisitaAdmin(fila, inspector, f || filaDe(fila), fechaAsignacion, expediente)) {
         setAsignandoFila(null);
         await recargarRef.current();
       }
-    } catch (e) { await avisarError(e); }
-    setBusyFila(null);
+    } catch (e) {
+      if (avisoConflictoAsignacion(e)) setAsignandoFila(null);
+      await avisarErrorAsignacion(e, recargarRef.current);
+    } finally { setBusyFila(null); }
   }
 
   async function asignarNuevaVisita(filaOrigen, inspector, fechaAsignacion, expediente) {
@@ -83,13 +85,12 @@ function useGestionVisita({ datos, recargar }) {
     if (!ok) return;
     setBusyFila(fila);
     try {
-      const result = await gasPost({ accion: 'desasignarRadicado', fila, radicadoConocido: rad || '',
-        idVisita: f['ID_VISITA'] || '', conocido: conocidoDeFila(f) });
-      if (result && result.ok === false) throw new Error(result.error || 'No se pudo desasignar la visita.');
-      invalidarCache('visitas');
+      const plan = planAsignacionVisita(f, { quitar: true });
+      if (plan.bloqueo) throw new Error(plan.bloqueo);
+      await enviarAsignacionVisita(plan.payload);
       await recargarRef.current();
-    } catch (e) { await avisarError(e); }
-    setBusyFila(null);
+    } catch (e) { await avisarErrorAsignacion(e, recargarRef.current); }
+    finally { setBusyFila(null); }
   }
 
   async function completar(fila, fechaAsig) {

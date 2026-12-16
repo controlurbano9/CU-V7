@@ -4338,7 +4338,7 @@ tr.clic:hover td { background: var(--surface-2); }
 .sv-aviso { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 80; display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: var(--r-card);
   background: var(--ink); color: var(--surface); font: 500 var(--fs-2) var(--font-sans); box-shadow: var(--shadow-sm); }
-.sv-aviso button { min-height: 36px; padding: 0 10px; border: 0; background: none; color: inherit;
+.sv-aviso button { min-height: var(--tap); padding: 0 10px; border: 0; background: none; color: inherit;
   font: 600 var(--fs-2) var(--font-sans); text-decoration: underline; cursor: pointer; }
 @media (min-width: 900px) { .sv-aviso { bottom: 24px; } }
 
@@ -4905,6 +4905,7 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .sv-col.hoy { box-shadow: none; border: 2px solid var(--ink); padding: 0 6px 6px; }
 .sv-col-head, button.sv-col-head { min-height: 32px; } /* con o sin conteo, el mismo alto */
 .sv-col-head.hoy { padding-top: 8px; min-height: 30px; }
+button.sv-col-head, button.sv-col-head.hoy { min-height: var(--tap); }
 .sv-col-head,
 button.sv-col-head { font-family: var(--font-cond); font-weight: 700; }
 .sv-col-head.hoy { color: var(--ink); }
@@ -6934,6 +6935,7 @@ button.au-ped-r { cursor: pointer; }
   background: var(--ink); color: #fff; border-radius: var(--r-card); box-shadow: var(--shadow-md); transition: opacity .16s, transform .16s; }
 .ph-aviso.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .ph-aviso > span { flex: 1; line-height: 1.35; }
+.ph-aviso .ph-enlace, .ph-mov-mas .ph-enlace-osc { min-height: var(--tap); }
 .ph-enlace { border: 0; background: none; color: var(--valla); font: inherit; font-weight: 700; padding: 6px 4px; cursor: pointer; white-space: nowrap; }
 .ph-enlace:focus-visible { outline: 2px solid var(--valla); outline-offset: 2px; }
 .ph-aviso-x { display: inline-flex; border: 0; background: none; color: #fff; opacity: .7; padding: 8px; cursor: pointer; border-radius: var(--r-ctl); }
