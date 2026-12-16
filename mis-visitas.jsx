@@ -122,13 +122,12 @@ function MisVisitasScreen({ usuario, onContinuar }) {
           Mientras carga ya está, con «—» en los conteos: al llegar los datos
           la lista no salta. */}
       {!error && (
-        <div className="sv-chips mv-chips" role="group" aria-label="Vista">
+        <div className="ag-seg ph-seg mv-seg" role="group" aria-label="Vista">
           {[['pend', 'Pendientes', cargando ? '—' : nPend], ['semana', 'Semana', null], ['hechas', 'Completadas', cargando ? '—' : nHechas]]
             .filter(c => c[0] !== 'hechas' || cargando || nHechas > 0)
             .map(c => (
               <button key={c[0]} type="button" aria-pressed={vista === c[0]}
-                className={'sv-chip' + (vista === c[0] ? ' activo' : '')}
-                onClick={() => setVista(c[0])}>{c[1]}{c[2] != null && <> {c[2]}</>}</button>
+                onClick={() => setVista(c[0])}>{c[1]}{c[2] != null && <span className="ph-seg-n">{c[2]}</span>}</button>
             ))}
         </div>
       )}

@@ -311,7 +311,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
         </div>
         <div className="tb-cab-der">
           {hayFiltros && <button type="button" className="tb-btn" onClick={limpiar}>Limpiar filtros</button>}
-          <button type="button" className="tb-btn prim" onClick={copiarEnlace}>Copiar enlace de esta vista</button>
+          <button type="button" className="tb-btn" onClick={copiarEnlace}>Copiar enlace de esta vista</button>
         </div>
       </div>
 

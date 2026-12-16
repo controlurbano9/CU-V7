@@ -1579,7 +1579,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       <h1>Agenda de visitas</h1>
       <span className="sp"></span>
       <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); setRegistrando(false); }}
-        placeholder="Buscar radicado, expediente, orden o dirección" aria-label="Buscar en las visitas" />
+        placeholder="Buscar caso o dirección" aria-label="Buscar por radicado, expediente, orden o dirección" />
       {usuario.rol === 'ADMIN' && activos && (
         <span className="ph-reglas-ancla">
           <button type="button" className="btn-neutro btn-chico" aria-expanded={reglas ? 'true' : 'false'}

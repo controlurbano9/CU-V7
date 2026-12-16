@@ -383,7 +383,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
         </div>
         {principal && <div className="fv-acc">{principal}</div>}
         {onCerrar && (
-          <button type="button" className="fv-cerrar" onClick={onCerrar} aria-label="Cerrar">×</button>
+          <button type="button" className="fv-cerrar" onClick={onCerrar} aria-label="Cerrar"><Icon.Close size={20} /></button>
         )}
       </div>
 
