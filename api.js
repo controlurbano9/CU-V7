@@ -829,7 +829,24 @@ async function listarUsuariosAdmin() {
   const s = SESSION.leer();
   if (!s || !s.hash) throw new Error('Sesión inválida');
   const d = await gasPost({ accion: 'listarUsuariosAdmin', usuario: s.usuario, hash: s.hash });
+  // Catálogo de permisos y lo que trae cada rol (backend de permisos por
+  // persona, 2026-12-16). Con un backend viejo no llegan: Equipo no muestra
+  // el bloque de permisos.
+  _permisosCatalogo = { catalogo: d.catalogo || null, porRol: d.permisosPorRol || null };
   return d.usuarios || [];
+}
+// Lo último que mandó listarUsuariosAdmin: { catalogo, porRol } o nulls.
+let _permisosCatalogo = { catalogo: null, porRol: null };
+function catalogoPermisos() { return _permisosCatalogo; }
+
+// Permisos de una persona (solo ADMIN, nunca sobre sí mismo). Lo que no se
+// manda se conserva en el servidor. → { ok, sinCambios?, usuario }
+async function guardarPermisosUsuario(fila, nombreConocido, cambios) {
+  const d = await gasPost(Object.assign({ accion: 'guardarPermisosUsuario', fila, nombreConocido }, cambios || {}));
+  if (d && d.ok === false) throw new Error(d.error || 'No se pudieron guardar los permisos.');
+  // «Recibe visitas» e «Inspecciones al lugar» salen en la lista pública.
+  invalidarCache('inspectores');
+  return d;
 }
 
 async function toggleActivo(fila, nuevoEstado) {

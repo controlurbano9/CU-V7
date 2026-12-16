@@ -3306,6 +3306,15 @@ button.sv-col-head {
 .adm-ajuste-val > b.aviso  { color: var(--amber); }
 .adm-ajuste-val > b.demora { color: var(--red); }
 .adm-ajuste .adm-nota { margin-bottom: 0; }
+/* Permisos por persona (2026-12-16) */
+.adm-perm-linea { font-size: var(--fs-1); line-height: 1.45; padding: 2px 0; }
+.adm-perm-linea b { font-weight: 600; }
+.adm-perm-acc { margin-top: 8px; }
+.adm-perm-grupo { border: 0; padding: 0; margin: 0 0 10px; }
+.adm-perm-grupo legend { font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); padding: 6px 0 2px; }
+.adm-perm-marca { margin-left: auto; font-size: var(--fs-1); color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 1px 6px; }
+.adm-perm-resumen { font-size: var(--fs-1); margin: 10px 0; color: var(--ink-2); }
+.adm-t-perm { margin-left: 8px; font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
 .adm-enlace {
   border: 0; background: none; padding: 0; cursor: pointer;
   font-family: inherit; font-size: var(--fs-1); font-weight: 600;

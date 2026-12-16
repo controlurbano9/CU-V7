@@ -1984,12 +1984,92 @@ function reordenarVisitaDia(lista, idx, antesDe) {
 
 // «Asignar a»: solo quienes reciben visitas (2026-10-30, decisión del usuario).
 // Por primer nombre, como los inspectores de la agenda. Acepta filas {nombre}.
+// Desde los permisos por persona (2026-12-16) lo decide la casilla «Recibe
+// visitas» de Equipo (`recibeVisitas` en listarInspectoresActivos). Si nadie
+// la tiene todavía (backend viejo o migración sin correr), la lista fija.
 var INSPECTORES_ASIGNABLES = ['ALEJANDRO', 'MAURICIO', 'DANIEL'];
-function inspectoresAsignables(lista) {
-  return (lista || []).filter(function (i) {
+function _inspectoresPorMarca(lista, marca) {
+  lista = lista || [];
+  if (lista.some(function (i) { return i && i[marca] === true; })) {
+    return lista.filter(function (i) { return i && i[marca] === true; });
+  }
+  return lista.filter(function (i) {
     var primero = String((i && i.nombre) || '').trim().split(/\s+/)[0].toUpperCase();
     return INSPECTORES_ASIGNABLES.indexOf(primero) !== -1;
   });
+}
+function inspectoresAsignables(lista) { return _inspectoresPorMarca(lista, 'recibeVisitas'); }
+// Quién hace inspecciones al lugar: casilla «Hace inspecciones al lugar».
+function inspectoresInspeccion(lista) { return _inspectoresPorMarca(lista, 'inspeccionesLugar'); }
+// ¿Alguien ya tiene la casilla «Recibe visitas»? Sin eso la Agenda sigue con
+// las palabras clave guardadas en sus reglas.
+function hayMarcaRecibeVisitas(lista) {
+  return (lista || []).some(function (i) { return i && i.recibeVisitas === true; });
+}
+
+// ── Permisos por persona en Equipo (2026-12-16) ─────────────────
+// Claves de una celda o lista: 'a, b' o ['a','b'].
+function clavesPermiso(v) {
+  if (Array.isArray(v)) return v.map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+  return String(v || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+}
+// Los permisos que tiene, agrupados en el orden del catálogo, solo los grupos
+// con algo. → [{ grupo, nombres: [...] }]
+function gruposPermisos(catalogo, permisos) {
+  var tiene = clavesPermiso(permisos);
+  var grupos = [];
+  (catalogo || []).forEach(function (p) {
+    if (tiene.indexOf(p.clave) < 0) return;
+    var g = grupos.filter(function (x) { return x.grupo === p.grupo; })[0];
+    if (!g) { g = { grupo: p.grupo, nombres: [] }; grupos.push(g); }
+    g.nombres.push(p.nombre);
+  });
+  return grupos;
+}
+// Marca junto al rol en la lista del equipo: «+2», «−1», «+1 −1» o ''.
+function marcaExcepcionesPermisos(u) {
+  var mas = clavesPermiso(u && u.permisosExtra).length;
+  var menos = clavesPermiso(u && u.permisosQuitados).length;
+  return [mas ? '+' + mas : '', menos ? '\u2212' + menos : ''].filter(Boolean).join(' ');
+}
+// Lo marcado en la lista → lo que se guarda: extra = marcado que el rol no trae;
+// quitados = lo que el rol trae y no está marcado. Gestionar procesos incluye
+// verlos (el servidor lo suma igual), así que ver no cuenta como quitado.
+function planPermisosPersona(rol, marcados, porRol) {
+  var delRol = clavesPermiso((porRol || {})[String(rol || '').toUpperCase()] || (porRol || {}).INSPECTOR);
+  var m = clavesPermiso(marcados);
+  if (m.indexOf('procesosGestionar') >= 0 && m.indexOf('procesosVer') < 0) m.push('procesosVer');
+  var gestiona = m.indexOf('procesosGestionar') >= 0;
+  return {
+    // Con gestionar, ver va implícito: no se cuenta como extra.
+    extra: m.filter(function (c) { return delRol.indexOf(c) < 0 && !(gestiona && c === 'procesosVer'); }),
+    quitados: delRol.filter(function (c) { return m.indexOf(c) < 0; })
+  };
+}
+// Lo que efectivamente tiene con un plan: lo del rol + extra − quitados.
+function permisosEfectivosPersona(rol, extra, quitados, porRol, catalogo) {
+  var delRol = clavesPermiso((porRol || {})[String(rol || '').toUpperCase()] || (porRol || {}).INSPECTOR);
+  var ex = clavesPermiso(extra), qu = clavesPermiso(quitados);
+  var tiene = {};
+  (catalogo || []).forEach(function (p) {
+    tiene[p.clave] = qu.indexOf(p.clave) < 0 && (delRol.indexOf(p.clave) >= 0 || ex.indexOf(p.clave) >= 0);
+  });
+  if (tiene.procesosGestionar) tiene.procesosVer = true;
+  return (catalogo || []).map(function (p) { return p.clave; }).filter(function (c) { return tiene[c]; });
+}
+// «Obtiene: … · Pierde: …» entre dos listas de permisos efectivos.
+function resumenCambioPermisos(antes, despues, catalogo) {
+  var a = clavesPermiso(antes), d = clavesPermiso(despues);
+  var nombre = function (c) {
+    var p = (catalogo || []).filter(function (x) { return x.clave === c; })[0];
+    return p ? p.nombre : c;
+  };
+  var obtiene = d.filter(function (c) { return a.indexOf(c) < 0; }).map(nombre);
+  var pierde = a.filter(function (c) { return d.indexOf(c) < 0; }).map(nombre);
+  var partes = [];
+  if (obtiene.length) partes.push('Obtiene: ' + obtiene.join(', '));
+  if (pierde.length) partes.push('Pierde: ' + pierde.join(', '));
+  return { obtiene: obtiene, pierde: pierde, texto: partes.join(' · ') };
 }
 
 function ordenPoliciaDe(f) {
@@ -9215,6 +9295,14 @@ var _cuUtilsExports = {
   ordenPoliciaDe: ordenPoliciaDe,
   reordenarVisitaDia: reordenarVisitaDia,
   inspectoresAsignables: inspectoresAsignables,
+  inspectoresInspeccion: inspectoresInspeccion,
+  hayMarcaRecibeVisitas: hayMarcaRecibeVisitas,
+  clavesPermiso: clavesPermiso,
+  gruposPermisos: gruposPermisos,
+  marcaExcepcionesPermisos: marcaExcepcionesPermisos,
+  planPermisosPersona: planPermisosPersona,
+  permisosEfectivosPersona: permisosEfectivosPersona,
+  resumenCambioPermisos: resumenCambioPermisos,
   idArchivoDrive: idArchivoDrive,
   entregablesFaltantes: entregablesFaltantes,
   contarCasos: contarCasos,

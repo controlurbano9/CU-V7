@@ -56,6 +56,10 @@ function nombrePila(n) { return _capitalizar(String(n || '').trim().split(/\s+/)
 // único sitio que escribe CONFIG_AGENDA. Vive aquí desde que agenda.jsx salió
 // del bundle (2026-12-09); lo abre la Agenda de visitas.
 function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
+  // Quién recibe visitas se elige en Equipo desde 2026-12-16. Si nadie tiene
+  // todavía esa casilla, las palabras clave guardadas siguen mandando y se
+  // conservan al guardar la meta.
+  const conMarca = hayMarcaRecibeVisitas(activos);
   const [sel, setSel] = useStatePR(() => {
     const s = {};
     activos.forEach(i => { s[i.nombre] = esInspectorAgenda(i.nombre, cfg && cfg.inspectoresAgenda); });
@@ -77,7 +81,9 @@ function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
   }, []);
 
   async function guardar() {
-    const insp = activos.filter(i => sel[i.nombre]).map(i => i.nombre);
+    const insp = conMarca
+      ? ((cfg && cfg.inspectoresAgenda) || AGENDA_CONFIG_FABRICA.inspectoresAgenda)
+      : activos.filter(i => sel[i.nombre]).map(i => i.nombre);
     if (!insp.length) { setMsg('Marca al menos a una persona.'); return; }
     setBusy(true); setMsg('');
     try {
@@ -92,7 +98,8 @@ function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
     <div className="ag-reglas" ref={ref} role="dialog" aria-labelledby="ag-reglas-t">
       <h3 id="ag-reglas-t">Reglas de la agenda</h3>
       <div className="ag-reglas-t">Quién recibe visitas de la agenda</div>
-      {activos.map(i => (
+      {conMarca && <div className="adm-nota">Se elige en Administración › Equipo, en la ficha de cada persona.</div>}
+      {!conMarca && activos.map(i => (
         <label key={i.nombre} className="ag-hab">
           <input type="checkbox" checked={!!sel[i.nombre]}
             onChange={() => setSel(s => Object.assign({}, s, { [i.nombre]: !s[i.nombre] }))} />
@@ -1397,11 +1404,21 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     return function () { clearTimeout(t); };
   }, [datos, modo, lunes, marcaN]);
 
-  const inspectores = useMemoPR(function () { return inspectoresAsignables(activos).map(function (i) { return i.nombre; }); }, [activos]);
+  // Desde los permisos por persona (2026-12-16) lo deciden las casillas de
+  // Equipo: «Recibe visitas» (visitadores) y «Hace inspecciones al lugar»
+  // (inspecciones). La Agenda muestra a los dos. Si nadie tiene todavía la
+  // casilla, la lista fija de siempre y las palabras clave de las reglas.
+  const inspLugar = useMemoPR(function () { return inspectoresInspeccion(activos).map(function (i) { return i.nombre; }); }, [activos]);
+  const inspectores = useMemoPR(function () {
+    const nombres = inspectoresAsignables(activos).map(function (i) { return i.nombre; });
+    inspLugar.forEach(function (n) { if (nombres.indexOf(n) < 0) nombres.push(n); });
+    return nombres;
+  }, [activos, inspLugar]);
   const visitadores = useMemoPR(function () {
+    if (hayMarcaRecibeVisitas(activos)) return inspectoresAsignables(activos).map(function (i) { return i.nombre; });
     const kw = (cfg && cfg.inspectoresAgenda) || AGENDA_CONFIG_FABRICA.inspectoresAgenda;
     return kw && kw.length ? inspectores.filter(function (n) { return esInspectorAgenda(n, kw); }) : inspectores;
-  }, [inspectores, cfg]);
+  }, [activos, inspectores, cfg]);
   const meta = (cfg && cfg.visitasPorInspector) || AGENDA_CONFIG_FABRICA.visitasPorInspector;
   // Días bloqueados (2026-12-09): llegan con las reglas de la Agenda.
   const bloqueos = (cfg && cfg.bloqueos) || [];
@@ -1848,7 +1865,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const dias = opcionesFechaHoja(f, new Date(), 8).slice().sort(function (a, b) {
       return parsearFecha(a.fecha) - parsearFecha(b.fecha);
     });
-    const lista = insp ? inspectores : visitadores;
+    const lista = insp ? inspLugar : visitadores;
     const oc = pm.fecha && pm.inspector ? horasOcupadasHoja(d0, pm.fecha, pm.inspector, f) : {};
     const set = function (k, val) { setPanelMov(function (x) { const n = Object.assign({}, x); n[k] = val; return n; }); };
     const setVarios = function (o) { setPanelMov(function (x) { return Object.assign({}, x, o); }); };
@@ -2117,7 +2134,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     }
     if (m.campo === 'inspector') {
       const insp = esInspeccionHoja(f);
-      const lista = insp ? inspectores : visitadores;
+      const lista = insp ? inspLugar : visitadores;
       const ref = v.fecha || planFecha;
       let anterior = '';
       if (insp) {

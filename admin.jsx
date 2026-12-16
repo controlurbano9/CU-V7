@@ -22,14 +22,6 @@ function _pinVencidoAdm(vence) {
   return !!d && d < new Date();
 }
 
-function _casa(nombre, palabra) {
-  const n = String(nombre || '').trim().toUpperCase();
-  const k = String(palabra || '').trim().toUpperCase();
-  if (!n || !k) return false;
-  return n === k || n.indexOf(k + ' ') === 0 || n.indexOf(' ' + k + ' ') !== -1 ||
-         n.lastIndexOf(' ' + k) === n.length - k.length - 1;
-}
-
 // El panel de Equipo existe desde este ancho: mismo corte que .adm-2col en
 // styles.css (patrón de mis-visitas.jsx).
 const ADM_ANCHO_PANEL = '(min-width: 1200px)';
@@ -594,7 +586,12 @@ function TarjetaPersona({ u, info, maxAbiertas, elegida, onElegir }) {
       role="button" tabIndex={0} aria-current={elegida ? 'true' : undefined}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onElegir(); } }}>
       <div className="adm-t-top">
-        <span className="adm-t-nombre">{titleCaseNombre(u.nombre)}</span>
+        <span className="adm-t-nombre">
+          {titleCaseNombre(u.nombre)}
+          {marcaExcepcionesPermisos(u) && (
+            <span className="adm-t-perm" title="Permisos distintos a los de su rol">{marcaExcepcionesPermisos(u)}</span>
+          )}
+        </span>
         <span className={'adm-t-act' + (aviso ? ' aviso' : '')}>{act.texto}</span>
       </div>
       {segs.length > 0 && (
@@ -735,9 +732,134 @@ function _irBuscarConVisitador(nombre, onNavegar) {
   onNavegar('buscar');
 }
 
-function PanelPersona({ u, info, logDesc, conPanel, yo, onAbrirReglas, onNavegar, recargarUsuarios, pinRecien, onPinVisto }) {
+// Permisos por persona (2026-12-16): lo que trae su rol más o menos
+// excepciones, y «Trabajo» (recibe visitas, inspecciones al lugar), que
+// reemplaza la lista fija de inspectores. Sin el catálogo (backend viejo) no
+// se pinta. Uno mismo no cambia sus permisos (el servidor lo rechaza), pero sí
+// su «Trabajo».
+function PermisosPersona({ u, esYo, recargarUsuarios }) {
+  const { catalogo, porRol } = catalogoPermisos();
+  const delRol = clavesPermiso((porRol || {})[u.rol] || (porRol || {}).INSPECTOR);
+  const [editando, setEditando] = useStateA(false);
+  const [marcados, setMarcados] = useStateA([]);
+  const [busy, setBusy] = useStateA(false);
+  const [trabajo, setTrabajo] = useStateA({ recibeVisitas: !!u.recibeVisitas, inspeccionesLugar: !!u.inspeccionesLugar });
+  const [busyTrabajo, setBusyTrabajo] = useStateA('');
+  useEffectA(() => {
+    setEditando(false);
+    setTrabajo({ recibeVisitas: !!u.recibeVisitas, inspeccionesLugar: !!u.inspeccionesLugar });
+  }, [u.fila, u.recibeVisitas, u.inspeccionesLugar]);
+  if (!catalogo || !porRol || !Array.isArray(u.permisos)) return null;
+
+  const grupos = gruposPermisos(catalogo, u.permisos);
+  const plan = planPermisosPersona(u.rol, marcados, porRol);
+  const despues = permisosEfectivosPersona(u.rol, plan.extra, plan.quitados, porRol, catalogo);
+  const resumen = resumenCambioPermisos(u.permisos, despues, catalogo);
+  const gestiona = marcados.indexOf('procesosGestionar') >= 0;
+
+  function abrir() { setMarcados(clavesPermiso(u.permisos)); setEditando(true); }
+  function alternar(c) {
+    setMarcados(m => m.indexOf(c) >= 0 ? m.filter(x => x !== c) : m.concat([c]));
+  }
+  async function guardar() {
+    if (busy || !resumen.texto) return;
+    setBusy(true);
+    try {
+      await guardarPermisosUsuario(u.fila, u.nombre, { extra: plan.extra, quitados: plan.quitados });
+      setEditando(false);
+      await recargarUsuarios();
+    } catch (e) { await appAlert(e.message, { tono: 'error', titulo: 'No se guardaron los permisos' }); }
+    setBusy(false);
+  }
+  async function cambiarTrabajo(campo) {
+    if (busyTrabajo) return;
+    const valor = !trabajo[campo];
+    setTrabajo(t => Object.assign({}, t, { [campo]: valor }));
+    setBusyTrabajo(campo);
+    try {
+      await guardarPermisosUsuario(u.fila, u.nombre, { [campo]: valor });
+      await recargarUsuarios();
+    } catch (e) {
+      setTrabajo(t => Object.assign({}, t, { [campo]: !valor }));
+      await appAlert(e.message, { tono: 'error', titulo: 'No se guardó' });
+    }
+    setBusyTrabajo('');
+  }
+
+  const nombresGrupos = [];
+  catalogo.forEach(p => { if (nombresGrupos.indexOf(p.grupo) < 0) nombresGrupos.push(p.grupo); });
+
+  return (
+    <>
+      <div className="adm-ajuste">
+        <div className="adm-ajuste-rot">Lo que puede hacer</div>
+        {!editando && (
+          <>
+            {grupos.length === 0 && <div className="adm-nota">Solo diligenciar sus visitas.</div>}
+            {grupos.map(g => (
+              <div key={g.grupo} className="adm-perm-linea"><b>{g.grupo}:</b> {g.nombres.join(' · ')}</div>
+            ))}
+            {!esYo && (
+              <div className="adm-ajuste-val adm-perm-acc">
+                <button type="button" className="vc-btn" onClick={abrir}>Cambiar permisos</button>
+              </div>
+            )}
+          </>
+        )}
+        {editando && (
+          <div className="adm-perm-editor">
+            {nombresGrupos.map(gr => (
+              <fieldset key={gr} className="adm-perm-grupo">
+                <legend>{gr}</legend>
+                {catalogo.filter(p => p.grupo === gr).map(p => {
+                  const on = marcados.indexOf(p.clave) >= 0 || (p.clave === 'procesosVer' && gestiona);
+                  const delSuRol = delRol.indexOf(p.clave) >= 0;
+                  const marca = on && !delSuRol ? 'agregado' : (!on && delSuRol ? 'quitado' : '');
+                  return (
+                    <label key={p.clave} className="ag-hab">
+                      <input type="checkbox" checked={on} disabled={busy || (p.clave === 'procesosVer' && gestiona)}
+                        onChange={() => alternar(p.clave)} />
+                      <b>{p.nombre}</b>
+                      {marca && <span className={'adm-perm-marca ' + marca}>{marca}</span>}
+                    </label>
+                  );
+                })}
+              </fieldset>
+            ))}
+            <button type="button" className="adm-enlace" onClick={() => setMarcados(delRol.slice())}>
+              Volver a lo del rol ({_ROL_ADM[u.rol] || u.rol})
+            </button>
+            <div className="adm-perm-resumen" aria-live="polite">{resumen.texto || 'Sin cambios.'}</div>
+            <div className="adm-ajuste-val">
+              <button type="button" className="vc-btn" onClick={() => setEditando(false)} disabled={busy}>Cancelar</button>
+              <button type="button" className="vc-btn vc-btn-cta" onClick={guardar} disabled={busy || !resumen.texto}>
+                {busy ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="adm-ajuste">
+        <div className="adm-ajuste-rot">Trabajo</div>
+        <label className="ag-hab">
+          <input type="checkbox" checked={trabajo.recibeVisitas} disabled={!!busyTrabajo}
+            onChange={() => cambiarTrabajo('recibeVisitas')} />
+          <b>Recibe visitas</b>
+        </label>
+        <label className="ag-hab">
+          <input type="checkbox" checked={trabajo.inspeccionesLugar} disabled={!!busyTrabajo}
+            onChange={() => cambiarTrabajo('inspeccionesLugar')} />
+          <b>Hace inspecciones al lugar</b>
+        </label>
+        <div className="adm-nota">Quien recibe visitas sale en «Asignar a» y en la Agenda.</div>
+      </div>
+    </>
+  );
+}
+
+function PanelPersona({ u, info, logDesc, conPanel, yo, onNavegar, recargarUsuarios, pinRecien, onPinVisto }) {
   const cajaRef = useRefA(null);
-  const [cfg, setCfg] = useStateA(undefined); // undefined cargando · null falló (la fila no aparece)
   const [busy, setBusy] = useStateA(false);
   // PIN temporal recién generado: se muestra una sola vez y nunca se guarda
   // (ni localStorage, ni log, ni consola). Se borra al cambiar de persona.
@@ -746,11 +868,6 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onAbrirReglas, onNavegar
   const [busyRol, setBusyRol]   = useStateA(false);
   const c = (info && info.carga) || { hacer: 0, curso: 0, demoradas: 0, completadasMes: 0, completadasMesAnterior: 0, masDemoradas: [], futuras: 0 };
 
-  useEffectA(() => {
-    let vivo = true;
-    leerConfigAgenda().then(cf => { if (vivo) setCfg(cf); }).catch(() => { if (vivo) setCfg(null); });
-    return () => { vivo = false; };
-  }, []);
   // Otra persona: el panel vuelve arriba.
   useEffectA(() => { if (cajaRef.current) cajaRef.current.scrollTop = 0; setPinNuevo(null); }, [u.fila]);
   // El PIN de quien se acaba de agregar llega de TabEquipo: se muestra aquí y
@@ -828,7 +945,6 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onAbrirReglas, onNavegar
   const hoy = new Date();
   const mesActual = _MESES_ES[hoy.getMonth()];
   const mesAnterior = _MESES_ES[hoy.getMonth() === 0 ? 11 : hoy.getMonth() - 1];
-  const recibeAgenda = cfg && (cfg.inspectoresAgenda || []).some(k => _casa(u.nombre, k));
   // Solo lo que hizo con visitas (revisión de arquitectura 2026-10-27, punto
   // 8): los accesos y los avisos del sistema se ven en la pestaña Actividad, y
   // los guardados bloqueados ya tienen su lugar en la Bandeja.
@@ -915,15 +1031,7 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onAbrirReglas, onNavegar
             {esYo && <div className="adm-nota">No puedes cambiar tu propio rol.</div>}
           </div>
 
-          {cfg && (
-            <div className="adm-ajuste">
-              <div className="adm-ajuste-rot">Visitas de la agenda</div>
-              <div className="adm-ajuste-val">
-                <b>{recibeAgenda ? 'Las recibe' : 'No las recibe'}</b>
-                <button type="button" className="adm-enlace" onClick={onAbrirReglas}>Cambiar en Agenda de visitas › Reglas</button>
-              </div>
-            </div>
-          )}
+          <PermisosPersona u={u} esYo={esYo} recargarUsuarios={recargarUsuarios} />
 
           <div className="adm-ajuste">
             <div className="adm-ajuste-rot">PIN de acceso</div>

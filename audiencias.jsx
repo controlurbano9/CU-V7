@@ -531,7 +531,7 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
   const delCaso = useMemoAU(function () { return visitasDelCaso(visitas, fila); }, [visitas, fila]);
   const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, rol); }, [delCaso, rol]);
   const inspectores = useMemoAU(function () {
-    return inspectoresAsignables(activos || []).map(function (i) { return i.nombre; });
+    return inspectoresInspeccion(activos || []).map(function (i) { return i.nombre; });
   }, [activos]);
   const sugeridas = useMemoAU(function () { return sugerenciasInspeccion(fila, visitas, inspector, new Date(), bloqueosAg); },
     [fila, visitas, inspector, bloqueosAg]);
