@@ -913,9 +913,11 @@ function AppV6() {
         {/* ── SIDEBAR DESKTOP ──
             Desde 2026-10-13 es todo el marco en escritorio: la barra superior
             se oculta por CSS ≥900 y su contenido (marca, «Actualizado», usuario,
-            PIN y «Salir») vive aquí. Una franja menos y una caja menos. */}
+            PIN y «Salir») vive aquí. Una franja menos y una caja menos.
+            Es <nav> (auditoría de diseño, F25): el lector de pantalla salta a
+            «Navegación principal». El CSS va por #id y .clase, no por etiqueta. */}
         {isDesktop && (
-          <div id="sidebar-desktop" style={{ display: 'flex' }}>
+          <nav id="sidebar-desktop" aria-label="Navegación principal" style={{ display: 'flex' }}>
             <div className="sidebar-marca">
               <img src="logo.jpg" alt="Alcaldía de Bello" />
               <div>
@@ -958,11 +960,13 @@ function AppV6() {
                 <button type="button" className="btn-logout" onClick={salir}>Salir</button>
               </div>
             </div>
-          </div>
+          </nav>
         )}
 
-        {/* ── CONTENT ── */}
-        <div id="content-desktop">
+        {/* ── CONTENT ──
+            <main> (F25): un punto de salto «principal» para el lector de
+            pantalla. Los modales van fuera, al nivel de #app-principal. */}
+        <main id="content-desktop">
           {pantalla === 'home' && <HomeScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'mis-visitas' && <MisVisitasScreen usuario={usuario} onContinuar={irContinuar} />}
           {pantalla === 'buscar' && <BuscarScreen usuario={usuario}
@@ -988,16 +992,16 @@ function AppV6() {
               try { sessionStorage.setItem('cu_prog_abrir_reglas', '1'); } catch (e) {}
               navegar('agenda');
             }} />}
-        </div>
+        </main>
 
         {/* ── NAV INFERIOR (móvil) ── */}
         {!isDesktop && !enFormulario && tabs.length > 1 && (
-          <div className="nav-inferior" style={{ display: 'flex' }}>
+          <nav className="nav-inferior" aria-label="Navegación principal" style={{ display: 'flex' }}>
             {tabs.map(t => (
               <BottomTab key={t.k} pantalla={pantalla} setPantalla={navegar}
                 k={t.k} label={t.label} Icono={t.Icono} />
             ))}
-          </div>
+          </nav>
         )}
 
         {/* ── FAB «+»: solo sin barra lateral. Abre Nueva visita / Pedir cita
@@ -1107,10 +1111,14 @@ function ActualizarDatos({ ancho, soloIcono }) {
   );
 }
 
+// La pestaña activa se dice con aria-current="page" (auditoría de diseño,
+// F25): la clase `activo` solo cambia el color y el lector de pantalla no
+// sabía dónde estaba.
 function SidebarBtn({ pantalla, setPantalla, k, label, Icono }) {
   const activo = pantalla === k;
   return (
-    <button className={'sidebar-btn' + (activo ? ' activo' : '')} onClick={() => setPantalla(k)}>
+    <button className={'sidebar-btn' + (activo ? ' activo' : '')} aria-current={activo ? 'page' : undefined}
+      onClick={() => setPantalla(k)}>
       {Icono && <Icono size={18} />}
       {label}
     </button>
@@ -1121,7 +1129,8 @@ function SidebarBtn({ pantalla, setPantalla, k, label, Icono }) {
 function BottomTab({ pantalla, setPantalla, k, label, Icono }) {
   const activo = pantalla === k;
   return (
-    <button onClick={() => setPantalla(k)} className={'bottom-tab' + (activo ? ' activo' : '')}>
+    <button onClick={() => setPantalla(k)} className={'bottom-tab' + (activo ? ' activo' : '')}
+      aria-current={activo ? 'page' : undefined}>
       {Icono && <Icono size={20} />}
       <span>{label}</span>
     </button>

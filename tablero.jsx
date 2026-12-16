@@ -924,27 +924,36 @@ function EquipoTB({ equipo, S, parchar, abrirLista, nombreIns, pendientesSinInsp
   const maxV = Math.max(1, ...equipo.map(r => r.visitadas));
   return (
     <section className="tb-tarj">
-      <div className="tb-h"><h2 className="tb-h2">Equipo</h2><span className="tb-nota">Carga actual y lo que falta · clic para filtrar</span></div>
+      <div className="tb-h"><h2 className="tb-h2">Equipo</h2><span className="tb-nota">Carga actual y lo que falta · clic en el nombre para filtrar</span></div>
       <table className="tb-eq">
         <thead><tr>
           <th>Inspector</th><th className="num">En curso</th><th>Visitadas</th>
           <th className="num">Rad. → visita</th><th className="num">Iniciadas con faltantes</th>
         </tr></thead>
         <tbody>
-          {equipo.map(r => (
-            <tr key={r.ins} className={S.ins === r.ins ? 'on' : ''}
-              onClick={() => parchar({ ins: S.ins === r.ins ? '' : r.ins })}>
-              <td>{r.ins === 'Otros' ? 'Otros' : (nombreIns.get(r.ins) || titleCaseNombre(r.ins))}</td>
+          {equipo.map(r => {
+            // Filtrar y abrir los faltantes van en botones de verdad dentro de
+            // la celda: antes era el onClick de la fila y de la celda, y solo
+            // servía con mouse (auditoría de diseño, F32).
+            const nombre = r.ins === 'Otros' ? 'Otros' : (nombreIns.get(r.ins) || titleCaseNombre(r.ins));
+            const activo = S.ins === r.ins;
+            return (
+            <tr key={r.ins} className={activo ? 'on' : ''}>
+              <td><button type="button" className="tb-celda-b" aria-pressed={activo}
+                onClick={() => parchar({ ins: activo ? '' : r.ins })}>{nombre}</button></td>
               <td className="num"><b>{_n0TB(r.enCurso)}</b></td>
               <td><span className="tb-barra-en"><i style={{ width: Math.round(90 * r.visitadas / maxV) + 'px' }} />{_n0TB(r.visitadas)}</span></td>
               <td className="num">{r.medVisita == null ? '—' : r.medVisita + ' d'}</td>
               {r.conFaltantes.length
-                ? <td className="num falta" onClick={e => { e.stopPropagation(); abrirLista('Iniciadas con faltantes · ' + (nombreIns.get(r.ins) || r.ins), r.conFaltantes); }}>
+                ? <td className="num falta"><button type="button" className="tb-celda-b"
+                    aria-label={'Ver ' + _n0TB(r.conFaltantes.length) + ' iniciadas con faltantes de ' + nombre}
+                    onClick={() => abrirLista('Iniciadas con faltantes · ' + (nombreIns.get(r.ins) || r.ins), r.conFaltantes)}>
                     {_n0TB(r.conFaltantes.length)}
-                  </td>
+                  </button></td>
                 : <td className="num">—</td>}
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
       <p className="tb-ayuda-bloque">

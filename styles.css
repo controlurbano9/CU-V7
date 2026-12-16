@@ -5470,10 +5470,16 @@ button.tb-det-n { cursor: pointer; }
 .tb-eq { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tb-eq th { font-size: var(--fs-1); color: var(--ink-4); font-weight: 500; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .tb-eq td { padding: 6px; border-bottom: 1px solid var(--line); }
-.tb-eq tr { cursor: pointer; }
 .tb-eq tbody tr:hover { background: var(--paper); }
 .tb-eq tr.on { background: var(--brand-bg); }
 .tb-eq .num, .tb-lista .num, .tb-detenidas .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Equipo: el nombre del inspector (filtra) y la cifra de faltantes (abre la
+   lista) son botones de verdad, para el teclado (auditoría de diseño, F32). Se
+   ven como la celda —misma letra y color, sin caja—; el anillo de foco dice
+   cuál tiene el foco. */
+.tb-celda-b { border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }
+.tb-celda-b:hover { text-decoration: underline; }
+.tb-celda-b:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
 .tb-barra-en { display: flex; align-items: center; gap: 6px; }
 .tb-barra-en i { height: 10px; background: var(--green); border-radius: 0 4px 4px 0; display: block; }
 .tb-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
@@ -5540,7 +5546,7 @@ button.tb-det-n { cursor: pointer; }
 /* Toques de campo de 44 px (§8): en celular y en pantallas táctiles,
    no solo donde no hay hover (revisión final 2026-10-28). */
 @media (max-width: 899px), (pointer: coarse) {
-  .tb-seg button, .tb-chip, .tb-select, .tb-btn, .tb-q, .tb-cerrar, .tb-rank-nm, .tb-det-n { min-height: 44px; }
+  .tb-seg button, .tb-chip, .tb-select, .tb-btn, .tb-q, .tb-cerrar, .tb-rank-nm, .tb-det-n, .tb-celda-b { min-height: 44px; }
   .tb-cerrar { min-width: 44px; }
   .tb-det-b { min-height: 44px; }
   .tb-det-b::before, .tb-det-b i { top: 50%; bottom: auto; height: 10px; margin-top: -5px; }
@@ -7912,7 +7918,7 @@ button.au-ped-r { cursor: pointer; }
 .prc-hoja { width: 560px; max-width: calc(100vw - 32px); max-height: calc(100vh - 100px); overflow: auto; background: var(--surface); border-radius: var(--r-panel); padding: 18px 22px 20px; box-shadow: 0 10px 40px rgba(21, 20, 15, .25); }
 .prc-h-hoja { font: 800 var(--fs-4)/1.1 var(--font-cond); margin: 0; }
 .prc-sub { font-size: var(--fs-2); color: var(--ink-3); margin: 4px 0 14px; }
-.prc-x { float: right; width: 44px; height: 44px; border: 0; background: none; font-size: 24px; color: var(--ink-2); cursor: pointer; margin: -10px -12px 0 0; }
+.prc-x { float: right; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; background: none; color: var(--ink-2); cursor: pointer; margin: -10px -12px 0 0; }
 .prc-pie { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .prc-pie .motivo { font-size: var(--fs-1); color: var(--ink-3); flex: 1; }
 .prc-numero { font: 800 40px/1 var(--font-cond); letter-spacing: .01em; margin: 6px 0; }

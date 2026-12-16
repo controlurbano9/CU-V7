@@ -6012,6 +6012,20 @@ function opcionesPedirCita(cupos, n) {
   return (cupos || []).slice(0, n || 5);
 }
 
+// ¿El fallo de una lectura es «sin red de verdad»? Solo cuando el navegador
+// dice que no hay conexión o el fetch no llegó a ningún lado (el TypeError con
+// que rechaza fetch sin red). Lo que el servidor respondió —HTTP 5xx, su
+// página de error en vez del JSON, ok:false— es un fallo del servicio y se
+// dice con «Reintentar», no como «sin señal» (auditoría de diseño, F30: la
+// hoja «Pedir cita» trataba cualquier error como sin señal). Más estrecho que
+// _esErrorDeRed (offline-queue.js), que cuenta esos como red porque reencolar
+// una escritura es seguro. El timeout también queda fuera: ya lo reintentó
+// _llamarWebhook y «Revisa la conexión y vuelve a intentar» le queda bien.
+function esErrorSinRed(e) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  return /failed to fetch|networkerror|network error|load failed/i.test((e && e.message) || '');
+}
+
 // Caso de una fila de BD VISITAS para la hoja «Pedir cita».
 function casoDeVisitaAudiencias(f) {
   var orden = ordenPoliciaDe(f);
@@ -9066,6 +9080,7 @@ var _cuUtilsExports = {
   normOrdenAudiencias: normOrdenAudiencias,
   mismoCasoAudiencias: mismoCasoAudiencias,
   opcionesPedirCita: opcionesPedirCita,
+  esErrorSinRed: esErrorSinRed,
   casosAgendaHoyAudiencias: casosAgendaHoyAudiencias,
   sugerirCasosAudiencias: sugerirCasosAudiencias,
   citaVigenteDelCaso: citaVigenteDelCaso,

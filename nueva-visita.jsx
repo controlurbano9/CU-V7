@@ -1782,6 +1782,8 @@ function _Radio({ value, onChange, opciones, disabled }) {
 // ── Chips multi-select genérico ───────────────────────────────
 // opciones: string[]  |  valor combinado se une con `separador`
 // Soporta opción "Otro" que muestra campo de texto libre.
+// Marcado = clase `activo` + aria-pressed: la clase no se lee (auditoría de
+// diseño, F24). Los demás chips multi del formulario hacen lo mismo.
 function _ChipsMulti({ opciones, value, onChange, separador, otroLabel }) {
   const sep = separador || ' · ';
   // Parsear SIN trim para preservar espacios durante la escritura del campo "Otro"
@@ -1826,13 +1828,16 @@ function _ChipsMulti({ opciones, value, onChange, separador, otroLabel }) {
   return (
     <div>
       <div className="chips">
-        {opciones.map(opt => (
-          <button key={opt} type="button"
-            className={'chip' + ((opt === 'Otro' ? otroActivo : isActive(opt)) ? ' activo' : '')}
-            onClick={() => toggle(opt)}>
-            {opt}
-          </button>
-        ))}
+        {opciones.map(opt => {
+          const marcado = opt === 'Otro' ? otroActivo : isActive(opt);
+          return (
+            <button key={opt} type="button" aria-pressed={marcado}
+              className={'chip' + (marcado ? ' activo' : '')}
+              onClick={() => toggle(opt)}>
+              {opt}
+            </button>
+          );
+        })}
       </div>
       {otroActivo && opciones.includes('Otro') && (
         <input
@@ -1883,7 +1888,7 @@ function _ChipsContravencion({ value, onChange, ofrecerIndeterminada }) {
               return (
                 <React.Fragment key={opt.val}>
                   <div className="chip-celda">
-                    <button type="button" title={ley}
+                    <button type="button" title={ley} aria-pressed={marcado}
                       className={'chip' + (marcado ? ' activo' : '')}
                       onClick={() => toggle(opt.val)}>
                       {opt.l}
@@ -1913,7 +1918,7 @@ function _ChipsContravencion({ value, onChange, ofrecerIndeterminada }) {
       {/* Opción especial */}
       <div style={{ marginTop: 6 }}>
         <div className="chips">
-          <button type="button"
+          <button type="button" aria-pressed={esNoInfraccion}
             className={'chip' + (esNoInfraccion ? ' activo' : '')}
             title="Excluyente: al marcarla se desmarcan los demás comportamientos"
             onClick={() => toggle(CONTRAVENCION_ESPECIAL)}>
@@ -1922,7 +1927,7 @@ function _ChipsContravencion({ value, onChange, ofrecerIndeterminada }) {
           {/* Solo con «¿Requiere licencia?» = No se pudo determinar; si ya
               estaba marcada se deja ver para poder quitarla (R17 avisa). */}
           {(ofrecerIndeterminada || esIndeterminada) && (
-            <button type="button"
+            <button type="button" aria-pressed={esIndeterminada}
               className={'chip' + (esIndeterminada ? ' activo' : '')}
               title="Excluyente: en Verificación documental no se pudo determinar si las obras requieren licencia"
               onClick={() => toggle(CONTRAVENCION_INDETERMINADA)}>
@@ -4136,19 +4141,22 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     return (
       <div>
         <div className="chips">
-          {opciones.map(o => (
-            <button key={o} type="button"
-              className={'chip' + (activos.indexOf(o) >= 0 ? ' activo' : '')}
-              onClick={() => setD(prev => {
-                // Sobre el estado actual: dos toques seguidos no se pisan.
-                const l = parsearTipoModalidad(prev.tipoLicencia);
-                const act = l[grupo] || [];
-                const nuevos = act.indexOf(o) >= 0 ? act.filter(a => a !== o) : [...act, o];
-                return { ...prev, tipoLicencia: formatearTipoModalidad({ ...l, [grupo]: nuevos }) };
-              })}>
-              {o}
-            </button>
-          ))}
+          {opciones.map(o => {
+            const marcado = activos.indexOf(o) >= 0;
+            return (
+              <button key={o} type="button" aria-pressed={marcado}
+                className={'chip' + (marcado ? ' activo' : '')}
+                onClick={() => setD(prev => {
+                  // Sobre el estado actual: dos toques seguidos no se pisan.
+                  const l = parsearTipoModalidad(prev.tipoLicencia);
+                  const act = l[grupo] || [];
+                  const nuevos = act.indexOf(o) >= 0 ? act.filter(a => a !== o) : [...act, o];
+                  return { ...prev, tipoLicencia: formatearTipoModalidad({ ...l, [grupo]: nuevos }) };
+                })}>
+                {o}
+              </button>
+            );
+          })}
         </div>
         {lic.otros.length > 0 && (
           <div style={{ marginTop: 8, fontSize: 13, color: 'var(--texto-3)' }}>
@@ -4174,16 +4182,19 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     const activos = (d.reqLicencia || {})[campo] || [];
     return (
       <div className="chips">
-        {opciones.map(o => (
-          <button key={o} type="button"
-            className={'chip' + (activos.indexOf(o) >= 0 ? ' activo' : '')}
-            onClick={() => _setReqLic(r => {
-              const act = r[campo] || [];
-              return { [campo]: act.indexOf(o) >= 0 ? act.filter(a => a !== o) : [...act, o] };
-            })}>
-            {o}
-          </button>
-        ))}
+        {opciones.map(o => {
+          const marcado = activos.indexOf(o) >= 0;
+          return (
+            <button key={o} type="button" aria-pressed={marcado}
+              className={'chip' + (marcado ? ' activo' : '')}
+              onClick={() => _setReqLic(r => {
+                const act = r[campo] || [];
+                return { [campo]: act.indexOf(o) >= 0 ? act.filter(a => a !== o) : [...act, o] };
+              })}>
+              {o}
+            </button>
+          );
+        })}
       </div>
     );
   }

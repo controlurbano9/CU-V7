@@ -715,19 +715,40 @@ function FormularioPRC({ v, b, hoy, tocados, cambiarB, tocar, descartar, guardar
 // ─────────────────────────────────────────────────────────────
 // Hojas
 // ─────────────────────────────────────────────────────────────
+// Diálogo como ModalUI (modal.jsx): nombre por su título (cada hoja pone el
+// id PRC_HOJA_T en su <h2>), foco al abrir, Tab atrapado dentro, Esc cierra y
+// al cerrar el foco vuelve al control que la abrió (auditoría de diseño, F31:
+// tenía role="dialog" sin nombre ni manejo completo del foco).
+const PRC_HOJA_T = 'prc-hoja-t';
 function HojaPRC({ onCerrar, children }) {
   const ref = useRefPRC(null);
+  const previoRef = useRefPRC(null);
   useEffectPRC(() => {
-    const k = e => { if (e.key === 'Escape') onCerrar(); };
+    previoRef.current = document.activeElement;
+    const k = e => {
+      if (e.key === 'Escape') { e.preventDefault(); onCerrar(); return; }
+      if (e.key !== 'Tab' || !ref.current) return;
+      // Trampa de Tab: sin esto sale al formulario de atrás, que sigue en el
+      // DOM bajo el velo.
+      const foco = ref.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if (!foco.length) return;
+      const primero = foco[0], ultimo = foco[foco.length - 1];
+      if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
+      else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+    };
     document.addEventListener('keydown', k);
     const f = ref.current && ref.current.querySelector('select, input:not([type=checkbox]):not([type=radio]), textarea, .prc-btn.lleno');
     if (f) f.focus();
-    return () => document.removeEventListener('keydown', k);
+    return () => {
+      document.removeEventListener('keydown', k);
+      const p = previoRef.current;
+      if (p && typeof p.focus === 'function' && document.contains(p)) p.focus();
+    };
   }, []);
   return (
     <div className="prc-velo" onClick={e => { if (e.target === e.currentTarget) onCerrar(); }}>
-      <div className="prc-hoja" role="dialog" aria-modal="true" ref={ref}>
-        <button type="button" className="prc-x" aria-label="Cerrar" onClick={onCerrar}>×</button>
+      <div className="prc-hoja" role="dialog" aria-modal="true" aria-labelledby={PRC_HOJA_T} ref={ref}>
+        <button type="button" className="prc-x" aria-label="Cerrar" onClick={onCerrar}><Icon.Close size={20} /></button>
         {children}
       </div>
     </div>
@@ -742,7 +763,7 @@ function BotonCopiarPRC({ texto }) {
 function HojaDadoPRC({ hoja, usuario, hoy, onCerrar }) {
   const n = hoja.lista.length;
   return <>
-    <h2 className="prc-h-hoja">Guardado</h2>
+    <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Guardado</h2>
     <div className="prc-sub">{hoja.titulo} · {n === 1 ? 'un número dado' : n + ' números dados'}</div>
     {hoja.lista.map((d, i) => <div key={i} className="prc-dado prc-dado-fila">
       <div><div className="q">{d.tipo}</div><div className="prc-numero">{d.numero}</div></div><BotonCopiarPRC texto={d.numero} /></div>)}
@@ -772,7 +793,7 @@ function HojaSueltoPRC({ vistas, usuario, hoy, onCerrar, onDado }) {
     setEnviando(false);
   }
   return <>
-    <h2 className="prc-h-hoja">Pedir número suelto</h2>
+    <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Pedir número suelto</h2>
     <div className="prc-sub">Para un acto que no se registra desde la ficha de un proceso.</div>
     {!dado && <>
       <div className="prc-campo"><label htmlFor="prc_sTipo">Tipo de acto</label>
@@ -818,7 +839,7 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
     setEnviando(false);
   }
   return <>
-    <h2 className="prc-h-hoja">Mover carpeta</h2>
+    <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Mover carpeta</h2>
     <div className="prc-sub">Exp. {v.carpeta} · la carpeta hoy está en <b>{v.carpetaEn || 'sin dato'}</b></div>
     <div className="prc-campo"><span className="lbl" id="prc_lDest">¿A dónde va?</span>
       <div className="prc-chips" role="group" aria-labelledby="prc_lDest">{destinos.map(d =>
@@ -900,7 +921,7 @@ function HojaAbrirPRC({ vistas, sustanciadores, onCerrar, onVer, onHecho }) {
     setEnviando(false);
   }
   return <>
-    <h2 className="prc-h-hoja">Abrir proceso</h2>
+    <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Abrir proceso</h2>
     <div className="prc-sub">Desde un radicado de la base: trae dirección, quejoso y visita.</div>
     <div className="prc-campo"><label htmlFor="prc_aRad">Radicado</label>
       <input id="prc_aRad" value={rad} onChange={e => setRad(e.target.value)} inputMode="numeric" aria-describedby="prc_aRadAy" />

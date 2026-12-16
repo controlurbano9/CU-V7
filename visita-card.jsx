@@ -60,8 +60,8 @@ function EstadoAnillo({ estado }) {
 //   accion      { texto, fn } reemplaza la acción (Buscar: «Asignar»);
 //               null la quita (con panel la acción vive en la ficha)
 //   onAccion    (fila, f) para la acción por defecto
-//   tiempo      reemplaza el texto de tiempo (Alertas: el motivo); urgente
-//               lo pinta en rojo
+//   tiempo      reemplaza el texto de tiempo (Atención: el motivo); lo pintan
+//               en rojo urgente y también la demora de la tarjeta (t.demora)
 //   sinTiempo   la Semana: el día ya es el tiempo
 //   ident, ubic nodos que reemplazan radicado y ubicación (Buscar resalta lo
 //               buscado)
@@ -88,8 +88,12 @@ function TarjetaVisita({ f, densidad, opts, accion, onAccion, onAbrir, tiempo, u
   // «Abriendo» en su botón, en cualquier pantalla donde esté.
   const abriendo = useAbriendoVisita() === f._idx;
   const tiempoTxt = sinTiempo ? '' : (tiempo != null ? tiempo : t.tiempo);
+  // En rojo por demora (t.demora, la misma clasificación de Buscar) o por
+  // urgencia, aunque la pantalla pase su propio tiempo: en Atención el texto es
+  // el motivo («132 días sin iniciar») y salía en tinta normal (auditoría de
+  // diseño, F15).
   const tiempoNodo = tiempoTxt
-    ? <span className={(urgente || (tiempo == null && t.demora)) ? 'tv-demora' : ''}>{tiempoTxt}</span>
+    ? <span className={(urgente || t.demora) ? 'tv-demora' : ''}>{tiempoTxt}</span>
     : null;
   const estadoNodo = <><EstadoAnillo estado={t.estado} /><b>{t.estadoTxt}</b>{tiempoNodo && <> · {tiempoNodo}</>}</>;
   const identNodo = ident || (t.ident.principal

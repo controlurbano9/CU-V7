@@ -12,7 +12,7 @@ const {
   normNombreAudiencias, horaAudienciasMin, horaBonitaAudiencias,
   filtrarListaAudiencias,
   normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, casosAgendaHoyAudiencias,
-  sugerirCasosAudiencias, citaVigenteDelCaso, pedidasHoyAudiencias,
+  sugerirCasosAudiencias, citaVigenteDelCaso, pedidasHoyAudiencias, esErrorSinRed,
 } = require('../utils.js');
 
 // Cita de prueba con la forma de agendaAudiencias.
@@ -137,4 +137,22 @@ test('citaVigenteDelCaso y pedidasHoyAudiencias', () => {
   assert.equal(citaVigenteDelCaso(cupos, { radicado: '20272041228' }, '01/03/2027').idCupo, 'buena');
   assert.equal(citaVigenteDelCaso(cupos, { radicado: '99' }, '01/03/2027'), null);
   assert.deepEqual(pedidasHoyAudiencias(cupos, '01/03/2027').map(c => c.idCupo), ['buena', 'otra']);
+});
+
+// Auditoría de diseño, F30: la hoja «Pedir cita» trataba cualquier error al
+// leer los cupos como «sin señal». Sin red de verdad (el fetch no llegó) sí;
+// lo que el servidor respondió es un fallo del servicio y lleva «Reintentar».
+test('esErrorSinRed: solo sin conexión o fetch sin red; lo que respondió el servidor, no', () => {
+  assert.equal(esErrorSinRed(new TypeError('Failed to fetch')), true);
+  assert.equal(esErrorSinRed(new TypeError('NetworkError when attempting to fetch resource.')), true);
+  assert.equal(esErrorSinRed(new TypeError('Load failed')), true);
+  // Respondió el servidor (api.js: _llamarWebhook): HTTP 5xx, página de error
+  // de Google, ok:false del script, timeout tras los reintentos.
+  assert.equal(esErrorSinRed(new Error('HTTP 500')), false);
+  assert.equal(esErrorSinRed(new Error('HTTP 404')), false);
+  assert.equal(esErrorSinRed(new Error('Respuesta no válida del servidor')), false);
+  const delScript = new Error('Sin permisos para leer los cupos'); delScript.definitivo = true;
+  assert.equal(esErrorSinRed(delScript), false);
+  assert.equal(esErrorSinRed(new Error('Tiempo de espera agotado (timeout)')), false);
+  assert.equal(esErrorSinRed(null), false);
 });

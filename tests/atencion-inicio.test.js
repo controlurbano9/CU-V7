@@ -57,3 +57,17 @@ test('sin veTodo: lo asignado a futuro no alerta', () => {
   const futura = fila({ 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '30/10/2026' });
   assert.equal(atencionInicio([futura], { miNombre: 'DANIEL PEDRAZA', hoy: HOY }).length, 0);
 });
+
+// Auditoría de diseño, F15: Atención pinta el motivo en rojo por la demora de
+// la tarjeta (t.demora), la misma clasificación que Buscar. Para que eso
+// alcance, toda demora de Atención tiene que ser demora también para
+// tarjetaVisita — si un umbral se mueve y el otro no, esta prueba lo dice.
+test('toda demora de Atención está en demora para la tarjeta, y lo que no entra no lo está', () => {
+  const sinIniciar = fila({ 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '01/09/2026' });
+  const sinCompletar = fila({ 'ESTADO VISITA': 'INICIADO', 'FECHA DE VISITA': '13/10/2026' });
+  const reciente = fila({ 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '23/10/2026' });
+  const al = atencionInicio([sinIniciar, sinCompletar, reciente], { veTodo: true, hoy: HOY });
+  assert.deepEqual(al.map(a => a.cat), ['sinIniciar', 'sinCompletar']);
+  al.forEach(a => assert.equal(tarjetaVisita(a.f, { hoy: HOY, veTodo: true }).demora, true, a.cat));
+  assert.equal(tarjetaVisita(reciente, { hoy: HOY, veTodo: true }).demora, false);
+});

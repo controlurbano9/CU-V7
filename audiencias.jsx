@@ -216,19 +216,28 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   const [elegido, setElegido] = useStateAU(null);
   const [enviando, setEnviando] = useStateAU(false);
   const [error, setError] = useStateAU('');
+  // El servidor respondió con error al leer los cupos (no es «sin señal»,
+  // auditoría de diseño, F30): se dice con «Reintentar».
+  const [errorCupos, setErrorCupos] = useStateAU('');
   const [hecha, setHecha] = useStateAU(null);    // {cupo, caso, encolado}
 
   async function cargarCupos(enSilencio) {
     if (!enSilencio) setCupos(null);
     setError('');
+    setErrorCupos('');
     if (!navigator.onLine) { setSinSenal(true); setCupos(cuposApartadosGuardados()); return; }
     try {
       const r = await listarCuposAudiencias();
       setSinSenal(false);
       setCupos(opcionesPedirCita(r.cupos || [], 5));
     } catch (e) {
-      setSinSenal(true);
-      setCupos(cuposApartadosGuardados());
+      // Sin red de verdad: sus cupos apartados, como siempre. Si el servidor
+      // respondió con error, es un fallo del servicio: no se pasa a «sin
+      // señal» (F30). En el refresco por detrás (enSilencio) los cupos ya
+      // puestos siguen a la vista y no se pinta el error.
+      if (esErrorSinRed(e)) { setSinSenal(true); setCupos(cuposApartadosGuardados()); return; }
+      setSinSenal(false);
+      if (!enSilencio) setErrorCupos(e.message || 'No se pudieron leer los cupos libres.');
     }
   }
   useEffectAU(function () {
@@ -356,7 +365,10 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
           <b className="au-pleg">Cupo</b>
           {sinSenal && <p className="au-aviso-linea">Sin señal · tus cupos apartados</p>}
           {yaTiene ? (
-            <p className="au-aviso-linea">Ya tiene cita: {_auDiaCorto(yaTiene.fecha)} · {horaBonitaAudiencias(yaTiene.hora)} · {titleCaseNombre(yaTiene.sustanciador)}</p>
+            <p className="au-aviso-linea">Ya tiene cita: {_auDiaCorto(yaTiene.fecha)} · {horaBonitaAudiencias(yaTiene.hora)} · {titleCaseNombre(yaTiene.sustenciador)}</p>
+          ) : errorCupos ? (
+            <ErrorCarga compacto titulo="No se pudieron leer los cupos libres." detalle={errorCupos}
+              onReintentar={function () { cargarCupos(); }} />
           ) : cupos === null ? (
             <div aria-busy="true"><Esqueleto tipo="renglon" n={3} /></div>
           ) : !cupos.length ? (

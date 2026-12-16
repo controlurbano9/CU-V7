@@ -294,9 +294,10 @@ function irASemana(fecha) {
 }
 
 // Tarjeta de Atención = tarjeta única en renglón (visita-card.jsx). El tiempo
-// es el motivo (atencionInicio): «Audiencia mañana · 9:00 a. m.» en rojo, o
-// «132 días sin iniciar». Una visita ajena (supervisor) no ofrece acción:
-// tocarla abre la ficha.
+// es el motivo (atencionInicio), en rojo en los dos casos: «Audiencia mañana ·
+// 9:00 a. m.» por urgente, «132 días sin iniciar» por la demora de la tarjeta
+// (t.demora, la misma clasificación que en Buscar). Una visita ajena
+// (supervisor) no ofrece acción: tocarla abre la ficha.
 function AlertaCard({ alerta, mostrarInspector, onContinuar }) {
   const urgente = alerta.cat === 'urgente';
   return (
