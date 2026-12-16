@@ -2382,6 +2382,17 @@ function _visitaEnCursoFila(f) {
   var e = _normEstadoVisitaBD((f && (f['ESTADO VISITA'] || f[13])) || '');
   return e === 'INICIADO' || e === 'INICIADA' || e === 'ASIGNADO' || e === 'ASIGNADA';
 }
+// Igual que _ESTADOS_VIVOS_VISITA del servidor. Para reabrir manda el estado
+// de la visita, aunque ATENCION PQR diga «NO COMPETENCIA» o ya tenga inspector.
+function findOtherLiveVisit(row, rows) {
+  if (!esRadicadoDeCaso(row.RADICADO)) return null;
+  var key = claveRadicado(row.RADICADO);
+  return rows.find(function (other) {
+    if (other._idx === row._idx || claveRadicado(other.RADICADO) !== key) return false;
+    var status = String(other['ESTADO VISITA'] || other[13] || '').trim().toUpperCase();
+    return _PENDIENTE_BUSCAR[status] || _visitaEnCursoFila(other);
+  }) || null;
+}
 function estadoBuscarDe(f) {
   var e = _normEstadoVisitaBD((f && (f['ESTADO VISITA'] || f[13])) || '');
   if (e === 'COMPLETADO' || e === 'COMPLETADA') return 'COMPLETADO';
@@ -7147,13 +7158,18 @@ function _expedienteCambio(cambio) {
   return e;
 }
 
+// Devolver y cancelar solo se admiten antes de iniciar la inspección.
+function isUnstartedInspection(row) {
+  if (!esInspeccionLugar(row)) return false;
+  var status = _normEstadoVisitaBD(row['ESTADO VISITA'] || '');
+  return status === 'ASIGNADO' || status === 'ASIGNADA' || !!_PENDIENTE_BUSCAR[status];
+}
+
 // Cancelar una inspección al lugar programada (Programación, 2026-12-02; antes
 // solo la Agenda). Misma acción y control que la Agenda: `cancelarInspeccion`
 // con la fecha y hora que se vieron. → pedido o null si no es una inspección viva.
 function planCancelarInspeccionHoja(f) {
-  if (!f || !esInspeccionLugar(f)) return null;
-  var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
-  if (e !== 'ASIGNADO' && e !== 'ASIGNADA' && !_PENDIENTE_BUSCAR[e]) return null;
+  if (!isUnstartedInspection(f)) return null;
   var d = parsearFecha(f['FECHA ASIGNACION VISITA'] || '');
   var hora = horaProgramadaDe(f);
   var fecha = d ? formatearFecha(d) : String(f['FECHA ASIGNACION VISITA'] || '').trim();
@@ -7163,7 +7179,7 @@ function planCancelarInspeccionHoja(f) {
 
 // Pedido para devolver una inspección programada a «Por programar» (backend @174).
 function planDevolverInspeccionHoja(f) {
-  if (!f || !esInspeccionLugar(f)) return null;
+  if (!isUnstartedInspection(f)) return null;
   var d = parsearFecha(f['FECHA ASIGNACION VISITA'] || '');
   return { accion: 'devolverInspeccion', fila: f._idx, radicadoConocido: String(f['RADICADO'] || ''),
     idVisita: String(f['ID_VISITA'] || ''),
@@ -9151,6 +9167,7 @@ var _cuUtilsExports = {
   BUSCAR_ESTADOS: BUSCAR_ESTADOS,
   BUSCAR_ESTADOS_VIVOS: BUSCAR_ESTADOS_VIVOS,
   estadoBuscarDe: estadoBuscarDe,
+  findOtherLiveVisit: findOtherLiveVisit,
   motivoCierreBuscar: motivoCierreBuscar,
   esNoCompetenciaFila: esNoCompetenciaFila,
   BUSCAR_FALTAS: BUSCAR_FALTAS,
