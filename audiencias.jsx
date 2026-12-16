@@ -365,7 +365,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
           <b className="au-pleg">Cupo</b>
           {sinSenal && <p className="au-aviso-linea">Sin señal · tus cupos apartados</p>}
           {yaTiene ? (
-            <p className="au-aviso-linea">Ya tiene cita: {_auDiaCorto(yaTiene.fecha)} · {horaBonitaAudiencias(yaTiene.hora)} · {titleCaseNombre(yaTiene.sustenciador)}</p>
+            <p className="au-aviso-linea">Ya tiene cita: {_auDiaCorto(yaTiene.fecha)} · {horaBonitaAudiencias(yaTiene.hora)} · {titleCaseNombre(yaTiene.sustanciador)}</p>
           ) : errorCupos ? (
             <ErrorCarga compacto titulo="No se pudieron leer los cupos libres." detalle={errorCupos}
               onReintentar={function () { cargarCupos(); }} />

@@ -2581,16 +2581,16 @@ function _PanelPredio(p) {
     <div className={'predio-panel' + (p.vigente ? ' predio-vigente' : '')}>
       <div className="predio-fila predio-titulo">
         <span className={'ent-dot ' + (p.vigente ? 'ed-ok' : 'ed-pend')} aria-hidden="true" />
-        {/* «Punto…», no «Ubicación…»: dos «Confirmar» con nombres parecidos
-            (este y «Confirmar dirección escrita») parecían lo mismo (auditoría
-            de diseño, F22). Sigue confirmando dirección, punto y ficha juntas. */}
+        {/* Sigue «Confirmar ubicación»: confirma dirección, punto y ficha juntas
+            (así la nombran el acta y los campos por llenar). El otro botón pasó
+            a «Confirmar dirección escrita» para no confundirlos (auditoría F22). */}
         <strong className={p.vigente ? 'predio-ok' : ''}>
-          {p.vigente ? 'Punto confirmado' : 'Punto sin confirmar'}
+          {p.vigente ? 'Ubicación confirmada' : 'Ubicación sin confirmar'}
         </strong>
         {!p.vigente && (
           <button type="button" className="btn-accion predio-btn predio-confirmar" disabled={!!bloqueo}
             onClick={p.onConfirmar} title={bloqueo || undefined}>
-            Confirmar punto en el mapa
+            Confirmar ubicación
           </button>
         )}
       </div>
@@ -6903,8 +6903,8 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           )}
           {requiereDir && !dirConfirmada && !dirEnfoque && (
             <div ref={dirFilaRef} className="dir-conf-fila">
-              {/* «…escrita» lo distingue de «Confirmar punto en el mapa», el
-                  otro botón del panel «Predio» (auditoría de diseño, F22). */}
+              {/* «…escrita» lo distingue de «Confirmar ubicación», el otro
+                  botón del panel «Predio» (auditoría de diseño, F22). */}
               <button type="button" ref={dirBotonRef} className="btn-neutro dir-conf-btn"
                 onClick={() => setDirConfirmada(true)}>Confirmar dirección escrita</button>
             </div>
