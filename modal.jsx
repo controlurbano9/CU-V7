@@ -164,7 +164,7 @@ function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, btnAlt, peligro, ton
             <div className="dlg-mensaje" id={mensajeId}>{mensaje}</div>
           </div>
         </div>
-        <div className="dlg-acciones">
+        <div className={'dlg-acciones' + (esConfirm && btnAlt ? ' dlg-acciones-3' : '')}>
           {esConfirm && (
             <button type="button" className="dlg-btn dlg-btn-cancel"
               onClick={function() { onResolver(false); }}>
