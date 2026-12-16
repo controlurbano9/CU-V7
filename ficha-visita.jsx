@@ -243,17 +243,25 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   // Reloj del estado (mismo de la tarjeta, decisión del usuario 2026-10-28):
   // «N días sin iniciar / sin completar» desde la asignación; rojo desde el
   // umbral de demora. Completada: nada. Cerrada: el motivo. Pendiente sin
-  // asignar: nada («Pendiente» ya lo dice).
+  // asignar: nada («Pendiente» ya lo dice). Asignada para un día que todavía
+  // no llegó (misma regla de la tarjeta): dice cuál, sin demora — antes decía
+  // «hoy», porque diasSinIniciar da 0 para lo futuro.
   let reloj = '', relojCls = '';
   if (cerrada) {
     reloj = motivoCierreBuscar(f);
   } else if (!completa) {
-    const dias = est === 'INICIADO' ? diasSinCompletar(f) : diasSinIniciar(f);
-    if (dias != null) {
-      reloj = dias > 0
-        ? _plural(dias, 'día', 'días') + (est === 'INICIADO' ? ' sin completar' : ' sin iniciar')
-        : 'hoy';
-      relojCls = _demoradaMV(dias) ? ' demora' : '';
+    const futura = (est === 'ASIGNADO' || (est === 'PENDIENTE' && quienes.length > 0))
+      ? asignacionFutura(f) : null;
+    if (futura) {
+      reloj = 'Programada para el ' + fechaCortaDia(futura);
+    } else {
+      const dias = est === 'INICIADO' ? diasSinCompletar(f) : diasSinIniciar(f);
+      if (dias != null) {
+        reloj = dias > 0
+          ? _plural(dias, 'día', 'días') + (est === 'INICIADO' ? ' sin completar' : ' sin iniciar')
+          : 'hoy';
+        relojCls = _demoradaMV(dias) ? ' demora' : '';
+      }
     }
   }
 

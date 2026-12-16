@@ -3173,20 +3173,12 @@ function _tonoEstadoVisita(estado) {
 // fotos (2026-10-29, decisión del usuario): antes solo con fotos subidas y una
 // visita con acta y sin fotos decía «Entregables completos», mientras Mis
 // visitas y Buscar (entregablesFaltantes) sí lo pedían.
-// Visita que se documenta con informe técnico (2026-10-15): falta el informe,
-// no el acta ni su registro fotográfico (mismo criterio que
-// entregablesFaltantes, utils.js).
+// La regla vive en utils.js (faltantesEntregables), que es la misma de Mis
+// visitas, Buscar, la ficha y la gestión: aquí traía su propia copia y, con
+// «Informe técnico» elegido y el acta ya generada, decía «Falta: Informe»
+// mientras Buscar decía «Lista para cerrar» (acta o informe: con uno basta).
 function _pendientesPanel(p) {
-  const pendientes = [];
-  if (p.documento === 'INFORME') {
-    if (!p.tieneInforme) pendientes.push('Informe');
-    if (p.ordenRelevante && !p.ordenEscaneada) pendientes.push('Orden escaneada');
-    return pendientes;
-  }
-  if (!p.tieneActa) pendientes.push('Acta');
-  if (p.ordenRelevante && !p.ordenEscaneada) pendientes.push('Orden escaneada');
-  if (!p.tieneRF) pendientes.push('Registro fotográfico');
-  return pendientes;
+  return faltantesEntregables(p);
 }
 
 // Panel superior, dos renglones como máximo: (1) estado + identidad + lugar,

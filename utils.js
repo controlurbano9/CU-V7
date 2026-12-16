@@ -1469,6 +1469,20 @@ function diasSinIniciar(fila, hoy) {
   return n > 0 ? n : 0;
 }
 
+// La fecha de asignación si todavía no llegó: el día calendario (sin horas)
+// de FECHA ASIGNACION VISITA cuando es posterior a `hoy`; null si es hoy, ya
+// pasó o no se lee. diasSinIniciar da 0 para las futuras (las alertas y las
+// pruebas lo esperan así), pero la tarjeta de una visita asignada para el
+// viernes no puede decir «hoy» por ese 0: dice para qué día es.
+function asignacionFutura(fila, hoy) {
+  if (!fila) return null;
+  var d = parsearFecha(fila['FECHA ASIGNACION VISITA'] || '');
+  if (!d) return null;
+  var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
+  var dia = _soloFecha(d);
+  return dia > _soloFecha(ref) ? dia : null;
+}
+
 // Días hábiles que lleva una visita INICIADA sin completarse, desde la fecha
 // de visita (o la de asignación si aquella falta). Misma unidad que
 // diasSinIniciar: las dos alertas se ordenan juntas en Inicio y antes esta
@@ -2020,29 +2034,45 @@ function idArchivoDrive(link) {
 
 // Qué le falta a una visita INICIADA para poder cerrarse: acta, orden
 // escaneada (solo si la visita tiene N° de orden real) y registro
-// fotográfico. Misma lista que la cabecera del formulario (_pendientesPanel),
-// con una diferencia decidida por el usuario el 2026-10-02: aquí el registro
-// cuenta siempre que no exista, porque la fila no dice si ya hay fotos
-// subidas. El informe no se lista, igual que allá.
-// Excepción (2026-10-15): la visita que se documenta con informe técnico
-// (DOCUMENTO_VISITA = INFORME) no lleva acta ni su registro fotográfico: lo
-// que falta es el informe (y la orden, si aplica).
+// fotográfico. La lista la arma faltantesEntregables, que es la misma que
+// pinta la cabecera del formulario: antes cada lado traía su copia y no
+// coincidían. El registro cuenta siempre que no exista, porque la fila no
+// dice si ya hay fotos subidas (2026-10-02; el panel se alineó el 2026-10-29).
 function entregablesFaltantes(fila) {
   if (!fila) return [];
   if (_normEstadoVisitaBD(fila['ESTADO VISITA'] || fila[13] || '') !== 'INICIADO') return [];
+  return faltantesEntregables({
+    documento: documentoVisita(fila),
+    // El acta cuenta en Sheet o en PDF.
+    tieneActa: !!(fila['LINK_XLSX_ACTA'] || fila['LINK_PDF_ACTA']),
+    tieneInforme: !!fila['LINK_DOCX_INFORME'],
+    ordenRelevante: !!ordenPoliciaDe(fila),
+    ordenEscaneada: !!fila['LINK_ORDEN_POLICIA'],
+    tieneRF: !!fila['LINK_REGISTRO_FOTOS'],
+  });
+}
+
+// La regla de los entregables, a partir de los datos sueltos, para que el
+// formulario (cabecera de nueva-visita.jsx), Buscar, la ficha y la gestión
+// pidan exactamente lo mismo:
+//   · acta **o** informe: con uno de los dos basta (ficha v2, 2026-10-25) —
+//     el que existe documenta la visita y el otro no se pide;
+//   · la orden escaneada solo si la visita tiene N° de orden real;
+//   · el registro fotográfico siempre que la visita se documente con acta
+//     (con informe técnico no lleva: decisión del usuario 2026-10-15).
+//   p = { documento: 'ACTA'|'INFORME', tieneActa, tieneInforme,
+//         ordenRelevante, ordenEscaneada, tieneRF }
+function faltantesEntregables(p) {
+  p = p || {};
   var out = [];
-  // Acta o informe: con uno de los dos basta (ficha v2, 2026-10-25) — el que
-  // existe documenta la visita y el otro no se pide.
-  var tieneActa = !!(fila['LINK_XLSX_ACTA'] || fila['LINK_PDF_ACTA']);
-  var tieneInforme = !!fila['LINK_DOCX_INFORME'];
-  if (documentoVisita(fila) === 'INFORME') {
-    if (!tieneInforme && !tieneActa) out.push('Informe');
-    if (ordenPoliciaDe(fila) && !fila['LINK_ORDEN_POLICIA']) out.push('Orden escaneada');
+  if (p.documento === 'INFORME') {
+    if (!p.tieneInforme && !p.tieneActa) out.push('Informe');
+    if (p.ordenRelevante && !p.ordenEscaneada) out.push('Orden escaneada');
     return out;
   }
-  if (!tieneActa && !tieneInforme) out.push('Acta');
-  if (ordenPoliciaDe(fila) && !fila['LINK_ORDEN_POLICIA']) out.push('Orden escaneada');
-  if (!fila['LINK_REGISTRO_FOTOS']) out.push('Registro fotográfico');
+  if (!p.tieneActa && !p.tieneInforme) out.push('Acta');
+  if (p.ordenRelevante && !p.ordenEscaneada) out.push('Orden escaneada');
+  if (!p.tieneRF) out.push('Registro fotográfico');
   return out;
 }
 
@@ -8162,6 +8192,15 @@ function _tvDias(n, que) {
   return n === 0 ? 'hoy' : n + (n === 1 ? ' día ' : ' días ') + que;
 }
 
+// «vie 18 dic» para la tarjeta; con el año si no es el de `hoy` («vie 18 dic
+// 2027»). Día de la semana abreviado en minúscula, como las citas.
+function fechaCortaDia(d, hoy) {
+  if (!d) return '';
+  var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
+  return _DIAS_CORTOS[d.getDay()] + ' ' + d.getDate() + ' ' + _MESES_ES[d.getMonth()].slice(0, 3) +
+    (d.getFullYear() !== ref.getFullYear() ? ' ' + d.getFullYear() : '');
+}
+
 function tarjetaVisita(f, opts) {
   opts = opts || {};
   var ref = opts.hoy instanceof Date ? opts.hoy : new Date();
@@ -8175,6 +8214,11 @@ function tarjetaVisita(f, opts) {
     inspector: opts.veTodo ? nombreCortoVisita(f) : '',
     radicada: formatearFecha(f['FECHA RADICADO'] || '') };
   var n = null;
+  // Asignada para un día que todavía no llegó (asignada, o pendiente con
+  // inspector): la tarjeta dice cuál en vez de «hoy», que era lo que salía
+  // porque diasSinIniciar da 0 para lo futuro. Sin demora: nada está atrasado.
+  var futura = (estado === 'ASIGNADO' || (estado === 'PENDIENTE' && visitadoresBD(f).length))
+    ? asignacionFutura(f, ref) : null;
   if (estado === 'PENDIENTE') {
     // Sin asignación no hay reloj: la antigüedad de la PQR la dice su prioridad.
     // Sin inspector tampoco cuenta una fecha de asignación que quedó en la fila.
@@ -8200,6 +8244,7 @@ function tarjetaVisita(f, opts) {
     // Sin «Falta» en la completada: las de V2 tienen el acta en papel y en
     // Buscar todas salían en rojo. Los documentos se ven en la ficha.
   }
+  if (futura) { t.tiempo = 'para el ' + fechaCortaDia(futura, ref); t.demora = false; }
   if (opts.puede === false) t.accion = null;
   return t;
 }
@@ -8987,6 +9032,7 @@ var _cuUtilsExports = {
   horaParaBD: horaParaBD,
   horaParaInput: horaParaInput,
   tarjetaVisita: tarjetaVisita,
+  fechaCortaDia: fechaCortaDia,
   nombreCortoVisita: nombreCortoVisita,
   ubicacionCortaVisita: ubicacionCortaVisita,
   ART135_LITERALES: ART135_LITERALES,
@@ -9084,6 +9130,7 @@ var _cuUtilsExports = {
   inspectoresAsignables: inspectoresAsignables,
   idArchivoDrive: idArchivoDrive,
   entregablesFaltantes: entregablesFaltantes,
+  faltantesEntregables: faltantesEntregables,
   agruparMisVisitas: agruparMisVisitas,
   mesesMisVisitas: mesesMisVisitas,
   recorridoVisita: recorridoVisita,
@@ -9190,6 +9237,7 @@ var _cuUtilsExports = {
   fechaAgendaVisita: fechaAgendaVisita,
   agruparSemana: agruparSemana,
   diasSinIniciar: diasSinIniciar,
+  asignacionFutura: asignacionFutura,
   diasSinCompletar: diasSinCompletar,
   offsetSemanaDe: offsetSemanaDe,
   parsearFechaHora: parsearFechaHora,

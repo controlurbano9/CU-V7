@@ -97,11 +97,17 @@ function useGestionVisita({ datos, recargar }) {
 
     let oficioGenerado = null;
     if (requiereVigilancia) {
+      // Tres salidas del aviso: «Generar oficio» (true) genera y sigue;
+      // «Completar sin oficio» ('alt') sigue sin generar; cerrarlo — Esc, el
+      // fondo o «Cancelar» (false) — no hace nada. Antes «Cancelar» era el
+      // botón de completar sin oficio, y cerrar el aviso completaba igual.
       const generar = await appConfirm(
         'Esta visita tiene orden de suspensión preventiva y aún no se ha generado el oficio de Vigilancia Policía.\n\n¿Generar el oficio antes de completar?',
-        { tono: 'aviso', titulo: 'Solicitud de vigilancia pendiente', btnOk: 'Generar oficio', btnCancel: 'Completar sin oficio' }
+        { tono: 'aviso', titulo: 'Solicitud de vigilancia pendiente',
+          btnOk: 'Generar oficio', btnAlt: 'Completar sin oficio', btnCancel: 'Cancelar' }
       );
-      if (generar) {
+      if (generar === false) return;
+      if (generar === true) {
         setBusyFila(fila);
         try {
           const idCarpeta = extraerIdCarpetaDrive(f['LINK_DRIVE'] || '');

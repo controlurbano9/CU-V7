@@ -1,14 +1,20 @@
 // ═══════════════════════════════════════════════════════════════
 // v6/modal.jsx — Modal in-app + API Promise-based reemplazando
 // window.confirm/alert. Expone:
-//   await appConfirm(msg, {titulo, btnOk, btnCancel, peligro, tono}) → bool
-//   await appAlert(msg,   {titulo, btnOk, tono})                     → true
+//   await appConfirm(msg, {titulo, btnOk, btnCancel, btnAlt, peligro, tono}) → bool | 'alt'
+//   await appAlert(msg,   {titulo, btnOk, tono})                             → true
 //
 // `tono`: 'info' (defecto) | 'exito' | 'aviso' | 'error'
 //   El icono comunica QUÉ PASÓ; el botón comunica QUÉ VAS A HACER.
 //   Un aviso de error NO pinta el botón de rojo (el botón solo cierra);
 //   el rojo del botón queda reservado a `peligro: true`, donde la acción
 //   que se dispara sí destruye algo.
+//
+// `btnAlt` (solo confirm): un tercer botón, entre «Cancelar» y el principal,
+//   que resuelve con el string 'alt'. Para cuando cerrar el aviso (Esc, el
+//   fondo, «Cancelar» → false) no debe significar lo mismo que una tercera
+//   salida: el que la quiera la pide con el botón. Sin `btnAlt` el confirm
+//   resuelve exactamente como siempre (true / false).
 //
 // Si <ModalHost /> aún no se ha montado (boot temprano), cae en
 // el confirm/alert nativo del browser para no perder mensajes.
@@ -91,7 +97,7 @@ function _DlgIcono({ tono }) {
   );
 }
 
-function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, peligro, tono, esUltimo, onResolver }) {
+function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, btnAlt, peligro, tono, esUltimo, onResolver }) {
   const cardRef  = useRefM(null);
   const okRef    = useRefM(null);
   const previoRef = useRefM(null);
@@ -163,6 +169,14 @@ function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, peligro, tono, esUlt
             <button type="button" className="dlg-btn dlg-btn-cancel"
               onClick={function() { onResolver(false); }}>
               {btnCancel || 'Cancelar'}
+            </button>
+          )}
+          {/* Tercera salida, solo si la piden: Esc y el fondo siguen siendo
+              «Cancelar» (false); esta solo se dispara con el botón. */}
+          {esConfirm && btnAlt && (
+            <button type="button" className="dlg-btn dlg-btn-cancel"
+              onClick={function() { onResolver('alt'); }}>
+              {btnAlt}
             </button>
           )}
           <button type="button" ref={okRef} className="dlg-btn dlg-btn-ok"
