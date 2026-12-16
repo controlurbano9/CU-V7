@@ -2,7 +2,7 @@
 // mis-visitas.jsx — Pantalla "Mis visitas" del inspector logueado
 //
 // Pantalla de entrada del inspector (arquitectura 2026-10-27, decisión 3):
-// chips Por atender · Semana · Completadas, abre en Por atender. Arriba la
+// chips Pendientes · Semana · Completadas, abre en Pendientes. Arriba la
 // siguiente visita de hoy (en el orden de la ruta del día); luego lo propio por
 // hacer y en curso, de lo más atrasado a lo más reciente, y al final lo que
 // acompaña a otros. Las completadas, por mes, en su chip.
@@ -50,12 +50,9 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   const [cargando, setCargando] = useStateMV(true);
   const [error, setError]       = useStateMV('');
 
-  // Por atender · Semana · Completadas (arquitectura 2026-10-27, decisión 3).
-  // Siempre abre en Por atender: es la pantalla de entrada del inspector y lo
+  // Pendientes · Semana · Completadas (arquitectura 2026-10-27, decisión 3).
+  // Siempre abre en Pendientes: es la pantalla de entrada del inspector y lo
   // que importa al abrirla es lo que hay por hacer, no lo último que miró.
-  // El chip se llamaba «Pendientes» y chocaba con el indicador del mismo
-  // nombre en Inicio (visitas sin inspector, hoy «Sin asignar»): este es el
-  // trabajo propio abierto, asignado o iniciado (auditoría de diseño, F10).
   const [vista, setVista] = useStateMV('pend');
   const [selIdx, setSelIdx] = useStateMV(null);
 
@@ -84,7 +81,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   }
 
   // Regla del diligenciador, visibilidad por fecha de asignación y orden por
-  // demora: agruparMisVisitas; la siguiente visita y los grupos de Por atender:
+  // demora: agruparMisVisitas; la siguiente visita y los grupos de Pendientes:
   // pendientesMisVisitas (utils.js, tests/mis-visitas.test.js).
   const grupos = useMemoMV(() => agruparMisVisitas(datos, usuario.usuario), [datos, usuario]);
   const pend = useMemoMV(() => pendientesMisVisitas(grupos, usuario.usuario), [grupos, usuario]);
@@ -126,7 +123,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
           la lista no salta. */}
       {!error && (
         <div className="sv-chips mv-chips" role="group" aria-label="Vista">
-          {[['pend', 'Por atender', cargando ? '—' : nPend], ['semana', 'Semana', null], ['hechas', 'Completadas', cargando ? '—' : nHechas]]
+          {[['pend', 'Pendientes', cargando ? '—' : nPend], ['semana', 'Semana', null], ['hechas', 'Completadas', cargando ? '—' : nHechas]]
             .filter(c => c[0] !== 'hechas' || cargando || nHechas > 0)
             .map(c => (
               <button key={c[0]} type="button" aria-pressed={vista === c[0]}
@@ -160,7 +157,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
             {vista === 'pend' && (<>
               {!nPend && !pend.acompanas.length && (
                 <div className="card" style={{ textAlign: 'center', color: 'var(--texto-suave)', padding: 32, fontSize: 13 }}>
-                  No tienes visitas por atender.
+                  No tienes visitas pendientes.
                 </div>
               )}
               {pend.siguiente && (<>
@@ -171,7 +168,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
                   onElegir={elegir} onContinuar={onContinuar} />
               </>)}
               {pend.lista.length > 0 && (<>
-                <div className="mv-grupo">{pend.lista.length > 1 ? 'Lo más atrasado primero' : 'Por atender'}</div>
+                <div className="mv-grupo">{pend.lista.length > 1 ? 'Lo más atrasado primero' : 'Pendientes'}</div>
                 {pend.lista.map(x => fila(x, x.tipo))}
               </>)}
               {pend.acompanas.length > 0 && (<>
