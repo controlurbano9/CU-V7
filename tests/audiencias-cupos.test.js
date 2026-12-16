@@ -33,7 +33,7 @@ function cargarBackend() {
     '_cuposDisponibles', '_decisionReservaCupo', '_cuposAfectadosPorNovedad',
     // TASK 1b: apartados, citado, conservación en actualizar y lista Excel.
     '_calcularPascuaCO', '_alLunesCO', '_festivosColombiaCO', '_esDiaHabilCO',
-    '_diasHabilesEntre', '_apartadoVencido', '_validarDatosCitado',
+    '_diasHabilesEntre', '_apartadoVencido', '_venceApartado', '_validarDatosCitado',
     '_visitaEstaCompletada',
     // TASK 3b: cita pedida en campo por radicado u orden, fila del Excel.
     '_normOrdenPolicia', '_cupoDelCaso', '_reservaVigenteDelCaso',
@@ -329,6 +329,23 @@ test('backend: _apartadoVencido — vence al pasar 2 días hábiles desde APARTA
   assert.equal(B._apartadoVencido(apartado, new Date(2027, 2, 25)), false);
   assert.equal(B._apartadoVencido(apartado, new Date(2027, 2, 26)), false);
   assert.equal(B._apartadoVencido(apartado, new Date(2027, 2, 29)), true);  // lunes siguiente (3 hábiles)
+});
+
+test('backend: _venceApartado — último día hábil garantizado (F04)', opts, () => {
+  const B = cargarBackend();
+  const dia = (d) => d && [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-');
+  // Apartado el lunes 22/03/2027, cupo lejano: no vence hasta el lunes 29, pero
+  // jueves 25 y viernes 26 son Semana Santa: lo garantizado es el miércoles 24.
+  assert.equal(dia(B._venceApartado(cupo({ estado: 'APARTADO', apartadoPara: 'X',
+    apartadoEn: new Date(2027, 2, 22), fecha: new Date(2027, 4, 3) }))), '2027-3-24');
+  // Cupo el miércoles 14/07/2027, apartado el jueves 01/07: vence el martes
+  // 06 (2 hábiles y faltan 5). El lunes 05 es festivo (San Pedro trasladado):
+  // lo garantizado es el viernes 02.
+  assert.equal(dia(B._venceApartado(cupo({ estado: 'APARTADO', apartadoPara: 'X',
+    apartadoEn: new Date(2027, 6, 1), fecha: new Date(2027, 6, 14) }))), '2027-7-2');
+  // Sin fecha de apartado no se promete nada.
+  assert.equal(B._venceApartado(cupo({ estado: 'APARTADO', apartadoPara: 'X', fecha: new Date(2027, 6, 14) })), null);
+  assert.equal(B._venceApartado(cupo({ estado: 'LIBRE', fecha: new Date(2027, 6, 14) })), null);
 });
 
 test('backend: _apartadoVencido — vence cuando faltan 5 días hábiles o menos para el cupo', opts, () => {

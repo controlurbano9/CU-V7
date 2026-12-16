@@ -718,7 +718,12 @@ function AppV6() {
   // Radicador (2026-12-03): una sola pantalla, Buscar, en solo lectura más
   // «Registrar radicado». Sin formulario, citas, Inicio ni Norma.
   const radicador = esRadicador(usuario.rol);
+  // Supervisor (auditoría F05, decisión del usuario 2026-12-16): no diligencia
+  // visitas, así que no tiene «Nueva visita» ni «Mis visitas». Una marca vieja
+  // o el «atrás» que apunte ahí lo devuelve a Inicio.
+  const supervisor = usuario.rol === 'SUPERVISOR';
   const pantalla = radicador ? 'buscar'
+    : (supervisor && (pantallaBase === 'mis-visitas' || pantallaBase === 'nueva-visita')) ? 'home'
     : (!veTodas && pantallaBase === 'home') ? 'mis-visitas' : pantallaBase;
 
   // El botón "Salir" vive en el header, que también se ve con el formulario
@@ -828,7 +833,7 @@ function AppV6() {
   if (radicador) tabs.push({ k: 'buscar', label: 'Buscar', Icono: Icon.Search });
   else {
   if (veTodas) tabs.push({ k: 'home', label: 'Inicio', Icono: Icon.Home });
-  if (!veTodas || conMisVisitas) tabs.push({ k: 'mis-visitas', label: 'Mis visitas', Icono: Icon.Visits });
+  if (!veTodas || (conMisVisitas && !supervisor)) tabs.push({ k: 'mis-visitas', label: 'Mis visitas', Icono: Icon.Visits });
   tabs.push({ k: 'buscar',        label: 'Buscar',     Icono: Icon.Search });
   // En el celular la Agenda va al menú de usuario, junto a Administración
   // (2026-10-28, decisión del usuario): con 6 pestañas «Mis visitas» se partía
@@ -854,12 +859,17 @@ function AppV6() {
   // (2026-12-10, decisión del usuario): la barra lateral y el «+» también
   // para el supervisor, que ya reservaba desde una cita.
   const puedePedirCita = !radicador;
+  const puedeNuevaVisita = !radicador && !supervisor;
   const iniciales = titleCaseNombre(usuario.usuario).split(/\s+/).filter(Boolean)
     .slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || '?';
+  // Con las dos acciones el «+» abre su menú; con una sola, la hace directo.
   function abrirMas() {
-    if (puedePedirCita) setMenuMas(!menuMas);
+    if (puedePedirCita && puedeNuevaVisita) setMenuMas(!menuMas);
+    else if (puedePedirCita) setPidiendoCita(true);
     else irNueva();
   }
+  const etiquetaMas = puedePedirCita && puedeNuevaVisita ? 'Nueva visita o pedir cita'
+    : puedePedirCita ? 'Pedir cita' : 'Nueva visita';
 
   return (
     <div id="app-principal" style={{ display: 'block' }}>
@@ -938,7 +948,7 @@ function AppV6() {
             </div>
             {/* En escritorio «Nueva visita» va aquí con su nombre: el «+»
                 flotante quedaba en la esquina, lejos del contenido. */}
-            {!enFormulario && !radicador && (
+            {!enFormulario && puedeNuevaVisita && (
               <button type="button" className="sidebar-nueva" onClick={irNueva}>
                 <Icon.Plus size={18} /> Nueva visita
               </button>
@@ -982,7 +992,7 @@ function AppV6() {
           {pantalla === 'home' && <HomeScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'mis-visitas' && <MisVisitasScreen usuario={usuario} onContinuar={irContinuar} />}
           {pantalla === 'buscar' && <BuscarScreen usuario={usuario}
-            onContinuar={radicador ? null : irContinuar} onNuevaVisita={radicador ? null : irNuevaVisitaRadicado} />}
+            onContinuar={radicador ? null : irContinuar} onNuevaVisita={puedeNuevaVisita ? irNuevaVisitaRadicado : null} />}
           {(pantalla === 'agenda' || pantalla === 'programacion') && veTodas && <HojaVisitas usuario={usuario} onNavegar={navegar} />}
           {pantalla === 'audiencias' && (veTodas
             ? <AudienciasScreen usuario={usuario} modo="hoja" onNavegar={navegar} />
@@ -1034,9 +1044,9 @@ function AppV6() {
         </>)}
         {!isDesktop && !enFormulario && pantalla !== 'agenda' && !radicador && (
           <button type="button" className="fab-nueva" onClick={abrirMas}
-            title={puedePedirCita ? 'Nueva visita o pedir cita' : 'Nueva visita'}
-            aria-label={puedePedirCita ? 'Nueva visita o pedir cita' : 'Nueva visita'}
-            aria-haspopup={puedePedirCita ? 'menu' : undefined} aria-expanded={puedePedirCita ? menuMas : undefined}>
+            title={etiquetaMas} aria-label={etiquetaMas}
+            aria-haspopup={puedePedirCita && puedeNuevaVisita ? 'menu' : undefined}
+            aria-expanded={puedePedirCita && puedeNuevaVisita ? menuMas : undefined}>
             <Icon.Plus size={26} />
           </button>
         )}
@@ -1056,7 +1066,7 @@ function AppV6() {
       <ModalHost />
       <InformeModalHost />
       <VisitaDetailModalHost onContinuar={radicador ? null : irContinuar}
-        onNuevaVisita={radicador ? null : irNuevaVisitaRadicado} />
+        onNuevaVisita={puedeNuevaVisita ? irNuevaVisitaRadicado : null} />
       {/* La descarga para usar sin señal ya no flota: va con «Actualizar» (DescargaSinSenal). */}
     </div>
   );

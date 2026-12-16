@@ -82,7 +82,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     const mesAnt = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
 
     datos.forEach(f => {
-      const e = normalizarEstado(f['ESTADO VISITA'] || f[13] || '');
+      // Una PENDIENTE con inspector y fecha de asignación cuenta como asignada (F06).
+      const e0 = normalizarEstado(f['ESTADO VISITA'] || f[13] || '');
+      const e = e0 === 'PENDIENTE' && pendienteAsignada(f) ? 'ASIGNADO' : e0;
       // Filtro por rol — admin ve todo, inspector aplica regla diligenciador.
       if (!veTodo) {
         const vis = visitadoresBD(f).toUpperCase();

@@ -469,6 +469,19 @@ function _claveCaso(f) {
 // una vez; una fila de V2 sin número cuenta sola. Los indicadores de Inicio
 // cuentan así porque abren Buscar, que lista casos (auditoría F11,
 // decisión del usuario 2026-12-16: decía 7 y abría 5).
+// Cupos apartados que todavía están garantizados (auditoría F04, 2026-12-16).
+// `venceApartado` ('DD/MM/YYYY') lo manda el servidor: el último día hábil en
+// que nadie más puede tomar ese cupo. Uno vencido ya no se ofrece sin señal;
+// sin la fecha (servidor anterior) se conserva, pero la app no promete nada.
+function apartadosVigentes(lista, hoy) {
+  var ref = hoy ? new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()) : null;
+  return (lista || []).filter(function (c) {
+    if (!c || !c.venceApartado || !ref) return true;
+    var v = parsearFecha(c.venceApartado);
+    return !v || v >= ref;
+  });
+}
+
 function contarCasos(filas) {
   var vistas = {};
   var n = 0;
@@ -632,10 +645,13 @@ function borradorEsDeLaFila(borrador, radicadoFila) {
 //   - Sin diligenciador asignado: cualquiera puede tomarla.
 //   - Sin sesión legible: no bloqueamos; la pantalla ya filtró qué mostrar.
 function puedeDiligenciar(fila) {
-  var dilig = primerVisitador(visitadoresBD(fila)).toUpperCase();
-  if (!dilig) return true;
   var s = null;
   try { s = (typeof SESSION_V6 !== 'undefined') ? SESSION_V6.leer() : null; } catch (e) { s = null; }
+  // El supervisor no diligencia visitas (auditoría F05, decisión del usuario
+  // 2026-12-16): sin formulario, Inicio, Buscar y la ficha le abren «Ver datos».
+  if (s && s.rol === 'SUPERVISOR') return false;
+  var dilig = primerVisitador(visitadoresBD(fila)).toUpperCase();
+  if (!dilig) return true;
   if (!s) return true;
   return s.rol === 'ADMIN' || String(s.usuario || '').toUpperCase() === dilig;
 }
@@ -2396,11 +2412,24 @@ function _visitaEnCursoFila(f) {
   var e = _normEstadoVisitaBD((f && (f['ESTADO VISITA'] || f[13])) || '');
   return e === 'INICIADO' || e === 'INICIADA' || e === 'ASIGNADO' || e === 'ASIGNADA';
 }
+// Una PENDIENTE que ya tiene inspector Y fecha de asignación es, en la
+// práctica, una asignada (casi siempre filas de V2, o «Iniciar» sin asignar):
+// cuenta como ASIGNADA en todas partes —Buscar, la tarjeta, Atención e Inicio—
+// (auditoría de diseño, F06, decisión del usuario 2026-12-16). Antes salía
+// atrasada en Mis visitas y no aparecía en Atención. Sin fecha de asignación
+// sigue PENDIENTE y sin reloj de demora. No toca la BD.
+function pendienteAsignada(f) {
+  if (!f) return false;
+  var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || f[13] || '');
+  if (!_PENDIENTE_BUSCAR[e]) return false;
+  return !!visitadoresBD(f) && !!parsearFecha(f['FECHA ASIGNACION VISITA'] || '');
+}
+
 function estadoBuscarDe(f) {
   var e = _normEstadoVisitaBD((f && (f['ESTADO VISITA'] || f[13])) || '');
   if (e === 'COMPLETADO' || e === 'COMPLETADA') return 'COMPLETADO';
   if (esNoCompetenciaFila(f)) return 'CERRADO';
-  if (_PENDIENTE_BUSCAR[e]) return 'PENDIENTE';
+  if (_PENDIENTE_BUSCAR[e]) return pendienteAsignada(f) ? 'ASIGNADO' : 'PENDIENTE';
   if (e === 'ASIGNADO' || e === 'ASIGNADA') return 'ASIGNADO';
   if (e === 'INICIADO' || e === 'INICIADA') return 'INICIADO';
   return 'CERRADO';
@@ -8241,6 +8270,7 @@ function tarjetaVisita(f, opts) {
   opts = opts || {};
   var ref = opts.hoy instanceof Date ? opts.hoy : new Date();
   var estado = opts.estado || _normEstadoVisitaBD(f['ESTADO VISITA'] || f[13] || '') || 'PENDIENTE';
+  if (estado === 'PENDIENTE' && pendienteAsignada(f)) estado = 'ASIGNADO';   // F06
   var dir = String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '').trim();
   var t = { estado: estado, estadoTxt: _TV_ESTADO_TXT[estado] || estado, tiempo: '', demora: false,
     dir: dir || 'Sin dirección', dirVisible: dir ? direccionVisible(dir) : 'Sin dirección',
@@ -8258,8 +8288,10 @@ function tarjetaVisita(f, opts) {
   if (estado === 'PENDIENTE') {
     // Sin asignación no hay reloj: la antigüedad de la PQR la dice su prioridad.
     // Sin inspector tampoco cuenta una fecha de asignación que quedó en la fila.
-    n = visitadoresBD(f).length ? diasSinIniciar(f, ref) : null;
-    t.tiempo = n == null ? 'sin asignar' : _tvDias(n, 'sin iniciar');
+    // Con inspector y sin fecha de asignación (con fecha ya es ASIGNADO, F06):
+    // no hay desde cuándo contar, así que no lleva reloj.
+    n = null;
+    t.tiempo = visitadoresBD(f).length ? 'sin fecha de asignación' : 'sin asignar';
     t.demora = n != null && n >= _TV_DEMORA;
     // Pendiente que ya tiene inspector (filas viejas, o «Iniciar» sin asignar
     // en Buscar): para él es una visita por hacer, como una asignada.
@@ -8385,9 +8417,10 @@ function atencionInicio(datos, opts) {
   var demoras = [];
   (datos || []).forEach(function (f) {
     if (!f || vistas[clave(f)] || !entra(f)) return;
-    // Una PENDIENTE no se ha asignado: no hay a quién reclamarle la demora, aunque
-    // la fila traiga una fecha de asignación vieja (2026-10-30, decisión del usuario).
-    if (_normEstadoVisitaBD(f['ESTADO VISITA'] || f[13] || '') === 'PENDIENTE') return;
+    // Una PENDIENTE no se ha asignado: no hay a quién reclamarle la demora
+    // (2026-10-30). Salvo la que ya tiene inspector y fecha de asignación, que
+    // cuenta como asignada (F06, decisión del usuario 2026-12-16).
+    if (_normEstadoVisitaBD(f['ESTADO VISITA'] || f[13] || '') === 'PENDIENTE' && !pendienteAsignada(f)) return;
     var si = diasSinIniciar(f, ref);
     if (si != null && si >= DIAS_DEMORA_ATENCION) {
       demoras.push({ f: f, cat: 'sinIniciar', dias: si, motivo: si + ' días sin iniciar',
@@ -9172,6 +9205,8 @@ var _cuUtilsExports = {
   idArchivoDrive: idArchivoDrive,
   entregablesFaltantes: entregablesFaltantes,
   contarCasos: contarCasos,
+  apartadosVigentes: apartadosVigentes,
+  pendienteAsignada: pendienteAsignada,
   faltantesEntregables: faltantesEntregables,
   agruparMisVisitas: agruparMisVisitas,
   mesesMisVisitas: mesesMisVisitas,

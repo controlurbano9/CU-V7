@@ -1126,8 +1126,11 @@ async function apartarCuposAudiencias(opciones) {
   } catch (e) {}
   return r;
 }
+// Sin los vencidos (F04): un apartado vencido ya pudo tomarlo otro.
 function cuposApartadosGuardados() {
-  try { return JSON.parse(localStorage.getItem(_CLAVE_APARTADOS) || '[]') || []; } catch (e) { return []; }
+  let l = [];
+  try { l = JSON.parse(localStorage.getItem(_CLAVE_APARTADOS) || '[]') || []; } catch (e) { return []; }
+  return typeof apartadosVigentes === 'function' ? apartadosVigentes(l, new Date()) : l;
 }
 
 // Citas pedidas sin señal que la cola todavía no confirmó: el formulario y

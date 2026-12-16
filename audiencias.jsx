@@ -318,7 +318,11 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
           <p className="f">{_auMayus(_auFechaLarga(hecha.cupo.fecha))}</p>
           <p className="h">{horaBonitaAudiencias(hecha.cupo.hora)}</p>
           {hecha.cupo.sustanciador && <p className="s">Ante <b>{titleCaseNombre(hecha.cupo.sustanciador)}</b></p>}
-          {hecha.encolado && <p className="nota">Es tu cupo apartado: puedes entregarla.</p>}
+          {/* Lo que se promete depende de hasta cuándo está garantizado el
+              cupo apartado (F04, 2026-12-16): sin esa fecha, no se promete. */}
+          {hecha.encolado && (hecha.cupo.venceApartado
+            ? <p className="nota">Es tu cupo apartado hasta el {_auDiaCorto(hecha.cupo.venceApartado)}: puedes entregarla. Abre la app con señal antes de ese día para que quede confirmada.</p>
+            : <p className="nota">Todavía no está confirmada: no entregues la citación hasta tener señal y ver «Cita confirmada».</p>)}
         </div>
         <FichaCasoAU caso={fijo ? casoVer : hecha.caso} />
         <div className="au-pbotones">

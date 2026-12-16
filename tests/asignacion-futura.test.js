@@ -95,9 +95,9 @@ test('asignada ayer: sigue contando los días sin iniciar', () => {
   assert.equal(t.demora, false);
 });
 
-test('pendiente con inspector y fecha futura: también dice para qué día', () => {
+test('pendiente con inspector y fecha futura: cuenta como asignada y dice para qué día (F06)', () => {
   const t = tarjetaVisita(fila({ 'ESTADO VISITA': 'PENDIENTE', 'FECHA ASIGNACION VISITA': '18/12/2026' }), { hoy: HOY });
-  assert.equal(t.estadoTxt, 'Pendiente');
+  assert.equal(t.estado, 'ASIGNADO');
   assert.equal(t.tiempo, 'para el vie 18 dic');
   assert.equal(t.demora, false);
   assert.equal(t.accion, 'Iniciar');

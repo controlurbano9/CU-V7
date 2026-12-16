@@ -11,7 +11,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { atencionInicio, tarjetaVisita } = require('../utils.js');
+const { atencionInicio, tarjetaVisita, estadoBuscarDe } = require('../utils.js');
 
 const HOY = new Date(2026, 9, 27); // martes 27/10/2026
 let n = 0;
@@ -34,11 +34,25 @@ test('una visita con audiencia cercana y demora sale una sola vez, como urgente'
   assert.equal(al[0].cat, 'urgente');
 });
 
-test('una PENDIENTE no entra por demora, aunque traiga fecha de asignación o inspector', () => {
+test('una PENDIENTE sin inspector o sin fecha de asignación no entra por demora', () => {
   const sinInsp = fila({ 'ESTADO VISITA': 'PENDIENTE', 'VISITADOR(ES)': '', 'FECHA ASIGNACION VISITA': '01/09/2026' });
-  const conInsp = fila({ 'ESTADO VISITA': 'PENDIENTE', 'FECHA ASIGNACION VISITA': '01/09/2026' });
-  assert.equal(atencionInicio([sinInsp, conInsp], { veTodo: true, hoy: HOY }).length, 0);
+  const sinFecha = fila({ 'ESTADO VISITA': 'PENDIENTE', 'FECHA ASIGNACION VISITA': '' });
+  assert.equal(atencionInicio([sinInsp, sinFecha], { veTodo: true, hoy: HOY }).length, 0);
   assert.equal(tarjetaVisita(sinInsp, { hoy: HOY }).tiempo, 'sin asignar');
+  const t = tarjetaVisita(sinFecha, { hoy: HOY });
+  assert.equal(t.tiempo, 'sin fecha de asignación');
+  assert.equal(t.demora, false);
+});
+
+test('una PENDIENTE con inspector y fecha de asignación cuenta como asignada (F06)', () => {
+  const f = fila({ 'ESTADO VISITA': 'PENDIENTE', 'FECHA ASIGNACION VISITA': '01/09/2026' });
+  const al = atencionInicio([f], { veTodo: true, hoy: HOY });
+  assert.equal(al.length, 1);
+  assert.equal(al[0].cat, 'sinIniciar');
+  const t = tarjetaVisita(f, { hoy: HOY });
+  assert.equal(t.estado, 'ASIGNADO');
+  assert.equal(t.demora, true);
+  assert.equal(estadoBuscarDe(f), 'ASIGNADO');
 });
 
 test('lo reciente no entra (umbral de 5 días hábiles)', () => {
