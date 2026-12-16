@@ -484,10 +484,22 @@ function _auInspTxt(info) {
   return 'Inspección: ' + _auDiaCorto(info.fecha) + ' · ' + horaCortaInspeccion(info.hora) +
     (info.inspector ? ' · ' + nombrePila(info.inspector) : '');
 }
+// 'DD/MM/YYYY' → 'Mar 22 dic' (con el año si no es el actual): el mismo
+// formato que muestra el calendario de «Otra fecha».
+function _auDiaMes(fechaTxt) {
+  const d = parsearFecha(fechaTxt);
+  if (!d) return fechaTxt;
+  return ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][d.getDay()] + ' ' + d.getDate() + ' ' + _MESES_CORTOS_HOJA[d.getMonth()] +
+    (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+}
 function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecretar, soloProgramar }) {
   const [activos, setActivos] = useStateAU(null);
   const [fecha, setFecha] = useStateAU('');
-  const [otro, setOtro] = useStateAU(false);
+  // Día (2026-12-16, decisión del usuario): los 3 días sugeridos de la zona
+  // del caso y, debajo, un calendario para cualquier día hábil del próximo
+  // año. Las sugerencias ayudan, no obligan. Salió la rejilla de 15 días.
+  const [otroIso, setOtroIso] = useStateAU('');
+  const [otroErr, setOtroErr] = useStateAU('');
   const [inspector, setInspector] = useStateAU('');
   const [hora, setHora] = useStateAU('');
   const [expediente, setExpediente] = useStateAU(expedienteDe(fila) || (cita && cita.expediente !== 'NUEVO' ? cita.expediente || '' : ''));
@@ -507,10 +519,11 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
   }, [activos]);
   const sugeridas = useMemoAU(function () { return sugerenciasInspeccion(fila, visitas, inspector, new Date(), bloqueosAg); },
     [fila, visitas, inspector, bloqueosAg]);
-  const otros = useMemoAU(function () {
-    const ya = {}; sugeridas.forEach(function (s0) { ya[s0.fecha] = 1; });
-    return opcionesFechaHoja(fila, new Date(), 15).filter(function (o) { return !ya[o.fecha] && !bloqueoDelDia(bloqueosAg, o.fecha, inspector); });
-  }, [fila, sugeridas, bloqueosAg, inspector]);
+  // Rótulo de las sugeridas: el día de la semana y las comunas de su zona.
+  const diaZona = diaGrupoInspeccion(fila);
+  const rotuloSug = diaZona
+    ? 'Días de su zona · ' + ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes'][diaZona] + ', ' + textoZonaDia(diaZona).toLowerCase()
+    : 'Próximos días hábiles';
   const ocupadas = fecha && inspector ? horasOcupadasHoja(visitas, fecha, inspector) : {};
   const nEse = function (n) {
     return fecha ? visitasDelDia(visitas, parsearFecha(fecha), n, true).filter(esInspeccionLugar).length : 0;
@@ -520,7 +533,24 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
   // El caso arriba de la hoja, con el expediente que se está escribiendo.
   const casoFicha = Object.assign(_auCasoConVisita(cita ? { radicado: cita.radicado, ordenPolicia: cita.ordenPolicia } : null, fila),
     { expediente: expediente.trim() });
-  const completo = !!(fecha && inspector && hora);
+  // Calendario de «Otro día»: misma regla que el panel de la Agenda
+  // (de hoy en adelante, hábil, máximo un año; opcionFechaLibreHoja).
+  const hoyD = new Date();
+  const otroMin = isoDeFechaHoja(hoyD);
+  const otroMax = isoDeFechaHoja(new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate() + DIAS_MAX_OTRO_DIA_HOJA));
+  const otroElegido = otroIso && !otroErr ? opcionFechaLibreHoja(fila, otroIso, hoyD) : null;
+  function elegirOtro(val) {
+    setOtroIso(val);
+    if (!val) { setOtroErr(''); return; }
+    const r = opcionFechaLibreHoja(fila, val, new Date());
+    // Una fecha que no sirve vacía el día: no queda guardable la anterior.
+    if (r.error) { setOtroErr(r.error); setFecha(''); }
+    else { setOtroErr(''); setFecha(r.fecha); }
+  }
+  function elegirSugerida(f0) { setFecha(f0); setOtroIso(''); setOtroErr(''); }
+  // Un día bloqueado en la Agenda (para todos o para ese inspector) no se programa.
+  const bqSel = fecha ? bloqueoDelDia(bloqueosAg, fecha, inspector) : null;
+  const completo = !!(fecha && inspector && hora && !bqSel);
 
   async function confirmar() {
     const pl = planDecretarYProgramar(delCaso, rol, { fecha: fecha, inspector: inspector, hora: hora, expediente: expediente });
@@ -576,21 +606,24 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
         <>
           <div className="au-pgrupo">
             <b className="au-pleg">Día</b>
+            <span className="au-dec-sub">{rotuloSug}</span>
             <div className="au-dec-ops">
               {sugeridas.map(function (o) {
-                return <ChipAU key={o.fecha} on={fecha === o.fecha} onClick={function () { setFecha(o.fecha); }}>
-                  {_auDiaCorto(o.fecha)}{o.n ? ' · ' + o.n + (o.n === 1 ? ' inspección' : ' inspecciones') : ''}</ChipAU>;
+                return <ChipAU key={o.fecha} on={fecha === o.fecha && !otroIso} onClick={function () { elegirSugerida(o.fecha); }}>
+                  {_auDiaMes(o.fecha)}{o.n ? ' · ' + o.n + (o.n === 1 ? ' inspección' : ' inspecciones') : ''}</ChipAU>;
               })}
-              <ChipAU on={otro} onClick={function () { setOtro(!otro); }}>Otro día</ChipAU>
             </div>
-            {otro && (
-              <div className="au-dec-ops">
-                {otros.map(function (o) {
-                  return <ChipAU key={o.fecha} on={fecha === o.fecha} onClick={function () { setFecha(o.fecha); }}>
-                    {o.dia} · {o.zona}</ChipAU>;
-                })}
-              </div>
-            )}
+            <div className={'au-dec-cal' + (otroElegido && !otroElegido.error ? ' on' : '')}>
+              <label htmlFor="au-dec-otro">Otra fecha</label>
+              <input id="au-dec-otro" type="date" min={otroMin} max={otroMax} value={otroIso}
+                aria-invalid={otroErr ? 'true' : 'false'} aria-describedby={otroErr ? 'au-dec-otro-err' : undefined}
+                onChange={function (e) { elegirOtro(e.target.value); }} />
+              {otroElegido && !otroElegido.error && (
+                <span>{otroElegido.dia}{otroElegido.suZona ? '' : ' · ' + textoZonaDia(zonaDelDia(otroElegido.fecha)) + (diaZona ? ', no es el día de su zona' : '')}</span>
+              )}
+            </div>
+            {otroErr && <p id="au-dec-otro-err" className="au-perror">{otroErr}</p>}
+            {bqSel && <p className="au-perror">{'Ese día está bloqueado' + (bqSel.inspector ? ' para ' + nombrePila(bqSel.inspector) : '') + ': ' + bqSel.motivo + '.'}</p>}
           </div>
           <div className="au-pgrupo">
             <b className="au-pleg">Inspector</b>

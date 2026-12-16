@@ -6984,6 +6984,17 @@ button.au-ped-r { cursor: pointer; }
 .au-decretar .au-chip:disabled { opacity: .4; cursor: not-allowed; text-decoration: line-through; }
 .au-dec-resumen { margin: 10px 0 4px; font-weight: 600; color: var(--ink); }
 .au-decretar .au-chip.on { background: var(--valla-bg); color: var(--ink); border-color: var(--ink); }
+/* Día: sugeridas de su zona + «Otra fecha» con calendario (2026-12-16),
+   igual que el de la Agenda (.ph-mov-otro). */
+.au-dec-sub { display: block; margin: -2px 0 4px; font-size: var(--fs-1); color: var(--ink-3); }
+.au-dec-cal { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; font-size: var(--fs-1); color: var(--ink-2); }
+.au-dec-cal label { font-weight: 600; }
+.au-dec-cal input { height: 40px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 0 8px; font: inherit; background: var(--surface); color: var(--ink); }
+.au-dec-cal input:focus-visible { outline: 3px solid var(--valla); outline-offset: 1px; }
+.au-dec-cal input[aria-invalid="true"] { border-color: var(--amber); }
+.au-dec-cal.on input { background: var(--valla-bg); border-color: var(--ink); box-shadow: inset 0 0 0 .5px var(--ink); }
+.au-dec-cal span { color: var(--ink-3); }
+@media (pointer: coarse) { .au-dec-cal input { height: 44px; } }
 
 /* Mover desde la Semana (2026-12-02) */
 .ph-tv.mov { cursor: grab; }
