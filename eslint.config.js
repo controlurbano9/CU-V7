@@ -20,4 +20,9 @@ module.exports = [
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
+  // Esta prueba usa el retorno anticipado de CommonJS cuando falta el backend.
+  {
+    files: ['tests/procesos-reglas-backend.test.js'],
+    languageOptions: { sourceType: 'commonjs' },
+  },
 ];

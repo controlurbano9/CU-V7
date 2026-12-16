@@ -65,7 +65,8 @@ function ProcesosScreen({ usuario }) {
   const [hoja, setHoja] = useStatePRC(null);       // { tipo: 'abrir'|'suelto'|'mover'|'dado', ... }
   const [aviso, setAviso] = useStatePRC('');
   const [guardando, setGuardando] = useStatePRC(false);
-  const [personasEquipo, setPersonasEquipo] = useStatePRC([]);
+  const [team, setTeam] = useStatePRC([]);
+  const personasEquipo = useMemoPRC(() => team.map(_prcNombre).filter(Boolean).map(_prcProp), [team]);
   const firmaRef = useRefPRC('');
   const hoy = useMemoPRC(_prcHoy, []);
 
@@ -82,7 +83,8 @@ function ProcesosScreen({ usuario }) {
   useEffectPRC(() => { cargar(true); }, []);
   useEffectPRC(() => {
     if (typeof listarInspectoresActivos !== 'function') return;
-    listarInspectoresActivos().then(l => setPersonasEquipo((l || []).map(_prcNombre).filter(Boolean).map(_prcProp))).catch(() => {});
+    const updateTeam = list => setTeam(list || []);
+    listarInspectoresActivos({ onActualizado: updateTeam }).then(updateTeam).catch(() => {});
   }, []);
   useEffectPRC(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 3500); return () => clearTimeout(t); }, [aviso]);
 
@@ -92,10 +94,7 @@ function ProcesosScreen({ usuario }) {
     // C: citas reservadas en AUDIENCIAS para cada proceso (entran al recorrido como audiencias)
     return datos.procesos.map(p => procVista(p, A[p.ID] || [], G[p.ID] || [], hoy, C[p.ID] || []));
   }, [datos, hoy]);
-  const sustanciadores = useMemoPRC(() => {
-    const s = new Set(vistas.map(v => v.sus).filter(Boolean));
-    return Array.from(s).sort((a, b) => a.localeCompare(b, 'es'));
-  }, [vistas]);
+  const sustanciadores = useMemoPRC(() => procSupervisorNames(team, vistas).map(_prcProp), [team, vistas]);
   const visibles = useMemoPRC(() => procFiltrar(vistas, Object.assign({ q }, filtro), hoy), [vistas, q, filtro, hoy]);
   const actual = vistas.find(v => v.id === sel) || null;
   // Sin elegido, o con uno que los filtros dejaron fuera: el primero que se ve.
@@ -162,8 +161,9 @@ function ProcesosScreen({ usuario }) {
         <input className="prc-buscar" value={q} onChange={e => { setQ(e.target.value); setListaOculta(false); }}
           placeholder="Buscar expediente, radicado, nombre, dirección o número de acto" aria-label="Buscar en procesos" />
         <div className="prc-der">
-          <button type="button" className="prc-btn tinte" onClick={() => setHoja({ tipo: 'suelto' })}>Pedir número suelto</button>
-          <button type="button" className="prc-btn tinte" onClick={() => setHoja({ tipo: 'abrir' })}>Abrir proceso</button>
+          <button type="button" className="prc-btn tinte" onClick={() => setHoja({ tipo: 'suelto' })}>Pedir número de orden sin proceso</button>
+          <button type="button" className={'prc-btn ' + (hoja || (actual && actual.tipo === 'Proceso') ? 'tinte' : 'lleno')} onClick={() => setHoja({ tipo: 'abrir' })}>
+            <Icon.Plus size={18} aria-hidden="true" />Nuevo proceso</button>
           <button type="button" className="prc-btn-ico" onClick={() => cargar(true)} aria-label="Volver a cargar" title="Volver a cargar">
             <span className={cargando ? 'icono-girando' : ''}><Icon.Refresh size={18} /></span></button>
         </div>
@@ -174,7 +174,7 @@ function ProcesosScreen({ usuario }) {
         {chip('estado', 'Abierto', 'Abiertos')}{chip('estado', 'En apelación', 'En apelación')}{chip('estado', 'Cerrado', 'Cerrados')}
         <span className="prc-sep" />
         {chip('aviso', true, 'Con aviso')}
-        <select value={filtro.sus} aria-label="Sustanciador" onChange={e => setFiltro(f => Object.assign({}, f, { sus: e.target.value }))}>
+        <select value={procSelectedName(sustanciadores, filtro.sus)} aria-label="Sustanciador" onChange={e => setFiltro(f => Object.assign({}, f, { sus: e.target.value }))}>
           <option value="">Sustanciador</option>{sustanciadores.map(s => <option key={s}>{s}</option>)}
         </select>
         <select value={filtro.carpeta} aria-label="Carpeta física" onChange={e => setFiltro(f => Object.assign({}, f, { carpeta: e.target.value }))}>
@@ -202,11 +202,13 @@ function ProcesosScreen({ usuario }) {
         <div className="prc-ficha">
           {actual
             ? (actual.tipo === 'Proceso'
-              ? <FormularioPRC key={actual.id} v={actual} b={b} hoy={hoy} tocados={tocados[actual.id] || new Set()}
+              ? <FormularioPRC key={actual.id} v={actual} b={b} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
                   cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando}
                   sustanciadores={sustanciadores} citasError={!!(datos && datos.citasError)} onMover={() => setHoja({ tipo: 'mover', v: actual })} />
               : <FichaSimplePRC v={actual} hoy={hoy} />)
-            : <p className="prc-vacia" style={{ padding: 28 }}>Elige un caso de la lista.</p>}
+            : <p className="prc-vacia" style={{ padding: 28 }}>{vistas.length
+              ? (visibles.length ? 'Elige un caso de la lista.' : 'Ajusta la búsqueda o los filtros para ver casos.')
+              : <>Para registrar el primer caso, selecciona <strong>Nuevo proceso</strong> junto al buscador.</>}</p>}
         </div>
       </div>}
 
@@ -264,7 +266,7 @@ function FichaSimplePRC({ v, hoy }) {
       <CabeceraPRC v={v} />
       <dl className="prc-caso">
         <div><dt>Quejoso</dt><dd>{v.quejoso}</dd></div>
-        <div><dt>Sustanciador</dt><dd>{v.sus || '—'}</dd></div>
+        <div><dt>Sustanciador</dt><dd>{_prcProp(v.sus) || '—'}</dd></div>
         <div style={{ gridColumn: 'span 2' }}><dt>{v.tipo === 'Remitido' ? 'Remitido a' : 'Respuesta al quejoso'}</dt>
           <dd>{v.tipo === 'Remitido' ? (v.dependencia || '—') : ([v.respuestaRad, v.respuestaFecha].filter(Boolean).join(' · ') || 'Falta responder al quejoso')}</dd></div>
       </dl>
@@ -412,11 +414,11 @@ function NumeralesPRC({ c }) {
 function ResultadoAudPRC({ c, r }) {
   const k = s => 'a_' + r.id + '_' + s, res = c.bv(k('res'));
   const sus = c.sustanciadores, v = c.v;
-  const defPre = sus.indexOf(v.sus) >= 0 ? v.sus : (sus[0] || '');
+  const selected = procSelectedName(sus, v.sus);
   return <>
     <RadPRC c={c} k={k('res')} label="Resultado" ops={procRESULTADOS_AUDIENCIA} />
     {res === 'Se realizó' && <>
-      <RejPRC><SelPRC c={c} k={k('pre')} label="Preside" ops={sus} def={defPre} /><SelPRC c={c} k={k('sus')} label="Sustanció" ops={sus} def={v.sus} /></RejPRC>
+      <RejPRC><SelPRC c={c} k={k('pre')} label="Preside" ops={sus} def={selected || sus[0] || ''} /><SelPRC c={c} k={k('sus')} label="Sustanció" ops={sus} def={selected} /></RejPRC>
       <RadPRC c={c} k={k('repo')} label="¿Se interpuso reposición?" ops={['No', 'Sí']} def="No" />
       {c.bv(k('repo')) === 'Sí' && <><RadPRC c={c} k={k('repoRes')} label="Se resolvió" ops={PRC_RES_REPO} /><ChkPRC c={c} k={k('subs')} label="Apeló en subsidio" /></>}
       {c.conA4 && procFechaOk(r.fecha) && <ChkPRC c={c} k={k('conc')} label="Se concedió el término de 60 días" por={'Vencería el ' + procCorta(procMasHabiles(procPd(r.fecha), 60))} />}
@@ -424,7 +426,7 @@ function ResultadoAudPRC({ c, r }) {
   </>;
 }
 
-function FormularioPRC({ v, b, hoy, tocados, cambiarB, tocar, descartar, guardar, guardando, sustanciadores, citasError, onMover }) {
+function FormularioPRC({ v, b, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, sustanciadores, citasError, onMover }) {
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const [refVisible, setRefVisible] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
@@ -537,7 +539,7 @@ function FormularioPRC({ v, b, hoy, tocados, cambiarB, tocar, descartar, guardar
           <FrowPRC nombre="Queja"><RejPRC>
             <div className="prc-campo"><span className="lbl">Radicado</span><div className="prc-solo">{v.rad || '—'}</div></div>
             <div className="prc-campo"><span className="lbl">Fecha del radicado</span><div className="prc-solo">{v.fechaRad || '—'}</div></div>
-            <SelPRC c={c} k="dc_sus" label="Sustanciador" ops={sustanciadores.indexOf(v.sus) >= 0 || !v.sus ? sustanciadores : sustanciadores.concat(v.sus)} def={v.sus} vacio="Elige…" />
+            <SelPRC c={c} k="dc_sus" label="Sustanciador" ops={sustanciadores} def={procSelectedName(sustanciadores, v.sus)} vacio="Elige…" />
             <DatoPRC c={c} campo="hechos" label="Hechos denunciados" area={2} ancho /><NumeralesPRC c={c} /></RejPRC></FrowPRC>
           <FrowPRC nombre="Lugar de la obra"><RejPRC>
             <DatoPRC c={c} campo="dir" label="Dirección" ancho /><DatoPRC c={c} campo="barrio" label="Barrio o vereda" />
@@ -705,7 +707,7 @@ function FormularioPRC({ v, b, hoy, tocados, cambiarB, tocar, descartar, guardar
               : 'Sin cambios.'}
         </span>
         {hayBorrador && <button type="button" className="prc-btn" onClick={descartar} disabled={guardando}>Descartar</button>}
-        <button type="button" className="prc-btn lleno" disabled={!!faltas.length || !plan.hay || guardando} onClick={() => guardar(plan)}>
+        <button type="button" className={sheetOpen ? 'prc-btn tinte' : 'prc-btn lleno'} disabled={!!faltas.length || !plan.hay || guardando} onClick={() => guardar(plan)}>
           {guardando ? 'Guardando…' : 'Guardar'}</button>
       </div>
     </div>
@@ -772,14 +774,14 @@ function HojaSueltoPRC({ vistas, usuario, hoy, onCerrar, onDado }) {
     setEnviando(false);
   }
   return <>
-    <h2 className="prc-h-hoja">Pedir número suelto</h2>
-    <div className="prc-sub">Para un acto que no se registra desde la ficha de un proceso.</div>
+    <h2 className="prc-h-hoja">Pedir número de orden sin proceso</h2>
+    <div className="prc-sub">Para una orden de policía que se da antes de registrar el proceso, por ejemplo en la visita.</div>
     {!dado && <>
-      <div className="prc-campo"><label htmlFor="prc_sTipo">Tipo de acto</label>
+      <div className="prc-campo"><label htmlFor="prc_sTipo">Tipo de orden de policía</label>
         <select id="prc_sTipo" value={tipo} onChange={e => setTipo(e.target.value)}>{procTIPOS_SUELTO.map(t => <option key={t}>{t}</option>)}</select></div>
-      <div className="prc-campo"><label htmlFor="prc_sRef">Radicado o carpeta</label>
-        <input id="prc_sRef" value={ref} onChange={e => setRef(e.target.value)} placeholder="Ej.: 20261071234 o 1287" />
-        <span className="ayuda">{p ? procTitulo(p) + ' · ' + p.dir + ': queda en el libro del consecutivo con el radicado de ese caso.' : r ? 'No está en la base de procesos: queda en el libro con esta referencia.' : 'El número queda en el libro del consecutivo con esta referencia.'}</span></div>
+      <div className="prc-campo"><label htmlFor="prc_sRef">Radicado o dirección de la obra</label>
+        <input id="prc_sRef" value={ref} onChange={e => setRef(e.target.value)} placeholder="Ej. 20261071234 o Calle 45 # 50-12" />
+        <span className="ayuda">{p ? procTitulo(p) + ' · ' + p.dir + '. El número queda en el libro del consecutivo con el radicado de ese caso.' : 'El número queda en el libro del consecutivo con esta referencia.'}</span></div>
       <div className="prc-campo"><label htmlFor="prc_sDet">Detalle</label><input id="prc_sDet" value={det} onChange={e => setDet(e.target.value)} placeholder="Opcional" /></div>
       <div className="prc-campo ayuda">Queda a tu nombre y no se borra ni se anula.</div>
     </>}
@@ -787,7 +789,7 @@ function HojaSueltoPRC({ vistas, usuario, hoy, onCerrar, onDado }) {
       <div className="q" style={{ fontWeight: 500 }}>A nombre de {_prcProp((usuario && usuario.nombre) || '') || 'ti'} · {procDmy(hoy)} · referencia «{ref.trim()}»</div></div>}
     {error && <p className="prc-err" role="alert">{error}</p>}
     <div className="prc-pie">
-      <span className="motivo">{!dado && !r ? 'Escribe el radicado o la carpeta.' : ''}</span>
+      <span className="motivo">{!dado && !r ? 'Escribe el radicado o la dirección.' : ''}</span>
       {dado ? <><BotonCopiarPRC texto={dado} /><button type="button" className="prc-btn lleno" onClick={onCerrar}>Listo</button></>
         : <><button type="button" className="prc-btn" onClick={onCerrar}>Cancelar</button>
           <button type="button" className="prc-btn lleno" disabled={!r || enviando} onClick={pedir}>{enviando ? 'Pidiendo…' : 'Pedir número'}</button></>}
@@ -864,7 +866,8 @@ function HojaAbrirPRC({ vistas, sustanciadores, onCerrar, onVer, onHecho }) {
   const [tipo, setTipo] = useStatePRC('Proceso');
   const sigCarpeta = useMemoPRC(() => String(vistas.reduce((m, v) => Math.max(m, parseInt(v.carpeta, 10) || 0), 0) + 1), [vistas]);
   const [carpeta, setCarpeta] = useStatePRC(sigCarpeta);
-  const [sus, setSus] = useStatePRC('');
+  const [selectedName, setSus] = useStatePRC('');
+  const sus = procSelectedName(sustanciadores, selectedName);
   const [dep, setDep] = useStatePRC(procDEPENDENCIAS[0]);
   const [visitas, setVisitas] = useStatePRC(null);
   const [enviando, setEnviando] = useStatePRC(false);
@@ -900,7 +903,7 @@ function HojaAbrirPRC({ vistas, sustanciadores, onCerrar, onVer, onHecho }) {
     setEnviando(false);
   }
   return <>
-    <h2 className="prc-h-hoja">Abrir proceso</h2>
+    <h2 className="prc-h-hoja">Nuevo proceso</h2>
     <div className="prc-sub">Desde un radicado de la base: trae dirección, quejoso y visita.</div>
     <div className="prc-campo"><label htmlFor="prc_aRad">Radicado</label>
       <input id="prc_aRad" value={rad} onChange={e => setRad(e.target.value)} inputMode="numeric" aria-describedby="prc_aRadAy" />

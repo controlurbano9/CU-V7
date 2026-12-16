@@ -13,6 +13,44 @@ const vm = require('node:vm');
 const L = require('../procesos-logica.js');
 const HOY = new Date(2026, 11, 14);   // lunes 14/12/2026
 
+test('El primer proceso ofrece solo supervisores activos, sin duplicados', () => {
+  const team = [
+    { nombre: 'Víctor Ruiz', rol: 'SUPERVISOR' }, { nombre: 'VICTOR  RUIZ', rol: 'SUPERVISOR' },
+    { nombre: 'Ana', rol: 'supervisor' }, { nombre: 'Luis', rol: 'ADMIN' },
+    { nombre: 'Sol', rol: 'INSPECTOR' }, { nombre: ' ', rol: 'SUPERVISOR' }, 'Sin rol'
+  ];
+  assert.deepEqual(L.procSupervisorNames(team, []), ['Ana', 'Víctor Ruiz']);
+});
+
+test('El filtro y la ficha reconocen variantes del directorio y nombres históricos', () => {
+  const views = [{ sus: 'VICTOR RUIZ' }, { sus: 'Víctor Ruiz' }, { sus: 'Elena' }, { sus: '' }];
+  const names = L.procSupervisorNames([{ nombre: 'Víctor Ruiz', rol: 'SUPERVISOR' }], views);
+  assert.deepEqual(names, ['Elena', 'VICTOR RUIZ']);
+  assert.equal(L.procSelectedName(names, views[1].sus), 'VICTOR RUIZ');
+  assert.equal(L.procSelectedName(names, ''), '');
+  assert.deepEqual(L.procFiltrar(views, { sus: 'víctor ruiz' }, HOY), views.slice(0, 2));
+  assert.deepEqual(L.procSupervisorNames(['Sin rol'], views), ['Elena', 'VICTOR RUIZ']);
+});
+
+test('Sustanciadores: el directorio en forma corta y la forma histórica de la misma persona', () => {
+  const team = [
+    { nombre: 'VICTOR HUGO QUIROZ PORTILLA', rol: 'SUPERVISOR' },
+    { nombre: 'JUAN SEBASTIAN PINZON GAONA', rol: 'SUPERVISOR' },
+    { nombre: 'PATRICIA ELENA LOPEZ LOPEZ', rol: 'SUPERVISOR' },
+    { nombre: 'DANIEL PEDRAZA ARANGO', rol: 'ADMIN' }
+  ];
+  // Base vacía: los tres supervisores, en forma corta; el admin no
+  assert.deepEqual(L.procSupervisorNames(team, []), ['JUAN PINZON', 'PATRICIA LOPEZ', 'VICTOR QUIROZ']);
+  // Con procesos importados: gana la forma histórica y nadie sale dos veces
+  const views = [{ sus: 'Juanse Pinzon' }, { sus: 'Victor Quiroz' }, { sus: 'Jaime Arenas' }, { sus: 'Juan Pinzon' }];
+  const names = L.procSupervisorNames(team, views);
+  assert.deepEqual(names, ['Jaime Arenas', 'Juanse Pinzon', 'PATRICIA LOPEZ', 'Victor Quiroz']);
+  // El filtro encuentra a la persona en sus dos formas
+  assert.deepEqual(L.procFiltrar(views, { sus: 'Juanse Pinzon' }, HOY), [views[0], views[3]]);
+  assert.equal(L.procSelectedName(names, 'Juan Pinzon'), 'Juanse Pinzon');
+  assert.equal(L.procMismaPersona('Juan Guillermo', 'Juan Pinzon'), false);
+});
+
 // ── Datos inventados (como los de la maqueta): Exp. 1310, obra en cuarto piso sin licencia ──
 const PROCESO = {
   ID: 'P-1310', TIPO: 'Proceso', CARPETA: '1310', ESTADO: 'Abierto', RADICADO: '20261071310', FECHA_RADICADO: '02/09/2026',
