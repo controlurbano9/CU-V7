@@ -1278,7 +1278,7 @@ function VistaNuevaBQ({ onGuardar, onCancelar }) {
 // Fila de la lista = tarjeta única en renglón (visita-card.jsx), un caso por
 // fila. Lo propio de Buscar entra por las props de la tarjeta:
 //   ident / ubic  con lo buscado resaltado (MarcarBQ), V2, expediente y
-//                 «sin POT»
+//                 «Barrio sin identificar en POT»
 //   radicada      la fecha de radicado (en Buscar sí ordena)
 //   accion        «Asignar» para el admin en pendientes; con panel,
 //                 Iniciar/Continuar viven solo en la ficha (decisión del
@@ -1303,9 +1303,12 @@ function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, soloLectura,
   // inspector (revisión de arquitectura 2026-10-27, punto 4).
   const ident = c.tipo === 'V2'
     ? <span className="bq-v2" title="Caso sin número de radicado (migrado de la versión anterior)"><MarcarBQ texto={_etiquetaV2BQ(c.rad)} q={q} /></span>
-    // Con expediente se ve «Exp. N» y el radicado pasa al title (2026-10-19).
+    // Con expediente se ven los dos, el expediente primero («Exp. 2209 ·
+    // 20261094702»): el radicado solo en el title no se ve en el celular
+    // (auditoría de diseño, F12). La etiqueta con borde es del expediente,
+    // como en el resto de la app; el radicado se resalta si es lo buscado.
     : (c.exp
-      ? <span className="tv-rad exp-tag" title={'Radicado ' + c.rad}>Exp. {c.exp}</span>
+      ? <span className="tv-rad"><span className="exp-tag">Exp. {c.exp}</span> · <MarcarBQ texto={c.rad} q={q} /></span>
       : <span className="tv-rad"><MarcarBQ texto={c.rad} q={q} /></span>);
   const lugar = c.rural
     ? <>Vda. <MarcarBQ texto={c.vereda} q={q} /></>
@@ -1313,8 +1316,8 @@ function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, soloLectura,
       ? <MarcarBQ texto={c.barrio} q={q} />
       : c.barrioTxt
         ? (c.pot
-          ? <span title="El nombre escrito no calza con ningún barrio del POT"><MarcarBQ texto={c.barrioTxt} q={q} /> <span className="bq-tag">sin POT</span></span>
-          /* Sin barrios-mapa.json (sin red ni caché) no se sabe: no marcar «sin POT». */
+          ? <span title="El nombre escrito no calza con ningún barrio del POT"><MarcarBQ texto={c.barrioTxt} q={q} /> <span className="bq-tag">Barrio sin identificar en POT</span></span>
+          /* Sin barrios-mapa.json (sin red ni caché) no se sabe: no marcar «sin identificar en POT». */
           : <MarcarBQ texto={c.barrioTxt} q={q} />)
         : null;
   const ubic = (lugar || (!c.rural && c.comuna))

@@ -745,7 +745,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
     <div class="ch" style="margin-bottom:10px;padding-bottom:10px">
       <div class="ci"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4-6.2-4.6-6.2 4.6 2.4-7.4L2 9.4h7.6z"/></svg></div>
       <div>
-        <div class="ct">Versión mejorada (sugerencia IA)</div>
+        <div class="ct">Versión mejorada (sugerencia automática)</div>
         <div class="cst">Puede editarla antes de aplicarla. El texto original se conserva arriba hasta que decida.</div>
       </div>
     </div>
@@ -931,7 +931,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
   <div class="card" id="card-fotos" data-momento="3">
     <div class="ch"><div class="ci"><svg viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg></div><div><div class="ct">Registro fotográfico</div><div class="cst">Fotos de la subcarpeta <b>Fotos</b> de la visita</div></div></div>
     <div class="nota" id="fotos-info" style="margin-bottom:12px">
-      Las fotografías se leen automáticamente desde la carpeta Drive de la visita asociada (subcarpeta <b>Fotos</b>). Se incluyen en el informe y dan contexto a la IA.
+      Las fotografías se leen automáticamente desde la carpeta Drive de la visita asociada (subcarpeta <b>Fotos</b>). Se incluyen en el informe y sirven de contexto para redactarlo.
       <div id="fotos-aviso-sin-ctx" class="hidden" style="margin-top:6px;color:var(--rojo)"><b>Aviso:</b> abra el generador desde una visita en V6 para cargar fotos.</div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
@@ -1284,7 +1284,7 @@ async function generarInformeV2() {
   mostrarModalEmision('generando', { fase: 1 });
   var ia = await pedirJsonIA(prompt);
   if (!ia.ok) {
-    mostrarModalEmision('error', { mensaje: 'El servicio de IA no respondio: ' + ia.error + '.' });
+    mostrarModalEmision('error', { mensaje: 'El servicio no respondio: ' + ia.error + '.' });
     return;
   }
   tglobal = ia.json || {};
@@ -1845,7 +1845,7 @@ async function sugerirHallazgosDesdeObs() {
   if (texto.length < 80) {
     if (stEl) {
       stEl.style.color = 'var(--texto-suave)';
-      stEl.textContent = texto ? 'Siga escribiendo para que la IA sugiera hallazgos del catálogo...' : '';
+      stEl.textContent = texto ? 'Siga escribiendo para que se sugieran hallazgos del catálogo...' : '';
     }
     return;
   }
@@ -1899,7 +1899,7 @@ async function sugerirHallazgosDesdeObs() {
       + '{"hallazgos":["clave1","clave2"],"preguntas":["pregunta1","pregunta2"]}';
 
     var ia = await pedirJsonIA(prompt);
-    if (!ia.ok || !ia.json || !Array.isArray(ia.json.hallazgos)) throw new Error(ia.error || 'La IA no devolvió una respuesta válida.');
+    if (!ia.ok || !ia.json || !Array.isArray(ia.json.hallazgos)) throw new Error(ia.error || 'El servicio no devolvió una respuesta válida.');
 
     // Tope de sanidad: una respuesta con demasiadas coincidencias es en si
     // misma la señal de que la clasificacion fallo (un informe real rara vez
@@ -2274,7 +2274,7 @@ function mostrarErrorRevisionIA(problemas) {
 }
 
 function reintentarGeneracionIA() {
-  if (!confirm('Se descartara el borrador actual y se generara uno nuevo con la IA. ¿Continuar?')) return;
+  if (!confirm('Se descartara el borrador actual y se generara uno nuevo. ¿Continuar?')) return;
   limpiarBorradorIA();
   tglobal = null;
   irMomento(4);
@@ -3452,7 +3452,7 @@ async function generarInforme() {
   var ia = await pedirJsonIA(prompt);
 
   if (!ia.ok) {
-    showStatus('er', 'Error al generar', 'El servicio de IA no respondió: ' + ia.error + '. Intente nuevamente en unos segundos.');
+    showStatus('er', 'Error al generar', 'El servicio no respondió: ' + ia.error + '. Intente nuevamente en unos segundos.');
     btn.disabled = false;
     return;
   }

@@ -2567,13 +2567,16 @@ function _PanelPredio(p) {
     <div className={'predio-panel' + (p.vigente ? ' predio-vigente' : '')}>
       <div className="predio-fila predio-titulo">
         <span className={'ent-dot ' + (p.vigente ? 'ed-ok' : 'ed-pend')} aria-hidden="true" />
+        {/* «Punto…», no «Ubicación…»: dos «Confirmar» con nombres parecidos
+            (este y «Confirmar dirección escrita») parecían lo mismo (auditoría
+            de diseño, F22). Sigue confirmando dirección, punto y ficha juntas. */}
         <strong className={p.vigente ? 'predio-ok' : ''}>
-          {p.vigente ? 'Ubicación confirmada' : 'Ubicación sin confirmar'}
+          {p.vigente ? 'Punto confirmado' : 'Punto sin confirmar'}
         </strong>
         {!p.vigente && (
           <button type="button" className="btn-accion predio-btn predio-confirmar" disabled={!!bloqueo}
             onClick={p.onConfirmar} title={bloqueo || undefined}>
-            Confirmar ubicación
+            Confirmar punto en el mapa
           </button>
         )}
       </div>
@@ -3368,9 +3371,9 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   const [editandoBarrio, setEditandoBarrio] = React.useState(false);
   // Confirmación de dirección en línea: la dirección bautiza la carpeta de
   // Drive en el PRIMER guardado, así que el inspector la confirma («Confirmar
-  // dirección») antes de que exista la carpeta. dirEnfoque esconde la fila
+  // dirección escrita») antes de que exista la carpeta. dirEnfoque esconde la fila
   // mientras el inspector edita el campo. Los refs apuntan a la fila y al
-  // botón «Confirmar dirección» para el bloqueo de guardar() (scroll + foco + parpadeo).
+  // botón «Confirmar dirección escrita» para el bloqueo de guardar() (scroll + foco + parpadeo).
   const [dirConfirmada, setDirConfirmada] = React.useState(false);
   const [dirEnfoque, setDirEnfoque] = React.useState(false);
   const dirFilaRef = React.useRef(null);
@@ -5413,7 +5416,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   }
 
   // Confirma juntos dirección, punto y ficha. También da por confirmada la
-  // dirección («Confirmar dirección»): el inspector la está viendo en el resumen.
+  // dirección («Confirmar dirección escrita»): el inspector la está viendo en el resumen.
   function confirmarUbicacion() {
     setCampo('ubicConf', {
       origen: d.origenPunto || 'MAPA',
@@ -6823,11 +6826,11 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
             (mismo caso que el Radicado). Se normaliza al salir del campo, no
             mientras se escribe: tecleando «CL 5» el normalizador ya metería el
             `#` y estorbaría. Al salir el inspector ve el resultado, confirma
-            «Confirmar dirección» o lo corrige. La clave de carpeta de Drive no
+            «Confirmar dirección escrita» o lo corrige. La clave de carpeta de Drive no
             cambia (tests/direcciones.test.js). */}
         <div className="input-grupo">
           <label className="input-label" htmlFor="nv-direccion">Dirección del inmueble</label>
-          {/* «Confirmar dirección» al lado del campo, no debajo: en escritorio
+          {/* «Confirmar dirección escrita» al lado del campo, no debajo: en escritorio
               sobra ancho. Al tocarlo se vuelve el estado «✓ Dirección
               confirmada»; reescribir la dirección lo devuelve a botón. */}
           <div className="dir-conf-linea">
@@ -6848,8 +6851,10 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           )}
           {requiereDir && !dirConfirmada && !dirEnfoque && (
             <div ref={dirFilaRef} className="dir-conf-fila">
+              {/* «…escrita» lo distingue de «Confirmar punto en el mapa», el
+                  otro botón del panel «Predio» (auditoría de diseño, F22). */}
               <button type="button" ref={dirBotonRef} className="btn-neutro dir-conf-btn"
-                onClick={() => setDirConfirmada(true)}>Confirmar dirección</button>
+                onClick={() => setDirConfirmada(true)}>Confirmar dirección escrita</button>
             </div>
           )}
           </div>
@@ -7689,11 +7694,13 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           )}
 
           {/* Informe F-GGO-43: oculto en visitas COMPLETADAS — la visita
-              está cerrada y su informe ya se subió (LINK_DOCX_INFORME). */}
+              está cerrada y su informe ya se subió (LINK_DOCX_INFORME). Se
+              llama «Informe técnico» como el selector de arriba: «Informe de
+              inspección» eran dos nombres para lo mismo (auditoría, F34). */}
           {estadoVisita !== 'COMPLETADO' && (
             <FilaEntregable
               icono={<Icon.File size={18} />}
-              nombre="Informe de inspección"
+              nombre="Informe técnico"
               meta={'F‑GGO‑43 · documento de texto'}
               estadoTono={d.linkDocxInforme ? 'ok' : (sinCarpetaVisita ? 'apagado' : 'pend')}
               estadoTexto={d.linkDocxInforme

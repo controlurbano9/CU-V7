@@ -172,15 +172,17 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         <span className="home-fecha">{fechaHoy.charAt(0).toUpperCase() + fechaHoy.slice(1)}</span>
       </div>
 
-      {/* ── Indicadores: el recorrido de una visita. «Pendientes» es lo que
-          no tiene inspector, así que solo lo ve quien ve todas las visitas.
+      {/* ── Indicadores: el recorrido de una visita. «Sin asignar» es lo que
+          no tiene inspector (PENDIENTE), así que solo lo ve quien ve todas
+          las visitas. No se dice «Pendientes»: en Mis visitas esa palabra
+          ya es el trabajo propio por atender (auditoría de diseño, F10).
           Sin «Mes anterior/actual»: el rótulo ya nombra el mes. Los que abren
           Buscar muestran una flecha al pasar el ratón. ── */}
       <div className={'ind-fila' + (veTodo ? '' : ' ind-3')}>
         {veTodo && (
           <button type="button" className="ind ind-realizar" title="Visitas sin inspector asignado. Abre Buscar"
             onClick={() => _irBuscarConEstados(['PENDIENTE'], onNavegar)}>
-            <span className="ind-num">{num(stats.porRealizar)}</span><span className="ind-rot">Pendientes</span>
+            <span className="ind-num">{num(stats.porRealizar)}</span><span className="ind-rot">Sin asignar</span>
             <span className="ind-flecha" aria-hidden="true">→</span>
           </button>
         )}

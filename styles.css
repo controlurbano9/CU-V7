@@ -5063,7 +5063,9 @@ button.sv-col-head { font-family: var(--font-cond); font-weight: 700; }
 .bq-est.on, .bq-op.on { background: var(--ink); border-color: var(--ink); }
 .bq-sec-tit { font-family: var(--font-cond); font-weight: 700; }
 .bq-com.on { stroke: var(--ink); }
-.bq-tag { background: transparent; border: 1px solid var(--line-2); border-radius: var(--r-ctl); font-family: var(--font-sans); }
+/* La etiqueta de POT dice «Barrio sin identificar en POT» (auditoría de diseño,
+   F14): es una frase, no un rótulo de dos palabras, así que va en minúscula. */
+.bq-tag { background: transparent; border: 1px solid var(--line-2); border-radius: var(--r-ctl); font-family: var(--font-sans); text-transform: none; }
 /* Ficha v4 (2026-12-04): sus estilos viven en el bloque «Ficha de la visita v4». */
 @media (pointer: coarse) {
   .pqr-chip::after { inset: -14px -8px; }

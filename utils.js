@@ -8240,7 +8240,11 @@ function tarjetaVisita(f, opts) {
     t.accion = 'Continuar';
   } else if (estado === 'COMPLETADO') {
     var fv = parsearFecha(f['FECHA DE VISITA'] || '');
-    if (fv) t.tiempo = fv.getDate() + ' ' + _MESES_ES[fv.getMonth()].slice(0, 3);
+    // Con el año si no es el de hoy («20 mar 2025»), como fechaCortaDia: en
+    // Buscar conviven visitas de varios años y «20 mar» no decía de cuál
+    // (auditoría de diseño, F13).
+    if (fv) t.tiempo = fv.getDate() + ' ' + _MESES_ES[fv.getMonth()].slice(0, 3) +
+      (fv.getFullYear() !== ref.getFullYear() ? ' ' + fv.getFullYear() : '');
     // Sin «Falta» en la completada: las de V2 tienen el acta en papel y en
     // Buscar todas salían en rojo. Los documentos se ven en la ficha.
   }

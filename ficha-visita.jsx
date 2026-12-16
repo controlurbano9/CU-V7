@@ -118,7 +118,7 @@ function _cierreFV(f) {
   const faltan = entregablesFaltantes(f);
   const NOMBRE = {
     'Acta': ['Acta o informe', 'Falta generar'],
-    'Informe': ['Informe de inspección', 'Falta generar'],
+    'Informe': ['Informe técnico', 'Falta generar'],
     'Orden escaneada': ['Orden de policía ' + orden, 'Falta escanear'],
     'Registro fotográfico': ['Registro fotográfico', 'Falta generar'],
   };

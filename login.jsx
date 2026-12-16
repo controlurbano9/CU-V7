@@ -208,7 +208,7 @@ function LoginScreen({ onLogin }) {
 
         <form className="login-form" onSubmit={manejarSubmit} autoComplete="on" noValidate>
           <div className="login-campo">
-            <label htmlFor="login-nombre" className="login-rotulo">Inspector</label>
+            <label htmlFor="login-nombre" className="login-rotulo">Tu nombre</label>
             <select
               id="login-nombre"
               name="username"

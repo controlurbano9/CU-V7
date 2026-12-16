@@ -53,6 +53,18 @@ test('completada: fecha corta, sin acción ni «Cómo llegar»', () => {
   assert.equal(t.mapa, false);
 });
 
+// Auditoría de diseño, F13: en Buscar conviven visitas de varios años y
+// «20 mar» no decía de cuál. El año solo cuando no es el de hoy.
+test('completada: la fecha corta lleva el año si no es el de hoy', () => {
+  const t = tarjetaVisita(fila({ 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': '20/03/2025' }), { hoy: HOY });
+  assert.equal(t.tiempo, '20 mar 2025');
+  // La del año en curso sigue sin año, y el año se compara con `hoy`, no con el reloj.
+  const actual = tarjetaVisita(fila({ 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': '20/03/2026' }), { hoy: HOY });
+  assert.equal(actual.tiempo, '20 mar');
+  const futura = tarjetaVisita(fila({ 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': '20/03/2026' }), { hoy: new Date(2025, 2, 20) });
+  assert.equal(futura.tiempo, '20 mar 2026');
+});
+
 test('completada sin acta (V2 en papel): la tarjeta no dice «Falta»', () => {
   const t = tarjetaVisita(fila({ 'ESTADO VISITA': 'COMPLETADO' }), { hoy: HOY });
 });

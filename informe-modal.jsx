@@ -108,7 +108,7 @@ function InformeIframeUI({ params, onCerrar }) {
         borderRadius: 'var(--r-panel) var(--r-panel) 0 0', borderBottom: '1px solid var(--line)',
       }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink)' }}>Informe de inspección</div>
+          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink)' }}>Informe técnico</div>
           <div style={{
             fontSize: 13, color: 'var(--ink-3)',
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -232,7 +232,7 @@ window.abrirInformeF43 = function(params, opts) {
     if (ventana) { try { ventana.close(); } catch (e) {} }
     if (typeof appAlert === 'function') {
       appAlert('No se pudo abrir el informe: a la visita le falta el radicado o no está guardada.',
-        { tono: 'error', titulo: 'Informe de inspección' });
+        { tono: 'error', titulo: 'Informe técnico' });
     }
     return;
   }
@@ -264,7 +264,7 @@ window.abrirInformeF43 = function(params, opts) {
   if (w) { try { w.opener = null; } catch (e) {} return; }
   if (typeof appConfirm === 'function') {
     appConfirm('El navegador bloqueó la pestaña del informe.',
-      { tono: 'aviso', titulo: 'Informe de inspección', btnOk: 'Abrir el informe' })
+      { tono: 'aviso', titulo: 'Informe técnico', btnOk: 'Abrir el informe' })
       .then(function(ok) {
         if (!ok) return;
         const w2 = window.open(url, '_blank');

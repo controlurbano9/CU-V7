@@ -826,7 +826,7 @@ var root = document.createElement('div');
 root.id = 'ed-root';
 root.innerHTML =
   '<header class="ed-top">' +
-    '<div class="ed-tit"><b>Informe de inspección</b><span id="ed-sub"></span></div>' +
+    '<div class="ed-tit"><b>Informe técnico</b><span id="ed-sub"></span></div>' +
     '<div class="ed-top-acc">' +
       '<a class="ed-btn ed-btn-neutro ed-btn-abrir" id="ed-abrir-top" target="_blank" rel="noopener" hidden>Abrir Word</a>' +
       '<button type="button" class="ed-btn ed-btn-lleno" id="ed-gen" disabled>Generar Word</button>' +
@@ -2800,7 +2800,7 @@ function _tarjetaRevision(i, c, cual) {
   } else if (cual === 'propio') {
     var tac = _tachadoIA(c.original);
     html += '<div class="ed-op-txt">' + tac.html + '</div>' +
-      (tac.alguna ? '<div class="ed-op-nota">Lo tachado son expresiones típicas de textos generados por IA.</div>' : '');
+      (tac.alguna ? '<div class="ed-op-nota">Lo tachado son expresiones que conviene revisar.</div>' : '');
   } else {
     html += '<div class="ed-op-txt">' + _esc(c.texto) + '</div>';
   }

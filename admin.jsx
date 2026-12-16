@@ -387,7 +387,7 @@ function TabBandeja({ vig, logDesc, recargarVisitas, pend, pendError, onReintent
                       <span className="adm-pend-meta">{titleCaseNombre(h.INSPECTOR) || '—'} · {h.FECHA}</span>
                     </div>
                     {textoLargo(k + 'o', h.OBSERVACIONES)}
-                    {plegado(k + 'g', 'Ver lo que generó la IA', [
+                    {plegado(k + 'g', 'Ver el texto generado', [
                       ['Conclusiones', h.CONCLUSIONES_GENERADAS, true],
                       ['Recomendaciones', h.RECOMENDACIONES_GENERADAS, true],
                     ])}
@@ -608,7 +608,7 @@ function TarjetaPersona({ u, info, maxAbiertas, elegida, onElegir }) {
         {abiertas > 0 ? (
           <>
             {partes.join(' · ')}
-            {c.demoradas > 0 && <>{partes.length ? ' · ' : ''}<b className="adm-t-demora">{c.demoradas} con +{DIAS_DEMORA_ADMIN} días</b></>}
+            {c.demoradas > 0 && <>{partes.length ? ' · ' : ''}<b className="adm-t-demora">{c.demoradas} con {DIAS_DEMORA_ADMIN} días o más</b></>}
           </>
         ) : 'Sin visitas abiertas'}
       </div>
@@ -863,7 +863,7 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onAbrirReglas, onNavegar
             <div className="adm-cifra"><b>{c.hacer}</b><span>Por hacer</span></div>
             <div className="adm-cifra"><b>{c.curso}</b><span>En curso</span></div>
             <div className={'adm-cifra' + (c.demoradas > 0 ? ' demora' : '')}>
-              <b>{c.demoradas}</b><span>Atrasadas · +{DIAS_DEMORA_ADMIN} días</span>
+              <b>{c.demoradas}</b><span>Atrasadas · {DIAS_DEMORA_ADMIN} días o más</span>
             </div>
             <div className="adm-cifra">
               <b>{c.completadasMes}</b><span>Completadas en {mesActual}</span>
