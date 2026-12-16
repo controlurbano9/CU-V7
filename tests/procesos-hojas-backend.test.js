@@ -131,6 +131,9 @@ T('_procMotivoNoAbrir: carpeta solo en proceso, sin repetir; radicado sin repeti
   assert.equal(m(base, hay), '');
   assert.equal(m(Object.assign({}, base, { carpeta: '1310' }), hay), 'Esa carpeta ya está usada.');
   assert.equal(m(Object.assign({}, base, { carpeta: '' }), hay), 'Falta el número de carpeta.');
+  assert.equal(m(Object.assign({}, base, { fechaAudiencia: '15/12/2026', hoy: '14/12/2026' }), hay), 'La primera audiencia no puede ser después de hoy.');
+  assert.equal(m(Object.assign({}, base, { fechaAudiencia: '2026-12-14', hoy: '14/12/2026' }), hay), 'La fecha de la primera audiencia va como dd/mm/aaaa.');
+  assert.equal(m(Object.assign({}, base, { fechaAudiencia: '14/12/2026', hoy: '14/12/2026' }), hay), '');
   assert.equal(m(Object.assign({}, base, { radicado: '20261099003' }), hay), 'Ese radicado ya tiene proceso (Exp. 1310).');
   assert.equal(m(Object.assign({}, base, { radicado: '2026109' }), hay).slice(0, 26), 'El radicado debe tener 11 ');
   // Sin infracción no pide carpeta; remitido y después proceso es válido (dos desenlaces).
@@ -173,7 +176,7 @@ T('_procPlanGuardar: conflicto si otro cambió el proceso', () => {
   assert.equal(r.conflicto, true);
 });
 
-T('_procPlanGuardar: dos actas en la misma llamada → números seguidos; la decisión queda en el proceso', () => {
+T('_procPlanGuardar: las actas ya no reciben número (es del proceso); la decisión queda en el proceso', () => {
   const { fn } = cargar();
   const dados = [{ ID: 'x', PROCESO: 'p9', TIPO: 'Acta de audiencia', NUMERO_ACTO: '2026-09-200' }];
   const r = json(fn('_procPlanGuardar')({
@@ -183,23 +186,23 @@ T('_procPlanGuardar: dos actas en la misma llamada → números seguidos; la dec
              { TIPO: 'Acta de audiencia', FECHA: '14/12/2026' }]
   }, { proceso: PROC, actuaciones: dados.concat([AUD]), personas: [] }, CTX()));
   assert.equal(r.error, undefined, r.error);
-  assert.deepEqual(r.nuevas.map(a => a.NUMERO_ACTO || ''), ['2026-09-201', '', '2026-09-202']);
+  assert.deepEqual(r.nuevas.map(a => a.NUMERO_ACTO || ''), ['', '', '']);
   assert.ok(r.nuevas.every(a => a.PROCESO === 'p1' && a.RADICADO === PROC.RADICADO));
   assert.equal(r.proceso.DECISION, 'Multa especial por infracción urbanística / Demolición de obra');
   assert.equal(r.proceso.ACTA_DECISION, r.nuevas[0].ID);
   assert.equal(r.proceso.MODIFICADO_EN, '14/12/2026 10:00:00');
 });
 
-T('_procPlanGuardar: la duplicidad toma el número de la ejecutoria; solo la ejecutoria recibe uno nuevo', () => {
+T('_procPlanGuardar: la duplicidad lleva el número de orden del proceso; la ejecutoria no recibe número', () => {
   const { fn } = cargar();
   const con = { ID: 'c1', PROCESO: 'p1', TIPO: 'Concesión del término de 60 días', FECHA: '01/09/2026' };
-  const r = json(fn('_procPlanGuardar')({
-    conocido: 'v1',
-    nuevas: [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026' }, { TIPO: 'Duplicidad de la multa', FECHA: '14/12/2026' }]
-  }, { proceso: PROC, actuaciones: [con], personas: [] }, CTX()));
+  const lote = { conocido: 'v1', nuevas: [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026' }, { TIPO: 'Duplicidad de la multa', FECHA: '14/12/2026' }] };
+  const r = json(fn('_procPlanGuardar')(lote, { proceso: Object.assign({}, PROC, { NUMERO_ORDEN: '2026-09-120' }), actuaciones: [con], personas: [] }, CTX()));
   assert.equal(r.error, undefined, r.error);
-  assert.deepEqual(r.nuevas.map(a => [a.TIPO, a.NUMERO_ACTO, a.NUMERO_EN || '']),
-    [['Acta de ejecutoria', '2026-09-001', '14/12/2026'], ['Duplicidad de la multa', '2026-09-001', '']]);
+  assert.deepEqual(r.nuevas.map(a => [a.TIPO, a.NUMERO_ACTO || '', a.NUMERO_EN || '']),
+    [['Acta de ejecutoria', '', ''], ['Duplicidad de la multa', '2026-09-120', '']]);
+  // Sin número en el proceso ni en sus actuaciones: no se guarda.
+  assert.match(json(fn('_procPlanGuardar')(lote, { proceso: PROC, actuaciones: [con], personas: [] }, CTX())).error, /no tiene número de orden/);
 });
 
 T('_procPlanGuardar: una actuación guardada se completa pero su tipo y su número no cambian', () => {
@@ -248,10 +251,15 @@ T('_procPlanGuardar: en un proceso no se quitan todos los presuntos infractores'
   assert.match(r.error, /al menos un presunto infractor/);
 });
 
-T('acciones: abrir, guardar con número, pedir número suelto y mover carpeta sobre un Sheet falso', () => {
+T('acciones: abrir da el número del proceso, guardar no da números, la suspensión pasa al expediente', () => {
   const { fn, sh } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' } });
   const ab = json(fn('abrirProceso')({ radicado: '20261095512', tipo: 'Proceso', carpeta: '1318', sustanciador: 'Víctor', datosVisita: VISITA }, AUTH));
   assert.equal(ab.ok, true, ab.error);
+  assert.equal(ab.proceso.NUMERO_ORDEN, '2026-09-450', 'sin suspensión: número nuevo al abrir, sobre el piso');
+  assert.equal(ab.numeroNuevo, true);
+  const apert = ab.actuaciones.find(a => a.TIPO === 'Apertura del proceso');
+  assert.equal(apert.NUMERO_ACTO, '2026-09-450');
+  assert.match(apert.DETALLE, /instalación de la primera audiencia/);
   assert.equal(json(fn('abrirProceso')({ radicado: '20261095512', tipo: 'Proceso', carpeta: '1319', sustanciador: 'Víctor' }, AUTH)).error,
     'Ese radicado ya tiene proceso (Exp. 1318).');
   assert.equal(json(fn('abrirProceso')({ radicado: '20261095513', tipo: 'Proceso', carpeta: '1318', sustanciador: 'Víctor' }, AUTH)).error,
@@ -271,13 +279,28 @@ T('acciones: abrir, guardar con número, pedir número suelto y mover carpeta so
   const g = json(fn('guardarActuaciones')({ procesoId: id, conocido: ab.proceso.VERSION, datos: { NUMERALES: 'A-4' },
     nuevas: [audiencia, { TIPO: 'Acta de audiencia', FECHA: '14/12/2026' }] }, AUTH));
   assert.equal(g.ok, true, g.error);
-  assert.equal(g.actuaciones.find(a => a.TIPO === 'Acta de audiencia').NUMERO_ACTO, '2026-09-450', 'arranca sobre el piso');
+  assert.equal(g.actuaciones.find(a => a.TIPO === 'Acta de audiencia').NUMERO_ACTO || '', '', 'el acta no recibe otro número');
 
-  const s = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión de obra', referencia: '20261097730', detalle: 'Desde la visita' }, AUTH));
+  // Suspensión preventiva antes del expediente: número aparte, que después toma el expediente.
+  const s = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión preventiva', referencia: '2026 1097730', detalle: 'La notifica el quejoso' }, AUTH));
   assert.equal(s.numero, '2026-09-451');
   assert.equal(s.actuacion.PROCESO, '');
-  assert.equal(json(fn('pedirNumeroSuelto')({ tipo: 'Citación', referencia: 'x' }, AUTH)).ok, false);
-  assert.equal(json(fn('pedirNumeroSuelto')({ tipo: 'Orden de policía', referencia: 'x' }, AUTH)).ok, false, 'solo suspensión y acta de audiencia');
+  assert.equal(s.actuacion.RADICADO, '20261097730');
+  assert.match(json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: '20261097730' }, AUTH)).error, /ya tiene la orden N° 2026-09-451/);
+  assert.match(json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: '20261095512' }, AUTH)).error, /ya tiene expediente \(Exp. 1318\) con el N° de orden 2026-09-450/);
+  assert.equal(json(fn('pedirNumeroSuelto')({ tipo: 'Acta de audiencia', referencia: '20261097731' }, AUTH)).ok, false, 'solo las suspensiones');
+  assert.match(json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: 'CL 45 # 50-12' }, AUTH)).error, /radicado debe tener/);
+  const ab2 = json(fn('abrirProceso')({ radicado: '20261097730', tipo: 'Proceso', carpeta: '1320', sustanciador: 'Víctor' }, AUTH));
+  assert.equal(ab2.ok, true, ab2.error);
+  assert.equal(ab2.proceso.NUMERO_ORDEN, '2026-09-451', 'toma el de la suspensión');
+  assert.equal(ab2.numeroNuevo, false);
+  assert.ok(ab2.actuaciones.every(a => !a.NUMERO_ACTO), 'no se da otro número');
+
+  // El N° de orden que traía la visita (dado antes): tampoco se da otro.
+  const ab3 = json(fn('abrirProceso')({ radicado: '20261097740', tipo: 'Proceso', carpeta: '1321', sustanciador: 'Víctor',
+    datosVisita: Object.assign({}, VISITA, { ordenPolicia: '2026-09-300' }) }, AUTH));
+  assert.equal(ab3.proceso.NUMERO_ORDEN, '2026-09-300');
+  assert.equal(ab3.numeroNuevo, false);
 
   const pv = json(fn('listarProcesos')({}, AUTH)).procesos[0];
   const mv = json(fn('moverCarpeta')({ procesoId: id, conocido: pv.VERSION || pv.MODIFICADO_EN, a: 'Juanse', entregadaPor: 'Daniel' }, AUTH));
@@ -286,7 +309,8 @@ T('acciones: abrir, guardar con número, pedir número suelto y mover carpeta so
   assert.match(mv.actuacion.DETALLE, /^De Archivo a Juanse/);
 
   lista = json(fn('listarProcesos')({}, AUTH));
-  assert.equal(lista.actuaciones[''].length, 1, 'el número suelto queda sin proceso');
+  assert.equal((lista.actuaciones[''] || []).length, 0, 'la suspensión ya es del expediente');
+  assert.ok(lista.actuaciones[ab2.proceso.ID].some(a => a.TIPO === 'Suspensión preventiva' && a.NUMERO_ACTO === '2026-09-451'));
   assert.ok(lista.firma === '' || typeof lista.firma === 'string');
   // Las hojas se crearon con sus encabezados, en el orden del modelo.
   assert.equal(sh.hojas.PERSONAS[0][3], 'REPRESENTA');
@@ -300,12 +324,14 @@ T('acciones: sin PROCESOS_SHEET_ID, error claro; lock ocupado, aviso', () => {
 });
 
 // ── Revisión externa del 2026-12-15 ──
-T('_procPlanGuardar: sin el arranque del consecutivo no se da número', () => {
+T('abrir un expediente sin el arranque del consecutivo no da número', () => {
   const { fn } = cargar();
-  const ctx = Object.assign(CTX(), { piso: '' });
-  const r = json(fn('_procPlanGuardar')({ conocido: 'v1', nuevas: [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026' }] },
-    { proceso: PROC, actuaciones: [], personas: [] }, ctx));
+  const r = json(fn('_procNumeroApertura')({ radicado: '20261095512' }, [], Object.assign(CTX(), { piso: '' })));
   assert.match(r.error, /arranque del consecutivo/);
+  // Con la suspensión o el número de la visita no hace falta el arranque.
+  const susp = [{ _fila: 2, ID: 's1', PROCESO: '', RADICADO: '20261095512', TIPO: 'Suspensión en campo', FECHA: '01/12/2026', NUMERO_ACTO: '2026-09-010' }];
+  assert.equal(json(fn('_procNumeroApertura')({ radicado: '20261095512' }, susp, Object.assign(CTX(), { piso: '' }))).numero, '2026-09-010');
+  assert.equal(json(fn('_procNumeroApertura')({ radicado: '20261095512', datosVisita: { ordenPolicia: '2026-09-020' } }, [], Object.assign(CTX(), { piso: '' }))).numero, '2026-09-020');
 });
 
 T('_procPlanGuardar: un número previo que todavía no se ha dado se rechaza', () => {
@@ -354,9 +380,10 @@ T('un reintento con el mismo pedido devuelve lo ya hecho y no da otro número', 
   assert.equal(g1.ok, true, g1.error);
   const g2 = json(fn('guardarActuaciones')(pedido, AUTH));
   assert.equal(g2.deduplicado, true);
-  assert.deepEqual(g2.actuaciones.map(a => a.NUMERO_ACTO).filter(Boolean), ['2026-09-450']);
-  const s1 = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión de obra', referencia: 'x', requestId: 'R-3' }, AUTH));
-  const s2 = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión de obra', referencia: 'x', requestId: 'R-3' }, AUTH));
+  assert.deepEqual(g2.actuaciones.map(a => a.NUMERO_ACTO).filter(Boolean), []);
+  assert.equal(ab.proceso.NUMERO_ORDEN, '2026-09-450');
+  const s1 = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: '20261097730', requestId: 'R-3' }, AUTH));
+  const s2 = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: '20261097730', requestId: 'R-3' }, AUTH));
   assert.equal(s1.numero, '2026-09-451');
   assert.equal(s2.numero, '2026-09-451', 'el mismo número, no otro');
   const lista = json(fn('listarProcesos')({}, AUTH));
@@ -448,9 +475,10 @@ T('P2-03: la dirección del apoderado (que la pantalla no manda) se conserva', (
   assert.equal(ap ? ap.DIRECCION : 'CL 1 # 2-3', 'CL 1 # 2-3');
 });
 
-T('P1-05: el número suelto no toma por repetido un pedido de otro tipo o con proceso', () => {
+T('P1-05: el número suelto no toma por repetido un pedido de otro tipo', () => {
   const { fn } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' } });
-  const a = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión de obra', referencia: 'x', requestId: 'R-9' }, AUTH));
-  const b = json(fn('pedirNumeroSuelto')({ tipo: 'Acta de audiencia', referencia: 'y', requestId: 'R-9' }, AUTH));
+  const a = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: '20261097730', requestId: 'R-9' }, AUTH));
+  const b = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión preventiva', referencia: '20261097731', requestId: 'R-9' }, AUTH));
+  assert.equal(a.ok, true, a.error);
   assert.notEqual(b.numero, a.numero);
 });

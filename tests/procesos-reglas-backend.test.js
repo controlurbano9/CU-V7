@@ -155,10 +155,10 @@ test('_procLlevaNumero: la lista cerrada de TIPOS de la maqueta', () => {
   });
 });
 
-test('_procPideNumeroNuevo: solo acta de audiencia y acta de ejecutoria', () => {
-  assert.equal(_procPideNumeroNuevo('Acta de audiencia'), true);
-  assert.equal(_procPideNumeroNuevo('Acta de ejecutoria'), true);
-  ['Orden de policía', 'Apelación', 'Caducidad', ''].forEach(t => assert.equal(_procPideNumeroNuevo(t), false, t));
+test('_procPideNumeroNuevo: ningún acto recibe número nuevo al guardar (el número es del proceso, 2026-12-16)', () => {
+  ['Acta de audiencia', 'Acta de ejecutoria', 'Orden de policía', 'Apelación', 'Caducidad', ''].forEach(t => assert.equal(_procPideNumeroNuevo(t), false, t));
+  assert.equal(_procLlevaNumero('Suspensión en campo'), true);
+  assert.equal(_procLlevaNumero('Suspensión preventiva'), true);
 });
 
 test('_procSiguienteNumero: máximo de la serie base del año + 1, sin contar sufijos R/E/A ni otros años', () => {
@@ -295,7 +295,7 @@ const PROCESO = { TIPO: 'Proceso', NUMERALES: 'A-4', VALOR_MULTA: '$ 14.300.000'
 test('_procValidarActuaciones: acta de audiencia con decisión, todo en orden → sin errores y pide número para el acta', () => {
   const r = validar(PROCESO, [AUDIENCIA_HECHA], [ACTA]);
   igual(r.errores, []);
-  igual(r.conNumero, [0]);
+  igual(r.conNumero, []);
 });
 
 test('_procValidarActuaciones: la decisión puede ir en la fila del proceso, sin repetirla en el acta', () => {
@@ -324,7 +324,7 @@ test('_procValidarActuaciones: ejecutoria con apelación pendiente se rechaza; r
   igual(validar(CON_DEC, [ape], [eje]).errores, ['Acta de ejecutoria: hay una apelación sin resolver: la decisión aún no está en firme.']);
   const ok = validar(CON_DEC, [ape, res, not], [eje]);
   igual(ok.errores, []);
-  igual(ok.conNumero, [0]);
+  igual(ok.conNumero, []);
   igual(validar(CON_DEC, [ape], [eje], '17/12/2026').errores.length, 1, 'solo la fecha no cambia nada');
 });
 
@@ -370,7 +370,7 @@ test('_procValidarActuaciones: duplicidad y ejecutoria en el mismo lote; solo la
   const con = { TIPO: 'Concesión del término de 60 días', FECHA: '17/09/2026' };
   const r = validar(CON_DEC, [con], [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026' }, { TIPO: 'Duplicidad de la multa', FECHA: '14/12/2026' }], '17/12/2026');
   igual(r.errores, []);
-  igual(r.conNumero, [0]);
+  igual(r.conNumero, []);
 });
 
 test('_procValidarActuaciones: la duplicidad con el número de la ejecutoria va como número previo', () => {
@@ -416,7 +416,7 @@ test('_procValidarActuaciones: el resultado de la audiencia puede venir en el mi
   const actaHoy = { TIPO: 'Acta de audiencia', FECHA: '14/12/2026', DECISION: ['multa'] };
   const ok = validar(PROCESO, [pendiente], [{ ID: 'a1', RESULTADO: 'Se realizó' }, actaHoy]);
   igual(ok.errores, []);
-  igual(ok.conNumero, [1], 'el índice es el de `nuevas`');
+  igual(ok.conNumero, [], 'ningún acto recibe número nuevo');
   igual(validar(PROCESO, [pendiente], [{ ID: 'a1', RESULTADO: 'Cancelada' }, actaHoy]).errores, ['La audiencia del 14/12/2026 no se realizó: la decisión no puede constar en su acta.']);
   igual(validar(PROCESO, [{ _fila: 7, TIPO: 'Audiencia', FECHA: '14/12/2026' }], [{ _fila: 7, RESULTADO: 'Se realizó' }, actaHoy]).errores, [], 'también por _fila');
 });
@@ -468,20 +468,20 @@ test('_procValidarActuaciones: un acto que trae número nuevo se rechaza; el nú
   igual(validar({}, [], [{ TIPO: 'Orden de policía', FECHA: '14/12/2026', NUMERO_ACTO: '2026-09-500' }]).errores,
     ['Orden de policía: este acto no recibe número nuevo. Si ya lo tenía, márcalo como número previo.']);
   igual(validar(CON_DEC, [AUDIENCIA_HECHA], [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026', NUMERO_ACTO: '2026-09-500' }]).errores,
-    ['Acta de ejecutoria: el número lo da la app al guardar. Si el acto ya lo tenía, márcalo como número previo.']);
+    ['Acta de ejecutoria: este acto no recibe número nuevo. Si ya lo tenía, márcalo como número previo.']);
   igual(validar({}, [], [{ TIPO: 'Orden de policía', FECHA: '14/12/2026', NUMERO_ACTO: '2026-09-500', numeroPrevio: true }]).errores, []);
   igual(validar({}, [], [{ TIPO: 'Apelación', FECHA: '14/12/2026', NUMERO_ACTO: '2026-09-500', numeroPrevio: true }]).errores, []);
   igual(validar({}, [], [{ TIPO: 'Orden de policía', FECHA: '14/12/2026', NUMERO_ACTO: 'abc', numeroPrevio: true }]).errores,
     ['Orden de policía: el número «abc» no tiene la forma AAAA-09-NNN.']);
 });
 
-test('_procValidarActuaciones: solo acta de audiencia y ejecutoria piden número nuevo', () => {
+test('_procValidarActuaciones: ningún acto pide número nuevo (el número es del proceso)', () => {
   igual(validar({}, [], [{ TIPO: 'Orden de policía', FECHA: '14/12/2026' }]), { errores: [], conNumero: [] });
-  igual(validar({}, [AUDIENCIA_HECHA], [ACTA]).conNumero, [0]);
-  igual(validar(CON_DEC, [], [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026' }]).conNumero, [0]);
+  igual(validar({}, [AUDIENCIA_HECHA], [ACTA]).conNumero, []);
+  igual(validar(CON_DEC, [], [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026' }]).conNumero, []);
   igual(validar(CON_DEC, [], [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026', NUMERO_ACTO: '2026-09-160', numeroPrevio: true }]).conNumero, [], 'ya con número, no repite');
   const dos = validar(CON_DEC, [], [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026' }, { TIPO: 'Citación', FECHA: '14/12/2026' }, { TIPO: 'Acta de audiencia', FECHA: '14/12/2026', DECISION: ['multa'] }], '14/12/2026');
-  igual(dos.conNumero, [0, 2], 'dos en el mismo lote, en su orden');
+  igual(dos.conNumero, [], 'tampoco en lote');
 });
 
 test('_procValidarActuaciones: tipo vacío o desconocido, «Otra» sin detalle', () => {

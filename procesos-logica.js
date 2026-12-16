@@ -194,11 +194,13 @@ var procPAGO_OPS = [['', 'Sin dato'], ['TOTAL', 'Pagó todo'], ['PARCIAL', 'Pag�
 var _PAGO_CON_PAGO = ['TOTAL', 'PARCIAL', 'ACUERDO DE PAGO'];
 
 // Actos que existen en el libro del consecutivo y pueden traer número (TIPOS de la maqueta).
-// OJO: solo «Acta de audiencia» y «Acta de ejecutoria» reciben número NUEVO al guardar.
-// Número suelto (decisión del usuario, 2026-12-15): copia de PROC_TIPOS_SUELTO del backend.
-var procTIPOS_SUELTO = ['Suspensión de obra', 'Acta de audiencia'];
+// Regla del despacho (2026-12-16): UN número de orden por proceso, el inicial — el de la suspensión
+// (en campo o preventiva) o, si no la hubo, uno nuevo al abrir el expediente (instalación de la 1.ª
+// audiencia). Ningún acto recibe número al guardar. Copia de PROC_TIPOS_SUELTO del backend.
+var procTIPOS_SUELTO = ['Suspensión preventiva', 'Suspensión en campo'];
+var procTIPOS_SUSPENSION = ['Suspensión en campo', 'Suspensión preventiva', 'Suspensión de obra'];
 var procTIPOS_NUMERADOS = [
-  'Acta de audiencia', 'Orden de policía', 'Suspensión de obra', 'Decreto de pruebas',
+  'Acta de audiencia', 'Orden de policía', 'Suspensión de obra', 'Suspensión en campo', 'Suspensión preventiva', 'Decreto de pruebas',
   'Acta de ejecutoria', 'Auto de archivo', 'Caducidad', 'Abstención', 'Revocatoria',
   'Levantamiento de sellos', 'Nulidad', 'Pérdida de fuerza ejecutoria', 'Reprogramación de visita'
 ];
@@ -373,6 +375,12 @@ function procVista(proceso, actuaciones, personas, hoy, citas) {
 
   var fechaRad = _str(P.FECHA_RADICADO);
   if (!fechaRad) rec.some(function (r) { if (r.tipo === 'Radicado') { fechaRad = r.fecha; return true; } return false; });
+  // N° de orden del proceso: NUMERO_ORDEN o, en lo importado, el primer número de sus actuaciones.
+  var numOrden = _str(P.NUMERO_ORDEN);
+  if (!numOrden) {
+    var fo = null;
+    rec.forEach(function (r) { if (!r.numero) return; var f = procPd(r.fecha); if (!numOrden || (f && (!fo || f < fo))) { numOrden = r.numero; fo = f; } });
+  }
 
   return {
     id: _str(P.ID), tipo: _str(P.TIPO), carpeta: _str(P.CARPETA), estado: _str(P.ESTADO),
@@ -383,7 +391,7 @@ function procVista(proceso, actuaciones, personas, hoy, citas) {
     fechaRad: fechaRad,
     deOficio: _esSi(P.DE_OFICIO) || /^OFICIO-/i.test(_str(P.RADICADO)),
     sus: _str(P.SUSTANCIADOR), dir: _str(P.DIRECCION_OBRA), barrio: _str(P.BARRIO), comuna: _str(P.COMUNA), estrato: _str(P.ESTRATO),
-    hechos: _str(P.HECHOS), num: num,
+    hechos: _str(P.HECHOS), num: num, numOrden: numOrden,
     decision: _decisionClaves(P.DECISION).claves, motivo: _str(P.MOTIVO_ABSTENCION), motivoOtro: _str(P.MOTIVO_ABSTENCION_OTRO),
     valorMulta: _str(P.VALOR_MULTA), pago: _str(P.PAGO), pagoValor: _str(P.PAGO_VALOR), pagoFecha: _str(P.PAGO_FECHA),
     carpetaEn: _str(P.CARPETA_EN), carpetaDesde: _str(P.CARPETA_EN_FECHA), carpetaEntrego: _str(P.CARPETA_ENTREGADA_POR),
@@ -573,6 +581,22 @@ function procSupervisorNames(team, views) {
   });
   historicos.forEach(add);
   return names.sort(function (a, b) { return a.localeCompare(b, 'es'); });
+}
+// N° de orden que tomará un expediente al abrirse (igual que _procNumeroApertura del backend):
+// la suspensión del libro sin proceso de ese radicado, la más antigua; si no, el N° de orden de la
+// visita; si no, uno nuevo. → { numero, de: 'suspension' | 'visita' | '' , tipo }.
+function procNumeroParaAbrir(rad, sueltas, ordenVisita) {
+  var r = _str(rad).toUpperCase().replace(/\s+/g, ''), mejor = null, fm = null;
+  (sueltas || []).forEach(function (a) {
+    if (_str(a.PROCESO) || !_str(a.NUMERO_ACTO) || procTIPOS_SUSPENSION.indexOf(_str(a.TIPO)) < 0) return;
+    if (_str(a.RADICADO).toUpperCase().replace(/\s+/g, '') !== r) return;
+    var f = procPd(a.FECHA);
+    if (!mejor || (f && (!fm || f < fm))) { mejor = a; fm = f; }
+  });
+  if (mejor) return { numero: _str(mejor.NUMERO_ACTO), de: 'suspension', tipo: _str(mejor.TIPO), fecha: _str(mejor.FECHA) };
+  var ov = _str(ordenVisita);
+  if (_RE_NUMERO_ACTO.test(ov)) return { numero: ov, de: 'visita', tipo: '' };
+  return { numero: '', de: '', tipo: '' };
 }
 function procSelectedName(names, value) {
   var key = _norm(value);
@@ -945,13 +969,13 @@ function procPlan(v, b, hoy) {
     if (ej && !fd && !F('dup_fecha')) fal('Duplicidad de la multa: escribe la fecha.', 'dup_fecha');
     var motivo = procMotivoNoDuplicidad({ rec: (v.rec || []).concat(nuevasRec) }, hoy);
     if (motivo) fal('Duplicidad: ' + motivo, 'dup_valor');
-    if (ej && fd && !motivo && !apePend) push({ TIPO: 'Duplicidad de la multa', FECHA: fd, DETALLE: F('dup_valor') + ' · ordenada en el acta de ejecutoria' });
+    if (ej && fd && !motivo && !apePend) push({ TIPO: 'Duplicidad de la multa', FECHA: fd, DETALLE: F('dup_valor') });
   }
   acto('per_fecha', 'per_doc', 'Cobro persuasivo', 'Cobro persuasivo', undefined, null, apePend || cobroPagado);
   acto('coa_fecha', 'coa_doc', 'Remisión a cobro coactivo', 'Remisión a cobro coactivo', undefined, null, apePend || cobroPagado);
 
   // ── Otros actos: [{tipo, fecha, num, det, …}] ──
-  var conNumero = function (lista) { return lista.some(function (x) { return !!_str(x.numero || x.NUMERO_ACTO) || x.TIPO === 'Acta de audiencia' || x.TIPO === 'Acta de ejecutoria' || !!x.numeroPrevio; }); };
+  var conNumero = function (lista) { return !!v.numOrden || lista.some(function (x) { return !!_str(x.numero || x.NUMERO_ACTO) || !!x.numeroPrevio; }); };
   (Array.isArray(b.otros) ? b.otros : []).forEach(function (o, oi) {
     o = o || {};
     var tipo = _str(o.tipo), s = _str(o.fecha), det = _str(o.det), num = _str(o.num), oF = oi + ':fecha';
@@ -988,8 +1012,7 @@ function procPlan(v, b, hoy) {
   var min = function (x) { return x.charAt(0).toLowerCase() + x.slice(1); };
   var resumen = updFechas.map(function (f) { return 'resultado de la audiencia del ' + f; });
   acts.forEach(function (a) {
-    resumen.push(min(a.TIPO === 'Remisión al superior' ? 'Envío de la apelación al superior' : a.TIPO) +
-      (!a.numeroPrevio && (a.TIPO === 'Acta de audiencia' || a.TIPO === 'Acta de ejecutoria') ? ' (N° al guardar)' : ''));
+    resumen.push(min(a.TIPO === 'Remisión al superior' ? 'Envío de la apelación al superior' : a.TIPO));
   });
   if (dec && !hayActa && !hayCorr) resumen.push('corrección de la decisión');
   if (nDatos) resumen.push(nDatos + ' ' + (nDatos === 1 ? 'dato del caso' : 'datos del caso'));
@@ -1002,6 +1025,7 @@ function procPlan(v, b, hoy) {
 // 7) Exportación: <script> en el navegador, require() en Node (como utils.js)
 // ─────────────────────────────────────────────────────────────────────────────
 var _procFront = {
+  procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
   procSupervisorNames: procSupervisorNames, procSelectedName: procSelectedName, procNombreCorto: procNombreCorto, procMismaPersona: procMismaPersona,
   // constantes
   procNUMERALES: procNUMERALES, procNOMBRE_NUM: procNOMBRE_NUM, procMEDIDAS: procMEDIDAS, procSOLAS: procSOLAS, procDEC: procDEC,

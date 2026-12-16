@@ -7,7 +7,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const UNIFICADO = path.join(__dirname, '..', '..', 'apps_script_unificado.js');
+// CU_UNIFICADO: ruta al backend cuando el front está en otra copia (worktree fuera de PROYECTO CODE).
+const UNIFICADO = process.env.CU_UNIFICADO || path.join(__dirname, '..', '..', 'apps_script_unificado.js');
 const SECCION = {
   'procesos_reglas.js': 'ProcesosReglas',
   'procesos_hojas.js': 'ProcesosHojas',
