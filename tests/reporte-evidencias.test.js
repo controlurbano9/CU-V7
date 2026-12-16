@@ -291,12 +291,12 @@ test('backend: nombres y validaciones puras', opts, () => {
   assert.equal(ctx._nombreCarpetaEvidencia('', usados), 'SIN DIRECCION');
 });
 
-test('backend: solo ADMIN genera el reporte', opts, () => {
+test('backend: solo quien tiene el permiso administrar (hoy el ADMIN) genera el reporte', opts, () => {
   const m = mundo();
   const r = m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir('R1'),
     sesionUsuario: 'NELSON CUERVO', sesionHash: sha('5062') });
   assert.equal(r.ok, false);
-  assert.equal(r.error, 'Acceso restringido');
+  assert.equal(r.error, 'Sin permiso: Bandeja, Evidencias y Actividad.');
   assert.equal(m.carpetaMes('Evidencias Octubre 2026'), undefined);
 });
 

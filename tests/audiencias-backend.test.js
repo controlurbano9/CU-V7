@@ -262,12 +262,12 @@ test('reprogramar: repetir la misma llamada no falla ni duplica', opts, () => {
   assert.equal(m.aud._v.filter(f => f[m.col('RADICADO')] === '20271110002').length, 1);
 });
 
-test('reprogramar: solo el admin; ni a un cupo a menos de 3 días hábiles, ni una pasada, ni a uno ocupado', opts, () => {
+test('reprogramar: solo quien administra cupos (hoy el admin); ni a un cupo a menos de 3 días hábiles, ni una pasada, ni a uno ocupado', opts, () => {
   const m = mundo();
   const base = { accion: 'reprogramarCupo', idCupo: '20270412-0900-VICTOR' };
   const insp = m.post({ ...base, idCupoNuevo: '20270413-0900-PATRICIA', ...m.ses.insp });
   assert.equal(insp.ok, false);
-  assert.match(insp.error, /Acceso restringido/);
+  assert.match(insp.error, /^Sin permiso: Administrar cupos y citas/);
   const pronto = m.post({ ...base, idCupoNuevo: '20270406-0900-VICTOR', ...m.ses.admin });
   assert.equal(pronto.ok, false);
   assert.match(pronto.error, /3 días hábiles/);

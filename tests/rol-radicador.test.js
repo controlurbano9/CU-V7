@@ -167,10 +167,10 @@ test('backend: registrarRadicado pasa el control de rol para el radicador', opts
   const m = mundo();
   const r = m.post({ accion: 'registrarRadicado', radicado: '', ...m.ses('NELSON CUERVO', '5062') });
   assert.notEqual(r.error, 'Sin permiso: tu usuario solo registra PQR.');
-  assert.notEqual(r.error, 'Acceso restringido');
-  // Un inspector sigue sin poder registrar.
+  assert.notEqual(r.error, 'Sin permiso: Registrar radicados.');
+  // Un inspector sigue sin poder registrar (permiso `radicar`).
   const i = m.post({ accion: 'registrarRadicado', radicado: '', ...m.ses('MAURICIO HERRERA', '7391') });
-  assert.equal(i.error, 'Acceso restringido');
+  assert.equal(i.error, 'Sin permiso: Registrar radicados.');
 });
 
 test('backend: agregarUsuario y cambiarRol aceptan RADICADOR', opts, () => {

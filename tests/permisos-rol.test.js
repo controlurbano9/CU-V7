@@ -36,9 +36,13 @@ test('Agenda de visitas: las reglas no bloquean la pantalla si no se pueden leer
 });
 
 test('backend: el supervisor lee las reglas de la agenda; guardar sigue siendo del admin', conBack, () => {
+  // Desde los permisos por persona: leer exige verTodo (admin y supervisor lo
+  // traen) y guardar, reglasAgenda (solo el admin).
   const src = fs.readFileSync(BACK, 'utf8');
   const i = src.indexOf("case 'leerConfigAgenda':");
-  assert.match(src.slice(i, i + 300), /rol === 'SUPERVISOR'/);
+  assert.match(src.slice(i, i + 300), /_exigePermiso\(auth, 'verTodo'\)/);
+  const g = src.indexOf("case 'guardarConfigAgenda':");
+  assert.match(src.slice(g, g + 200), /_exigePermiso\(auth, 'reglasAgenda'\)/);
 });
 
 test('backend: guardar no cierra ni reabre una visita si no es ADMIN', conBack, () => {

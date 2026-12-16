@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════
 // tests/guardado-visita-backend.test.js — quién guarda el formulario de una
 // visita en el servidor (`actualizar`) y qué no puede cambiar (2026-12-16,
-// revisión de permisos D02/D04).
+// revisión de permisos D02/D04). Desde los permisos por persona la función
+// recibe `puedeEditarAjenas` (el permiso editarAjenas) en vez del rol.
 //
 // Ejecutar: npm test
 // ═══════════════════════════════════════════════════════════════
@@ -31,7 +32,7 @@ function cargar() {
 }
 
 const base = {
-  rol: 'INSPECTOR', nombre: 'ALEJANDRO HERNANDEZ',
+  puedeEditarAjenas: false, nombre: 'ALEJANDRO HERNANDEZ',
   estadoAnterior: 'INICIADO', estadoNuevo: 'INICIADO',
   visitadoresAnteriores: 'ALEJANDRO HERNANDEZ / MAURICIO HERRERA',
   visitadoresNuevos: 'ALEJANDRO HERNANDEZ / MAURICIO HERRERA',
@@ -51,9 +52,11 @@ test('el acompañante u otro inspector no guarda una iniciada ajena', opts, () =
   assert.equal(f(con({ nombre: 'DANIEL PEDRAZA' })).noEsTuya, true);
 });
 
-test('el admin guarda cualquier visita y cambia lo que quiera', opts, () => {
+test('quien puede editar ajenas (hoy el admin) guarda cualquier visita y cambia lo que quiera', opts, () => {
   const f = cargar();
-  assert.equal(f(con({ rol: 'ADMIN', nombre: 'DANIEL PEDRAZA', estadoNuevo: 'PENDIENTE', visitadoresNuevos: 'MAURICIO HERRERA' })), null);
+  assert.equal(f(con({ puedeEditarAjenas: true, nombre: 'DANIEL PEDRAZA', estadoNuevo: 'PENDIENTE', visitadoresNuevos: 'MAURICIO HERRERA' })), null);
+  // El rol ya no decide: un ADMIN sin el permiso queda sujeto a las reglas del diligenciador.
+  assert.equal(f(con({ rol: 'ADMIN', nombre: 'DANIEL PEDRAZA' })).noEsTuya, true);
 });
 
 test('una pendiente o asignada la toma cualquiera (pasa a INICIADO)', opts, () => {
@@ -67,12 +70,12 @@ test('una pendiente o asignada la toma cualquiera (pasa a INICIADO)', opts, () =
   assert.equal(f(con({ estadoAnterior: 'ASIGNADO', estadoNuevo: 'ASIGNADO' })), null);
 });
 
-test('quien no es admin no devuelve una visita a PENDIENTE ni la asigna', opts, () => {
+test('quien no puede editar ajenas no devuelve una visita a PENDIENTE ni la asigna', opts, () => {
   const f = cargar();
   assert.equal(f(con({ estadoNuevo: 'PENDIENTE' })).ok, false);
   assert.equal(f(con({ estadoNuevo: 'ASIGNADO' })).ok, false);
   assert.equal(f(con({ estadoAnterior: 'PENDIENTE', estadoNuevo: 'ASIGNADO' })).ok, false);
-  assert.equal(f(con({ rol: 'SUPERVISOR', estadoAnterior: 'PENDIENTE', estadoNuevo: 'CANCELADO' })).ok, false);
+  assert.equal(f(con({ estadoAnterior: 'PENDIENTE', estadoNuevo: 'CANCELADO' })).ok, false);
 });
 
 test('el diligenciador no se quita el primer lugar desde el formulario', opts, () => {

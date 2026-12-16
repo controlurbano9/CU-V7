@@ -125,12 +125,12 @@ test('backend y cliente separan la celda igual y validan la misma forma', opts, 
   }
 });
 
-test('solo el admin: el router lo comprueba antes de gestionarReiterado', opts, () => {
+test('solo quien tiene el permiso reiterados (hoy el admin): el router lo comprueba antes de gestionarReiterado', opts, () => {
   const src = fs.readFileSync(BACKEND, 'utf8');
   const ini = src.indexOf("case 'agregarReiterado':");
   const bloque = src.slice(ini, src.indexOf("case 'linksPdfReiterados':", ini));
-  assert.ok(bloque.indexOf("rol === 'ADMIN'") > 0);
-  assert.ok(bloque.indexOf("rol === 'ADMIN'") < bloque.indexOf('gestionarReiterado('));
+  assert.ok(bloque.indexOf("_exigePermiso(auth, 'reiterados')") > 0);
+  assert.ok(bloque.indexOf("_exigePermiso(auth, 'reiterados')") < bloque.indexOf('gestionarReiterado('));
 });
 
 test('cliente: la fila REITERADO tampoco se lista si la hoja llega entera', () => {

@@ -92,13 +92,13 @@ test('backend: una asignada o pendiente no se toca', opts, () => {
   }
 });
 
-test('backend: reabrirVisita es solo ADMIN, con lock y con control de fila movida', opts, () => {
+test('backend: reabrirVisita exige el permiso completar (hoy solo ADMIN), con lock y con control de fila movida', opts, () => {
   const src = fs.readFileSync(BACKEND, 'utf8');
   const lista = /var _ACCIONES_FILA_BD = \{[\s\S]*?\};/.exec(src)[0];
   assert.match(lista, /reabrirVisita: 1/);
   const caso = /case 'reabrirVisita':[\s\S]*?break;\n\n/.exec(src);
   assert.ok(caso, 'no se encontró el case');
-  assert.match(caso[0], /_soloAdmin\(auth\)/);
+  assert.match(caso[0], /_exigePermiso\(auth, 'completar'\)/);
   assert.match(caso[0], /LockService\.getScriptLock\(\)/);
   assert.match(caso[0], /registrarLog\(/);
 });
