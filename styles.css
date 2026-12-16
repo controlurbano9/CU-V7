@@ -4712,7 +4712,7 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
   .nv-falta-cel summary::after { content: ''; width: 7px; height: 7px; margin-left: 6px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: rotate(45deg) translateY(-2px); }
   .nv-falta-cel[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
   .nv-falta-cel summary b { color: var(--ink); font-weight: 600; }
-  .nv-falta-lista { display: flex; flex-direction: column; padding: 2px 0 6px; }
+  .nv-falta-lista { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 0 6px; }
   .nv-falta-lista .nv-falta-ir + .nv-falta-ir::before { content: none; }
   .nv-falta { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
   /* inline-block y no inline-flex: en un flex el subrayado del nombre pasaba
