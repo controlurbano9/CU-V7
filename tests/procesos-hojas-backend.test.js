@@ -251,6 +251,47 @@ T('_procPlanGuardar: en un proceso no se quitan todos los presuntos infractores'
   assert.match(r.error, /al menos un presunto infractor/);
 });
 
+T('pedirOrdenVisita: el visitador pide la suspensión en campo; un caso lleva un solo número', () => {
+  const { fn } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' } });
+  const ab = json(fn('abrirProceso')({ radicado: '20261095512', tipo: 'Proceso', carpeta: '1318', sustanciador: 'Víctor', datosVisita: VISITA }, AUTH));
+  assert.equal(ab.proceso.NUMERO_ORDEN, '2026-09-450');
+  const e = json(fn('pedirOrdenVisita')({ radicado: '20261095512' }, AUTH));
+  assert.equal(e.ok, true, e.error);
+  assert.equal(e.existente, 'expediente');
+  assert.equal(e.numero, '2026-09-450', 'con expediente: el del proceso');
+  assert.equal(e.carpeta, '1318');
+
+  const n1 = json(fn('pedirOrdenVisita')({ radicado: '2026 1097730', requestId: 'V-1' }, AUTH));
+  assert.equal(n1.ok, true, n1.error);
+  assert.equal(n1.numero, '2026-09-451');
+  assert.equal(n1.radicado, '20261097730');
+  assert.equal(n1.existente, undefined);
+  const n2 = json(fn('pedirOrdenVisita')({ radicado: '20261097730', requestId: 'V-1' }, AUTH));
+  assert.equal(n2.deduplicado, true, 'el reintento devuelve el mismo');
+  assert.equal(n2.numero, '2026-09-451');
+  const n3 = json(fn('pedirOrdenVisita')({ radicado: '20261097730' }, AUTH));
+  assert.equal(n3.existente, 'suspension', 'otra visita del caso: el que ya tiene');
+  assert.equal(n3.numero, '2026-09-451');
+  assert.equal(n3.tipo, 'Suspensión en campo');
+
+  const o = json(fn('pedirOrdenVisita')({ oficio: true, requestId: 'V-2' }, AUTH));
+  assert.equal(o.ok, true, o.error);
+  assert.equal(o.numero, '2026-09-452');
+  assert.equal(o.radicado, 'OFICIO-2026-09-452', 'en oficio el radicado se forma con el número');
+
+  assert.match(json(fn('pedirOrdenVisita')({}, AUTH)).error, /Escribe el radicado/);
+  assert.match(json(fn('pedirOrdenVisita')({ radicado: 'CL 45 # 50-12' }, AUTH)).error, /radicado debe tener/);
+
+  // El expediente que se abra después toma el número pedido en la visita.
+  const ab2 = json(fn('abrirProceso')({ radicado: '20261097730', tipo: 'Proceso', carpeta: '1320', sustanciador: 'Víctor' }, AUTH));
+  assert.equal(ab2.proceso.NUMERO_ORDEN, '2026-09-451');
+  const ab3 = json(fn('abrirProceso')({ radicado: 'OFICIO-2026-09-452', tipo: 'Proceso', carpeta: '1321', sustanciador: 'Víctor' }, AUTH));
+  assert.equal(ab3.proceso.NUMERO_ORDEN, '2026-09-452');
+
+  const sin = cargar({ props: { PROCESOS_NUMERO_PISO: '' } });
+  assert.match(json(sin.fn('pedirOrdenVisita')({ radicado: '20261097739' }, AUTH)).error, /falta fijar el arranque/);
+});
+
 T('acciones: abrir da el número del proceso, guardar no da números, la suspensión pasa al expediente', () => {
   const { fn, sh } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' } });
   const ab = json(fn('abrirProceso')({ radicado: '20261095512', tipo: 'Proceso', carpeta: '1318', sustanciador: 'Víctor', datosVisita: VISITA }, AUTH));
