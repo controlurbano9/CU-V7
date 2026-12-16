@@ -71,7 +71,7 @@ function cargar(archivos) {
 
 function archivosDe(fn, datos, sinApp) {
   const out = {};
-  const soloApp = ['ULTIMO_PEDIDO', 'VERSION', 'PEDIDO'];
+  const soloApp = ['ULTIMO_PEDIDO', 'VERSION', 'NUMERO_ORDEN', 'PEDIDO'];
   [['PROCESOS', 'PROC_ENC_PROCESOS'], ['PERSONAS', 'PROC_ENC_PERSONAS'], ['ACTUACIONES', 'PROC_ENC_ACTUACIONES'],
    ['PENDIENTES_IMPORTACION', 'PROC_ENC_PENDIENTES']].forEach(([n, e]) => {
     const enc = Array.from(fn(e)).filter(c => !sinApp || soloApp.indexOf(c) < 0);
