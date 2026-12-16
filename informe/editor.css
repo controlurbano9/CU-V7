@@ -176,7 +176,7 @@ body.ed-arrastrando { user-select: none; -webkit-user-select: none; }
 .ed-firma > p { margin: 0 0 6px; }
 .ed-firma-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 26px; font-family: Arial, Helvetica, sans-serif; }
 @media (max-width: 599px) { .ed-firma-cols { grid-template-columns: 1fr; } }
-.ed-firma-col label { display: block; font-size: 11px; color: var(--texto-3); margin-bottom: 4px; }
+.ed-firma-col label { display: block; font-size: 13px; color: var(--texto-3); margin-bottom: 4px; }
 .ed-firma-col select { width: 100%; min-height: 44px; border: 1px solid var(--borde-med); border-radius: var(--r-sm);
   background: var(--superficie); padding: 6px 10px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; font-weight: 600; }
 .ed-firma-col input { width: 100%; min-height: 44px; border: 0; border-top: 1px solid #333; border-radius: 0;

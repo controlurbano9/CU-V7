@@ -1774,7 +1774,8 @@ function _Radio({ value, onChange, opciones, disabled }) {
     <div className="radio-grupo" role="radiogroup" aria-disabled={disabled || undefined}>
       {opciones.map(o => {
         const v = typeof o === 'string' ? o : o.v;
-        const l = typeof o === 'string' ? o : o.l;
+        // SI / NO se guardan así en BD; en pantalla «Sí» / «No» (auditoría F44).
+        const l = typeof o === 'string' ? (o === 'SI' ? 'Sí' : o === 'NO' ? 'No' : o) : o.l;
         return (
           <button key={v} type="button" role="radio" aria-checked={value === v}
             className={'radio-opcion' + (value === v ? ' sel' : '')}
@@ -5852,9 +5853,9 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     // PH sin la unidad identificada: basta el código del predio (sin ficha).
     if (!esCodigoPredioMatriz(d.catastral)) req(d.ficha, 'N° ficha predial');
     req(d.poligono, 'Polígono de uso del suelo');
-    req(d.amenaza, '¿Amenaza? (SI/NO)');
-    req(d.sueloProt, '¿Suelo de protección? (SI/NO)');
-    req(d.quebrada, '¿Dentro de retiro de quebrada? (SI/NO)');
+    req(d.amenaza, '¿Amenaza? (Sí/No)');
+    req(d.sueloProt, '¿Suelo de protección? (Sí/No)');
+    req(d.quebrada, '¿Dentro de retiro de quebrada? (Sí/No)');
 
     sec = 'Persona que atiende';
     // Persona que atiende (si se marcó "No se atiende", la sección
@@ -5877,7 +5878,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     sec = 'Verificación documental';
     // Verificación documental
     faltantesRequiereLicencia(d.reqLicencia).forEach(function(f) { req(false, f); });
-    req(d.licenciaAportada, '¿Se aportó licencia? (SI/NO)');
+    req(d.licenciaAportada, '¿Se aportó licencia? (Sí/No)');
     if (d.licenciaAportada === 'SI') {
       req(d.licencia, 'N° de licencia');
       req(d.fechaLicencia, 'Fecha de expedición de la licencia');
