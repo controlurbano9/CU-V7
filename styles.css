@@ -7116,6 +7116,20 @@ button.au-ped-r { cursor: pointer; }
 .ph-mov-pie { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 .ph-mov-pie .sp { flex: 1; }
 .ph-mov-aviso { margin: 8px 0 0; color: var(--amber); font-size: var(--fs-1); }
+/* Panel rehecho (2026-12-16): qué es y cómo está arriba; al pie, lo que quedará
+   (o lo que falta), un solo botón a todo el ancho y las otras acciones debajo. */
+.ph-mov-cab .ph-mov-tipo { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.ph-mov-cab .ph-mov-ahora { margin-top: 4px; color: var(--ink-2); font-size: var(--fs-1); }
+.ph-mov-cab .ph-mov-ahora b { font-family: var(--font-sans); font-size: inherit; font-weight: 600; color: var(--ink); }
+.ph-mov-op.zona:not(.on) small { color: var(--ink-2); font-weight: 600; }
+.ph-mov-fin { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ph-mov-res { margin: 0 0 8px; font-size: var(--fs-1); color: var(--ink-3); }
+.ph-mov-res.nuevo { color: var(--ink-2); }
+.ph-mov-res.nuevo b { color: var(--ink); font-weight: 600; }
+.ph-mov-res.aviso { color: var(--amber); }
+.ph-mov-ok { width: 100%; }
+.ph-mov-mas { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; margin-top: 8px; }
+.ph-enlace-osc.ph-enlace-peligro { color: var(--red); margin-left: auto; }
 .ph-enlace-osc { border: 0; background: none; padding: 4px 0; color: var(--ink-2); font: inherit; font-size: var(--fs-1); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ph-enlace-osc:focus-visible { outline: 3px solid var(--valla); outline-offset: 2px; }
 /* «Por agendar» al lado de la Semana */

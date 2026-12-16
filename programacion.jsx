@@ -1864,14 +1864,35 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const horaLibre = !insp || (pm.hora && !oc[horaAudienciasMin(pm.hora)]);
     const bqPm = pm.fecha && pm.inspector && movido ? bloqueoDelDia(bloqueos, pm.fecha, pm.inspector) : null;
     const listo = !!(pm.fecha && pm.inspector && horaLibre && cambio && !bqPm);
-    const actualTxt = ini.fecha
-      ? _prDiaCortoLejos(ini.fecha) + (insp && ini.hora ? ' · ' + horaCortaInspeccion(ini.hora) : '') + (ini.inspector ? ' · ' + nombreCorto(ini.inspector) : '')
-      : 'Sin agendar';
+    // Panel rehecho (2026-12-16, decisión del usuario: «elimina lo
+    // innecesario, revisa el orden y los botones»). Arriba qué es y cómo está;
+    // Día solo dice «su zona» (sin los códigos «C 7-8-9»); al pie, lo que
+    // quedará o lo que falta, un solo botón y las otras acciones debajo.
+    const resumenDe = function (fecha, hora, inspector) {
+      return [fecha ? _prDiaCortoLejos(fecha) : '', insp && hora ? horaCortaInspeccion(hora) : '', inspector ? nombrePila(inspector) : '']
+        .filter(Boolean).join(' · ');
+    };
+    const actualTxt = ini.fecha ? resumenDe(ini.fecha, ini.hora, ini.inspector) : '';
     let anterior = '';
     if (insp && !esInspeccionLugar(f)) {
       const pl = inspeccionDelCaso(visitasDelCaso(d0, f), rol);
       anterior = pl && pl.inspector ? _primerNombreInsp(pl.inspector) : '';
     }
+    const hoyTxtPm = formatearFecha(hoyD);
+    // Lo que se ve encima del botón: el motivo si no se puede, o lo que quedará.
+    let res = null;
+    if (bqPm) res = { aviso: true, t: 'Ese día está bloqueado' + (bqPm.inspector ? ' para ' + nombrePila(bqPm.inspector) : '') + ': ' + bqPm.motivo + '.' };
+    else if (insp && pm.hora && !horaLibre) res = { aviso: true, t: 'Esa hora ya la tiene ocupada. Elige otra.' };
+    else if (!pm.fecha) res = { t: 'Falta elegir el día.' };
+    else if (!pm.inspector) res = { t: 'Falta elegir ' + (insp ? 'el inspector.' : 'el visitador.') };
+    else if (insp && !pm.hora) res = { t: 'Falta elegir la hora.' };
+    else if (!cambio) res = { t: 'Sin cambios.' };
+    else if (movido) res = { nuevo: true, t: resumenDe(pm.fecha, pm.hora, pm.inspector) };
+    else res = { t: 'Solo cambia el expediente.' };
+    const textoBoton = pm.agendar ? 'Agendar' : movido ? 'Mover' : expCambio ? 'Guardar expediente' : 'Mover';
+    const volverTxt = !pm.agendar && esInspeccionLugar(f) && planDevolverInspeccionHoja(f) ? 'Devolver a «Por programar»'
+      : !pm.agendar && !insp && ini.inspector && rol === 'ADMIN' ? 'Devolver a «Por agendar»' : '';
+    const puedeCancelar = !pm.agendar && rol === 'ADMIN' && planCancelarInspeccionHoja(f);
     function guardar() {
       const ff = fresca(f);
       setPanelMov(null);
@@ -1880,31 +1901,33 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     return (
       <PopoverPR rect={pm.rect} etiqueta={(pm.agendar ? 'Agendar ' : 'Mover ') + (caso.direccion || '')} onCerrar={cerrarPanelMov}>
         <div className="ph-mov-cab">
+          <span className="ph-mov-tipo">{[insp ? 'Inspección al lugar' : 'Visita', titleCaseNombre(caso.barrio)].filter(Boolean).join(' · ')}</span>
           <b>{caso.direccion || 'Visita'}</b>
           <span className="ph-mov-caso">{_prCasoLinea(f)}</span>
-          <span>{[insp ? 'Inspección' : 'Visita', titleCaseNombre(caso.barrio), pm.agendar ? '' : 'ahora ' + actualTxt].filter(Boolean).join(' · ')}</span>
+          {actualTxt && <span className="ph-mov-ahora">{insp ? 'Programada' : 'Agendada'}: <b>{actualTxt}</b></span>}
         </div>
         <div className="ph-mov-g">
           <span className="ph-mov-l">Día</span>
           <div className="ph-mov-ops dias">
             {dias.map(function (o) {
               const bqD = bloqueoDelDia(bloqueos, o.fecha, '');
+              const nota = bqD ? 'bloqueado' : [o.fecha === hoyTxtPm ? 'hoy' : '', o.suZona ? 'su zona' : ''].filter(Boolean).join(' · ');
               return (
                 <button type="button" key={o.fecha} aria-pressed={pm.fecha === o.fecha ? 'true' : 'false'} disabled={!!bqD && pm.fecha !== o.fecha}
                   title={bqD ? 'Bloqueado: ' + bqD.motivo : ''}
-                  className={'ph-mov-op' + (pm.fecha === o.fecha ? ' on' : '') + (bqD ? ' bloq' : '')}
+                  className={'ph-mov-op' + (pm.fecha === o.fecha ? ' on' : '') + (bqD ? ' bloq' : '') + (o.suZona ? ' zona' : '')}
                   onClick={function () { setVarios({ fecha: o.fecha, otroIso: null, otroErr: '' }); }}>
-                  <b>{o.dia}</b><small>{bqD ? 'bloqueado' : o.suZona ? 'su zona' : o.zona}</small>
+                  <b>{o.dia}</b>{nota && <small>{nota}</small>}
                 </button>
               );
             })}
           </div>
           <div className={'ph-mov-otro' + (otro && !otro.error ? ' on' : '')}>
-            <label htmlFor="ph-mov-otro">Otro día</label>
+            <label htmlFor="ph-mov-otro">Otra fecha</label>
             <input id="ph-mov-otro" type="date" min={isoDeFechaHoja(hoyD)} max={otroMax} value={otroIso}
               aria-invalid={pm.otroErr ? 'true' : 'false'} aria-describedby={pm.otroErr ? 'ph-mov-otro-err' : undefined}
               onChange={function (e) { elegirOtro(e.target.value); }} />
-            {otro && !otro.error && <span>{otro.dia} · {otro.suZona ? 'su zona' : otro.zona}</span>}
+            {otro && !otro.error && <span>{otro.dia}{otro.suZona ? ' · su zona' : ''}</span>}
           </div>
           {pm.otroErr && <p id="ph-mov-otro-err" className="ph-mov-aviso">{pm.otroErr}</p>}
         </div>
@@ -1916,13 +1939,15 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               const on = normNombreAudiencias(pm.inspector) === normNombreAudiencias(n);
               const prev = anterior && _primerNombreInsp(n) === anterior;
               const bqI = pm.fecha ? bloqueoDelDia(bloqueos, pm.fecha, n) : null;
+              const carga = !pm.fecha ? '' : insp ? (u ? u + (u === 1 ? ' inspección' : ' inspecciones') : 'libre')
+                : u + ' de ' + meta + (u >= meta ? ' · lleno' : '');
               return (
                 <button type="button" key={n} aria-pressed={on ? 'true' : 'false'} disabled={!!bqI && !on}
-                  title={bqI ? 'Bloqueado: ' + bqI.motivo : ''}
+                  title={bqI ? 'Bloqueado: ' + bqI.motivo : titleCaseNombre(n)}
                   className={'ph-mov-op' + (on ? ' on' : '') + (bqI ? ' bloq' : '')} onClick={function () { set('inspector', n); }}>
-                  <b>{nombreCorto(n)}</b>
+                  <b>{nombrePila(n)}</b>
                   {bqI ? <small>bloqueado · {bqI.motivo}</small>
-                    : <small>{prev ? 'visita anterior · ' : ''}{pm.fecha ? (insp ? u + ' ese día' : u + ' de ' + meta) : ''}{!insp && pm.fecha && u >= meta ? ' · lleno' : ''}</small>}
+                    : (prev || carga) && <small>{[prev ? 'visita anterior' : '', carga].filter(Boolean).join(' · ')}</small>}
                 </button>
               );
             })}
@@ -1960,23 +1985,24 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             placeholder={ini.expediente ? '' : 'Vacío si aún no tiene'}
             onChange={function (e) { const val = e.target.value.replace(/\D+/g, '').slice(0, 6); set('expediente', val); }} />
         </div>
-        <div className="ph-mov-pie">
-          <button type="button" className="ph-enlace-osc" onClick={function () { setPanelMov(null); _prAbrirFicha(f); }}>Ver la ficha</button>
-          {!pm.agendar && esInspeccionLugar(f) && planDevolverInspeccionHoja(f) && (
-            <button type="button" className="ph-enlace-osc" onClick={function () { setPanelMov(null); devolver(f); }}>Devolver a «Por programar»</button>
-          )}
-          {!pm.agendar && !insp && ini.inspector && rol === 'ADMIN' && (
-            <button type="button" className="ph-enlace-osc" onClick={function () { setPanelMov(null); quitarAsignacion(f); }}>Quitar la asignación</button>
-          )}
-          {!pm.agendar && rol === 'ADMIN' && planCancelarInspeccionHoja(f) && (
-            <button type="button" className="ph-enlace-osc ph-enlace-peligro" onClick={function () { setPanelMov(null); cancelarInspeccionHoja(f); }}>Cancelar la inspección</button>
-          )}
-          <span className="sp"></span>
-          <button type="button" className="btn-principal btn-chico" disabled={!listo} onClick={guardar}>
-            {pm.agendar ? 'Agendar' : movido ? 'Mover' : 'Guardar'}</button>
+        <div className="ph-mov-fin">
+          <p className={'ph-mov-res' + (res.aviso ? ' aviso' : '') + (res.nuevo ? ' nuevo' : '')} role="status">
+            {res.nuevo ? <>{pm.agendar ? 'Queda' : 'Pasa a'}: <b>{res.t}</b></> : res.t}
+          </p>
+          <button type="button" className="btn-principal ph-mov-ok" disabled={!listo} onClick={guardar}>{textoBoton}</button>
+          <div className="ph-mov-mas">
+            <button type="button" className="ph-enlace-osc" onClick={function () { setPanelMov(null); _prAbrirFicha(f); }}>Ver la ficha</button>
+            {volverTxt && (
+              <button type="button" className="ph-enlace-osc" onClick={function () {
+                setPanelMov(null);
+                if (esInspeccionLugar(f)) devolver(f); else quitarAsignacion(f);
+              }}>{volverTxt}</button>
+            )}
+            {puedeCancelar && (
+              <button type="button" className="ph-enlace-osc ph-enlace-peligro" onClick={function () { setPanelMov(null); cancelarInspeccionHoja(f); }}>Cancelar la inspección</button>
+            )}
+          </div>
         </div>
-        {insp && pm.hora && !horaLibre && <p className="ph-mov-aviso">Esa hora ya la tiene ocupada. Elige otra.</p>}
-        {bqPm && <p className="ph-mov-aviso">Ese día está bloqueado{bqPm.inspector ? ' para ' + nombrePila(bqPm.inspector) : ''}: {bqPm.motivo}.</p>}
       </PopoverPR>
     );
   }
