@@ -79,7 +79,7 @@ test('entregables: sin iniciar no se ofrecen, aunque la fila ya exista en BD', (
 });
 
 test('la cabecera no dice «Guardado» de una visita sin iniciar', () => {
-  const i = src.indexOf(": sinIniciar ? '● Sin iniciar: guarda'");
+  const i = src.indexOf(": sinIniciar ? '● Sin iniciar'");
   assert.ok(i >= 0, 'falta el texto de «sin iniciar»');
   assert.ok(i < src.indexOf("'✓ Guardado · '"), 'el texto de «Guardado» se evalúa antes');
 });

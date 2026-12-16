@@ -4399,6 +4399,8 @@ tr.clic:hover td { background: var(--surface-2); }
 .rfm-top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .rfm-titulo { flex: 1; margin: 0; font-family: var(--font-serif); font-size: var(--fs-4); font-weight: 600; color: var(--ink); }
 .rfm-generar { width: auto; margin: 0; min-height: 0; height: 40px; padding: 0 16px; font-size: var(--fs-2); }
+.rfm-ir-pie { flex-shrink: 0; border: 0; background: none; padding: 0 8px; min-height: 40px; font: inherit; font-size: var(--fs-1); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (pointer: coarse) { .rfm-ir-pie { min-height: 44px; } }
 .rfm-foto { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
 .rfm-visor { position: relative; overflow: hidden; background: #191612; touch-action: none; user-select: none; cursor: grab; }
 .rfm-visor:active { cursor: grabbing; }
@@ -4521,7 +4523,11 @@ tr.clic:hover td { background: var(--surface-2); }
   background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-card);
   cursor: pointer;
 }
-.tv-e-completado { opacity: .62; }
+/* Completada atenuada sin bajar el contraste del texto (auditoría F16): antes
+   opacity .62 sobre toda la tarjeta dejaba el gris en ~3,3:1. Se atenúan el
+   fondo, el borde y el anillo; el texto conserva su tinta. */
+.tv-e-completado { background: var(--paper); border-color: var(--line); }
+.tv-e-completado .anillo { opacity: .7; }
 /* EstadoAnillo (visita-card.jsx): se llena con el recorrido del caso. */
 .anillo { display: inline-block; flex-shrink: 0; width: 15px; height: 15px; margin-right: 5px; vertical-align: -3px; color: var(--ink-4); }
 .anillo-asignado { color: var(--amber); }
@@ -4788,10 +4794,11 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
    del usuario, en vez del sello con filete): opacidad de .tv-e-completado arriba.
    Elegida o bajo el puntero vuelve a color pleno para poder leerla. */
 .tv-dir { font-family: var(--font-cond); font-weight: 700; letter-spacing: 0; }
-.tv-e-completado.sel, .tv-e-completado:focus-within { opacity: 1; }
+.tv-e-completado.sel, .tv-e-completado:focus-within { background: var(--surface); border-color: var(--line-2); }
 /* En Buscar se consultan: se leen igual que las demás (decisión del usuario). */
-.buscar-pantalla .tv-e-completado { opacity: 1; }
-@media (hover: hover) { .tv-e-completado:hover { opacity: 1; } }
+.buscar-pantalla .tv-e-completado { background: var(--surface); border-color: var(--line-2); }
+.buscar-pantalla .tv-e-completado .anillo { opacity: 1; }
+@media (hover: hover) { .tv-e-completado:hover { background: var(--surface); } }
 /* Un solo botón lleno por pantalla (2026-10-28, decisión del usuario): la
    acción de cada tarjeta va en tinte; el lleno queda para la placa de la
    siguiente visita (.mv-sig-acc, más abajo). A 390 eran cuatro negros a la vez. */
@@ -6422,7 +6429,7 @@ body.abriendo-visita .mv-sig:not(.abriendo) { opacity: .5; pointer-events: none;
    al lugar en la misma fila, con un pin y «Inspector» en la columna. «Pedidas
    hoy» arriba y chica. Sin colores nuevos: el color es del estado. */
 .au-row .au-sus { flex: none; width: 168px; min-width: 0; padding-left: 12px; border-left: 1px solid var(--line); }
-.au-sus .rot { display: block; font-size: 11px; line-height: 1.3; color: var(--ink-4); }
+.au-sus .rot { display: block; font-size: var(--fs-1); line-height: 1.3; color: var(--ink-4); }
 .au-sus .nom { display: block; font: 600 var(--fs-1)/1.3 var(--font-sans); color: var(--ink-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .au-sus.sin .nom { font-weight: 400; color: var(--ink-4); }
@@ -6498,10 +6505,10 @@ body.abriendo-visita .mv-sig:not(.abriendo) { opacity: .5; pointer-events: none;
   font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
 span.au-cu-fbtn { cursor: default; }
 .au-cu-fbtn b { font: 700 var(--fs-2) var(--font-cond); }
-.au-cu-fbtn small { font-size: 12px; color: var(--ink-4); }
+.au-cu-fbtn small { font-size: var(--fs-1); color: var(--ink-4); }
 button.au-cu-fbtn:hover { background: var(--carril); }
 .au-cu-fbtn[aria-pressed="true"] { background: var(--valla-bg); }
-.au-cu-bdia { display: block; min-height: 24px; padding: 0 6px; font-size: 12px; }
+.au-cu-bdia { display: block; min-height: 24px; padding: 0 6px; font-size: var(--fs-1); }
 .au-cel { display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 112px; height: 46px; padding: 0 10px;
   border: 0; border-radius: var(--r-ctl); font: inherit; font-size: 12px; line-height: 1.25; text-align: left; color: var(--ink); }
 button.au-cel { cursor: pointer; }
@@ -6882,8 +6889,8 @@ button.au-ped-r { cursor: pointer; }
 .ph-tv b { font-family: var(--font-cond); font-size: var(--fs-2); }
 .ph-tv span { color: var(--ink-3); }
 .ph-tv.insp { box-shadow: inset 0 0 0 1.5px var(--info); }
-.ph-tv.comp { opacity: .62; }
-.ph-tv:hover, .ph-tv:focus-visible { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ph-tv.comp { background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); } /* F16: sin opacity sobre el texto */
+.ph-tv:hover, .ph-tv:focus-visible { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .ph-medida { display: block; width: 100%; max-width: 110px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .ph-medida i { display: block; height: 100%; background: var(--ink); }
 
@@ -6917,7 +6924,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-estv.dos { align-items: flex-start; }
 .ph-estv.dos i { margin-top: 5px; }
 .ph-estv.dos > span { display: flex; flex-direction: column; line-height: 1.2; }
-.ph-estv.dos small { font-weight: 500; color: var(--ink-3); font-size: 12px; white-space: normal; max-width: 220px; }
+.ph-estv.dos small { font-weight: 500; color: var(--ink-3); font-size: var(--fs-1); white-space: normal; max-width: 220px; }
 .ph-estv.e-guarda { color: var(--ink-3); }
 .ph-estv.e-guarda i { animation: phLatido 1s ease-in-out infinite alternate; }
 .ph-estv.e-medias { color: var(--amber); }
@@ -6932,7 +6939,7 @@ button.au-ped-r { cursor: pointer; }
   background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-md), 0 0 0 1px var(--line-2); }
 .ph-menu button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; min-height: 36px;
   padding: 6px 10px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
-.ph-menu button small { font-weight: 500; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+.ph-menu button small { font-weight: 500; color: var(--ink-3); font-size: var(--fs-1); white-space: nowrap; }
 .ph-menu button:hover, .ph-menu button:focus-visible { background: var(--valla-bg); outline: none; }
 .ph-menu button:disabled { color: var(--ink-4); cursor: default; background: none; }
 .ph-menu button.accion { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0; color: var(--ink-2); font-weight: 500; }
@@ -6982,8 +6989,8 @@ button.au-ped-r { cursor: pointer; }
 /* «Cambiaron después de copiar» (2026-12-01): ámbar = atención, no error. */
 .ph-cambio-celda { box-shadow: inset 3px 0 0 var(--amber); background: var(--amber-bg); }
 .ph-tabla td.ph-cambio-celda { height: auto; padding-top: 6px; padding-bottom: 6px; }
-.ph-cambio-antes { display: block; font-size: 12px; color: var(--ink-3); text-decoration: line-through; text-decoration-color: rgba(21,20,15,.35); }
-.ph-cambio-en { display: block; font-size: 12px; margin-top: 2px; }
+.ph-cambio-antes { display: block; font-size: var(--fs-1); color: var(--ink-3); text-decoration: line-through; text-decoration-color: rgba(21,20,15,.35); }
+.ph-cambio-en { display: block; font-size: var(--fs-1); margin-top: 2px; }
 .ph-cambio td:first-child { padding-top: 6px; padding-bottom: 6px; height: auto; }
 .au-exc-cambio { grid-column: 1 / -1; margin: 4px 0 0; padding: 6px 8px; border-radius: var(--r-ctl); background: var(--amber-bg);
   color: var(--ink-2); font-size: var(--fs-1); line-height: 1.35; }
@@ -7071,7 +7078,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-busca-i { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; align-items: center; gap: 6px 14px;
   background: var(--surface); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line); padding: 10px 14px; }
 .ph-busca-est { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
-.ph-busca-est small { font-size: 12px; color: var(--ink-3); }
+.ph-busca-est small { font-size: var(--fs-1); color: var(--ink-3); }
 @media (max-width: 899px) { .ph-busca-i { grid-template-columns: 1fr; } }
 /* Pedir cita para un caso buscado: bajo el «Ninguna audiencia con…» del
    vacío de la tabla de Audiencias (2026-12-10, decisión del usuario). */
@@ -7112,7 +7119,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-mov-op { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 40px; padding: 5px 8px; text-align: left;
   border: 0; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; box-shadow: inset 0 0 0 1px transparent; }
 .ph-mov-op b { font-weight: 600; font-size: var(--fs-1); }
-.ph-mov-op small { font-size: 11px; color: var(--ink-3); line-height: 1.2; }
+.ph-mov-op small { font-size: var(--fs-1); color: var(--ink-3); line-height: 1.2; }
 .ph-mov-op.hora { align-items: center; justify-content: center; }
 .ph-mov-op:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
 .ph-mov-op.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -7131,7 +7138,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-mov-aviso { margin: 8px 0 0; color: var(--amber); font-size: var(--fs-1); }
 /* Panel rehecho (2026-12-16): qué es y cómo está arriba; al pie, lo que quedará
    (o lo que falta), un solo botón a todo el ancho y las otras acciones debajo. */
-.ph-mov-cab .ph-mov-tipo { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.ph-mov-cab .ph-mov-tipo { font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
 .ph-mov-cab .ph-mov-ahora { margin-top: 4px; color: var(--ink-2); font-size: var(--fs-1); }
 .ph-mov-cab .ph-mov-ahora b { font-family: var(--font-sans); font-size: inherit; font-weight: 600; color: var(--ink); }
 .ph-mov-op.zona:not(.on) small { color: var(--ink-2); font-weight: 600; }
@@ -7150,7 +7157,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-semv-pend { background: var(--surface); border-radius: var(--r-panel); box-shadow: 0 0 0 1px var(--line); padding: 12px; }
 .ph-semv-pend h2 { margin: 0; font-family: var(--font-cond); font-weight: 700; font-size: var(--fs-2); }
 .ph-semv-pend h2 span { font-family: var(--font-sans); font-weight: 500; font-size: var(--fs-1); color: var(--ink-3); margin-left: 6px; }
-.ph-semv-pend > p { margin: 2px 0 8px; font-size: 12px; }
+.ph-semv-pend > p { margin: 2px 0 8px; font-size: var(--fs-1); }
 .ph-semv-pend-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .ph-tv.pend .ph-pend-urg { color: var(--ink); font-weight: 600; }
 @media (max-width: 899px), (pointer: coarse) {
@@ -7194,13 +7201,13 @@ button.au-ped-r { cursor: pointer; }
    radicación debajo, en gris; igual en las dos hojas. */
 .ph-caso { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.2; }
 .ph-caso b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
-.ph-caso small { font-size: 12px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ph-caso small { font-size: var(--fs-1); color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ph-tabla td.pc-caso, .ph-tabla td.ph-caso-td { height: auto; padding-top: 6px; padding-bottom: 6px; min-width: 140px; }
 .ph-tabla.ph-ed td.pc-dir { height: auto; padding-top: 6px; padding-bottom: 6px; }
-.ph-dir small, .pc-prio small.ph-esp { display: block; margin-top: 2px; font-weight: 400; font-size: 12px; color: var(--ink-3); }
-.ph-tipo-tag { margin-left: 6px; font-family: var(--font-sans); font-size: 11px; font-weight: 600; color: var(--info); white-space: nowrap; }
-.ph-tv-caso, .ph-mov-caso, .ph-bq-caso { display: block; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.ph-mov-caso { font-size: 12px; }
+.ph-dir small, .pc-prio small.ph-esp { display: block; margin-top: 2px; font-weight: 400; font-size: var(--fs-1); color: var(--ink-3); }
+.ph-tipo-tag { margin-left: 6px; font-family: var(--font-sans); font-size: var(--fs-1); font-weight: 600; color: var(--info); white-space: nowrap; }
+.ph-tv-caso, .ph-mov-caso, .ph-bq-caso { display: block; font-size: var(--fs-1); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ph-mov-caso { font-size: var(--fs-1); }
 @media (max-width: 899px) {
   .ph-tabla.ph-ed tr:not(.ph-grupo) { grid-template-areas: "ck dir dir est" "ck caso caso caso" "ck prio prio prio" "ck fecha ins hora"; }
   .ph-tabla.ph-ed tr:not(.ph-grupo):has(td.pc-est .dos) {
@@ -7276,7 +7283,7 @@ button.au-ped-r { cursor: pointer; }
   .ph-tabla.ph-aud tr.ph-dia-ini { border-top: 2px solid var(--line-2); }
   .ph-tabla.ph-aud td { display: block; padding: 0; border: 0; background: none; }
   .ph-tabla.ph-aud tr.ph-hoy-fila > td, .ph-tabla.ph-aud tr.ph-dia-ini > td { background: none; border-top: 0; }
-  .ph-tabla.ph-aud td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--ink-3); margin-bottom: 1px; }
+  .ph-tabla.ph-aud td[data-l]::before { content: attr(data-l); display: block; font-size: var(--fs-1); color: var(--ink-3); margin-bottom: 1px; }
   .ph-tabla.ph-aud td.pa-fecha { font-weight: 700; }
   .ph-tabla.ph-aud td.pa-obs { grid-column: 1 / -1; }
 }
@@ -7419,11 +7426,11 @@ button.au-ped-r { cursor: pointer; }
   .ph-lista td.pc-dia-1 .ph-celda > span:first-child, .ph-lista td.pc-dia-1 > span:first-child {
     font-family: var(--font-cond, inherit); font-weight: 700; font-size: var(--fs-3); color: var(--ink); }
 }
-.ph-dia-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.ph-dia-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: var(--fs-1); color: var(--ink-3); }
 .ph-dia-cab .ph-hoy { margin: 0; }
 .ph-dc { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ph-dc.pasa { color: var(--amber); font-weight: 600; }
-.ph-ag-aqui { border: 0; border-radius: var(--r-ctl); background: var(--surface-2, #ECE5D9); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; padding: 4px 8px; cursor: pointer; }
+.ph-ag-aqui { border: 0; border-radius: var(--r-ctl); background: var(--surface-2, #ECE5D9); color: var(--ink); font: inherit; font-size: var(--fs-1); font-weight: 600; padding: 4px 8px; cursor: pointer; }
 .ph-ag-aqui:hover { background: var(--line); }
 .ph-ag-aqui.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1px var(--ink); cursor: default; }
 @media (min-width: 900px) {
@@ -7465,8 +7472,8 @@ button.au-ped-r { cursor: pointer; }
    con la leyenda de las tachadas; filtro «Casos de» de «Por agendar». */
 .ph-mov-franja { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; }
 .ph-mov-franja + .ph-mov-franja { margin-top: 6px; }
-.ph-mov-fr { font-size: 12px; color: var(--ink-3); }
-.ph-mov-ley { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
+.ph-mov-fr { font-size: var(--fs-1); color: var(--ink-3); }
+.ph-mov-ley { margin: 6px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
 .ph-casos { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ph-casos-b { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-ctl);
   background: var(--surface-2); color: var(--ink); font: inherit; font-size: var(--fs-1); font-weight: 600; cursor: pointer; }
@@ -7483,7 +7490,7 @@ button.au-ped-r { cursor: pointer; }
    vacíos. */
 .ph-semv-pend-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
 .ph-semv-pend-cab h2 small { font-family: var(--font-sans); font-weight: 400; font-size: var(--fs-1); color: var(--ink-3); }
-.ph-semv-pend-ayuda { font-size: 12px; }
+.ph-semv-pend-ayuda { font-size: var(--fs-1); }
 .ph-semv-pend-l > .ph-tv.pend { height: 100%; }
 .ph-sem-h.sel { background: var(--valla-bg); box-shadow: inset 0 -3px 0 var(--ink), inset 0 0 0 2px var(--ink); }
 .ph-sem-hb { display: block; width: 100%; margin: -10px -10px -8px; padding: 10px 10px 8px; box-sizing: content-box; border: 0;
@@ -7527,19 +7534,19 @@ button.au-ped-r { cursor: pointer; }
 .ph-agd-caso { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; padding: 0; border: 0; background: none;
   text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .ph-agd-caso b { font-weight: 700; font-size: var(--fs-1); }
-.ph-agd-caso > span { font-size: 12px; color: var(--ink-3); }
+.ph-agd-caso > span { font-size: var(--fs-1); color: var(--ink-3); }
 .ph-agd-caso:hover b { text-decoration: underline; }
 .ph-agd-caso:focus-visible { outline: 3px solid var(--valla); outline-offset: 2px; }
-.ph-agd-urg { font-size: 12px; color: var(--ink-3); }
+.ph-agd-urg { font-size: var(--fs-1); color: var(--ink-3); }
 .ph-agd-urg.venc { color: var(--ink); font-weight: 600; }
 .ph-agd-acc { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .ph-agd-b { display: inline-flex; align-items: baseline; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-ctl);
   background: var(--surface-2); color: var(--ink); font: inherit; font-size: var(--fs-1); font-weight: 600; cursor: pointer; white-space: nowrap; align-items: center; }
-.ph-agd-b small { font-weight: 400; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ph-agd-b small { font-weight: 400; font-size: var(--fs-1); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .ph-agd-b:hover { background: var(--line); }
 .ph-agd-b.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .ph-agd-b:focus-visible { outline: 3px solid var(--valla); outline-offset: 1px; }
-.ph-agd-mot { font-size: 12px; max-width: 260px; text-align: right; }
+.ph-agd-mot { font-size: var(--fs-1); max-width: 260px; text-align: right; }
 .ph-agd-vacio { margin: 4px 0 0; font-size: var(--fs-1); }
 .ph-agd-mas { margin-top: 8px; }
 @media (max-width: 899px) {
@@ -7582,7 +7589,7 @@ button.au-ped-r { cursor: pointer; }
   .ph-tabla.ph-lista .ph-celda .ph-flecha { margin-left: 2px; }
   .ph-tabla.ph-lista td.pc-hora, .ph-tabla.ph-lista td.pc-ins, .ph-tabla.ph-lista td.pc-prio { font-weight: 500; }
   .ph-tabla.ph-lista .ph-dir { font-family: var(--font-sans); font-weight: 600; }
-  .ph-tabla.ph-lista .ph-dir small, .ph-tabla.ph-lista .ph-caso small { font-family: var(--font-sans); font-size: 12px; font-weight: 400; color: var(--ink-3); line-height: 16px; }
+  .ph-tabla.ph-lista .ph-dir small, .ph-tabla.ph-lista .ph-caso small { font-family: var(--font-sans); font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); line-height: 16px; }
   .ph-tabla.ph-lista .ph-caso { gap: 2px; line-height: 18px; }
   .ph-tabla.ph-lista .ph-caso b { font-weight: 600; }
   .ph-tabla.ph-lista .pc-prio b { font-weight: 600; }
@@ -7622,15 +7629,15 @@ button.au-ped-r { cursor: pointer; }
    Sin color de estado: el bloqueo no es un estado de la visita. */
 .ph-bloq-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 2px 8px; border: 0; border-radius: var(--r-ctl);
   background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, #E4E1D9 6px 12px); color: var(--ink); font: inherit;
-  font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; white-space: normal; }
+  font-size: var(--fs-1); font-weight: 600; cursor: pointer; text-align: left; white-space: normal; }
 .ph-bloq-tag.pers { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
 .ph-bloq-tag:focus-visible, .ph-bloq-b:focus-visible { outline: 3px solid var(--valla); outline-offset: 1px; }
 .ph-bloq-b { min-height: 24px; padding: 2px 8px; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--ink-3);
-  font: inherit; font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  font: inherit; font-size: var(--fs-1); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .ph-bloq-b:hover { color: var(--ink); }
 .ph-sem-bloq { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .ph-sem-c.bloq { background: repeating-linear-gradient(135deg, transparent 0 8px, rgba(21,20,15,.05) 8px 16px); }
-.ph-bloq-fila { display: block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.ph-bloq-fila { display: block; margin-top: 4px; font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
 .ph-mes-bloq { font-weight: 600; color: var(--ink); }
 .ph-mes-bloq::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px;
   background: repeating-linear-gradient(135deg, var(--ink-4) 0 2px, transparent 2px 4px); }

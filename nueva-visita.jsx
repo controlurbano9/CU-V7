@@ -413,6 +413,8 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onElegi
   const idx = Math.min(sel, Math.max(0, n - 1));
   const foto = fotos[idx] || null;
   const fotoId = foto ? foto.id : '';
+  // Primera foto sin pie (no cuenta la que se está describiendo).
+  const sinPie = fotos.findIndex(function(f) { return !f.descBusy && !String(f.descripcion || '').trim(); });
 
   // Una fila si todas caben al ancho mínimo; si no, dos.
   React.useEffect(function() {
@@ -551,6 +553,13 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onElegi
           </div>
         ) : (
           <h2 id="rfm-titulo" className="rfm-titulo">Registro fotográfico</h2>
+        )}
+        {/* Con el botón apagado por un pie que falta, llevar a esa foto
+            (auditoría F28): «Falta 1 pie» no decía cuál. */}
+        {sinPie >= 0 && sinPie !== idx && (
+          <button type="button" className="rfm-ir-pie" onClick={function() { setSel(sinPie); }}>
+            Ir a la foto sin pie
+          </button>
         )}
         <button type="button" className="btn-principal rfm-generar" onClick={onGenerar} disabled={!puedeGenerar}>
           {etiquetaGenerar}
@@ -5686,14 +5695,15 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
         await appAlert(
           'Sin conexión: la visita quedó guardada en este dispositivo (#' + r.localId + ').\n\n' +
           'Se sincronizará automáticamente cuando vuelva la señal. ' +
-          'Al recuperar conexión, vuelve a abrir la visita y toca "Guardar cambios" ' +
+          'Al recuperar conexión, vuelve a abrir la visita y toca "Guardar" ' +
           'para crear la carpeta Drive y poder generar acta y subir fotos.',
           { tono: 'exito', titulo: 'Guardado local' }
         );
-      } else {
-        await appAlert(filaEditando
-          ? 'Registro actualizado correctamente.'
-          : 'Visita guardada. Ya puedes subir fotos y generar los documentos en «Entregables».',
+      } else if (!filaEditando) {
+        // Solo el primer guardado avisa, porque explica lo que se abre. Los
+        // siguientes no: el indicador junto a «Guardar» ya dice «Guardado ·
+        // hora» (auditoría F36; antes había que cerrar un aviso cada vez).
+        await appAlert('Visita guardada. Ya puedes subir fotos y generar los documentos en «Entregables».',
           { tono: 'exito', titulo: 'Guardado' });
       }
     } catch (e) {
@@ -6700,18 +6710,26 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
               texto del botón es corto («Guardar») porque los textos largos
               no caben; el modo offline lo comunica el indicador. */}
           <div className="nv-acciones">
+            {/* Estado de guardado con textos cortos que caben sin cortarse en los
+                126 px del celular (auditoría F20); la explicación larga va en el title. */}
             <div className={
               'barra-estado-gs' +
               (guardando ? ' bgs-guardando' : errorGuardar ? ' bgs-error' : (dirty || sinIniciar) ? ' bgs-pendiente' : enColaGuardado ? ' bgs-cola' : '')
-            } aria-live="polite">
+            } aria-live="polite"
+              title={errorGuardar ? 'No se pudo guardar: reintenta con el botón Guardar'
+                : dirty ? 'Hay cambios que todavía no se han guardado'
+                : enColaGuardado ? 'Guardado en el teléfono: se envía al volver la señal'
+                : !enLinea ? 'Sin señal: guarda y se enviará al volver la señal'
+                : sinIniciar ? 'La visita todavía no está iniciada: guarda para iniciarla'
+                : undefined}>
               {guardando ? (<>
                 <span className="spinner-btn" aria-hidden="true" /> Guardando…
               </>)
-              : errorGuardar ? '✕ No se pudo guardar — reintenta con el botón'
-              : dirty ? '● Cambios sin guardar'
-              : enColaGuardado ? '⇡ Guardado en cola — se envía al recuperar conexión'
-              : !enLinea ? 'Sin conexión — guarda y se enviará al recuperar la señal'
-              : sinIniciar ? '● Sin iniciar: guarda'
+              : errorGuardar ? '✕ Error al guardar'
+              : dirty ? '● Sin guardar'
+              : enColaGuardado ? '⇡ En cola'
+              : !enLinea ? 'Sin señal'
+              : sinIniciar ? '● Sin iniciar'
               : ultimoGuardadoMs
                 ? '✓ Guardado · ' + new Date(ultimoGuardadoMs).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
                 : 'Sin cambios'}
