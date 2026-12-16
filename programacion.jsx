@@ -3037,7 +3037,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
       {!buscando && modo === 'semana' && (esAdmin || veTodasLasVisitas(rol)) && (
         <p className="ph-meta">{esAdmin
-          ? 'Para agendar, arrastra un caso de «Por agendar» a su día e inspector, o tócalo. Para reagendar, arrastra la tarjeta o tócala. Las iniciadas, las completadas y los días pasados no se mueven.'
+          ? (_prTactil() ? 'Toca para mover' : 'Arrastra o toca para mover')
           : 'Toca una inspección para moverla de día, inspector u hora. Las visitas las agenda el admin.'}</p>
       )}
       {!buscando && modo === 'semana' && (

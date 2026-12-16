@@ -652,6 +652,49 @@ function visitaSinIniciar(estado) {
   return e === 'PENDIENTE' || e === 'ASIGNADO';
 }
 
+// Una visita nueva aún no tiene fila. Sus reintentos comparten clientId.
+// Solo se conserva el estado de los envíos, nunca el contenido de la cola.
+function colaGuardadoVisita(lista, fila, clientId) {
+  var propios = (lista || []).filter(function (it) {
+    return it && it.tipo === 'guardarVisita' && it.body &&
+      ((fila && it.body.fila === fila) || (clientId && it.body.clientId === clientId));
+  });
+  return {
+    ids: propios.map(function (it) { return it.id; }),
+    fallo: propios.some(function (it) { return !!it.ultimoError; }),
+  };
+}
+
+// La conexión por sí sola no confirma el envío. El indicador local se queda
+// hasta que salga de la cola el último guardado de esta visita.
+function estadoGuardadoVisita(p) {
+  if (p.guardando) return { clase: 'bgs-guardando', texto: 'Guardando…' };
+  if (p.errorGuardar) return { clase: 'bgs-error', texto: 'No se pudo guardar. Reintenta.' };
+  if (p.cambios) return { clase: 'bgs-pendiente', texto: '● Cambios sin guardar' };
+  if (p.cola.fallo) return { clase: 'bgs-error', texto: 'Guardada en este dispositivo · Falló la sincronización. Revisa la cola.' };
+  if (p.cola.ids.length) return { clase: 'bgs-cola', texto: 'Guardada en este dispositivo · Pendiente de sincronizar' };
+  if (p.sinIniciar) return { clase: 'bgs-pendiente', texto: '● Sin iniciar: guarda' };
+  if (p.ultimoGuardadoMs) {
+    var hora = new Date(p.ultimoGuardadoMs).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+    return { clase: '', texto: '✓ Guardado · ' + hora };
+  }
+  return { clase: '', texto: 'Sin cambios' };
+}
+
+// La carpeta se intenta crear automáticamente al recuperar la señal.
+// Pedir otro guardado solo si la visita ya se envió y aún falta la carpeta.
+function avisoEntregablesVisita(p) {
+  if (p.enCola) return 'Los entregables se habilitan al sincronizar la visita.';
+  if (p.sinIniciar) return 'Guarda la visita para iniciarla y habilitar los entregables.';
+  if (!p.fila) return p.sinCarpeta
+    ? 'Vuelve a abrir la visita con conexión para crear la carpeta en Drive.'
+    : 'Vuelve a abrir la visita para acceder a los entregables.';
+  if (!p.sinCarpeta) return '';
+  return p.enLinea
+    ? 'Guarda con conexión para crear la carpeta en Drive y habilitar los entregables.'
+    : 'Se necesita conexión para crear la carpeta en Drive.';
+}
+
 // Quién ve TODAS las visitas (Inicio, semana, alertas, Buscar), no solo las
 // suyas. SUPERVISOR (col E de USUARIOS, 2026-09-25) ve como el admin pero no
 // gestiona: asignar/completar/Agenda/⚙ Admin siguen atados a rol === 'ADMIN'
@@ -2150,11 +2193,12 @@ function mesesMisVisitas(hechas, limite, hoy) {
     var k = d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') : '';
     if (idx[k] === undefined) {
       idx[k] = out.length;
+      var mes = d && _MESES_ES[d.getMonth()];
       out.push({
         clave: k, total: 0, items: [],
-        rotulo: d
-          ? 'Completadas en ' + _MESES_ES[d.getMonth()] + (d.getFullYear() !== ref.getFullYear() ? ' de ' + d.getFullYear() : '')
-          : 'Completadas sin fecha de visita',
+        rotulo: hechas.length === 1 ? '' : d
+          ? mes.charAt(0).toUpperCase() + mes.slice(1) + (d.getFullYear() !== ref.getFullYear() ? ' de ' + d.getFullYear() : '')
+          : 'Sin fecha de visita',
       });
     }
     out[idx[k]].total++;
@@ -2607,6 +2651,22 @@ function coincideBuscar(c, q) {
   if (coincideReiterado(c.f, n)) return 'reit';
   return '';
 }
+
+// En la lista solo se explica una coincidencia si el dato buscado no está
+// en la identificación habitual de la visita. Sin texto no hay motivo.
+function motivoFilaBuscar(c, q) {
+  var donde = coincideBuscar(c, q);
+  if (donde === 'orden') return { texto: 'coincide en orden de policía:', valor: c.orden };
+  if (donde === 'atiende') return { texto: 'coincide en persona que atiende:', valor: c.atiende };
+  if (donde === 'ref') return { texto: 'coincide en referencia:', valor: c.referencia };
+  if (donde === 'reit') {
+    var n = _normBuscar(q);
+    var r = c.reit.find(function (x) { return _normBuscar(x).indexOf(n) !== -1; });
+    return { texto: 'reitera', valor: r || c.reit[0] };
+  }
+  return null;
+}
+
 function esExactaBuscar(c, q) {
   var n = _normBuscar(q); if (!n) return false;
   return c.nRad === n || c.nReit.indexOf(claveRadicado(n)) !== -1;
@@ -8187,6 +8247,9 @@ function envioBorrador(b) {
 //   opts.estado → estado ya resuelto por la pantalla (Buscar: CERRADO)
 //   opts.veTodo → con el nombre corto del inspector (quien ve a todo el equipo)
 //   opts.puede  → false si no puede diligenciarla: entonces no hay acción
+//   opts.buscar → en las completadas, solo la fecha de visita y los identificadores
+//   opts.porVisitador → se filtró por responsable o por las visitas propias
+//   opts.fechaCompleta → conserva el año cuando no hay cabecera mensual
 //   opts.hoy    → fecha de referencia (pruebas)
 // Los días de asignada e iniciada son hábiles (los mismos de las alertas); el
 // texto dice «días» a secas (decisión 2026-10-02).
@@ -8269,7 +8332,13 @@ function tarjetaVisita(f, opts) {
     t.accion = 'Continuar';
   } else if (estado === 'COMPLETADO') {
     var fv = parsearFecha(f['FECHA DE VISITA'] || '');
-    if (fv) t.tiempo = fv.getDate() + ' ' + _MESES_ES[fv.getMonth()].slice(0, 3);
+    if (opts.buscar || opts.fechaCompleta) t.tiempo = formatearFecha(fv) || 'Sin fecha de visita';
+    else if (fv) t.tiempo = fv.getDate() + ' ' + _MESES_ES[fv.getMonth()].slice(0, 3);
+    if (opts.buscar) {
+      t.ubic = '';
+      t.radicada = '';
+      if (!opts.porVisitador) t.inspector = '';
+    }
     // Sin «Falta» en la completada: las de V2 tienen el acta en papel y en
     // Buscar todas salían en rojo. Los documentos se ven en la ficha.
   }
@@ -8314,6 +8383,7 @@ function pendientesMisVisitas(grupos, nombre, hoy) {
   lista.sort(function (a, b) { return (b.dias == null ? -1 : b.dias) - (a.dias == null ? -1 : a.dias); });
   return {
     siguiente: siguiente,
+    orden: lista.length > 1 ? 'Mayor demora primero' : '',
     lista: lista,
     acompanas: hacer.concat(curso).filter(function (x) { return !propia(x); }),
   };
@@ -9193,6 +9263,7 @@ var _cuUtilsExports = {
   filtrosBuscarVacios: filtrosBuscarVacios,
   normEstadosBuscar: normEstadosBuscar,
   coincideBuscar: coincideBuscar,
+  motivoFilaBuscar: motivoFilaBuscar,
   esExactaBuscar: esExactaBuscar,
   registrarBarriosBuscar: registrarBarriosBuscar,
   pasaBuscar: pasaBuscar,
@@ -9252,6 +9323,9 @@ var _cuUtilsExports = {
   oficioDesdeBuscar: oficioDesdeBuscar,
   puedeDiligenciar: puedeDiligenciar,
   visitaSinIniciar: visitaSinIniciar,
+  colaGuardadoVisita: colaGuardadoVisita,
+  estadoGuardadoVisita: estadoGuardadoVisita,
+  avisoEntregablesVisita: avisoEntregablesVisita,
   veTodasLasVisitas: veTodasLasVisitas,
   esRadicador: esRadicador,
   registraRadicados: registraRadicados,

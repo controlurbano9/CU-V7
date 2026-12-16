@@ -63,6 +63,7 @@ function EstadoAnillo({ estado }) {
 //   tiempo      reemplaza el texto de tiempo (Alertas: el motivo); urgente
 //               lo pinta en rojo
 //   sinTiempo   la Semana: el día ya es el tiempo
+//   expediente se muestra junto al radicado en las completadas de Buscar
 //   ident, ubic nodos que reemplazan radicado y ubicación (Buscar resalta lo
 //               buscado)
 //   radicada    con la fecha de radicado (solo Buscar)
@@ -74,7 +75,7 @@ function EstadoAnillo({ estado }) {
 //               (la Semana de Inicio la señala sin repetirla)
 // ═══════════════════════════════════════════════════════════════
 function TarjetaVisita({ f, densidad, opts, accion, onAccion, onAbrir, tiempo, urgente, sinTiempo,
-  ident, ubic, radicada, aviso, inspector, n, extra, pie, sel, arrastre, marca, mapa }) {
+  expediente, ident, ubic, radicada, aviso, inspector, n, extra, pie, sel, arrastre, marca, mapa }) {
   const t = tarjetaVisita(f, Object.assign({ puede: puedeDiligenciar(f) }, opts));
   // Inspección al lugar: cita fija con las partes (en la Semana, solo la hora).
   const dil = inspeccionVisitaTexto(f, { sinDia: !!sinTiempo });
@@ -97,7 +98,7 @@ function TarjetaVisita({ f, densidad, opts, accion, onAccion, onAbrir, tiempo, u
     : null);
   const ubicNodo = ubic || (t.ubic ? <span>{t.ubic}</span> : null);
   const inspNodo = inspector || (t.inspector ? <span>{t.inspector}</span> : null);
-  const meta = [renglon && <span key="e" className="tv-est">{estadoNodo}</span>, identNodo, ubicNodo,
+  const meta = [renglon && <span key="e" className="tv-est">{estadoNodo}</span>, expediente, identNodo, ubicNodo,
     // En la pendiente el tiempo ya dice desde cuándo está radicada.
     radicada && t.radicada && t.estado !== 'PENDIENTE' && <span key="r">radicada {t.radicada}</span>, inspNodo].filter(Boolean);
 

@@ -1374,12 +1374,6 @@ body.is-offline .titulo-fijo { top: calc(var(--header-h) + 40px); }
 .nv-header .estado-resumen { gap: 4px 14px; }
 .nv-header .resumen-chip { font-size: var(--fs-1); color: var(--ink-2); }
 .resumen-titulo { font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
-/* Un renglón: el panel no pasa de dos. El texto completo vive en el aviso
-   de la zona de entregables (.ent-aviso). */
-.nv-header .estado-aviso {
-  padding: 4px 10px; align-self: flex-start; max-width: 100%;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
 /* Volver: sin texto, así que el icono tiene que leerse solo — flecha SVG
    de trazo 2 en un cuadrado táctil de 44 px (antes «←» a 14 px, que con
    la letra anterior se veía como un guion). */
@@ -1396,7 +1390,7 @@ body.is-offline .titulo-fijo { top: calc(var(--header-h) + 40px); }
 }
 .nv-acciones .barra-estado-gs {
   margin-bottom: 0; min-height: 0; font-size: var(--fs-1);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.25; text-wrap: balance;
 }
 /* Separación de la tira única; desde 1440 va en la columna derecha y
    se anula para quedar a ras de «Identificación del caso». */
@@ -1406,9 +1400,6 @@ body.is-offline .titulo-fijo { top: calc(var(--header-h) + 40px); }
    los pendientes ya están en la zona de entregables. */
 @media (max-width: 767px) {
   .nv-header .estado-resumen { display: none; }
-  /* A 390 el aviso de «sin guardar» envolvía a 4 renglones (~130 px de
-     cabecera fija); lo mismo lo dice la zona de entregables. */
-  .nv-header .estado-aviso { display: none; }
   /* Medido en 360 (qa-header-static): sin wrap la fila [←][panel][acciones]
      deja al panel ~174 px y la dirección colapsa a 0 px. Con wrap + basis
      100 % el badge y el radicado ocupan la primera línea y la dirección
@@ -1587,11 +1578,6 @@ body.is-offline .titulo-fijo { top: calc(var(--header-h) + 40px); }
 .resumen-chip.rc-ok   .rc-dot { background: var(--green); }
 .resumen-chip.rc-pend .rc-dot { background: var(--amber); }
 .resumen-chip.rc-cola .rc-dot { background: var(--amber); box-shadow: 0 0 0 2px var(--amber-bg); }
-.estado-aviso {
-  font-size: var(--fs-1); color: var(--amber); background: var(--amber-bg);
-  border: 1px dashed var(--amber); border-radius: var(--r-sm);
-  padding: 8px 10px;
-}
 
 /* Zona de entregables: un renglón por pieza */
 .ent-fila {
@@ -4791,6 +4777,9 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .tv-e-completado.sel, .tv-e-completado:focus-within { opacity: 1; }
 /* En Buscar se consultan: se leen igual que las demás (decisión del usuario). */
 .buscar-pantalla .tv-e-completado { opacity: 1; }
+/* Cada identificador puede bajar entero. Solo los valores muy largos se parten. */
+.buscar-pantalla .tv-e-completado .tv-meta { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.buscar-pantalla .tv-e-completado .exp-tag { max-width: 100%; white-space: normal; }
 @media (hover: hover) { .tv-e-completado:hover { opacity: 1; } }
 /* Un solo botón lleno por pantalla (2026-10-28, decisión del usuario): la
    acción de cada tarjeta va en tinte; el lleno queda para la placa de la

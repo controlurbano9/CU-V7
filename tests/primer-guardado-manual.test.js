@@ -19,7 +19,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { visitaSinIniciar } = require('../utils.js');
+const { visitaSinIniciar, estadoGuardadoVisita } = require('../utils.js');
 
 test('visitaSinIniciar: PENDIENTE y ASIGNADO no están iniciadas', () => {
   assert.equal(visitaSinIniciar('PENDIENTE'), true);
@@ -79,9 +79,9 @@ test('entregables: sin iniciar no se ofrecen, aunque la fila ya exista en BD', (
 });
 
 test('la cabecera no dice «Guardado» de una visita sin iniciar', () => {
-  const i = src.indexOf(": sinIniciar ? '● Sin iniciar: guarda'");
-  assert.ok(i >= 0, 'falta el texto de «sin iniciar»');
-  assert.ok(i < src.indexOf("'✓ Guardado · '"), 'el texto de «Guardado» se evalúa antes');
+  const indicador = estadoGuardadoVisita({ sinIniciar: true, ultimoGuardadoMs: 123, cola: { ids: [] } });
+  assert.equal(indicador.texto, '● Sin iniciar: guarda');
+  assert.match(src, /estadoGuardadoVisita\(\{[^}]*sinIniciar/);
 });
 
 test('solo guardar() promueve a INICIADO: ningún otro envío manda el estado a mano', () => {

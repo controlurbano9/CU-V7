@@ -106,6 +106,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   const escalon = useEscalera(cargando);
   const fila = (x, tipo) => (
     <FilaMV key={x.f._idx} x={x} tipo={tipo} conPanel={conPanel} elegida={sel === x.f}
+      fechaCompleta={tipo === 'hecha' && nHechas === 1}
       verPrioridad={verPrioridad} onElegir={elegir} onContinuar={onContinuar} />
   );
 
@@ -167,10 +168,8 @@ function MisVisitasScreen({ usuario, onContinuar }) {
                 <SiguienteVisitaMV s={pend.siguiente} conPanel={conPanel} elegida={sel === pend.siguiente.x.f}
                   onElegir={elegir} onContinuar={onContinuar} />
               </>)}
-              {pend.lista.length > 0 && (<>
-                <div className="mv-grupo">{pend.lista.length > 1 ? 'Lo más atrasado primero' : 'Pendientes'}</div>
-                {pend.lista.map(x => fila(x, x.tipo))}
-              </>)}
+              {pend.orden && <div className="mv-grupo"><span>{pend.orden}</span></div>}
+              {pend.lista.map(x => fila(x, x.tipo))}
               {pend.acompanas.length > 0 && (<>
                 <div className="mv-grupo">Acompañas a otros<span>{pend.acompanas.length}</span></div>
                 {pend.acompanas.map(x => fila(x, 'acompana'))}
@@ -179,7 +178,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
 
             {vista === 'hechas' && meses.map(g => (
               <React.Fragment key={g.clave || 'sin-fecha'}>
-                <div className="mv-grupo">{g.rotulo}<span>{g.total}</span></div>
+                {g.rotulo && <div className="mv-grupo">{g.rotulo}<span>{g.total}</span></div>}
                 {g.items.map(x => fila(x, 'hecha'))}
               </React.Fragment>
             ))}
@@ -242,7 +241,7 @@ function SiguienteVisitaMV({ s, conPanel, elegida, onElegir, onContinuar }) {
 // «Inspector: X» si la diligencia otro y, para admin y supervisor, la prioridad
 // alta. `tipo` 'acompana' = la diligencia otro: sin acción (ni para el admin).
 // ═══════════════════════════════════════════════════════════════
-function FilaMV({ x, tipo, conPanel, elegida, verPrioridad, onElegir, onContinuar }) {
+function FilaMV({ x, tipo, conPanel, elegida, fechaCompleta, verPrioridad, onElegir, onContinuar }) {
   const f = x.f;
   const ajena = tipo === 'acompana';
   const alta = tipo === 'hacer' && verPrioridad && /CR[IÍ]TICO|ALTO/i.test(String(f['PRIORIDAD'] || ''));
@@ -259,6 +258,7 @@ function FilaMV({ x, tipo, conPanel, elegida, verPrioridad, onElegir, onContinua
   </>) : null;
   return (
     <TarjetaVisita f={f} densidad={conPanel || ajena ? 'renglon' : 'tarjeta'}
+      opts={{ fechaCompleta }}
       sel={conPanel ? elegida : undefined}
       onAbrir={conPanel ? () => onElegir(f) : undefined}
       accion={ajena ? null : undefined}

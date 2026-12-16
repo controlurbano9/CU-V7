@@ -1211,6 +1211,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                 {divisor === 'COMPLETADO' && <div className="bq-div">Completadas <span>la más reciente primero</span></div>}
                 {divisor === 'CERRADO' && <div className="bq-div">Cerradas sin visita <span>la radicada más reciente primero</span></div>}
                 <FilaBQ key={c.clave} c={c} q={S.q} exacta={esExacta}
+                  porVisitador={S.visitador.length > 0 || S.mias}
                   sel={sel && sel.clave === c.clave} conPanel={conPanel}
                   esAdmin={esAdmin} yo={S.yo} veTodo={veTodo} soloLectura={radicador}
                   onElegir={elegir} onContinuar={onContinuar} onVerDatos={verDatos}
@@ -1285,11 +1286,11 @@ function VistaNuevaBQ({ onGuardar, onCancelar }) {
 //                 usuario 2026-10-13: salía dos veces)
 //   aviso         prioridad de la pendiente, «Lista para cerrar» y en qué
 //                 campo no evidente calzó lo buscado
-// El inspector sale siempre: la lista es de todos.
+// En las completadas el responsable solo aparece al filtrar por visitador.
 // ═══════════════════════════════════════════════════════════════
-function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, soloLectura, onElegir, onContinuar, onVerDatos, onAsignarFila }) {
+function FilaBQ({ c, q, exacta, porVisitador, sel, conPanel, esAdmin, yo, veTodo, soloLectura, onElegir, onContinuar, onVerDatos, onAsignarFila }) {
   const f = c.f;
-  const m = q ? coincideBuscar(c, q) : '';
+  const completada = c.estado === 'COMPLETADO';
 
   let accion;   // undefined = la de la tarjeta (Iniciar/Continuar si puede)
   if (c.estado === 'PENDIENTE') {
@@ -1301,12 +1302,14 @@ function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, soloLectura,
   // Filas de V2 sin número: lo que traen en RADICADO («OPERATIVO», «QUEJA
   // VERBAL»…) en minúscula y sin la etiqueta «V2», que no le dice nada al
   // inspector (revisión de arquitectura 2026-10-27, punto 4).
+  const expediente = completada && c.exp
+    ? <span className="tv-rad exp-tag">Exp. <MarcarBQ texto={c.exp} q={q} /></span> : null;
   const ident = c.tipo === 'V2'
     ? <span className="bq-v2" title="Caso sin número de radicado (migrado de la versión anterior)"><MarcarBQ texto={_etiquetaV2BQ(c.rad)} q={q} /></span>
-    // Con expediente se ve «Exp. N» y el radicado pasa al title (2026-10-19).
-    : (c.exp
+    // En las completadas ambos números quedan a la vista, también sin ratón.
+    : (c.exp && !completada
       ? <span className="tv-rad exp-tag" title={'Radicado ' + c.rad}>Exp. {c.exp}</span>
-      : <span className="tv-rad"><MarcarBQ texto={c.rad} q={q} /></span>);
+      : <span className="tv-rad">{completada && 'Rad. '}<MarcarBQ texto={c.rad} q={q} /></span>);
   const lugar = c.rural
     ? <>Vda. <MarcarBQ texto={c.vereda} q={q} /></>
     : c.barrio
@@ -1324,12 +1327,12 @@ function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, soloLectura,
   return (
     <React.Fragment>
       {exacta && <div className="bq-exacta">Coincidencia exacta</div>}
-      <TarjetaVisita f={f} densidad="renglon" opts={{ estado: c.estado, veTodo: true }}
+      <TarjetaVisita f={f} densidad="renglon" opts={{ estado: c.estado, veTodo: true, buscar: true, porVisitador }}
         sel={conPanel ? sel : undefined} accion={accion} onAccion={onContinuar}
         onAbrir={conPanel ? () => onElegir(c) : () => onVerDatos(c)}
         tiempo={c.estado === 'CERRADO' ? c.motivoCierre : undefined}
-        ident={ident} ubic={ubic} radicada
-        aviso={<AvisoFilaBQ c={c} q={q} veTodo={veTodo} donde={m} />} />
+        expediente={expediente} ident={ident} ubic={completada ? null : ubic} radicada
+        aviso={<AvisoFilaBQ c={c} q={q} veTodo={veTodo} />} />
     </React.Fragment>
   );
 }
@@ -1337,7 +1340,7 @@ function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, soloLectura,
 // Lo que solo dice Buscar debajo de la tarjeta: la prioridad de la pendiente
 // (admin y supervisor), «Lista para cerrar» y en qué campo no evidente calzó
 // el texto (orden, persona que atiende, reiterado).
-function AvisoFilaBQ({ c, q, veTodo, donde }) {
+function AvisoFilaBQ({ c, q, veTodo }) {
   const partes = [];
   // «Sin análisis» no se dice: la prioridad sale solo si existe.
   if (c.estado === 'PENDIENTE' && veTodo && c.prio && c.prio !== 'Sin análisis') {
@@ -1349,13 +1352,8 @@ function AvisoFilaBQ({ c, q, veTodo, donde }) {
       </b>);
   }
   if (c.estado === 'INICIADO' && c.lista) partes.push(<b key="l" className="bq-lista-cerrar"><Icon.Check size={13} /> Lista para cerrar</b>);
-  if (donde === 'orden') partes.push(<span key="o">coincide en orden de policía: <MarcarBQ texto={c.orden} q={q} /></span>);
-  if (donde === 'atiende') partes.push(<span key="a">coincide en persona que atiende: <MarcarBQ texto={c.atiende} q={q} /></span>);
-  if (donde === 'ref') partes.push(<span key="f">coincide en referencia: <MarcarBQ texto={c.referencia} q={q} /></span>);
-  if (donde === 'reit') {
-    const r = c.reit.find(x => _normBQ(x).indexOf(_normBQ(q)) !== -1) || c.reit[0];
-    partes.push(<span key="r">reitera <MarcarBQ texto={r} q={q} /></span>);
-  }
+  const motivo = motivoFilaBuscar(c, q);
+  if (motivo) partes.push(<span key="m">{motivo.texto} <MarcarBQ texto={motivo.valor} q={q} /></span>);
   if (!partes.length) return null;
   return (
     <div className="tv-meta">

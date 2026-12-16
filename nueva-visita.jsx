@@ -3182,8 +3182,8 @@ function _pendientesPanel(p) {
 }
 
 // Panel superior, dos renglones como máximo: (1) estado + identidad + lugar,
-// (2) qué falta, solo con la visita INICIADA (o el aviso de visita sin
-// guardar o sin iniciar). Antes el radicado iba a 12 px gris —lo menos
+// (2) qué falta, solo con la visita INICIADA. El guardado se indica junto
+// al botón. Antes el radicado iba a 12 px gris —lo menos
 // legible de la cabecera siendo lo más importante— y la fecha colgaba de la
 // dirección sin decir de qué era.
 function PanelEstadoVisita(p) {
@@ -3219,16 +3219,6 @@ function PanelEstadoVisita(p) {
           </div>
         )}
       </div>
-      {!p.filaEditando && (
-        <div className="estado-aviso">
-          Sin guardar: al guardar se crea la carpeta en Drive y se habilitan los entregables.
-        </div>
-      )}
-      {p.filaEditando && visitaSinIniciar(p.estadoVisita) && (
-        <div className="estado-aviso">
-          Sin iniciar: al guardar pasa a INICIADO y se habilitan los entregables.
-        </div>
-      )}
       {p.filaEditando && iniciada && (
         <div className="estado-resumen" aria-label="Entregables pendientes">
           {pendientes.length === 0
@@ -3648,11 +3638,12 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   // Estados que alimentan el panel superior y la barra fija inferior.
   // Todos DEBEN declararse antes del early return de fase=modal (React #310).
   // dirty: hay cambios sin guardar (comparación contra _lastSavedRef).
-  // enColaGuardado: el guardado de ESTA visita está en la cola offline.
+  // colaGuardado: solo los envíos de esta visita, incluidos los fallidos.
   // fotosInfo: resumen de evidencia fotográfica para el panel de estado.
   const [dirty, setDirty]               = React.useState(false);
   const [errorGuardar, setErrorGuardar] = React.useState('');
-  const [enColaGuardado, setEnColaGuardado] = React.useState(false);
+  const [colaGuardado, setColaGuardado] = React.useState({ ids: [], fallo: false });
+  const enColaGuardado = colaGuardado.ids.length > 0;
   const [fotosInfo, setFotosInfo]       = React.useState({ subidas: 0, enCola: 0 });
   // Puntos ámbar de sección: ocultos mientras se diligencia (si no, diez
   // secciones marcadas al abrir = decorado que se aprende a ignorar).
@@ -3863,24 +3854,21 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     return function() { ro.disconnect(); };
   }, [fase]);
 
-  // (6) ¿El guardado de ESTA visita está en la cola offline? La barra fija
-  // lo anuncia como estado propio (⇡ en cola), no solo como "sin conexión".
+  // (6) Al reemplazar un guardado puede haber varias lecturas en curso.
+  // Solo la última de este formulario puede actualizar el indicador.
   React.useEffect(function() {
     if (fase !== 'formulario') return;
+    let lectura = 0;
     function _actualizar() {
       if (typeof offlineListar !== 'function') return;
+      const actual = ++lectura;
       offlineListar().then(function(lista) {
-        const mios = (lista || []).some(function(it) {
-          if (!it || it.tipo !== 'guardarVisita' || !it.body) return false;
-          return (filaEditando && it.body.fila === filaEditando) ||
-                 (it.body.clientId && it.body.clientId === clientId);
-        });
-        setEnColaGuardado(mios);
-      }).catch(function() { /* sin IDB: la barra cae al estado sin conexión */ });
+        if (actual === lectura) setColaGuardado(colaGuardadoVisita(lista, filaEditando, clientId));
+      }).catch(function() { /* conservar el último estado conocido */ });
     }
     _actualizar();
     const _off = (typeof offlineOnChange === 'function') ? offlineOnChange(_actualizar) : null;
-    return function() { if (typeof _off === 'function') _off(); };
+    return function() { lectura++; if (typeof _off === 'function') _off(); };
   }, [fase, filaEditando, clientId]);
 
   // (7) El informe F-GGO-43 se genera en informe/index.html (pestaña o
@@ -3960,13 +3948,15 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       if (evt.tipo !== 'guardarVisita') return;
       const r = evt.resultado;
       if (!r || !r.ultimaModConocida) return;
-      // La cola es global: ignorar la sincronización de otra visita.
-      if (r.fila && filaEditando && r.fila !== filaEditando) return;
+      // Sin fila, solo el identificador local distingue esta visita de otra.
+      const propio = filaEditando && r.fila
+        ? r.fila === filaEditando : colaGuardado.ids.includes(evt.id);
+      if (!propio) return;
       setD(function(prev) { return Object.assign({}, prev, { ultimaModConocida: r.ultimaModConocida }); });
-      setEnColaGuardado(false);
+      // offlineOnChange retira el aviso cuando ya no quedan envíos propios.
       setUltimoGuardadoMs(Date.now());
     });
-  }, [filaEditando]);
+  }, [filaEditando, colaGuardado]);
 
   // (10) Casos de otro radicado en la misma dirección o con la misma orden
   // (decisión del usuario 2026-09-30: solo avisa, no bloquea). Solo en la 1ª
@@ -5688,17 +5678,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
         } catch (eDrive) {
           // No bloquear el guardado por error en Drive.
           console.warn('crearCarpeta:', eDrive);
-          // QW16: mismo tipo de alerta explícita que ya existe para el camino
-          // offline (r.encolado más abajo) — antes este caso fallaba en
-          // silencio y el inspector solo lo notaba al intentar generar el
-          // acta sin carpeta.
-          await appAlert(
-            'La visita se guardó, pero no se pudo crear la carpeta de Drive ' +
-            '(' + (eDrive && eDrive.message ? eDrive.message : 'error de conexión') + ').\n\n' +
-            'Vuelve a abrir la visita y toca "Guardar cambios" para reintentar la ' +
-            'creación de la carpeta antes de generar acta o subir fotos.',
-            { tono: 'aviso', titulo: 'Carpeta Drive no creada' }
-          );
+          // Entregables indica qué hacer si sigue faltando tras el guardado.
         }
       }
 
@@ -5729,26 +5709,9 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       _lastSavedRef.current = JSON.stringify({ d: _snapshotLimpia(dPersistido), b: barrioOtro });
       setUltimoGuardadoMs(Date.now());
       setDirty(false);
-      if (r && r.encolado) setEnColaGuardado(true);
-
       if (r && r.encolado) {
-        // Visita guardada en cola offline. Acta/RF/informe NO se pueden
-        // generar hasta que sincronice (necesitan fila real + Drive).
-        // La carpeta Drive tampoco se creó: cuando vuelva la señal, el
-        // inspector debe reabrir la visita y tocar "Actualizar" para que
-        // se cree la carpeta (la lógica actual de guardar lo hace solo).
-        await appAlert(
-          'Sin conexión: la visita quedó guardada en este dispositivo (#' + r.localId + ').\n\n' +
-          'Se sincronizará automáticamente cuando vuelva la señal. ' +
-          'Al recuperar conexión, vuelve a abrir la visita y toca "Guardar cambios" ' +
-          'para crear la carpeta Drive y poder generar acta y subir fotos.',
-          { tono: 'exito', titulo: 'Guardado local' }
-        );
-      } else {
-        await appAlert(filaEditando
-          ? 'Registro actualizado correctamente.'
-          : 'Visita guardada. Ya puedes subir fotos y generar los documentos en «Entregables».',
-          { tono: 'exito', titulo: 'Guardado' });
+        // Mostrar el guardado local sin esperar la lectura de IndexedDB.
+        setColaGuardado({ ids: [r.localId], fallo: false });
       }
     } catch (e) {
       setErrorGuardar(e && e.message ? e.message : 'error desconocido');
@@ -6675,19 +6638,21 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   // guardar"), así que aquí basta con cerrar la puerta.
   const sinPersistir = dirty || !!errorGuardar;
   const generacionBloqueada = docOcupado || sinCarpetaVisita || sinPersistir;
+  const sinIniciar = visitaSinIniciar(estadoVisita);
+  const indicador = estadoGuardadoVisita({
+    guardando, errorGuardar, cambios: dirty, cola: colaGuardado, sinIniciar, ultimoGuardadoMs,
+  });
+  const avisoEntregables = avisoEntregablesVisita({
+    enCola: enColaGuardado, sinIniciar, fila: filaEditando, sinCarpeta: sinCarpetaVisita, enLinea,
+  });
   // Por qué «Generar» está apagado, dicho junto a los botones (revisión
   // 2026-10-28: se deshabilitaba sin explicar). Mientras se genera algo no
   // hace falta: el spinner ya lo dice.
   const motivoBloqueo = docOcupado ? ''
-    : sinCarpetaVisita ? 'Para generar documentos hace falta la carpeta en Drive: guarda con conexión.'
+    : sinCarpetaVisita ? avisoEntregables
     : errorGuardar ? 'No se pudo guardar: guarda otra vez antes de generar.'
     : dirty ? 'Hay cambios sin guardar: guarda antes de generar.'
     : '';
-  // Visita sin iniciar (PENDIENTE/ASIGNADO): hasta el primer «Guardar» manual
-  // no hay entregables. No basta con `dirty`: un borrador local restaurado, o
-  // una fila que ya trae datos de BD, abren con `dirty` en falso sin que nadie
-  // haya iniciado la visita.
-  const sinIniciar = visitaSinIniciar(estadoVisita);
   // Callback para que SeccionFotos reporte su conteo al panel de estado. Su
   // lista ya incluye las de Drive y las de esta sesión, así que el número
   // llega completo (sin max()).
@@ -6754,25 +6719,13 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
               texto del botón es corto («Guardar») porque los textos largos
               no caben; el modo offline lo comunica el indicador. */}
           <div className="nv-acciones">
-            <div className={
-              'barra-estado-gs' +
-              (guardando ? ' bgs-guardando' : errorGuardar ? ' bgs-error' : (dirty || sinIniciar) ? ' bgs-pendiente' : enColaGuardado ? ' bgs-cola' : '')
-            } aria-live="polite">
-              {guardando ? (<>
-                <span className="spinner-btn" aria-hidden="true" /> Guardando…
-              </>)
-              : errorGuardar ? '✕ No se pudo guardar — reintenta con el botón'
-              : dirty ? '● Cambios sin guardar'
-              : enColaGuardado ? '⇡ Guardado en cola — se envía al recuperar conexión'
-              : !enLinea ? 'Sin conexión — guarda y se enviará al recuperar la señal'
-              : sinIniciar ? '● Sin iniciar: guarda'
-              : ultimoGuardadoMs
-                ? '✓ Guardado · ' + new Date(ultimoGuardadoMs).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
-                : 'Sin cambios'}
+            <div className={'barra-estado-gs ' + indicador.clase} aria-live="polite">
+              {guardando && <span className="spinner-btn" aria-hidden="true" />}
+              {indicador.texto}
             </div>
             <button onClick={guardar} disabled={guardando} aria-busy={guardando} className="btn-principal"
               style={{ margin: 0, padding: '10px 12px', fontSize: 15 }}>
-              {guardando ? 'Guardando…' : 'Guardar'}
+              Guardar
             </button>
           </div>
         </div>
@@ -7635,11 +7588,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
             visita ya asignada (fila en BD, estado ASIGNADO): el guardado que
             la inicia es siempre manual. */}
         {!filaEditando || sinIniciar ? (
-          <div className="ent-aviso">
-            Guarda la visita para iniciarla y crear su carpeta en Drive. Después
-            podrás subir fotos, escanear la orden de policía y generar el acta y
-            el informe.
-          </div>
+          <div className="ent-aviso">{avisoEntregables}</div>
         ) : (<>
           {motivoBloqueo && <div id="nv-motivo-generar" className="ent-motivo" role="status">{motivoBloqueo}</div>}
           {/* Carpeta en Drive — único acceso (antes aparecía dos veces: al
