@@ -180,7 +180,8 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   const sinEst = useMemoTB(() => filtrarTablero(filas, S, 'est', hoy), [filas, S, hoy]);
   const sinPer = useMemoTB(() => filtrarTablero(filas, S, 'per', hoy), [filas, S, hoy]);
 
-  const kpis = useMemoTB(() => kpisTablero(sinEst, hoy), [sinEst, hoy]);
+  // Los indicadores cuentan sobre la misma vista que la cabecera (F09).
+  const kpis = useMemoTB(() => kpisTablero(base, hoy), [base, hoy]);
   const recorrido = useMemoTB(() => recorridoTablero(base), [base]);
   const equipo = useMemoTB(() => equipoTablero(sinIns, inspectores), [sinIns, inspectores]);
   const hallazgos = useMemoTB(() => hallazgosTablero(base), [base]);
@@ -274,20 +275,22 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   const tarjetasKpi = [
     { id: 'vivos', t: 'Casos vivos', v: _n0TB(kpis.vivos),
       c: <><b>{_n0TB(kpis.sinAsignar)}</b> sin asignar · {_n0TB(kpis.vivos - kpis.sinAsignar)} con inspector</>,
-      filas: sinEst.filter(_vivoTB) },
+      filas: base.filter(_vivoTB) },
     { id: 'mas30', t: 'Más de 30 días sin visita', v: _n0TB(kpis.mas30),
-      c: <>Mediana de espera: <b>{_numTB(kpis.medEspera)} días</b></>,
-      filas: sinEst.filter(f => _vivoTB(f) && f.edad != null && f.edad > 30),
+      // Solo pendientes y asignadas: las iniciadas ya tuvieron visita (F02).
+      c: <>Mediana de espera: <b>{_numTB(kpis.medEspera)} días</b>
+        {kpis.iniciadas30 > 0 && <> · aparte, {_n0TB(kpis.iniciadas30)} {kpis.iniciadas30 === 1 ? 'iniciada' : 'iniciadas'} sin completar</>}</>,
+      filas: base.filter(f => _vivoTB(f) && f.est !== 'I' && f.edad != null && f.edad > 30),
       alerta: kpis.mas30 > 0 },
     { id: 'medvis', t: 'Radicado → visita (mediana)', v: _numTB(kpis.medVisita), sm: 'días',
-      c: <>{sparkTB(kpis.serieMedVisita)}<span>12 meses · n={_n0TB(sinEst.filter(f => f.aVisita != null).length)}</span></>,
-      filas: sinEst.filter(f => f.aVisita != null) },
+      c: <>{sparkTB(kpis.serieMedVisita)}<span>12 meses · n={_n0TB(base.filter(f => f.aVisita != null).length)}</span></>,
+      filas: base.filter(f => f.aVisita != null) },
     { id: 'mes', t: 'Visitadas en ' + TB_MES_L[mesAct], v: _n0TB(kpis.visitadasMes),
       c: <>{TB_MES_L[mesAnt]} a esta fecha: <b>{_n0TB(kpis.visitadasMesAntAFecha)}</b> · mes completo {_n0TB(kpis.visitadasMesAnt)}</>,
-      filas: sinEst.filter(f => f.est === 'C' && f.fv && f.fv.getMonth() === mesAct && f.fv.getFullYear() === hoy.getFullYear()) },
+      filas: base.filter(f => f.est === 'C' && f.fv && f.fv.getMonth() === mesAct && f.fv.getFullYear() === hoy.getFullYear()) },
     { id: 'vig', t: 'Órdenes de suspensión sin oficio de vigilancia', v: _n0TB(kpis.ordenesSinVigilancia),
       c: 'Radicados desde 2025, visita iniciada o completada',
-      filas: sinEst.filter(f => f.susp === 'SI' && f.orden && !(f.ent & 16) && (f.est === 'I' || f.est === 'C') && f.fr && f.fr >= new Date(2025, 0, 1)),
+      filas: base.filter(f => f.susp === 'SI' && f.orden && !(f.ent & 16) && (f.est === 'I' || f.est === 'C') && f.fr && f.fr >= new Date(2025, 0, 1)),
       aviso: kpis.ordenesSinVigilancia > 0 },
   ];
 
@@ -924,7 +927,11 @@ function EquipoTB({ equipo, S, parchar, abrirLista, nombreIns, pendientesSinInsp
   const maxV = Math.max(1, ...equipo.map(r => r.visitadas));
   return (
     <section className="tb-tarj">
-      <div className="tb-h"><h2 className="tb-h2">Equipo</h2><span className="tb-nota">Carga actual y lo que falta · clic en el nombre para filtrar</span></div>
+      {/* Equipo compara a todos aunque haya un inspector elegido, y lo dice
+          (F09): sin esto parecía contar solo la vista de la cabecera. */}
+      <div className="tb-h"><h2 className="tb-h2">Equipo</h2><span className="tb-nota">{S.ins
+        ? 'Equipo completo · comparación entre inspectores · clic en el nombre para quitar el filtro'
+        : 'Carga actual y lo que falta · clic en el nombre para filtrar'}</span></div>
       <table className="tb-eq">
         <thead><tr>
           <th>Inspector</th><th className="num">En curso</th><th>Visitadas</th>

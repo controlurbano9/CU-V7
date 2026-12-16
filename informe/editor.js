@@ -1782,9 +1782,13 @@ function _pintarEstado() {
     // <1200 no hay panel: el bloqueo va en su propia línea, con «Ver dónde»;
     // sin bloqueo, los avisos de redacción (D, 2026-10-16).
     (cond.tipo === 'problema'
+      // La primera causa real, la misma que encabeza la caja del escritorio
+      // (auditoría de diseño, F07: aquí decía «hay una frase por corregir»
+      // aunque lo que faltara fueran las observaciones).
       ? '<span class="ed-barra-bloqueo">No se puede generar el Word: ' +
-        (_bloqueos.length === 1 ? 'hay una frase por corregir.' : 'hay ' + _bloqueos.length + ' cosas por corregir.') +
-        (_bloqueos[0] && _bloqueos[0].loc ? ' <button type="button" class="ed-bloqueo-ir" data-ed-ir-problema="0">Ver dónde</button>' : '') +
+        _esc((_bloqueos[0] && _bloqueos[0].texto) || cond.motivo || '') +
+        (_bloqueos.length > 1 ? ' (y ' + (_bloqueos.length - 1) + (_bloqueos.length === 2 ? ' más)' : ' más)') : '') +
+        _botonIrBloqueo(_bloqueos[0], 0) +
         (txtAvisos ? ' · ' + txtAvisos : '') +
         '</span>'
       : (nAvisos
@@ -1808,7 +1812,7 @@ function _pintarNotaGenerar(cond, huboRevision) {
     cls = 'ed-nota ed-bloqueo';
     html = '<b>No se puede generar el Word</b><ul>' + _bloqueos.map(function (b, i) {
       return '<li>' + _esc(b.texto) +
-        (b.loc ? ' <button type="button" class="ed-bloqueo-ir" data-ed-ir-problema="' + i + '">Ver dónde</button>' : '') +
+        _botonIrBloqueo(b, i) +
         '</li>';
     }).join('') + '</ul>';
   }
@@ -1938,11 +1942,27 @@ function _pintarBloqueos(problemas) {
   });
 }
 
+// Botón que lleva a lo que bloquea: «Ver dónde» si la frase está en el
+// documento; «Ir a Observaciones» si lo que falta son las observaciones (no
+// hay frase que señalar, F07). Sin destino, nada.
+function _esFaltaObservaciones(b) { return !!b && !b.loc && /observaciones/i.test(b.texto || ''); }
+function _botonIrBloqueo(b, i) {
+  if (!b) return '';
+  if (b.loc) return ' <button type="button" class="ed-bloqueo-ir" data-ed-ir-problema="' + i + '">Ver dónde</button>';
+  if (_esFaltaObservaciones(b)) return ' <button type="button" class="ed-bloqueo-ir" data-ed-ir-problema="' + i + '">Ir a Observaciones</button>';
+  return '';
+}
+
 // «Ver dónde»: lleva al bloque y deja la frase seleccionada para corregirla.
 // Sirve para bloqueos y avisos (misma lógica, distinta lista).
 function _irAProblema(i, lista) {
   var b = (lista || _bloqueos)[i];
   var loc = b && _ubicarEnDocumento(b.texto);
+  if ((!loc || !loc.el) && !lista && _esFaltaObservaciones(b)) {
+    var obs = _el('ed-obs');
+    if (obs) { obs.scrollIntoView({ behavior: 'smooth', block: 'center' }); obs.focus({ preventScroll: true }); }
+    return;
+  }
   if (!loc || !loc.el) return;
   loc.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   if (loc.inicio != null && loc.el.isContentEditable) {

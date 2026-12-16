@@ -152,6 +152,19 @@ test('kpisTablero — cada indicador define su propio universo, sin filtro de es
   assert.equal(k.visitadasMes, 0, 'la visita fue en agosto, no en octubre');
 });
 
+test('kpisTablero — «más de 30 días sin visita» no cuenta las iniciadas (F02)', () => {
+  // Iniciada radicada hace 45 días: ya tuvo visita, va como «iniciada sin completar».
+  const k = kpisTablero([
+    prepararFilaTablero(fila({ _idx: 1 }), IDX, HOY),
+    prepararFilaTablero(fila({ _idx: 2, 'RADICADO': '20261000002', 'ESTADO VISITA': 'ASIGNADO' }), IDX, HOY),
+    prepararFilaTablero(fila({ _idx: 3, 'RADICADO': '20261000003', 'ESTADO VISITA': 'INICIADO',
+      'FECHA DE VISITA': '02/10/2026' }), IDX, HOY),
+  ], HOY);
+  assert.equal(k.mas30, 2, 'la pendiente y la asignada');
+  assert.equal(k.iniciadas30, 1);
+  assert.equal(k.vivos, 3);
+});
+
 test('kpisTablero — «visitadas» usa FECHA DE VISITA y compara el mes anterior a esta fecha', () => {
   const filas = [
     // fv este mes

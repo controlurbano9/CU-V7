@@ -3078,13 +3078,20 @@ function filtrarTablero(filas, S, sin, hoy) {
   });
 }
 
-// Indicadores de la cabecera. Cada uno define su propio universo: quien llama
-// pasa la base SIN filtro de estado (igual que la maqueta, `filtrar('est')`).
+// Indicadores de la cabecera. Cada uno define su propio universo dentro de lo
+// que recibe. Desde 2026-12-16 quien llama pasa la base CON todos los filtros,
+// la misma de «N de M casos en la vista» (auditoría de diseño, F09: antes
+// ignoraban el filtro de estado y no correspondían a la cabecera).
 function kpisTablero(filas, hoy) {
   var base = filas || [];
   var vivos = base.filter(function (f) { return _tbVivo(f.est); });
   var sinAsignar = vivos.filter(function (f) { return f.est === 'P'; }).length;
-  var viejos = vivos.filter(function (f) { return f.edad != null && f.edad > 30; });
+  // «Más de 30 días sin visita» cuenta solo lo que no tiene visita: pendientes
+  // y asignadas. Una iniciada ya se visitó y va aparte, como «iniciadas sin
+  // completar» con más de 30 días (auditoría de diseño, F02: el indicador
+  // decía «sin visita» y contaba también las iniciadas).
+  var viejos = vivos.filter(function (f) { return f.est !== 'I' && f.edad != null && f.edad > 30; });
+  var iniciadasViejas = vivos.filter(function (f) { return f.est === 'I' && f.edad != null && f.edad > 30; });
   var comp = base.filter(function (f) { return f.aVisita != null; });
   var ref = _tbRef(hoy);
   // Serie de 12 meses: mediana radicado → visita por mes de FECHA DE VISITA.
@@ -3110,6 +3117,7 @@ function kpisTablero(filas, hoy) {
     vivos: vivos.length,
     sinAsignar: sinAsignar,
     mas30: viejos.length,
+    iniciadas30: iniciadasViejas.length,
     medEspera: _tbMediana(viejos.map(function (f) { return f.edad; })),
     medVisita: _tbMediana(comp.map(function (f) { return f.aVisita; })),
     serieMedVisita: serieMedVisita,
