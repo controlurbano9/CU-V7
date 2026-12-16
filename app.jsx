@@ -186,21 +186,31 @@ function AvisoAbriendo({ onCancelar }) {
   return <AvisoEspera escalon={escalon} que="la última versión de la visita" onCancelar={onCancelar} />;
 }
 
-// Componente flotante discreto que muestra progreso de precarga
-function MapPrecacheIndicator({ progreso, total, completado, etiqueta, etiquetaDone, posicion }) {
-  if (!progreso && !completado) return null;
-  var pct = total ? Math.round(progreso / total * 100) : 0;
-  var top = (posicion && posicion.top != null) ? posicion.top : 8;
-  var right = (posicion && posicion.right != null) ? posicion.right : 16;
-  // Arriba, bajo la cabecera, y sin atrapar toques (revisión 2026-10-28): abajo
-  // tapaba la acción de la 3.ª tarjeta en el celular y el «Iniciar» de Atención.
-  // «Progreso con cuenta» de la propuesta de esperas (2026-11-04): placa con
-  // filete, barra en tinta y el porcentaje en palabras; sin emoji ni sombra.
+// Descarga del mapa y del POT + catastro para usar sin señal. Va en el mismo
+// lugar fijo que «Actualizar» (pie de la barra lateral; cabecera en el
+// celular), no flotando: tapaba los filtros de Mis visitas y parte de Inicio
+// (auditoría F26, decisión del usuario 2026-12-16). Con las dos descargas a la
+// vez muestra primero la del POT y catastro. Al terminar dice «listo» unos
+// segundos (App lo limpia).
+function DescargaSinSenal({ mapa, datos, corto }) {
+  const activa = (x) => x && x !== 'done';
+  const d = activa(datos) ? { x: datos, que: 'POT y catastro' }
+    : activa(mapa) ? { x: mapa, que: 'el mapa' } : null;
+  const listo = !d && (datos === 'done' || mapa === 'done');
+  if (!d && !listo) return null;
+  const pct = d && d.x.total ? Math.round(d.x.progreso / d.x.total * 100) : 0;
+  if (corto) {
+    return (
+      <span className={'desc-sin-senal corto' + (listo ? ' listo' : '')} role="status"
+        title={listo ? 'Listo para usar sin señal' : 'Descargando ' + d.que + ' para usar sin señal'}>
+        {listo ? 'Listo sin señal' : 'Sin señal ' + pct + ' %'}
+      </span>
+    );
+  }
   return (
-    <div className={'aviso-progreso' + (completado ? ' listo' : '')} role="status"
-      style={{ top: 'calc(var(--header-h, 0px) + ' + top + 'px)', right: right }}>
-      <b>{completado ? (etiquetaDone || 'Mapa listo para usar sin señal') : (etiqueta || 'Descargando el mapa para usar sin señal')}</b>
-      {!completado && (
+    <div className={'desc-sin-senal' + (listo ? ' listo' : '')} role="status">
+      <b>{listo ? 'Listo para usar sin señal' : 'Descargando ' + d.que + ' para usar sin señal'}</b>
+      {!listo && (
         <div className="aviso-progreso-fila">
           <div className="aviso-progreso-pista"><span style={{ width: pct + '%' }} /></div>
           <span>{pct} %</span>
@@ -868,6 +878,7 @@ function AppV6() {
           <div className="header-top cab-movil">
             <img src="logo.jpg" alt="Alcaldía de Bello" className="cab-logo" />
             <b className="cab-titulo">Control Urbano</b>
+            {!isDesktop && <DescargaSinSenal mapa={mapPrecache} datos={dataPrecache} corto />}
             {!enFormulario && !isDesktop && <ActualizarDatos ancho={false} soloIcono />}
             <button type="button" className="cab-perfil" aria-haspopup="menu" aria-expanded={menuPerfil}
               aria-label={'Menú de ' + titleCaseNombre(usuario.usuario)} title={titleCaseNombre(usuario.usuario)}
@@ -947,6 +958,7 @@ function AppV6() {
                 k="admin" label="Administración" Icono={Icon.Admin} />
             </>}
             <div className="sidebar-pie">
+              <DescargaSinSenal mapa={mapPrecache} datos={dataPrecache} />
               {!enFormulario && <ActualizarDatos ancho />}
               <div className="sidebar-usuario">
                 <b>{titleCaseNombre(usuario.usuario)}</b>
@@ -1045,19 +1057,7 @@ function AppV6() {
       <InformeModalHost />
       <VisitaDetailModalHost onContinuar={radicador ? null : irContinuar}
         onNuevaVisita={radicador ? null : irNuevaVisitaRadicado} />
-      {/* Indicador flotante de precarga de mapa (discreto, esquina inferior) */}
-      {mapPrecache && <MapPrecacheIndicator
-        progreso={mapPrecache === 'done' ? 0 : mapPrecache.progreso}
-        total={mapPrecache === 'done' ? 0 : mapPrecache.total}
-        completado={mapPrecache === 'done'} />}
-      {/* Indicador de precarga de capas POT + catastro (un poco más arriba para no solapar) */}
-      {dataPrecache && <MapPrecacheIndicator
-        progreso={dataPrecache === 'done' ? 0 : dataPrecache.progreso}
-        total={dataPrecache === 'done' ? 0 : dataPrecache.total}
-        completado={dataPrecache === 'done'}
-        etiqueta="Descargando POT y catastro para usar sin señal"
-        etiquetaDone="POT y catastro listos para usar sin señal"
-        posicion={{ top: 60, right: 16 }} />}
+      {/* La descarga para usar sin señal ya no flota: va con «Actualizar» (DescargaSinSenal). */}
     </div>
   );
 }

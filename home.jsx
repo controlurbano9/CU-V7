@@ -74,7 +74,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // Cada visita abierta cae en una sola ficha: PENDIENTE (sin inspector) es
   // «por realizar»; ASIGNADO e INICIADO son «por completar».
   const stats = useMemoH(() => {
-    const r = { porRealizar: 0, asignadas: 0, iniciadas: 0, mesActual: 0, mesAnterior: 0 };
+    const r = { porRealizar: 0, asignadas: 0, iniciadas: 0, mesActual: 0, mesAnterior: 0, casosPendientes: 0, casosAbiertos: 0 };
+    // Filas de los indicadores que abren Buscar: se cuentan por caso al final.
+    const pend = [], abiertas = [];
     if (!datos.length) return r;
     const hoy = new Date();
     const mesAnt = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
@@ -97,11 +99,11 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         if (!asignadaVisibleHoy(f)) return;
       }
       if (e === 'PENDIENTE') {
-        r.porRealizar++;
+        r.porRealizar++; pend.push(f);
       } else if (e === 'ASIGNADO') {
-        r.asignadas++;
+        r.asignadas++; abiertas.push(f);
       } else if (e === 'INICIADO') {
-        r.iniciadas++;
+        r.iniciadas++; abiertas.push(f);
       } else if (e === 'COMPLETADO') {
         // Por FECHA DE VISITA (el día que el inspector salió), no por FECHA
         // DEVOLUCION: una visita de fin de mes devuelta en el siguiente
@@ -112,6 +114,8 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         else if (dVis.getMonth() === mesAnt.getMonth() && dVis.getFullYear() === mesAnt.getFullYear()) r.mesAnterior++;
       }
     });
+    r.casosPendientes = contarCasos(pend);
+    r.casosAbiertos = contarCasos(abiertas);
     return r;
   }, [datos, veTodo, miNombre]);
 
@@ -161,7 +165,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const num = n => (cargando || (error && !datos.length) ? '—' : n);
   // Primera carga sin copia local: desde los 3 s se dice qué se espera.
   const escalon = useEscalera(cargando);
-  const porCompletar = stats.asignadas + stats.iniciadas;
+  // Quien ve todo va a Buscar, que lista casos: se cuentan casos (F11). El
+  // inspector va a Mis visitas, que lista visitas: se cuentan visitas.
+  const porCompletar = veTodo ? stats.casosAbiertos : stats.asignadas + stats.iniciadas;
 
   return (
     <div className="pantalla activa pad-bottom home-pantalla">
@@ -180,7 +186,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         {veTodo && (
           <button type="button" className="ind ind-realizar" title="Visitas sin inspector asignado. Abre Buscar"
             onClick={() => _irBuscarConEstados(['PENDIENTE'], onNavegar)}>
-            <span className="ind-num">{num(stats.porRealizar)}</span><span className="ind-rot">Pendientes</span>
+            <span className="ind-num">{num(stats.casosPendientes)}</span><span className="ind-rot">Pendientes</span>
             <span className="ind-flecha" aria-hidden="true">→</span>
           </button>
         )}

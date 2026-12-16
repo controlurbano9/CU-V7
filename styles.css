@@ -4695,8 +4695,19 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
   text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px;
 }
 .nv-falta-ir + .nv-falta-ir::before { content: '· '; color: var(--ink-4); text-decoration: none; display: inline-block; margin-right: 4px; }
-/* En el celular un solo renglón que se desplaza: la cabecera fija no puede crecer. */
+/* Celular (auditoría F21): en vez de la tira que se desplazaba de lado, un
+   renglón «Faltan N · primera sección» que despliega la lista completa. */
+.nv-falta-cel { display: none; }
 @media (max-width: 899px) {
+  .nv-falta { display: none; }
+  .nv-falta-cel { display: block; margin-top: var(--s-2); font-size: var(--fs-1); color: var(--ink-3); }
+  .nv-falta-cel summary { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; cursor: pointer; list-style: none; }
+  .nv-falta-cel summary::-webkit-details-marker { display: none; }
+  .nv-falta-cel summary::after { content: ''; width: 7px; height: 7px; margin-left: 6px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: rotate(45deg) translateY(-2px); }
+  .nv-falta-cel[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+  .nv-falta-cel summary b { color: var(--ink); font-weight: 600; }
+  .nv-falta-lista { display: flex; flex-direction: column; padding: 2px 0 6px; }
+  .nv-falta-lista .nv-falta-ir + .nv-falta-ir::before { content: none; }
   .nv-falta { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
   /* inline-block y no inline-flex: en un flex el subrayado del nombre pasaba
      también al número y al «·». */
@@ -4753,6 +4764,8 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .cab-movil { min-height: 48px; }
 .cab-titulo { color: var(--surface); }
 .cab-movil .btn-actualizar { color: var(--surface); }
+.cab-movil .desc-sin-senal.corto { color: rgba(255,255,255,.78); }
+.cab-movil .desc-sin-senal.corto.listo { color: var(--green-bg); }
 /* Sobre la barra negra el rojo de error no llega a 4,5:1: el fallo va en el tinte. */
 .cab-movil .btn-actualizar.btn-actualizar-fallo { color: var(--red-bg); }
 .cab-movil .btn-actualizar-fallo::after { background: var(--red-bg); }
@@ -5919,6 +5932,12 @@ body.abriendo-visita .mv-sig:not(.abriendo) { opacity: .5; pointer-events: none;
 }
 .aviso-progreso b { font-weight: 600; color: var(--ink); }
 .aviso-progreso.listo b { color: var(--green-ink); }
+/* La descarga sin señal en su lugar fijo (auditoría F26): pie de la barra
+   lateral en escritorio; en la cabecera del celular, un texto corto. */
+.desc-sin-senal { display: grid; gap: 6px; padding: 8px 0; font-size: var(--fs-1); color: var(--ink-3); }
+.desc-sin-senal b { font-weight: 600; color: var(--ink); }
+.desc-sin-senal.listo b, .desc-sin-senal.corto.listo { color: var(--green-ink); }
+.desc-sin-senal.corto { display: inline-block; padding: 0; flex-shrink: 0; white-space: nowrap; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .aviso-progreso-fila { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .aviso-progreso-pista { flex: 1; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
 .aviso-progreso-pista span { display: block; height: 100%; background: var(--ink); border-radius: 2px; transition: width .3s; }
@@ -6812,9 +6831,12 @@ button.au-ped-r { cursor: pointer; }
 .ph-mes-d.ini { border-left: 0; }
 .ph-mes-d:hover { background: #FAF9F6; }
 .ph-mes-d.fuera { background: var(--carril); color: var(--ink-4); }
-.ph-mes-d.hoy { box-shadow: inset 0 0 0 2px var(--ink); }
-/* El día abierto: fondo de selección y borde de tinta; su franja va justo debajo. */
-.ph-mes-d.sel, .ph-mes-d.sel:hover { background: var(--valla-bg); box-shadow: inset 0 0 0 2px var(--ink); }
+/* Hoy y el día abierto no se confunden (auditoría F18, decisión del usuario
+   2026-12-16): hoy lleva el amarillo; el día abierto, contorno de tinta sin
+   amarillo; hoy abierto, las dos cosas. Su franja va justo debajo. */
+.ph-mes-d.hoy { background: var(--valla-bg); }
+.ph-mes-d.sel, .ph-mes-d.sel:hover { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.ph-mes-d.hoy.sel, .ph-mes-d.hoy.sel:hover { background: var(--valla-bg); }
 .ph-mes-d:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 
 /* Franja del día, debajo del calendario del Mes (2026-12-03): todo lo del día sin ir a la Semana */
@@ -7492,7 +7514,9 @@ button.au-ped-r { cursor: pointer; }
 .ph-semv-pend-cab h2 small { font-family: var(--font-sans); font-weight: 400; font-size: var(--fs-1); color: var(--ink-3); }
 .ph-semv-pend-ayuda { font-size: var(--fs-1); }
 .ph-semv-pend-l > .ph-tv.pend { height: 100%; }
-.ph-sem-h.sel { background: var(--valla-bg); box-shadow: inset 0 -3px 0 var(--ink), inset 0 0 0 2px var(--ink); }
+/* F18: el día que se planea, contorno de tinta sin el amarillo de hoy. */
+.ph-sem-h.sel { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.ph-sem-h.hoy.sel { background: var(--valla-bg); box-shadow: inset 0 -3px 0 var(--ink), inset 0 0 0 2px var(--ink); }
 .ph-sem-hb { display: block; width: 100%; margin: -10px -10px -8px; padding: 10px 10px 8px; box-sizing: content-box; border: 0;
   background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .ph-sem-hb:hover { background: var(--carril); }

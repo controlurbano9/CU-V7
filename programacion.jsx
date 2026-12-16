@@ -121,10 +121,20 @@ function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
 const _PR_MODO_KEY = { visitas: 'cu_prog_modo_visitas', audiencias: 'cu_prog_modo_audiencias' };
 const _PR_DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
 
+// En el celular la Agenda de visitas entra en la Lista (auditoría F17,
+// decisión del usuario 2026-12-16): la Semana necesita 720 px. Lo elegido en
+// el celular se recuerda aparte para no arrastrarlo al escritorio.
+function _prAngosto() {
+  try { return window.matchMedia('(max-width: 899px)').matches; } catch (e) { return false; }
+}
+function _prClaveModo(hoja) {
+  return _PR_MODO_KEY[hoja] + (hoja === 'visitas' && _prAngosto() ? '_cel' : '');
+}
+
 function _prLeerModo(hoja) {
-  const def = hoja === 'visitas' ? 'semana' : 'tabla';
+  const def = hoja === 'visitas' && !_prAngosto() ? 'semana' : 'tabla';
   try {
-    const m = sessionStorage.getItem(_PR_MODO_KEY[hoja]);
+    const m = sessionStorage.getItem(_prClaveModo(hoja));
     if (m === 'mes' || m === 'tabla') return m;
     if (m === 'semana' && hoja === 'visitas') return m;
     return def;
@@ -1245,7 +1255,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
   function setModo(m) {
     setModoSt(m);
-    try { sessionStorage.setItem(_PR_MODO_KEY.visitas, m); } catch (e) { /* sin sessionStorage */ }
+    try { sessionStorage.setItem(_prClaveModo('visitas'), m); } catch (e) { /* sin sessionStorage */ }
   }
 
   async function cargar() {

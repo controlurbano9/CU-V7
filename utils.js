@@ -465,6 +465,20 @@ function _claveCaso(f) {
   return esRadicadoDeCaso(k) ? k : '#fila' + (f && f._idx);
 }
 
+// Cuántos casos hay en unas filas: dos visitas del mismo radicado cuentan
+// una vez; una fila de V2 sin número cuenta sola. Los indicadores de Inicio
+// cuentan así porque abren Buscar, que lista casos (auditoría F11,
+// decisión del usuario 2026-12-16: decía 7 y abría 5).
+function contarCasos(filas) {
+  var vistas = {};
+  var n = 0;
+  (filas || []).forEach(function (f) {
+    var k = _claveCaso(f);
+    if (!vistas[k]) { vistas[k] = true; n++; }
+  });
+  return n;
+}
+
 // Agrupa por caso: de cada radicado que coincidió trae TODAS sus visitas (la
 // coincidencia pudo ser por la orden de la 1ª y el caso ya va en la 3ª), de
 // la más reciente a la más vieja. Casos más nuevos primero (fila más baja).
@@ -9149,6 +9163,7 @@ var _cuUtilsExports = {
   inspectoresAsignables: inspectoresAsignables,
   idArchivoDrive: idArchivoDrive,
   entregablesFaltantes: entregablesFaltantes,
+  contarCasos: contarCasos,
   faltantesEntregables: faltantesEntregables,
   agruparMisVisitas: agruparMisVisitas,
   mesesMisVisitas: mesesMisVisitas,

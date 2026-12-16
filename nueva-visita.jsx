@@ -6748,21 +6748,44 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
             reglas). Por SECCIÓN con su número, no campo por campo (decisión
             del usuario: con 20 campos la barra era una lista que nadie lee);
             los campos van en el title y la sección los muestra. */}
-        {filaEditando != null && evaluacion.faltan.length > 0 && (
-          <div className="nv-falta" role="navigation" aria-label="Secciones con campos que faltan">
-            <b>Campos por llenar:</b>
-            {evaluacion.faltan.reduce((acc, fa) => {
-              const g = acc.find(x => x.seccion === fa.seccion);
-              if (g) g.campos.push(fa.nombre); else acc.push({ seccion: fa.seccion, campos: [fa.nombre] });
-              return acc;
-            }, []).map(g => (
-              <button key={g.seccion} type="button" className="nv-falta-ir"
-                title={g.campos.join(' · ')} onClick={() => _irASeccion(g.seccion)}>
-                {_SECCION_CORTA[g.seccion] || g.seccion} <span className="nv-falta-n">{g.campos.length}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {filaEditando != null && evaluacion.faltan.length > 0 && (function() {
+          const grupos = evaluacion.faltan.reduce((acc, fa) => {
+            const g = acc.find(x => x.seccion === fa.seccion);
+            if (g) g.campos.push(fa.nombre); else acc.push({ seccion: fa.seccion, campos: [fa.nombre] });
+            return acc;
+          }, []);
+          const n = evaluacion.faltan.length;
+          const boton = (g, cerrar) => (
+            <button key={g.seccion} type="button" className="nv-falta-ir"
+              title={g.campos.join(' · ')}
+              onClick={e => {
+                if (cerrar) { const det = e.currentTarget.closest('details'); if (det) det.open = false; }
+                _irASeccion(g.seccion);
+              }}>
+              {_SECCION_CORTA[g.seccion] || g.seccion} <span className="nv-falta-n">{g.campos.length}</span>
+            </button>
+          );
+          return (<>
+            <div className="nv-falta" role="navigation" aria-label="Secciones con campos que faltan">
+              <b>Campos por llenar:</b>
+              {grupos.map(g => boton(g, false))}
+            </div>
+            {/* Celular (auditoría F21, decisión del usuario 2026-12-16): la
+                tira de arriba se desplazaba de lado y escondía lo que no
+                cabía. Aquí un renglón «Faltan N · primera sección» que al
+                tocarlo despliega la lista completa. */}
+            <details className="nv-falta-cel">
+              <summary>
+                <b>{n === 1 ? 'Falta 1 campo' : 'Faltan ' + n + ' campos'}</b>
+                {' · ' + (_SECCION_CORTA[grupos[0].seccion] || grupos[0].seccion)}
+                {grupos.length > 1 && <span className="nv-falta-mas">{' y ' + (grupos.length - 1) + (grupos.length === 2 ? ' sección más' : ' secciones más')}</span>}
+              </summary>
+              <nav className="nv-falta-lista" aria-label="Secciones con campos que faltan">
+                {grupos.map(g => boton(g, true))}
+              </nav>
+            </details>
+          </>);
+        })()}
       </div>
 
       {pidiendoCitaNV && (

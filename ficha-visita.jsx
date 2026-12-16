@@ -22,8 +22,9 @@
 //   · El mapa siempre en el mismo sitio del árbol de React (cada instancia
 //     nueva es una carga facturable): el reordenamiento en angosto es CSS.
 //   · Botón lleno: el del inspector («Iniciar / Continuar visita»). Con la
-//     gestión del administrador presente, lo lleno es la gestión y
-//     «Continuar» pasa a tinte (decisión del usuario 2026-12-04).
+//     gestión del administrador presente, «Continuar» pasa a tinte solo
+//     cuando «Completar» va lleno, con la visita lista para cerrar (2026-12-16,
+//     corrige la del 2026-12-04: lleno lo que se puede hacer ahora).
 // Solo lectura: no edita nada.
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStateFV, useEffect: useEffectFV, useRef: useRefFV } = React;
@@ -299,11 +300,15 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
     (usuario.rol === 'ADMIN' || !veTodasLasVisitas(usuario.rol)) &&
     !citaVisitaTexto(f) && !!(rad || normOrdenAudiencias(ordenCita));
 
-  // Acción principal (una sola). Lleno salvo que la gestión del admin esté.
+  // Acción principal (una sola). Va llena salvo que la gestión del admin ya
+  // tenga su «Completar» lleno, que pasa solo con la visita lista para cerrar
+  // (auditoría F27, decisión del usuario 2026-12-16: lleno lo que se puede
+  // hacer ahora; antes, con la gestión presente, «Continuar» iba siempre en tinte).
   const puedeAbrir = viva && !!onContinuar && puedeDiligenciar(f);
   const diligenciaOtro = !puedeAbrir && viva && quienes.length > 0 && !esMia;
+  const completarLleno = conGestion && est === 'INICIADO' && entregablesFaltantes(f).length === 0;
   const principal = puedeAbrir
-    ? <button type="button" className={'fv-btn' + (conGestion ? '' : ' lleno')}
+    ? <button type="button" className={'fv-btn' + (completarLleno ? '' : ' lleno')}
         onClick={() => onContinuar(f._idx, f)} disabled={abriendo} aria-busy={abriendo || undefined}>
         {abriendo ? <><span className="spinner-btn" aria-hidden="true" /> Abriendo…</>
           : (est === 'INICIADO' ? 'Continuar visita' : 'Iniciar visita')}
