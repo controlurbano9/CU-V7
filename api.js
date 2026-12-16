@@ -159,7 +159,7 @@ function _conCredencialesSesion(obj) {
 // El resto (generar actas, asignar, completar...) sigue con un solo intento.
 const _PAUSAS_REINTENTO_MS = [1500, 4000]; // 3 intentos en total
 const _ACCIONES_SOLO_LECTURA = {
-  leerHoja: true, listarInspectoresActivos: true, login: true,
+  leerHoja: true, listarInspectoresActivos: true, login: true, misPermisos: true,
   listarUsuariosAdmin: true, leerConfigAgenda: true, leerLogAuditoria: true,
   obtenerIdFotos: true, geocode: true, obtenerPdfsSolicitud: true,
   linksPdfReiterados: true, leerPendientesAdmin: true, leerReportesEvidencias: true,
@@ -766,6 +766,7 @@ async function login(nombre, pin) {
       usuario: d.usuario,
       cargo:   d.cargo || 'Inspector',
       rol:     (d.rol || 'INSPECTOR').toUpperCase(),
+      ...sessionPermissions(d),
       hash:    pinHash,  // se conserva para reusar en llamadas admin
       // PIN temporal (lo generó el admin): hay que elegir el propio antes de entrar.
       debeCambiarPin: !!d.debeCambiarPin,
@@ -946,7 +947,7 @@ async function generarReporteEvidencias(mes, visitas) {
 }
 
 // ── ADMIN: reglas de agenda (hoja CONFIG_AGENDA) ────────────────
-// Solo el backend con rol ADMIN responde; el resto recibe "Acceso restringido".
+// Leer requiere verTodo. Guardar y bloquear días requieren reglasAgenda.
 // Reglas de la agenda (meta por inspector e inspectores que reciben visitas).
 // Cambian solo desde ⚙ Reglas, así que la última copia se sirve al instante y
 // se confirma por detrás (como listarInspectoresActivos): Agenda ya no espera
@@ -1014,19 +1015,24 @@ async function quitarBloqueoAgenda(id) {
 }
 
 // ── Procesos (2026-12-15): base de procesos, audiencias y consecutivo ──
-// Contrato: procesos_hojas.js (PROYECTO CODE). Solo admin y supervisores;
-// pedirNumeroSuelto, cualquier sesión. Las escrituras viajan con requestId
+// Contrato: procesos_hojas.js (PROYECTO CODE). Ver y gestionar son permisos distintos.
+// Las escrituras viajan con requestId
 // (gasPost): un reintento devuelve el mismo número, no reparte otro.
 async function listarProcesos(opts) {
+  if (!puede('procesosVer')) throw new Error('Sin permiso: Ver procesos.');
   const p = { accion: 'listarProcesos' };
   if (opts && opts.firma) p.firma = opts.firma;
   return gasPost(p);
 }
+function sendProcessChange(action, data) {
+  if (!puede('procesosGestionar')) throw new Error('Sin permiso: Gestionar procesos.');
+  return gasPost(Object.assign({ accion: action }, data));
+}
 async function abrirProceso(datos) {
-  return gasPost(Object.assign({ accion: 'abrirProceso' }, datos));
+  return sendProcessChange('abrirProceso', datos);
 }
 async function guardarActuaciones(datos) {
-  return gasPost(Object.assign({ accion: 'guardarActuaciones' }, datos));
+  return sendProcessChange('guardarActuaciones', datos);
 }
 // El visitador pide desde la visita el N° de orden de la suspensión en campo (2026-12-16). Solo con
 // señal: no se encola (el número hay que escribirlo en la orden en papel en ese momento).
@@ -1034,10 +1040,10 @@ async function pedirOrdenVisita(datos) {
   return gasPost(Object.assign({ accion: 'pedirOrdenVisita' }, datos));
 }
 async function pedirNumeroSuelto(datos) {
-  return gasPost(Object.assign({ accion: 'pedirNumeroSuelto' }, datos));
+  return sendProcessChange('pedirNumeroSuelto', datos);
 }
 async function moverCarpeta(datos) {
-  return gasPost(Object.assign({ accion: 'moverCarpeta' }, datos));
+  return sendProcessChange('moverCarpeta', datos);
 }
 
 // ── Audiencias (TASK 3a): agenda de cupos, novedades y lista del Excel ──
@@ -2167,12 +2173,54 @@ async function leerLogAuditoria(limite) {
 // encolado sin señal quedaba sin credenciales → atascado). Decisión del
 // usuario: es el SHA-256 de un PIN de 4 dígitos, sessionStorage no lo
 // protegía de verdad y dejaba al inspector afuera en campo.
+// Una lista vacía también es una respuesta válida. Si el servidor todavía no
+// envía la lista, puede() usará el respaldo del rol.
+function sessionPermissions(data) {
+  return {
+    permisos: Array.isArray(data.permisos) ? data.permisos : undefined,
+    recibeVisitas: !!data.recibeVisitas,
+    inspeccionesLugar: !!data.inspeccionesLugar
+  };
+}
+
+// La primera descarga de visitas tiene prioridad. Una respuesta tardía no
+// debe cambiar la cuenta que entró después ni ampliar la duración de la sesión.
+function watchPermissions() {
+  const initial = SESSION.leer();
+  if (!initial) return;
+  let generation = 0;
+  let active = true;
+  async function refresh() {
+    if (!active || navigator.onLine === false) return;
+    const request = ++generation;
+    try {
+      const data = await gasPost({ accion: 'misPermisos' });
+      if (!active || request !== generation || !Array.isArray(data.permisos)) return;
+      const current = SESSION.leer();
+      if (!current || current.usuario !== initial.usuario || current.hash !== initial.hash) return;
+      const role = (data.rol || current.rol).toUpperCase();
+      const next = sessionPermissions(data);
+      if (current.rol === role && JSON.stringify(sessionPermissions(current)) === JSON.stringify(next)) return;
+      localStorage.setItem('cu_permissions', JSON.stringify(next));
+      localStorage.setItem('cu_rol', role);
+      window.dispatchEvent(new CustomEvent('cu-permisos-actualizados'));
+    } catch (e) { /* Sin red o servidor anterior: conservar la última sesión válida. */ }
+  }
+  esperarPrimeraCargaVisitas().then(refresh);
+  window.addEventListener('online', refresh);
+  return function () {
+    active = false;
+    window.removeEventListener('online', refresh);
+  };
+}
+
 const SESSION = {
   guardar(s) {
     const expira = Date.now() + 4 * 60 * 60 * 1000;
     localStorage.setItem('cu_usuario', s.usuario);
     localStorage.setItem('cu_cargo', s.cargo);
     localStorage.setItem('cu_rol', s.rol);
+    localStorage.setItem('cu_permissions', JSON.stringify(sessionPermissions(s)));
     localStorage.setItem('cu_sesion_expira', expira.toString());
     if (s.hash) localStorage.setItem('cu_hash', s.hash);
   },
@@ -2190,7 +2238,11 @@ const SESSION = {
     // Sin hash el backend rechaza todo: mejor pedir el PIN que dejar
     // entrar a una app que no puede hacer nada.
     if (!hash) return null;
+    let permissions;
+    try { permissions = JSON.parse(localStorage.getItem('cu_permissions')); }
+    catch (e) { /* Sesión anterior o datos locales dañados. */ }
     return {
+      ...sessionPermissions(permissions || {}),
       usuario: localStorage.getItem('cu_usuario'),
       cargo:   localStorage.getItem('cu_cargo'),
       rol:     localStorage.getItem('cu_rol'),
@@ -2198,7 +2250,7 @@ const SESSION = {
     };
   },
   borrar() {
-    ['cu_usuario', 'cu_cargo', 'cu_rol', 'cu_sesion_expira', 'cu_hash'].forEach(k => localStorage.removeItem(k));
+    ['cu_usuario', 'cu_cargo', 'cu_rol', 'cu_permissions', 'cu_sesion_expira', 'cu_hash'].forEach(k => localStorage.removeItem(k));
     sessionStorage.removeItem('cu_hash');
     // Higiene: el caché de datos del usuario actual no debe vivir a la sesión.
     invalidarCache();
@@ -2578,6 +2630,6 @@ Object.assign(window, {
   buscarCatastroGPS, poligonosCatastroGPS, formatearCOP,
   fichasCatastroTerreno, buscarCatastroPorDireccion, buscarCatastroPorDato,
   puntoMapaCatastro,
-  SESSION_V6: SESSION,
+  SESSION_V6: SESSION, watchPermissions,
   invalidarCache,
 });

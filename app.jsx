@@ -419,12 +419,26 @@ function AppV6() {
   // revisión de arquitectura). Arranca oculta; la copia local responde al instante.
   const [conMisVisitas, setConMisVisitas] = useStateApp(false);
   useEffectApp(() => {
+    if (!usuario || debeCambiarPin) return;
+    const update = () => {
+      setUsuario(SESSION_V6.leer());
+      setMenuMas(false);
+      setPidiendoCita(false);
+    };
+    window.addEventListener('cu-permisos-actualizados', update);
+    const stop = watchPermissions();
+    return () => {
+      if (stop) stop();
+      window.removeEventListener('cu-permisos-actualizados', update);
+    };
+  }, [usuario?.usuario, usuario?.hash, debeCambiarPin]);
+  useEffectApp(() => {
     const f = () => setDebeCambiarPin(true);
     window.addEventListener('cu-debe-cambiar-pin', f);
     return () => window.removeEventListener('cu-debe-cambiar-pin', f);
   }, []);
   useEffectApp(() => {
-    if (!usuario || !veTodasLasVisitas(usuario.rol)) return;
+    if (!usuario || !veTodasLasVisitas(usuario)) return;
     let vivo = true;
     const revisar = () => leerVisitas()
       .then(r => { if (vivo) setConMisVisitas(tieneVisitasPropias((r && r.datos) || [], usuario.usuario)); })
@@ -442,7 +456,7 @@ function AppV6() {
   // Citaciones al abrirse; el inspector ya no la tiene, así que va al arranque
   // (se repite sin daño: el backend no aparta dos veces).
   useEffectApp(() => {
-    if (!usuario || veTodasLasVisitas(usuario.rol) || esRadicador(usuario.rol) || !navigator.onLine) return;
+    if (!usuario || veTodasLasVisitas(usuario) || !puede('pedirCita', usuario) || !navigator.onLine) return;
     apartarCuposAudiencias().catch(() => {});
   }, [usuario]);
 
@@ -710,21 +724,15 @@ function AppV6() {
     </>;
   }
 
-  const esAdmin = usuario.rol === 'ADMIN';
+  const access = screenAccess(usuario);
   const isDesktop = winW >= 900;
-  // Inicio (tablero, semana global, alertas) es de admin y supervisores; el
-  // inspector arranca en Mis visitas y no tiene esa pestaña (E3, 2026-10-05).
-  const veTodas = veTodasLasVisitas(usuario.rol);
-  // Radicador (2026-12-03): una sola pantalla, Buscar, en solo lectura más
-  // «Registrar radicado». Sin formulario, citas, Inicio ni Norma.
-  const radicador = esRadicador(usuario.rol);
-  // Supervisor (auditoría F05, decisión del usuario 2026-12-16): no diligencia
-  // visitas, así que no tiene «Nueva visita» ni «Mis visitas». Una marca vieja
-  // o el «atrás» que apunte ahí lo devuelve a Inicio.
-  const supervisor = usuario.rol === 'SUPERVISOR';
-  const pantalla = radicador ? 'buscar'
-    : (supervisor && (pantallaBase === 'mis-visitas' || pantallaBase === 'nueva-visita')) ? 'home'
-    : (!veTodas && pantallaBase === 'home') ? 'mis-visitas' : pantallaBase;
+  const veTodas = access.home;
+  const permissionKey = JSON.stringify([usuario.rol, usuario.permisos]);
+  const puedePedirCita = puede('pedirCita', usuario);
+  const puedeNuevaVisita = access['nueva-visita'];
+  // También cubre el historial y una pestaña cuyo permiso acaba de cambiar.
+  const fallback = veTodas ? 'home' : puedeNuevaVisita ? 'mis-visitas' : 'buscar';
+  const pantalla = access[pantallaBase] ? pantallaBase : fallback;
 
   // El botón "Salir" vive en el header, que también se ve con el formulario
   // abierto: sin el guard, salir desde ahí se llevaba los cambios sin avisar.
@@ -819,47 +827,18 @@ function AppV6() {
     navegar('nueva-visita');
   }
 
-  // Pestañas según rol (revisión de arquitectura 2026-10-27, punto 9) — Icono
-  // es un componente de Icon.* (icons.jsx).
-  //   inspector:  Mis visitas · Buscar · Norma
-  //   supervisor: Inicio · Buscar · Audiencias · Norma
-  //   admin:      Inicio · Buscar · Agenda · Audiencias · Norma (+ Administración)
-  // Admin y supervisor suman «Mis visitas» solo si tienen visitas propias. El
-  // inspector pide la cita desde el «+» (decisión 4) y consulta las suyas en
-  // «Citaciones»: en el menú de usuario, o como pestaña en escritorio, que no
-  // tiene ese menú (2026-10-30, decisión del usuario; la cita recién pedida no
-  // sale en la tarjeta hasta guardar la visita).
   const tabs = [];
-  if (radicador) tabs.push({ k: 'buscar', label: 'Buscar', Icono: Icon.Search });
-  else {
   if (veTodas) tabs.push({ k: 'home', label: 'Inicio', Icono: Icon.Home });
-  if (!veTodas || (conMisVisitas && !supervisor)) tabs.push({ k: 'mis-visitas', label: 'Mis visitas', Icono: Icon.Visits });
-  tabs.push({ k: 'buscar',        label: 'Buscar',     Icono: Icon.Search });
-  // En el celular la Agenda va al menú de usuario, junto a Administración
-  // (2026-10-28, decisión del usuario): con 6 pestañas «Mis visitas» se partía
-  // en dos renglones, y la agenda se arma en el escritorio.
-  // Tablero territorial (E7): admin y supervisor. Pestaña solo en escritorio;
-  // en el celular va al menú de usuario, como la Agenda (2026-10-29).
-  // Agenda y Audiencias son las dos hojas de la antigua «Programación», cada una
-  // en su pestaña (2026-12-09, decisión del usuario): reemplazan a las pantallas
-  // viejas de Agenda y Audiencias. El inspector conserva «Citaciones».
-  if (veTodas && isDesktop) tabs.push({ k: 'agenda', label: 'Agenda de visitas', Icono: Icon.Agenda });
-  if (veTodas) tabs.push({ k: 'audiencias', label: 'Audiencias', Icono: Icon.Audiencia });
-  else if (isDesktop) tabs.push({ k: 'audiencias', label: 'Citaciones', Icono: Icon.Audiencia });
-  // Procesos (2026-12-15, maqueta propuesta-procesos.html): base de procesos,
-  // solo admin y supervisores y solo en escritorio.
-  if (veTodas && isDesktop) tabs.push({ k: 'procesos', label: 'Procesos', Icono: Icon.Folder });
-  tabs.push({ k: 'consulta-norma', label: 'Norma',     Icono: Icon.Norma  });
-  // Tablero al final de la lista (2026-12-09, decisión del usuario).
+  if (access['mis-visitas'] && (!veTodas || conMisVisitas)) tabs.push({ k: 'mis-visitas', label: 'Mis visitas', Icono: Icon.Visits });
+  tabs.push({ k: 'buscar', label: 'Buscar', Icono: Icon.Search });
+  if (access.agenda && isDesktop) tabs.push({ k: 'agenda', label: 'Agenda de visitas', Icono: Icon.Agenda });
+  if (access.fullHearings) tabs.push({ k: 'audiencias', label: 'Audiencias', Icono: Icon.Audiencia });
+  else if (access.audiencias && isDesktop) tabs.push({ k: 'audiencias', label: 'Citaciones', Icono: Icon.Audiencia });
+  if (access.procesos && isDesktop) tabs.push({ k: 'procesos', label: 'Procesos', Icono: Icon.Folder });
+  if (access['consulta-norma']) tabs.push({ k: 'consulta-norma', label: 'Norma', Icono: Icon.Norma });
   if (veTodas && isDesktop) tabs.push({ k: 'tablero', label: 'Tablero', Icono: Icon.Tablero });
-  }
 
   const enFormulario = pantalla === 'nueva-visita';
-  // «Pedir cita» es entrada global para todos menos el radicador
-  // (2026-12-10, decisión del usuario): la barra lateral y el «+» también
-  // para el supervisor, que ya reservaba desde una cita.
-  const puedePedirCita = !radicador;
-  const puedeNuevaVisita = !radicador && !supervisor;
   const iniciales = titleCaseNombre(usuario.usuario).split(/\s+/).filter(Boolean)
     .slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || '?';
   // Con las dos acciones el «+» abre su menú; con una sola, la hace directo.
@@ -902,12 +881,12 @@ function AppV6() {
               <b>{titleCaseNombre(usuario.usuario)}</b>
               {usuario.cargo && <small>{usuario.cargo}</small>}
             </div>
-            {!veTodas && !radicador && (
+            {access.audiencias && !access.fullHearings && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('audiencias'); }}>
                 <Icon.Audiencia size={18} /> Citaciones
               </button>
             )}
-            {veTodas && (
+            {access.agenda && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('agenda'); }}>
                 <Icon.Agenda size={18} /> Agenda de visitas
               </button>
@@ -917,7 +896,7 @@ function AppV6() {
                 <Icon.Tablero size={18} /> Tablero
               </button>
             )}
-            {esAdmin && (
+            {access.admin && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('admin'); }}>
                 <Icon.Admin size={18} /> Administración
               </button>
@@ -962,7 +941,7 @@ function AppV6() {
               <SidebarBtn key={t.k} pantalla={pantalla} setPantalla={navegar}
                 k={t.k} label={t.label} Icono={t.Icono} />
             ))}
-            {esAdmin && <>
+            {access.admin && <>
               <div className="sidebar-sep"></div>
               <SidebarBtn pantalla={pantalla} setPantalla={navegar}
                 k="admin" label="Administración" Icono={Icon.Admin} />
@@ -992,12 +971,12 @@ function AppV6() {
           {pantalla === 'home' && <HomeScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'mis-visitas' && <MisVisitasScreen usuario={usuario} onContinuar={irContinuar} />}
           {pantalla === 'buscar' && <BuscarScreen usuario={usuario}
-            onContinuar={radicador ? null : irContinuar} onNuevaVisita={puedeNuevaVisita ? irNuevaVisitaRadicado : null} />}
-          {(pantalla === 'agenda' || pantalla === 'programacion') && veTodas && <HojaVisitas usuario={usuario} onNavegar={navegar} />}
-          {pantalla === 'audiencias' && (veTodas
-            ? <AudienciasScreen usuario={usuario} modo="hoja" onNavegar={navegar} />
-            : <AudienciasScreen usuario={usuario} />)}
-          {pantalla === 'procesos' && veTodas && <ProcesosScreen usuario={usuario} />}
+            onContinuar={esRadicador(usuario.rol) ? null : irContinuar} onNuevaVisita={puedeNuevaVisita ? irNuevaVisitaRadicado : null} />}
+          {(pantalla === 'agenda' || pantalla === 'programacion') && access.agenda && <HojaVisitas key={permissionKey} usuario={usuario} onNavegar={navegar} />}
+          {pantalla === 'audiencias' && access.audiencias && (access.fullHearings
+            ? <AudienciasScreen key={permissionKey} usuario={usuario} modo="hoja" onNavegar={navegar} />
+            : <AudienciasScreen key={permissionKey} usuario={usuario} />)}
+          {pantalla === 'procesos' && access.procesos && <ProcesosScreen usuario={usuario} />}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}
           {pantalla === 'nueva-visita' && <NuevaVisitaScreen
             usuario={usuario}
@@ -1031,7 +1010,7 @@ function AppV6() {
             orden, sin abrir el formulario). Lo ven admin, supervisor e
             inspector; el radicador no. En la Agenda no sale: pisaba el botón
             «Asignar» de su barra fija (2026-10-30, decisión del usuario). ── */}
-        {!isDesktop && !enFormulario && pantalla !== 'agenda' && menuMas && (<>
+        {!isDesktop && !enFormulario && pantalla !== 'agenda' && puedeNuevaVisita && puedePedirCita && menuMas && (<>
           <div className="cab-velo" onClick={() => setMenuMas(false)}></div>
           <div className="fab-menu" role="menu">
             <button type="button" role="menuitem" onClick={() => { setMenuMas(false); irNueva(); }}>
@@ -1042,7 +1021,7 @@ function AppV6() {
             </button>
           </div>
         </>)}
-        {!isDesktop && !enFormulario && pantalla !== 'agenda' && !radicador && (
+        {!isDesktop && !enFormulario && pantalla !== 'agenda' && (puedeNuevaVisita || puedePedirCita) && (
           <button type="button" className="fab-nueva" onClick={abrirMas}
             title={etiquetaMas} aria-label={etiquetaMas}
             aria-haspopup={puedePedirCita && puedeNuevaVisita ? 'menu' : undefined}
@@ -1052,7 +1031,7 @@ function AppV6() {
         )}
       </div>
 
-      {pidiendoCita && <PedirCitaGlobal usuario={usuario} onCerrar={() => setPidiendoCita(false)} />}
+      {puedePedirCita && pidiendoCita && <PedirCitaGlobal usuario={usuario} onCerrar={() => setPidiendoCita(false)} />}
 
       {cambiandoPin && (
         <CambiarPinScreen modo="voluntario" nombre={usuario.usuario}
@@ -1065,7 +1044,7 @@ function AppV6() {
       )}
       <ModalHost />
       <InformeModalHost />
-      <VisitaDetailModalHost onContinuar={radicador ? null : irContinuar}
+      <VisitaDetailModalHost key={permissionKey} onContinuar={puedeNuevaVisita ? irContinuar : null}
         onNuevaVisita={puedeNuevaVisita ? irNuevaVisitaRadicado : null} />
       {/* La descarga para usar sin señal ya no flota: va con «Actualizar» (DescargaSinSenal). */}
     </div>

@@ -300,7 +300,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
 
   // Solo admin y supervisor (§ 2): la pestaña ya se oculta, esto cubre la
   // llegada por hash o navegación directa. Después de todos los hooks.
-  if (!veTodasLasVisitas(usuario && usuario.rol)) {
+  if (!veTodasLasVisitas(usuario)) {
     return <div className="tb-vacio">El tablero es solo para administración y supervisión.</div>;
   }
 
@@ -433,7 +433,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
         </section>
         <aside className="tb-tarj tb-panel" ref={panelRef} aria-label="Detalle del tablero">
           {sel
-            ? <FichaVisita f={sel.f} usuario={usuario} verPrioridad={veTodasLasVisitas(usuario.rol)}
+            ? <FichaVisita f={sel.f} usuario={usuario} verPrioridad={veTodasLasVisitas(usuario)}
                 onContinuar={onContinuar} onCerrar={() => parchar({ sel: null })} />
             : (S.com || S.bar != null)
               ? <FichaAreaTB S={S} base={base} parchar={parchar} abrirLista={abrirLista} />

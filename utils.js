@@ -419,8 +419,10 @@ function formaRadicadoValida(r) {
 // supervisores y radicador (2026-12-03), solo si lo tecleado tiene forma de radicado y no está en la
 // base ni como radicado ni como reiterado de otro caso. `filas`: todas las de
 // la BD que tiene Buscar (también las NO COMPETENCIA), sin filtros.
-function puedeRegistrarRadicado(texto, filas, rol) {
-  if (!registraRadicados(rol)) return false;
+function puedeRegistrarRadicado(texto, filas, session) {
+  return puede('radicar', session) && radicadoDisponible(texto, filas);
+}
+function radicadoDisponible(texto, filas) {
   var k = claveRadicado(texto);
   if (!formaRadicadoValida(k)) return false;
   return !(filas || []).some(function (f) {
@@ -654,7 +656,7 @@ function borradorEsDeLaFila(borrador, radicadoFila) {
 // VISITADOR(ES) puede diligenciar la visita, porque al pasar a INICIADO solo él
 // la sigue viendo. Un co-asignado que la iniciara la perdería de su lista y la
 // dejaría a nombre de quien nunca la empezó.
-//   - Admin: sin restricción (gestiona todas las visitas).
+//   - En las ajenas se comprueba el permiso correspondiente a su estado.
 //   - Sin diligenciador asignado: cualquiera puede tomarla.
 //   - Sin sesión legible: no bloqueamos; la pantalla ya filtró qué mostrar.
 function puedeDiligenciar(fila) {
@@ -662,11 +664,14 @@ function puedeDiligenciar(fila) {
   try { s = (typeof SESSION_V6 !== 'undefined') ? SESSION_V6.leer() : null; } catch (e) { s = null; }
   // El supervisor no diligencia visitas (auditoría F05, decisión del usuario
   // 2026-12-16): sin formulario, Inicio, Buscar y la ficha le abren «Ver datos».
-  if (s && s.rol === 'SUPERVISOR') return false;
+  if (s && (s.rol === 'SUPERVISOR' || esRadicador(s.rol))) return false;
   var dilig = primerVisitador(visitadoresBD(fila)).toUpperCase();
   if (!dilig) return true;
   if (!s) return true;
-  return s.rol === 'ADMIN' || String(s.usuario || '').toUpperCase() === dilig;
+  if (String(s.usuario || '').toUpperCase() === dilig) return true;
+  // Iniciar una ajena y continuar una ya iniciada son permisos independientes.
+  var state = fila && (fila['ESTADO VISITA'] || fila[13]);
+  return puede(visitaSinIniciar(state) ? 'asignar' : 'editarAjenas', s);
 }
 
 // ── Primer guardado manual ────────────────────────────────────
@@ -682,13 +687,54 @@ function visitaSinIniciar(estado) {
   return e === 'PENDIENTE' || e === 'ASIGNADO';
 }
 
-// Quién ve TODAS las visitas (Inicio, semana, alertas, Buscar), no solo las
-// suyas. SUPERVISOR (col E de USUARIOS, 2026-09-25) ve como el admin pero no
-// gestiona: asignar/completar/Agenda/⚙ Admin siguen atados a rol === 'ADMIN'
-// y diligenciar a puedeDiligenciar(). Solo lectura por construcción.
-function veTodasLasVisitas(rol) {
-  var r = String(rol || '').toUpperCase();
-  return r === 'ADMIN' || r === 'SUPERVISOR';
+// Respaldo de PERMISOS_POR_ROL para sesiones anteriores al cambio.
+// El servidor ya aplicó las excepciones, incluso si la lista quedó vacía.
+var PERMISOS_POR_ROL_FRONT = {
+  INSPECTOR: ['pedirCita'],
+  SUPERVISOR: ['verTodo', 'radicar', 'exportar', 'inspecciones', 'pedirCita',
+    'observaciones', 'procesosVer', 'procesosGestionar'],
+  RADICADOR: ['verTodo', 'radicar'],
+  ADMIN: ['verTodo', 'radicar', 'asignar', 'editarAjenas', 'completar', 'reiterados',
+    'exportar', 'reglasAgenda', 'inspecciones', 'cancelarInspeccion', 'pedirCita',
+    'cupos', 'observaciones', 'procesosVer', 'procesosGestionar', 'administrar']
+};
+
+function puede(key, session) {
+  if (arguments.length < 2) {
+    try { session = typeof SESSION_V6 !== 'undefined' && SESSION_V6.leer(); }
+    catch (e) { return false; }
+  }
+  if (session == null || session === false) return false;
+  // Las funciones puras de Agenda y Buscar aceptan también el antiguo argumento de rol.
+  var role = String(typeof session === 'string' ? session : session.rol || '').trim().toUpperCase();
+  var permissions = Array.isArray(session.permisos) ? session.permisos
+    : PERMISOS_POR_ROL_FRONT[role] || PERMISOS_POR_ROL_FRONT.INSPECTOR;
+  return permissions.indexOf(key) !== -1;
+}
+
+// El radicador ve el universo completo de Buscar en solo lectura, sin prioridad ni Tablero.
+function veTodasLasVisitas(session) {
+  var role = typeof session === 'string' ? session : session && session.rol;
+  return !esRadicador(role) && puede('verTodo', session);
+}
+
+// La navegación y las rutas directas usan los mismos permisos.
+function screenAccess(session) {
+  var readOnly = esRadicador(session.rol);
+  var overview = veTodasLasVisitas(session);
+  var schedule = overview || ['asignar', 'reglasAgenda', 'inspecciones', 'cancelarInspeccion']
+    .some(function (key) { return puede(key, session); });
+  var hearings = overview || puede('cupos', session) || puede('observaciones', session)
+    || puede('inspecciones', session);
+  return {
+    home: overview, tablero: overview, agenda: schedule, programacion: schedule,
+    audiencias: hearings || puede('pedirCita', session), fullHearings: hearings,
+    procesos: puede('procesosVer', session),
+    admin: session.rol === 'ADMIN' || puede('administrar', session),
+    'mis-visitas': !readOnly && session.rol !== 'SUPERVISOR',
+    'nueva-visita': !readOnly && session.rol !== 'SUPERVISOR',
+    'consulta-norma': !readOnly, buscar: true
+  };
 }
 
 // Rol RADICADOR (2026-12-03, decisión del usuario): en la app solo busca casos
@@ -700,9 +746,8 @@ function esRadicador(rol) {
   return String(rol || '').trim().toUpperCase() === 'RADICADOR';
 }
 // Quién puede registrar un radicado nuevo desde Buscar.
-function registraRadicados(rol) {
-  var r = String(rol || '').trim().toUpperCase();
-  return r === 'ADMIN' || r === 'SUPERVISOR' || r === 'RADICADOR';
+function registraRadicados(session) {
+  return puede('radicar', session);
 }
 
 // Extrae el ID de carpeta Drive desde un link "https://drive.google.com/.../folders/<id>..."
@@ -2814,8 +2859,8 @@ function activosBuscar(S) {
 }
 // El inspector ve lo suyo, las pendientes y lo terminado (completadas y
 // cerradas sin visita), como el historial que es.
-function universoBuscar(casos, rol, nombre) {
-  if (veTodasLasVisitas(rol) || esRadicador(rol)) return casos || [];
+function universoBuscar(casos, session, nombre) {
+  if (puede('verTodo', session)) return casos || [];
   var yo = String(nombre || '').toUpperCase().trim();
   return (casos || []).filter(function (c) {
     return c.estado === 'PENDIENTE' || c.estado === 'COMPLETADO' || c.estado === 'CERRADO' ||
@@ -7012,24 +7057,24 @@ function esInspeccionHoja(f) {
   return !!f && (esInspeccionLugar(f) || !!String(f['INSPECCION_DECRETADA'] || '').trim());
 }
 
-// ¿Quién puede editar esta fila? Visitas: solo ADMIN. Inspecciones: ADMIN y
-// supervisor. Nada iniciado ni completado (ni cerrado) se mueve desde la hoja.
+// Las visitas requieren asignar y las inspecciones, inspecciones.
+// Nada iniciado ni completado (ni cerrado) se mueve desde la hoja.
 //   → '' si se puede; si no, el motivo.
-function bloqueoEdicionHoja(f, rol) {
+function bloqueoEdicionHoja(f, session) {
   if (!f) return 'Sin datos de la visita.';
   // Decretada y sin programar: se programa aunque la visita esté completada
   // (lo normal: el decreto sale de la audiencia de una visita cerrada; la
   // Agenda la monta como visita nueva). inspeccionDelCaso dice si se puede.
   if (!esInspeccionLugar(f) && String(f['INSPECCION_DECRETADA'] || '').trim()) {
-    return veTodasLasVisitas(rol) ? '' : 'Solo admin y supervisores programan inspecciones.';
+    return puede('inspecciones', session) ? '' : 'Solo admin y supervisores programan inspecciones.';
   }
   var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
   if (e === 'INICIADO' || e === 'INICIADA') return 'Está iniciada: no se mueve desde aquí.';
   if (e === 'COMPLETADO' || e === 'COMPLETADA') return 'Está completada.';
   var viva = e === 'ASIGNADO' || e === 'ASIGNADA' || !!_PENDIENTE_BUSCAR[e];
   if (!viva && !esInspeccionHoja(f)) return 'Esta visita está cerrada.';
-  if (esInspeccionHoja(f)) return veTodasLasVisitas(rol) ? '' : 'Solo admin y supervisores programan inspecciones.';
-  return rol === 'ADMIN' ? '' : 'Solo el admin asigna visitas.';
+  if (esInspeccionHoja(f)) return puede('inspecciones', session) ? '' : 'Solo admin y supervisores programan inspecciones.';
+  return puede('asignar', session) ? '' : 'Solo el admin asigna visitas.';
 }
 
 // Agendar un caso buscado (2026-12-10, decisión del usuario): el buscador de la
@@ -7045,24 +7090,24 @@ function bloqueoEdicionHoja(f, rol) {
 //   condiciones de montar la inspección). En pantalla, `movible(f)` sigue
 //   siendo la puerta final: este motivo es lo que se enseña cuando tampoco se
 //   puede.
-function accionAgendarCaso(caso, rol) {
+function accionAgendarCaso(caso, session) {
   var visitas = (caso && caso.visitas) || [];
   for (var i = 0; i < visitas.length; i++) {
     var f = visitas[i];
-    if (bloqueoEdicionHoja(f, rol)) continue;
+    if (bloqueoEdicionHoja(f, session)) continue;
     var decretada = !esInspeccionLugar(f) && !!String(f['INSPECCION_DECRETADA'] || '').trim();
     // Decretada sin programar: el caso tiene que poder montar la inspección
     // (inspeccionDelCaso); si hay una visita iniciada, no se agenda.
     if (decretada) {
-      var pl = inspeccionDelCaso(visitas, rol);
-      if (pl && pl.puede === false) return { f: f, accion: '', motivo: pl.motivo || bloqueoEdicionHoja(f, rol) };
+      var pl = inspeccionDelCaso(visitas, session);
+      if (pl && pl.puede === false) return { f: f, accion: '', motivo: pl.motivo || bloqueoEdicionHoja(f, session) };
     }
     var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
     var asignada = !decretada && (e === 'ASIGNADO' || e === 'ASIGNADA');
     return { f: f, accion: asignada ? 'mover' : 'agendar', motivo: '' };
   }
   var ult = (caso && caso.ultima) || visitas[0] || null;
-  return { f: ult, accion: '', motivo: ult ? bloqueoEdicionHoja(ult, rol) : '' };
+  return { f: ult, accion: '', motivo: ult ? bloqueoEdicionHoja(ult, session) : '' };
 }
 
 // Qué falta para guardar la fila, en el orden en que se pide.
@@ -7075,12 +7120,12 @@ function faltaGuardadoHoja(f, cambio) {
 }
 
 // El pedido para guardar la fila con `cambio` = { fecha, inspector, hora }.
-// `datos` (BD entera) y `rol` deciden el modo de una inspección, igual que la
+// `datos` (BD entera) y `session` deciden el modo de una inspección, igual que la
 // Agenda (inspeccionDelCaso). → { payload, deshacer } o { falta } o { bloqueo }.
 // `deshacer` es el pedido inverso (null en las inspecciones: se cambian en su
 // celda o se devuelven a «Por programar»).
-function planGuardadoHoja(f, cambio, datos, rol) {
-  var bloqueo = bloqueoEdicionHoja(f, rol);
+function planGuardadoHoja(f, cambio, datos, session) {
+  var bloqueo = bloqueoEdicionHoja(f, session);
   if (bloqueo) return { bloqueo: bloqueo };
   var falta = faltaGuardadoHoja(f, cambio);
   if (falta) return { falta: falta };
@@ -7091,7 +7136,7 @@ function planGuardadoHoja(f, cambio, datos, rol) {
     var plan = esInspeccionLugar(f)
       ? { modo: 'reprogramar', fila: f._idx, radicado: rad,
           actual: { fecha: f['FECHA ASIGNACION VISITA'] || '', hora: horaProgramadaDe(f) } }
-      : inspeccionDelCaso(visitasDelCaso(datos || [], f), rol);
+      : inspeccionDelCaso(visitasDelCaso(datos || [], f), session);
     if (!plan || plan.puede === false) return { bloqueo: (plan && plan.motivo) || 'No se puede programar esta inspección.' };
     var pc = plan.actual
       ? ((parsearFecha(plan.actual.fecha) ? formatearFecha(parsearFecha(plan.actual.fecha)) : '') + ' ' + (plan.actual.hora || '')).trim()
@@ -7490,7 +7535,7 @@ function horaParaInput(hora) {
 // visitas (`visitasDelCaso(datos, f)`). La programa en la app quien ve todas
 // las visitas (ProgramarInspeccion, ficha-visita.jsx); las reglas son las
 // decisiones del usuario del 2026-11-03, en este orden:
-//   1. rol sin veTodasLasVisitas → puede:false, sin motivo (no se muestra nada)
+//   1. sin permiso de inspecciones → puede:false, sin motivo (no se muestra nada)
 //   2. hay una inspección PENDIENTE/ASIGNADA → se reprograma esa fila,
 //      `actual` la precarga; el inspector es el de esa fila (se cambia solo
 //      si no hubo visita anterior)
@@ -7502,10 +7547,10 @@ function horaParaInput(hora) {
 // Devuelve { puede, motivo, modo: 'nueva'|'montar'|'reprogramar', fila,
 // radicado, nVisita, inspector, fijo, actual: { fecha, hora } } — `fila` es
 // el destino (montar/reprogramar) o el origen (nueva: la última del caso).
-function inspeccionDelCaso(visitas, rol) {
+function inspeccionDelCaso(visitas, session) {
   var base = { puede: false, motivo: '', modo: null, fila: null, radicado: '',
     nVisita: null, inspector: '', fijo: false, actual: null };
-  if (!veTodasLasVisitas(rol)) return base;
+  if (!puede('inspecciones', session)) return base;
   var lista = (visitas || []).filter(Boolean);
   if (!lista.length) return base;
   // Estado de la fila sin la caducidad de la columna A: una visita viva de un
@@ -7738,8 +7783,8 @@ function inspeccionesProgramadasCaso(datos) {
 // pedido que la Agenda (programarInspecciones, modo de inspeccionDelCaso).
 // `c` = { fecha, inspector, hora, expediente }.
 //   → { payload, plan } | { falta: 'fecha'|'inspector'|'hora' } | { bloqueo }
-function planDecretarYProgramar(visitas, rol, c) {
-  var plan = inspeccionDelCaso(visitas, rol);
+function planDecretarYProgramar(visitas, session, c) {
+  var plan = inspeccionDelCaso(visitas, session);
   if (!plan.puede) return { bloqueo: plan.motivo || 'Solo admin y supervisores programan inspecciones.' };
   var x = c || {};
   if (!x.fecha) return { falta: 'fecha' };
@@ -9398,6 +9443,10 @@ var _cuUtilsExports = {
   buscarCasos: buscarCasos,
   casosRelacionados: casosRelacionados,
   oficioDesdeBuscar: oficioDesdeBuscar,
+  PERMISOS_POR_ROL_FRONT: PERMISOS_POR_ROL_FRONT,
+  puede: puede,
+  screenAccess: screenAccess,
+  radicadoDisponible: radicadoDisponible,
   puedeDiligenciar: puedeDiligenciar,
   visitaSinIniciar: visitaSinIniciar,
   veTodasLasVisitas: veTodasLasVisitas,

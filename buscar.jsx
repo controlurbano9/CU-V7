@@ -273,7 +273,10 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const [cargando, setCargando] = useStateB(true);
   const [error, setError]       = useStateB('');
 
-  const [S, setS]               = useStateB(() => _initSBQ(usuario));
+  const veTodo = veTodasLasVisitas(usuario);
+  const [filters, setS]               = useStateB(() => _initSBQ(usuario));
+  // Un enlace o una vista guardada puede traer filtros que ya no se ofrecen.
+  const S = useMemoB(() => veTodo ? filters : { ...filters, visitador: [], prio: [] }, [filters, veTodo]);
   const [qInput, setQInput]     = useStateB(S.q);
   const [orden, setOrden]       = useStateB('urg');
   const [selClave, setSelClave] = useStateB(null);
@@ -328,8 +331,10 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const enTabla = anchoTabla && tablaPref.forma === 'tabla';
   const porVisita = enTabla && !!tablaPref.porVisita;
   const conPanel = conPanelAncho && !enTabla;
-  const esAdmin = usuario.rol === 'ADMIN';
-  const veTodo = veTodasLasVisitas(usuario.rol);
+  const canAssign = puede('asignar', usuario);
+  const canComplete = puede('completar', usuario);
+  const canExport = puede('exportar', usuario);
+  const canRegister = puede('radicar', usuario);
   // Radicador (2026-12-03): ve todos los casos en solo lectura y registra PQR.
   const radicador = esRadicador(usuario.rol);
   const hoy = useMemoB(() => new Date(), []);
@@ -358,10 +363,10 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
 
   // Visitadores activos (filtro Quién y sugerencias) desde USUARIOS.
   useEffectB(() => {
-    if (!veTodo) return;
+    if (!veTodo && !canAssign) return;
     listarInspectoresActivos().then(lista => setInspectores(lista || []))
       .catch(() => {});
-  }, [veTodo]);
+  }, [veTodo, canAssign]);
 
   // Escucha del generador F-GGO-43 (pestaña hija): registra el link en BD.
   useEffectB(() => {
@@ -392,7 +397,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   // El inspector ve lo suyo, las pendientes y las completadas (regla de
   // siempre); admin y supervisor, todo.
   const universo = useMemoB(
-    () => universoBuscar(casos, usuario.rol, usuario.usuario),
+    () => universoBuscar(casos, usuario, usuario.usuario),
     [casos, usuario]);
 
   // Filas que pasan → grupos → representante. La lista es de casos, no de
@@ -488,8 +493,8 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   // «Registrar radicado» (2026-10-29): lo tecleado es un radicado que no está
   // en la base (ni como reiterado). `noEstaEnBase` sin mirar el rol, para
   // decirle al inspector a quién pedírselo.
-  const noEstaEnBase = useMemoB(() => puedeRegistrarRadicado(S.q, datos, 'ADMIN'), [S.q, datos]);
-  const puedeRegistrar = noEstaEnBase && puedeRegistrarRadicado(S.q, datos, usuario.rol);
+  const noEstaEnBase = useMemoB(() => radicadoDisponible(S.q, datos), [S.q, datos]);
+  const puedeRegistrar = noEstaEnBase && canRegister;
   // Una dirección que no tiene ningún caso: a admin y supervisores se les
   // ofrece registrar la PQR con esa dirección; al inspector, pedírselo al
   // administrador. Ya no se ofrece abrir un caso de oficio desde aquí
@@ -497,7 +502,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const sinCasoEnDir = useMemoB(
     () => (!noEstaEnBase && S.q ? oficioDesdeBuscar(S.q, datos) : null),
     [S.q, datos, noEstaEnBase]);
-  const puedeRegistrarDir = !!sinCasoEnDir && registraRadicados(usuario.rol);
+  const puedeRegistrarDir = !!sinCasoEnDir && canRegister;
   useEffectB(() => { setRegistrando(false); setRegistrado(null); }, [S.q]);
   function alRegistrar(resumen) {
     setRegistrando(false);
@@ -726,7 +731,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   }
 
   // ── Ver datos (<1200) con la gestión del admin dentro ──
-  const gestionDe = (rep) => !esAdmin ? null : (
+  const gestionDe = (rep) => !canAssign && !canComplete ? null : (
     <GestionVisita f={rep.f} todas={rep.todas.map(c => c.f)}
       inspectores={inspectores} acciones={gestionAdmin} onNuevaVisita={onNuevaVisita} />
   );
@@ -757,7 +762,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
     if (!c) return;
     const todas = universo.filter(x => x.clave === c.clave);
     window.refrescarVisitaDetail(c.f, gestionDe({ f: c.f, todas }), extraVD(todas));
-  }, [universo, modalIdx, gestionAdmin.busyFila, gestionAdmin.asignandoFila, inspectores]);
+  }, [universo, modalIdx, gestionAdmin.busyFila, gestionAdmin.asignandoFila, inspectores, usuario]);
   // «Asignar» en la fila: elige el caso y deja el panel de inspectores abierto.
   const asignarDesdeFila = (rep) => {
     gestionAdmin.setAsignandoFila(rep.f._idx);
@@ -1042,8 +1047,8 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
 
         {filtrosAbiertos && <div className="bq-velo" onClick={() => setFiltrosAbiertos(false)} aria-hidden="true" />}
 
-        {exportando && veTodo && (
-          <ExportarBQ casos={enTabla ? filasTabla : lista} porVisita={porVisita} toast={toast} onCerrar={() => setExportando(false)}
+        {exportando && canExport && (
+          <ExportarBQ veTodo={veTodo} casos={enTabla ? filasTabla : lista} porVisita={porVisita} toast={toast} onCerrar={() => setExportando(false)}
             colsIniciales={colsTabla} onColumnas={cambiarColsTabla}
             resumenFiltros={[S.estados.join('+')].concat(chipsActivos.map(c => c.l), S.q ? ['texto: ' + S.q] : []).join(' · ')} />
         )}
@@ -1074,7 +1079,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                       Columnas · {colsVisibles.length}
                     </button>
                     {colsAbierto && (
-                      <TablaColumnasBQ cols={colsTabla} veTodo={veTodo} porVisita={porVisita}
+                      <TablaColumnasBQ canExport={canExport} cols={colsTabla} veTodo={veTodo} porVisita={porVisita}
                         onCambiar={cambiarColsTabla} onCerrar={() => setColsAbierto(false)} />
                     )}
                   </div>
@@ -1097,7 +1102,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                   </button>
                   {masAbierto && (
                     <div className="bq-mas-menu" role="menu">
-                      {veTodo && (
+                      {canExport && (
                         <button type="button" role="menuitem" disabled={!lista.length}
                           onClick={() => { setMasAbierto(false); setExportando(true); }}>Exportar a Excel</button>
                       )}
@@ -1131,13 +1136,13 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
           )}
           {error && <ErrorCarga titulo="No se pudieron cargar los registros." detalle={error} onReintentar={() => cargar(true)} />}
           {registrado && (
-            <ResumenRegistroBQ r={registrado} rol={usuario.rol} onVer={verCasoFila}
+            <ResumenRegistroBQ r={registrado} usuario={usuario} onVer={verCasoFila}
               onCerrar={() => setRegistrado(null)} />
           )}
-          {listo && lista.length === 0 && registrando && (
+          {listo && lista.length === 0 && canRegister && registrando && (
             <RegistrarRadicadoBQ radicado={noEstaEnBase ? claveRadicado(S.q) : ''}
               direccion={sinCasoEnDir ? sinCasoEnDir.direccion : ''}
-              filas={datos} rol={usuario.rol} onVerCaso={verCasoFila} idxBarrios={idxBarrios}
+              filas={datos} usuario={usuario} onVerCaso={verCasoFila} idxBarrios={idxBarrios}
               onCancelar={() => setRegistrando(false)} onRegistrado={alRegistrar}
               onRecargar={() => { setRegistrando(false); invalidarCache('visitas'); cargar(true); }} />
           )}
@@ -1212,7 +1217,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                 {divisor === 'CERRADO' && <div className="bq-div">Cerradas sin visita <span>la radicada más reciente primero</span></div>}
                 <FilaBQ key={c.clave} c={c} q={S.q} exacta={esExacta}
                   sel={sel && sel.clave === c.clave} conPanel={conPanel}
-                  esAdmin={esAdmin} yo={S.yo} veTodo={veTodo} soloLectura={radicador}
+                  canAssign={canAssign} yo={S.yo} veTodo={veTodo} soloLectura={!onContinuar}
                   onElegir={elegir} onContinuar={onContinuar} onVerDatos={verDatos}
                   onAsignarFila={asignarDesdeFila} />
               </React.Fragment>
@@ -1287,16 +1292,15 @@ function VistaNuevaBQ({ onGuardar, onCancelar }) {
 //                 campo no evidente calzó lo buscado
 // El inspector sale siempre: la lista es de todos.
 // ═══════════════════════════════════════════════════════════════
-function FilaBQ({ c, q, exacta, sel, conPanel, esAdmin, yo, veTodo, soloLectura, onElegir, onContinuar, onVerDatos, onAsignarFila }) {
+function FilaBQ({ c, q, exacta, sel, conPanel, canAssign, yo, veTodo, soloLectura, onElegir, onContinuar, onVerDatos, onAsignarFila }) {
   const f = c.f;
   const m = q ? coincideBuscar(c, q) : '';
 
   let accion;   // undefined = la de la tarjeta (Iniciar/Continuar si puede)
   if (c.estado === 'PENDIENTE') {
-    accion = esAdmin ? { texto: 'Asignar', fn: () => onAsignarFila(c) } : { texto: 'Iniciar', fn: () => onContinuar(f._idx, f) };
+    accion = canAssign ? { texto: 'Asignar', fn: () => onAsignarFila(c) } : { texto: 'Iniciar', fn: () => onContinuar(f._idx, f) };
   }
-  if (conPanel && !(accion && accion.texto === 'Asignar')) accion = null;
-  if (soloLectura) accion = null;   // radicador: sin Iniciar ni Continuar
+  if ((conPanel || soloLectura) && !(accion && accion.texto === 'Asignar')) accion = null;
 
   // Filas de V2 sin número: lo que traen en RADICADO («OPERATIVO», «QUEJA
   // VERBAL»…) en minúscula y sin la etiqueta «V2», que no le dice nada al
@@ -1733,8 +1737,9 @@ const BQ_EXP_PRESETS = [
 ];
 const BQ_EXP_KEY = 'cu_buscar_export_cols_v1';
 
-function ExportarBQ({ casos, porVisita, resumenFiltros, onCerrar, toast, colsIniciales, onColumnas }) {
+function ExportarBQ({ veTodo, casos, porVisita, resumenFiltros, onCerrar, toast, colsIniciales, onColumnas }) {
   // Arranca con las columnas de la tabla (las mismas de BQ_EXP_KEY).
+  const columns = BQ_EXP_COLS.filter(c => veTodo || (!c[4] && c[1] !== 'prio'));
   const [sel, setSel] = useStateB(() => new Set(colsIniciales && colsIniciales.length ? colsIniciales : BQ_EXP_PRESETS[0][1]));
   const unidad = porVisita ? (casos.length === 1 ? 'visita' : 'visitas') : (casos.length === 1 ? 'caso' : 'casos');
   const [ocupado, setOcupado] = useStateB(false);
@@ -1745,17 +1750,17 @@ function ExportarBQ({ casos, porVisita, resumenFiltros, onCerrar, toast, colsIni
     return () => window.removeEventListener('keydown', onKey);
   }, [ocupado, onCerrar]);
 
-  const grupos = [...new Set(BQ_EXP_COLS.map(c => c[0]))];
-  const personales = BQ_EXP_COLS.filter(c => c[4] && sel.has(c[1]));
+  const grupos = [...new Set(columns.map(c => c[0]))];
+  const personales = columns.filter(c => c[4] && sel.has(c[1]));
   const nPers = personales.length ? casos.filter(c => personales.some(k => k[3](c))).length : 0;
   const actual = [...sel].sort().join();
   // Con «Una fila por visita», «N° de visita» va tras el radicado, como en la tabla.
   const colsExp = porVisita
-    ? columnasTablaBuscar(BQ_EXP_COLS, [...sel], { veTodo: true, porVisita: true })
-    : BQ_EXP_COLS.filter(c => sel.has(c[1]));
+    ? columnasTablaBuscar(columns, [...sel], { veTodo: true, porVisita: true })
+    : columns.filter(c => sel.has(c[1]));
   const cambiar = (k, on) => setSel(prev => { const s = new Set(prev); on ? s.add(k) : s.delete(k); return s; });
   const toggleGrupo = g => {
-    const cs = BQ_EXP_COLS.filter(c => c[0] === g), todas = cs.every(c => sel.has(c[1]));
+    const cs = columns.filter(c => c[0] === g), todas = cs.every(c => sel.has(c[1]));
     setSel(prev => { const s = new Set(prev); cs.forEach(c => todas ? s.delete(c[1]) : s.add(c[1])); return s; });
   };
 
@@ -1799,7 +1804,7 @@ function ExportarBQ({ casos, porVisita, resumenFiltros, onCerrar, toast, colsIni
         </div>
         <div className="bq-export-cols">
           {grupos.map(g => {
-            const cs = BQ_EXP_COLS.filter(c => c[0] === g), todas = cs.every(c => sel.has(c[1]));
+            const cs = columns.filter(c => c[0] === g), todas = cs.every(c => sel.has(c[1]));
             return (
               <div key={g} className={'bq-colg' + (g === 'Datos personales' ? ' personal' : '')}>
                 <h3>{g}<button type="button" onClick={() => toggleGrupo(g)}>{todas ? 'Ninguna' : 'Todas'}</button></h3>
@@ -1916,7 +1921,7 @@ function TablaBQ({ filas, cols, limite, porVisita, nCasos, ordenT, onOrdenar, on
 
 // Panel de columnas: el mismo catálogo y los mismos atajos de Exportar, sin
 // lo que el rol no ve (datos personales y prioridad).
-function TablaColumnasBQ({ cols, veTodo, porVisita, onCambiar, onCerrar }) {
+function TablaColumnasBQ({ canExport, cols, veTodo, porVisita, onCambiar, onCerrar }) {
   const ref = useRefB(null);
   const cerrarRef = useRefB(onCerrar);
   cerrarRef.current = onCerrar;
@@ -1980,7 +1985,7 @@ function TablaColumnasBQ({ cols, veTodo, porVisita, onCambiar, onCerrar }) {
           );
         })}
       </div>
-      {veTodo && <p className="bqt-cols-nota">Son las mismas columnas de Exportar: lo que marques aquí es lo que se descarga.</p>}
+      {canExport && <p className="bqt-cols-nota">Son las mismas columnas de Exportar: lo que marques aquí es lo que se descarga.</p>}
     </div>
   );
 }
@@ -2031,7 +2036,7 @@ function _dirFilaBQ(f) { return String((f && (f['DIRECCION INFRACCION'] || f['DI
 // Cuadro de confirmación tras «Registrar radicado» (2026-12-03, decisión del
 // usuario): qué quedó registrado, con barrio y comuna, y —si la placa ya tenía
 // casos de otro radicado— el aviso de que puede ser un reiterado.
-function ResumenRegistroBQ({ r, rol, onVer, onCerrar }) {
+function ResumenRegistroBQ({ r, usuario, onVer, onCerrar }) {
   const ref = useRefB(null);
   useEffectB(() => { ref.current && ref.current.focus(); }, []);
   const comuna = r.rural ? 'Zona rural' : r.comuna ? 'Comuna ' + r.comuna : 'Sin comuna';
@@ -2070,7 +2075,7 @@ function ResumenRegistroBQ({ r, rol, onVer, onCerrar }) {
             <b>Puede ser un reiterado.</b>{' '}
             {casos.length === 1 ? 'En esta dirección (misma placa) ya había un caso' : 'En esta dirección (misma placa) ya había ' + casos.length + ' casos'} de otro radicado.
             {' '}Si es la misma queja, agrégalo como reiterado de ese caso
-            {rol === 'ADMIN' ? ' (en «Ver», Radicados reiterados).' : ': avísale al administrador.'}
+            {puede('reiterados', usuario) ? ' (en «Ver», Radicados reiterados).' : ': avísale al administrador.'}
             {' '}Si es otra obra, queda como caso aparte.
           </p>
           <CasosEnPlacaBQ casos={casos} onVer={onVer} />
@@ -2085,7 +2090,7 @@ function ResumenRegistroBQ({ r, rol, onVer, onCerrar }) {
   );
 }
 
-function RegistrarRadicadoBQ({ radicado, direccion, filas, rol, onVerCaso, idxBarrios, onCancelar, onRegistrado, onRecargar }) {
+function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, idxBarrios, onCancelar, onRegistrado, onRecargar }) {
   const [rad, setRad] = useStateB(radicado);
   const [fecha, setFecha] = useStateB('');       // aaaa-mm-dd del <input type="date">
   const [dir, setDir] = useStateB(direccion || '');
@@ -2269,7 +2274,7 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, rol, onVerCaso, idxBa
             <p>
               <b>{enPlaca.length === 1 ? 'Esta placa ya tiene un caso.' : 'Esta placa ya tiene ' + enPlaca.length + ' casos.'}</b>
               {' '}Si es la misma queja, va como reiterado de ese caso
-              {rol === 'ADMIN' ? ' (en «Ver», Radicados reiterados)' : ' (lo agrega el administrador)'}; si es otra obra, regístrala aparte.
+              {puede('reiterados', usuario) ? ' (en «Ver», Radicados reiterados)' : ' (lo agrega el administrador)'}; si es otra obra, regístrala aparte.
             </p>
             <CasosEnPlacaBQ casos={enPlaca} onVer={onVerCaso} />
           </div>

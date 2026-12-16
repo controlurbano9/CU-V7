@@ -36,7 +36,8 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
   // (el supervisor ve, no gestiona). Buscar sigue mandando la suya. Las
   // visitas del caso salen de la lista en memoria, la misma de las pantallas.
   const usuario = (typeof SESSION_V6 !== 'undefined' && SESSION_V6.leer()) || {};
-  const propia = !!fila && gestion == null && usuario.rol === 'ADMIN';
+  const propia = !!fila && gestion == null &&
+    (puede('asignar', usuario) || puede('completar', usuario));
   const [datos, setDatos] = useStateVD([]);
   const [inspectores, setInspectores] = useStateVD([]);
   // Lista nueva: la ficha abierta pasa a su fila de ahí (estado, inspector y
@@ -117,7 +118,7 @@ function VisitaDetailUI({ f, onCerrar, onContinuar, gestion, visitas, onElegirVi
   const hojaRef = useRefVD(null);
   // La sesión da el rol (regla de quién ve qué y el panel de campos crudos).
   const usuario = (typeof SESSION_V6 !== 'undefined' && SESSION_V6.leer()) || {};
-  const verPrioridad = veTodasLasVisitas(usuario.rol);
+  const verPrioridad = veTodasLasVisitas(usuario);
   const dir = f['DIRECCION INFRACCION'] || f['DIRECCION'] || 'visita';
 
   // Foco en la hoja al abrir: Esc y el teclado funcionan sin tocar nada.
@@ -164,12 +165,8 @@ function ReiteradosVD({ f }) {
     return () => { vivo = false; };
   }, [claveLista]);
 
-  let esAdmin = false;
-  try {
-    const s = (typeof SESSION_V6 !== 'undefined') ? SESSION_V6.leer() : null;
-    esAdmin = !!s && s.rol === 'ADMIN';
-  } catch (e) {}
-  if (!lista.length && !esAdmin) return null;
+  const canRepeat = puede('reiterados');
+  if (!lista.length && !canRepeat) return null;
 
   const radLimpio = claveRadicado(rad);
   const puedeAgregar = !ocupado && formaRadicadoValida(radLimpio) && !!fecha;
@@ -235,7 +232,7 @@ function ReiteradosVD({ f }) {
               : <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
                   {buscandoPdf ? 'Buscando PDF…' : 'PDF aún sin descargar'}
                 </span>}
-            {esAdmin && (
+            {canRepeat && (
               <button type="button" onClick={() => quitar(r)} disabled={ocupado}
                 aria-label={'Quitar el reiterado ' + r} title="Quitar de los reiterados"
                 style={{ marginLeft: 'auto', minWidth: 44, minHeight: 44, background: 'transparent',
@@ -247,7 +244,7 @@ function ReiteradosVD({ f }) {
           </div>
         ))}
 
-        {esAdmin && (
+        {canRepeat && (
           <div style={{ borderTop: lista.length ? '1px solid var(--borde, rgba(31,27,22,0.08))' : 'none',
             paddingTop: lista.length ? 10 : 0, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
             <div style={{ flex: '1 1 160px', minWidth: 0 }}>

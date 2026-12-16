@@ -6857,7 +6857,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
         })()}
       </div>
 
-      {pidiendoCitaNV && (
+      {puede('pedirCita', usuario) && pidiendoCitaNV && (
         <PedirCitaGlobal usuario={usuario}
           casoInicial={{ radicado: d.radicado || '', ordenPolicia: normOrdenAudiencias(d.orden) ? d.orden : '' }}
           onCerrar={() => { setPidiendoCitaNV(false); setCitaVuelta(n => n + 1); }} />
@@ -7509,7 +7509,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           {/* «Pedir cita» con el caso ya puesto (decisión 4 de la revisión de
               arquitectura): la misma hoja del «+». Al reservar, la fecha y la
               hora de abajo quedan fijas con la del cupo. */}
-          {!d.noCitacion && (d.radicado || normOrdenAudiencias(d.orden)) && (
+          {puede('pedirCita', usuario) && !d.noCitacion && (d.radicado || normOrdenAudiencias(d.orden)) && (
             <button type="button" className="btn-accion nv-pedir-cita" onClick={() => setPidiendoCitaNV(true)}>
               Pedir cita
             </button>

@@ -22,7 +22,7 @@ test('Semana de Inicio: mover de día y ordenar lo ajeno solo con puedeGestionar
   assert.match(sv, /return !!puedeGestionar \|\| \(!!miNombre &&/);
   assert.match(sv, /r && r\.omitidas/, 'avisa cuando el backend omite filas al ordenar');
   const home = leer('home.jsx');
-  assert.match(home, /puedeGestionar=\{usuario\.rol === 'ADMIN'\}/);
+  assert.match(home, /puedeGestionar=\{puede\('asignar', usuario\)\}/);
   // Quien tiene la Agenda (admin y supervisor) la abre tocando un día.
   assert.match(home, /onAbrirDia=\{veTodo \?/);
 });

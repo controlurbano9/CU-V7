@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// v6/admin.jsx — Pantalla Administración (solo rol ADMIN)
+// v6/admin.jsx — Pantalla Administración (Equipo reservado al rol ADMIN)
 //
 // Fase 1 (2026-10-03), solo cliente: Bandeja (vigilancia + guardados
 // bloqueados), Equipo (lista de tarjetas + panel de la persona) y Actividad
@@ -57,7 +57,10 @@ const ADM_FUENTES = {
 const ADM_REQUIERE = { equipo: ['us', 'vis'], bandeja: ['vis', 'log'], evidencias: ['vis'], actividad: ['log'] };
 
 function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
-  const [tab, setTab]         = useStateA('equipo');   // equipo | bandeja | evidencias | actividad
+  const esAdmin = usuario.rol === 'ADMIN';
+  const canManage = puede('administrar', usuario);
+  const [selectedTab, setTab] = useStateA('equipo');
+  const tab = !esAdmin && selectedTab === 'equipo' ? 'bandeja' : !canManage ? 'equipo' : selectedTab;   // equipo | bandeja | evidencias | actividad
   const [usuarios, setUsuarios] = useStateA([]);
   const [visitas, setVisitas]   = useStateA([]);
   const [log, setLog]           = useStateA([]);
@@ -71,9 +74,15 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
   // tumbaba todo. 'cargando' | 'ok' | mensaje de error.
   const [fuentes, setFuentes] = useStateA({ us: 'cargando', vis: 'cargando', log: 'cargando' });
   const conPanel = useAnchoPanelAdm();
-  const esAdmin = usuario.rol === 'ADMIN';
 
-  useEffectA(() => { if (esAdmin) { cargar(); cargarPendientes(); } }, []);
+  useEffectA(() => {
+    if (esAdmin) cargarFuente('us');
+    if (esAdmin || canManage) cargarFuente('vis');
+    if (canManage) {
+      cargarFuente('log');
+      cargarPendientes();
+    }
+  }, [esAdmin, canManage]);
   useEffectA(() => suscribirVisitas(() => {
     leerVisitas().then(r => setVisitas(r.datos || [])).catch(() => {});
   }), []);
@@ -88,7 +97,6 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
       : leerLogAuditoria(3000).then(lg => { setLog(lg.values || []); setLogTotal(lg.total || 0); });
     p.then(() => marcar('ok'), e => marcar((e && e.message) || 'No se pudo cargar.'));
   }
-  function cargar() { ['us', 'vis', 'log'].forEach(cargarFuente); }
 
   function cargarPendientes() {
     setPendError('');
@@ -140,7 +148,7 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
   const esperando = requiere.filter(k => fuentes[k] === 'cargando');
   const escalon = useEscalera(esperando.length > 0);
 
-  if (usuario.rol !== 'ADMIN') {
+  if (!esAdmin && !canManage) {
     return <div className="card" style={{ margin: 16 }}>Acceso restringido.</div>;
   }
 
@@ -154,7 +162,7 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
             { k: 'equipo',    l: 'Equipo' },
             { k: 'evidencias', l: 'Evidencias' },
             { k: 'actividad', l: 'Actividad' },
-          ].map(t => (
+          ].filter(t => t.k === 'equipo' ? esAdmin : canManage).map(t => (
             <button key={t.k} role="tab" aria-selected={tab === t.k}
               className={'adm-tab' + (tab === t.k ? ' activo' : '')}
               onClick={() => setTab(t.k)}>{t.l}</button>
@@ -171,15 +179,15 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
       )}
 
       {!fallida && !esperando.length && (
-        tab === 'bandeja'    ? <TabBandeja vig={vig} logDesc={logDesc} recargarVisitas={recargarVisitas}
+        tab === 'bandeja'    ? <TabBandeja canComplete={puede('completar', usuario)} vig={vig} logDesc={logDesc} recargarVisitas={recargarVisitas}
           pend={pend} pendError={pendError} onReintentarPend={cargarPendientes}
           onQuitarHallazgo={(fh) => setPend(p => p && Object.assign({}, p, {
             hallazgos: p.hallazgos.filter(h => h._filaHoja !== fh) }))} /> :
         tab === 'actividad'  ? <TabActividad log={log} total={logTotal} /> :
         // Reporte mensual de evidencias (reporte-evidencias.jsx, 2026-11-04).
         tab === 'evidencias' ? <TabEvidencias visitas={visitas} /> :
-        <TabEquipo usuarios={usuarios} datos={visitas} logDesc={logDesc} logListo={fuentes.log === 'ok'} conPanel={conPanel}
-          yo={usuario.usuario} onAbrirReglas={onAbrirReglasAgenda} onNavegar={onNavegar}
+        <TabEquipo usuarios={usuarios} datos={visitas} logDesc={canManage ? logDesc : []} logListo={canManage && fuentes.log === 'ok'} conPanel={conPanel}
+          yo={usuario.usuario} onAbrirReglas={puede('reglasAgenda', usuario) ? onAbrirReglasAgenda : null} onNavegar={veTodasLasVisitas(usuario) ? onNavegar : null}
           recargarUsuarios={recargarUsuarios} />
       )}
     </div>
@@ -189,7 +197,7 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
 // ═══════════════════════════════════════════════════════════════
 // Bandeja — oficios de vigilancia por grupo + guardados bloqueados
 // ═══════════════════════════════════════════════════════════════
-function TabBandeja({ vig, logDesc, recargarVisitas, pend, pendError, onReintentarPend, onQuitarHallazgo }) {
+function TabBandeja({ canComplete, vig, logDesc, recargarVisitas, pend, pendError, onReintentarPend, onQuitarHallazgo }) {
   const [busyFila, setBusyFila] = useStateA(null);
   const [listosAbierto, setListosAbierto] = useStateA(false);
   const [busyHall, setBusyHall] = useStateA(null);   // _filaHoja del hallazgo que se marca
@@ -304,7 +312,7 @@ function TabBandeja({ vig, logDesc, recargarVisitas, pend, pendError, onReintent
         </div>
         <div className="adm-b-acc">
           {boton}
-          {conRegenerar && (
+          {canComplete && conRegenerar && (
             <button type="button" className="vc-btn adm-b-re" aria-label="Regenerar oficio de vigilancia"
               onClick={() => generar(f)} disabled={busyFila != null}>
               <Icon.Refresh size={14} />
@@ -314,7 +322,7 @@ function TabBandeja({ vig, logDesc, recargarVisitas, pend, pendError, onReintent
       </div>
     );
   };
-  const btnGenerar = (f) => (
+  const btnGenerar = (f) => canComplete && (
     <button type="button" className="vc-btn vc-btn-cta" onClick={() => generar(f)} disabled={busyFila != null}>
       {busyFila === f._idx ? 'Generando…' : 'Generar'}
     </button>

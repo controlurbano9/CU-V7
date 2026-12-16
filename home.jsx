@@ -41,7 +41,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
 
   // Admin y supervisor ven todo (stats, alertas y semana globales); el resto,
   // la regla del diligenciador. Aquí no hay acciones de gestión que separar.
-  const veTodo = veTodasLasVisitas(usuario.rol);
+  const veTodo = veTodasLasVisitas(usuario);
   const miNombre = usuario.usuario.toUpperCase();
 
   // Filtro de inspector: uno solo para la Semana y para Atención, en la barra
@@ -244,11 +244,11 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           cargando={cargando}
           datos={datos}
           esAdmin={veTodo}
-          puedeGestionar={usuario.rol === 'ADMIN'}
+          puedeGestionar={puede('asignar', usuario)}
           miNombre={miNombre}
           inspectores={inspectores}
           onAbrir={onContinuar}
-          onReasignar={usuario.rol === 'ADMIN' ? reasignarDesdeSemana : undefined}
+          onReasignar={puede('asignar', usuario) ? reasignarDesdeSemana : undefined}
           inspector={inspector}
           onInspector={setInspector}
           offset={offsetSemana}

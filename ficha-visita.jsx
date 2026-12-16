@@ -176,13 +176,13 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   const terminada = completa || cerrada;
   const viva = !terminada;
   const empezada = est === 'INICIADO' || terminada;
-  const esAdmin = usuario && usuario.rol === 'ADMIN';
+  const canRepeat = puede('reiterados', usuario);
   // La gestión del admin (Buscar, «Ver datos») solo pinta algo en una visita
   // viva o cuando hay seguimiento que abrir; para la regla del botón lleno
   // basta con la viva: ahí siempre trae acciones.
   const conGestion = !!gestion && viva;
   // «Ver en Programación» de la inspección al lugar: admin y supervisores.
-  const veAgendaInsp = !!usuario && veTodasLasVisitas(usuario.rol);
+  const veAgendaInsp = !!usuario && screenAccess(usuario).agenda;
   const dir = f['DIRECCION INFRACCION'] || f['DIRECCION'] || 'Sin dirección';
   const dirTxt = puntoDesdeTextoCoord(dir) ? 'Punto GPS' : dir;
   const barrio = f['BARRIO/VEREDA'] || f['BARRIO'] || '';
@@ -293,11 +293,9 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
     : esMia ? (quienes.length > 1 ? 'Tú +' + (quienes.length - 1) : '')
     : titleCaseNombre(quienes[0]) + (quienes.length > 1 ? ' +' + (quienes.length - 1) : '');
 
-  // Pedir cita: visita viva, sin cita por delante, y no para el supervisor
-  // (no pide citas, como en Audiencias).
+  // El supervisor pide cita desde la entrada global o Audiencias, como antes.
   const ordenCita = ordenPoliciaDe(f);
-  const puedePedirCita = viva && usuario && !esRadicador(usuario.rol) &&
-    (usuario.rol === 'ADMIN' || !veTodasLasVisitas(usuario.rol)) &&
+  const puedePedirCita = viva && usuario && puede('pedirCita', usuario) && usuario.rol !== 'SUPERVISOR' &&
     !citaVisitaTexto(f) && !!(rad || normOrdenAudiencias(ordenCita));
 
   // Acción principal (una sola). Va llena salvo que la gestión del admin ya
@@ -306,7 +304,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   // hacer ahora; antes, con la gestión presente, «Continuar» iba siempre en tinte).
   const puedeAbrir = viva && !!onContinuar && puedeDiligenciar(f);
   const diligenciaOtro = !puedeAbrir && viva && quienes.length > 0 && !esMia;
-  const completarLleno = conGestion && est === 'INICIADO' && entregablesFaltantes(f).length === 0;
+  const completarLleno = conGestion && puede('completar', usuario) && est === 'INICIADO' && entregablesFaltantes(f).length === 0;
   const principal = puedeAbrir
     ? <button type="button" className={'fv-btn' + (completarLleno ? '' : ' lleno')}
         onClick={() => onContinuar(f._idx, f)} disabled={abriendo} aria-busy={abriendo || undefined}>
@@ -351,7 +349,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
 
   return (
     <div className={'fv' + (conGestion ? ' fv-con-gestion' : '') + (ladoFijo ? ' fv-lado-fijo' : '')} ref={raizRef}>
-      {pidiendoCita && (
+      {puedePedirCita && pidiendoCita && (
         <PedirCitaGlobal usuario={usuario}
           casoInicial={{ radicado: rad, ordenPolicia: normOrdenAudiencias(ordenCita) ? ordenCita : '' }}
           onCerrar={() => setPidiendoCita(false)} />
@@ -445,11 +443,11 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
         </dl>
       </section>
 
-        {(empezada || esAdmin) && (
+        {(empezada || canRepeat) && (
           <div className="fv-datos">
             {empezada && bloques.map(b => <_BloqueFV key={b.clave} b={b} />)}
-            {/* Gestión de reiterados (agregar/quitar): solo el admin. */}
-            {esAdmin && <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} />}
+            {/* Gestión de reiterados (agregar/quitar). */}
+            {canRepeat && <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} />}
           </div>
         )}
       </div>

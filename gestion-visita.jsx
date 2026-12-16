@@ -257,7 +257,9 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   const filaBase = ordenadas.length ? ordenadas[ordenadas.length - 1].f : null;
   const radicadoReal = esRadicadoDeCaso(String(f['RADICADO'] || '').trim().toUpperCase());
   const totalVisitas = ordenadas.filter(x => x.n != null).length;
-  const puedeNueva = !!filaBase && radicadoReal;
+  const canAssign = puede('asignar');
+  const canComplete = puede('completar');
+  const puedeNueva = canAssign && !!filaBase && radicadoReal;
   const panelNuevaAbierto = !!filaBase && asignandoFila === ('nueva:' + filaBase._idx);
 
   const abrirPanel = (id) => setAsignandoFila(asignandoFila === id ? null : id);
@@ -271,24 +273,25 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // Reabrir: solo una completada y solo si el caso no tiene otra visita en
   // curso (dos iniciadas del mismo radicado no se distinguen en las listas).
   // Las filas V2 «COMPLETADA» también entran (estadoBuscarDe las pliega).
-  const puedeReabrir = est === 'COMPLETADO' && !abierta;
+  const puedeReabrir = canComplete && est === 'COMPLETADO' && !abierta;
   // Sin acciones (p. ej. completada con otra visita en curso) no hay barra.
   const conNueva = puedeNueva && (abierta || (!pendiente && est === 'COMPLETADO'));
-  if (est !== 'PENDIENTE' && est !== 'ASIGNADO' && est !== 'INICIADO' && !conNueva && !puedeReabrir) return null;
+  const canSchedule = canAssign && ['PENDIENTE', 'ASIGNADO', 'INICIADO'].includes(est);
+  if (!canSchedule && !(canComplete && est === 'INICIADO') && !conNueva && !puedeReabrir) return null;
 
   return (
     <section className="bq-gestion" aria-label="Gestión">
       <div className="bq-seg">
         <span className="bq-gestion-tit" aria-hidden="true">Gestión</span>
-        {inspSinIniciar && (est === 'PENDIENTE' || est === 'ASIGNADO') && (
+        {canAssign && puede('inspecciones') && inspSinIniciar && (est === 'PENDIENTE' || est === 'ASIGNADO') && (
           <button type="button" className="vc-btn" onClick={irAgendaInsp}>Cambiar en la Agenda de visitas</button>
         )}
-        {est === 'PENDIENTE' && !inspSinIniciar && (
+        {canAssign && est === 'PENDIENTE' && !inspSinIniciar && (
           <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
             {abierto ? 'Cancelar' : 'Asignar'}
           </button>
         )}
-        {(est === 'ASIGNADO' || est === 'INICIADO') && (
+        {canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && (
           <>
             {!inspSinIniciar && (
               <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
@@ -304,7 +307,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
         {/* Lleno solo con la visita lista para cerrar; si falta algo es un
             botón normal y el aviso dice qué (completar). Así no compite
             con «Continuar visita» de la cabecera. */}
-        {est === 'INICIADO' && (
+        {canComplete && est === 'INICIADO' && (
           <button type="button" className={'vc-btn' + (entregablesFaltantes(f).length ? '' : ' vc-btn-cta')} disabled={busy}
             onClick={() => acciones.completar(f._idx, f['FECHA ASIGNACION VISITA'])}>
             <Icon.Check size={14} /> Completar
@@ -326,11 +329,11 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
             <>
               {/* Dos botones, un trabajo cada uno: «+ Nueva visita» abre el
                   formulario; «Asignar» crea la fila ya asignada. */}
-              <button type="button" className="vc-btn" style={{ borderStyle: 'dashed', borderColor: 'var(--brand-accent)' }}
+              {onNuevaVisita && <button type="button" className="vc-btn" style={{ borderStyle: 'dashed', borderColor: 'var(--brand-accent)' }}
                 disabled={busyFila === filaBase._idx}
                 onClick={() => onNuevaVisita && onNuevaVisita(filaBase, totalVisitas + 1)}>
                 + Nueva visita
-              </button>
+              </button>}
               <button type="button" className="vc-btn" disabled={busyFila === filaBase._idx}
                 onClick={() => abrirPanel('nueva:' + filaBase._idx)}>
                 {panelNuevaAbierto ? 'Cancelar' : 'Asignar'}
@@ -339,7 +342,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
           ))}
       </div>
       {/* Panel de inspectores: debajo de los botones, como en la fila vieja. */}
-      {est !== 'COMPLETADO' && !inspSinIniciar && (
+      {canAssign && est !== 'COMPLETADO' && !inspSinIniciar && (
         <PanelSeleccionInspector
           f={f} busy={busy} abierto={abierto} inspectores={inspectores}
           accion="asignar" conFecha conExpediente onAsignar={acciones.asignar} />

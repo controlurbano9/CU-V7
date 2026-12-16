@@ -576,12 +576,18 @@ function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja }) {
 
 // ── La hoja Audiencias ─────────────────────────────────────────
 function HojaAudiencias(p) {
-  const { usuario, esAdmin, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
+  const { usuario, canManageSlots, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores, completadas, pegadas, copiadasLocal,
     pendientes, ocupado, sinConexion, clicableCita, onAbrirCita, onCopiarFila, onMarcarCopiadas, copiadoApartar, onCopiarApartar,
     onConfirmarApartar, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita } = p;
-  const soySus = esSup && sustanciadores.some(function (s) { return s.norm === yo; });
+  const canComment = puede('observaciones', usuario);
+  const overview = veTodasLasVisitas(usuario);
+  const soySus = overview && esSup && sustanciadores.some(function (s) { return s.norm === yo; });
   // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
-  const filas = useMemoPR(function () { return conExpedienteDelCaso(filasProp); }, [filasProp]);
+  const filas = useMemoPR(function () {
+    // Las citas antiguas se reconstruyen en el cliente a partir de BD VISITAS.
+    const rows = overview ? filasProp : filasProp.filter(f => _esVisitaDe(f, usuario.usuario));
+    return conExpedienteDelCaso(rows);
+  }, [filasProp, overview, usuario.usuario]);
   const [modo, setModoSt] = useStatePR(function () { return _prLeerModo('audiencias'); });
   // «agenda»: la tabla completa; el resto son las del Excel y «cupos».
   const [vista, setVista] = useStatePR('agenda');
@@ -620,8 +626,8 @@ function HojaAudiencias(p) {
   // Lo del día abierto en el Mes: citas e inspecciones (con el mismo filtro) y,
   // para el admin, los cupos que no son cita.
   const rowsDiaMes = useMemoPR(function () {
-    return diaMes ? filasHojaAudiencias(filas, cupos, [diaMes], { sustanciador: sus, soloInspecciones: soloInsp, conCupos: esAdmin }) : [];
-  }, [filas, cupos, diaMes, sus, soloInsp, esAdmin]);
+    return diaMes ? filasHojaAudiencias(filas, cupos, [diaMes], { sustanciador: sus, soloInspecciones: soloInsp, conCupos: canManageSlots }) : [];
+  }, [filas, cupos, diaMes, sus, soloInsp, canManageSlots]);
   // La tabla completa, como el Excel (2026-12-02): todas las audiencias e
   // inspecciones, de la más vieja a la más nueva; el buscador la filtra entera.
   const rowsAgenda = useMemoPR(function () { return tablaHojaAudiencias(filas, cupos, { sustanciador: sus, q: q, soloInspecciones: soloInsp }); },
@@ -688,7 +694,7 @@ function HojaAudiencias(p) {
     return coincideTextoAudiencias([r.citado, r.radicado, r.ordenPolicia, r.expediente, r.direccion, r.sustanciador, r.fecha], q);
   });
   const porApartar = cupos.filter(function (c) { return c.estado === 'POR_APARTAR'; });
-  const pedidas = esAdmin ? _auPedidasTodas(cupos, pendientes, hoyTxt) : [];
+  const pedidas = canManageSlots ? _auPedidasTodas(cupos, pendientes, hoyTxt) : [];
   const idsCompletadas = {};
   completadas.forEach(function (r) { idsCompletadas[r.idCupo] = 1; });
 
@@ -705,19 +711,19 @@ function HojaAudiencias(p) {
   // C1: «Hay cupos solo hasta el …», con la regla del riel de Audiencias
   // (quedanCupos): solo el admin y solo si quedan menos de 30 días hábiles.
   const cuposHasta = (function () {
-    if (!esAdmin || !datos.ultimaFechaConCupo) return '';
+    if (!canManageSlots || !datos.ultimaFechaConCupo) return '';
     const n = diasHabilesHasta(parsearFecha(datos.ultimaFechaConCupo));
     return n != null && n < 30 ? datos.ultimaFechaConCupo : '';
   })();
   const frase = fraseHojaAudiencias({ hoy: rowsHoy.filter(function (r) { return r.tipo === 'cita'; }).length,
-    porCopiar: porCopiar.length + cambiadas.length, porApartar: porApartar.length, mias: mias, esAdmin: esAdmin,
+    porCopiar: porCopiar.length + cambiadas.length, porApartar: porApartar.length, mias: mias, esAdmin: canManageSlots,
     cuposHasta: cuposHasta });
 
   // Toda cita abre su panel (decretar inspección, nueva audiencia, documentos):
   // también la anotada en la visita (2026-12-03). La inspección abre su ficha.
   function puedeAbrir(r) {
     if (r.cupo) return clicableCita(r.cupo);
-    if (r.tipo === 'cita') return esAdmin || esSup;
+    if (r.tipo === 'cita') return overview || canManageSlots || puede('inspecciones', usuario);
     return !!(r.fila && window.abrirVisitaDetail);
   }
   function abrir(r, fila) {
@@ -759,7 +765,7 @@ function HojaAudiencias(p) {
   const vistas = [['agenda', 'Agenda']];
   // Para el Excel: solo si tienen algo (o están elegidas). «Por copiar» es un
   // botón al lado de «Administrar cupos» (2026-12-02, decisión del usuario).
-  const vistasExcel = esAdmin ? [['pedidas', 'Pedidas hoy', pedidas.length, 'Citas que pidieron hoy los inspectores'],
+  const vistasExcel = canManageSlots ? [['pedidas', 'Pedidas hoy', pedidas.length, 'Citas que pidieron hoy los inspectores'],
     ['apartar', 'Por apartar', porApartar.length, 'Cupos nuevos por apartar en el Excel']].filter(function (v) {
     return v[2] > 0 || vista === v[0];
   }) : [];
@@ -790,7 +796,7 @@ function HojaAudiencias(p) {
       <DiaFranjaPR fechaTxt={diaMes} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMes(''); }}
         acciones={<button type="button" className="ph-enlace-osc" onClick={function () { irADia(diaMes); }}>Ver la semana</button>}>
         <TablaHojaAU rows={citas} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir} sinFecha
-          observaciones={observaciones} puedeObs={esAdmin || esSup} onObsGuardada={obsGuardada} vacio={vacio} />
+          observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={vacio} />
         {(libres.length > 0 || bloq.length > 0 || apartar.length > 0) && (
           <p className="ph-dia-fr-cupos">
             {libres.length > 0 && <span><b className="libre">{_prPlural(libres.length, 'cupo libre', 'cupos libres')}:</b> {lista(libres)}</span>}
@@ -809,7 +815,7 @@ function HojaAudiencias(p) {
         <span className="sp"></span>
         <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); }}
           placeholder="Buscar citado, radicado, expediente o dirección" aria-label="Buscar en las audiencias" />
-        {(esSup || esAdmin) && (
+        {onNovedades && (
           <button type="button" className="btn-neutro btn-chico" aria-haspopup="dialog" onClick={onNovedades}>Días sin audiencias</button>
         )}
 
@@ -835,14 +841,14 @@ function HojaAudiencias(p) {
         {enAgenda && rowsAgenda.length > 0 && (
           <button type="button" className="btn-neutro btn-chico" onClick={irHoy} title="Ir a las audiencias de hoy">Hoy</button>
         )}
-        {(esAdmin || esSup) && sustanciadores.length > 0 && vista !== 'copiar' && vista !== 'cupos' && (
+        {overview && sustanciadores.length > 0 && vista !== 'copiar' && vista !== 'cupos' && (
           <SegPR etiqueta="Sustanciador" valor={filtroSus} onCambio={setFiltroSus}
             opciones={[{ k: '', texto: 'Todos' }].concat(sustanciadores.map(function (x) {
               return { k: x.norm, texto: nombrePropio(String(x.nombre || '').split(' ')[0]) };
             })).concat([{ k: 'INSP', texto: 'Inspecciones al lugar' }])} />
         )}
         <span className="sp"></span>
-        {esAdmin && (
+        {canManageSlots && (
           <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (enCopiar ? ' on' : '')}
             aria-pressed={enCopiar ? 'true' : 'false'} title="Citaciones de visitas completadas para pegar en el Excel"
             onClick={function () { if (modo !== 'tabla') setModo('tabla'); setVista(enCopiar ? 'agenda' : 'copiar'); }}>
@@ -852,7 +858,7 @@ function HojaAudiencias(p) {
           <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (modo === 'tabla' && vista === 'cupos' ? ' on' : '')}
             aria-pressed={modo === 'tabla' && vista === 'cupos' ? 'true' : 'false'}
             onClick={function () { if (modo !== 'tabla') setModo('tabla'); setVista(vista === 'cupos' && modo === 'tabla' ? 'agenda' : 'cupos'); }}>
-            {esAdmin ? 'Administrar cupos' : 'Cupos'}</button>
+            {canManageSlots ? 'Administrar cupos' : 'Cupos'}</button>
         )}
       </div>
 
@@ -879,7 +885,7 @@ function HojaAudiencias(p) {
       )}
       {enAgenda && !casosPedir.length && (
         <TablaHojaAU rows={rowsAgenda} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir}
-          observaciones={observaciones} puedeObs={esAdmin || esSup} onObsGuardada={obsGuardada}
+          observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
           hoyTxt={hoyTxt} porDias anclaIdx={anclaIdx} cajaRef={cajaRef}
           onToco={function () { tocoRef.current = true; }}
           vacio={buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.')} />
@@ -1171,6 +1177,11 @@ function MenuCeldaPR({ menu, opciones, onElegir, onCerrar }) {
 
 // ── La hoja Visitas ────────────────────────────────────────────
 function HojaVisitas({ usuario, onNavegar, onHoja }) {
+  const overview = veTodasLasVisitas(usuario);
+  const canAssign = puede('asignar', usuario);
+  const canInspect = puede('inspecciones', usuario);
+  const canCancel = puede('cancelarInspeccion', usuario);
+  const canSetRules = puede('reglasAgenda', usuario);
   const [datos, setDatos] = useStatePR(null);
   const [activos, setActivos] = useStatePR([]);
   const [cfg, setCfg] = useStatePR(null);
@@ -1197,7 +1208,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const [casosDe, setCasosDe] = useStatePR({ modo: 'dia', extra: [] });
   // Filtros de estado e inspector (Lista, Semana y Mes); se recuerdan en la sesión.
   const [filtroAg, setFiltroAgRaw] = useStatePR(function () {
-    try { const v = JSON.parse(sessionStorage.getItem('cu_prog_filtro_visitas_v1') || '{}'); return { estado: v.estado || '', inspector: v.inspector || '' }; }
+    try { const v = JSON.parse(sessionStorage.getItem('cu_prog_filtro_visitas_v1') || '{}'); return { estado: v.estado || '', inspector: overview ? v.inspector || '' : '' }; }
     catch (e) { return { estado: '', inspector: '' }; }
   });
   const setFiltroAg = function (cambio) {
@@ -1271,7 +1282,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         leerVisitas(),
         listarInspectoresActivos(),
         // Sin reglas (o sin permiso para leerlas) se usan las de fábrica, como la Agenda.
-        leerConfigAgenda({ onActualizado: setCfg }).catch(function () { return null; })
+        overview ? leerConfigAgenda({ onActualizado: setCfg }).catch(function () { return null; }) : null
       ]);
       // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
       const nuevos = conExpedienteDelCaso(((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []));
@@ -1296,7 +1307,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           try { guardado = JSON.parse(localStorage.getItem(claveMedias) || '{}') || {}; } catch (e) { guardado = {}; }
           Object.keys(guardado).forEach(function (k) {
             const g = guardado[k], f = porFila[k];
-            if (n[k] || !f || String(f['RADICADO'] || '') !== g.rad || bloqueoEdicionHoja(f, usuario.rol)) return;
+            if (n[k] || !f || String(f['RADICADO'] || '') !== g.rad || bloqueoEdicionHoja(f, usuario)) return;
             n[k] = { fecha: g.fecha || '', inspector: g.inspector || '', hora: g.hora || '', falta: g.falta, estado: 'medias' };
           });
         }
@@ -1379,7 +1390,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           setModo('tabla'); setQ(String(m.inspeccion.radicado));
         }
       }
-      if (m.reglas && usuario.rol === 'ADMIN') setReglas(true);
+      if (m.reglas && canSetRules) setReglas(true);
     }
     tomar();
     window.addEventListener('cu-prog-marca', tomar);
@@ -1423,23 +1434,30 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Días bloqueados (2026-12-09): llegan con las reglas de la Agenda.
   const bloqueos = (cfg && cfg.bloqueos) || [];
   const d0 = datos || [];
-  const candidatas = useMemoPR(function () { return candidatasAgenda(d0, new Date()); }, [datos]);
+  // Los cálculos de choques y los planes necesitan la base completa.
+  // En pantalla, sin verTodo, solo aparecen las propias y las que puede gestionar.
+  const visibleRows = useMemoPR(() => overview ? d0 : d0.filter(f =>
+    _esVisitaDe(f, usuario.usuario) || !bloqueoEdicionHoja(f, usuario) ||
+    (canCancel && planCancelarInspeccionHoja(f))), [datos, usuario]);
+  const candidatas = useMemoPR(function () { return candidatasAgenda(visibleRows, new Date()); }, [visibleRows]);
   // La Semana y lo programado muestran lo que se está guardando en su nuevo
   // lugar (una tarjeta arrastrada no espera al refresco); «Por agendar» va
   // con los datos guardados (la fila tocada se queda a la vista).
-  const datosVista = useMemoPR(function () { return aplicarCambiosHoja(d0, ov); }, [datos, ov]);
+  const datosVista = useMemoPR(function () { return aplicarCambiosHoja(visibleRows, ov); }, [visibleRows, ov]);
   const semana = useMemoPR(function () { return semanaEquipo(datosVista, lunes, inspectores); }, [datosVista, lunes, inspectores]);
-  const semanaPlan = useMemoPR(function () { return semanaEquipo(datosVista, diaPlan, inspectores); }, [datosVista, diaPlan, inspectores]);
+  const semanaPlan = useMemoPR(function () {
+    return semanaEquipo(overview ? datosVista : aplicarCambiosHoja(d0, ov), diaPlan, inspectores);
+  }, [datosVista, diaPlan, inspectores, overview]);
   const kPlan = (function () { const d = diaPlan.getDay(); return d >= 1 && d <= 5 ? d - 1 : 0; })();
   // Las comunas del día que se planea (la zona del día; rural = ['RURAL']).
   const comunasDiaPlan = comunasDeZonaDia(zonaDelDia(diaPlan));
   // «Por agendar» bajo la Semana: admin y supervisores.
-  const verPend = usuario.rol === 'ADMIN' || veTodasLasVisitas(usuario.rol);
+  const verPend = overview || canAssign || canInspect;
   // 'dia' sigue con soloZona (las inspecciones de la zona primero, como la
   // Agenda); 'mas' filtra todas las zonas por las comunas elegidas.
   const rowsPend = useMemoPR(function () {
-    if (casosDe.modo === 'dia') return filasPorAgendarHoja(d0, candidatas, { fecha: diaPlan, soloZona: true });
-    const rs = filasPorAgendarHoja(d0, candidatas, { soloZona: false });
+    if (casosDe.modo === 'dia') return filasPorAgendarHoja(visibleRows, candidatas, { fecha: diaPlan, soloZona: true });
+    const rs = filasPorAgendarHoja(visibleRows, candidatas, { soloZona: false });
     return casosDe.modo === 'mas' ? filtrarPorAgendarComunas(rs, 'mas', comunasDeZonaDia(zonaDelDia(diaPlan)), casosDe.extra) : rs;
   }, [datos, candidatas, diaPlan, casosDe]);
   // Al cambiar «Casos de»: las tocadas dejan de quedarse a la vista, la
@@ -1463,8 +1481,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // tabla arranca filtrada por zona: sin el desglose la frase no cuadraba).
   const nVencidas = useMemoPR(function () {
     const venc = function (r) { return r.grupo === 'vencida'; };
-    return { todas: filasPorAgendarHoja(d0, candidatas, { soloZona: false }).filter(venc).length,
-      zona: filasPorAgendarHoja(d0, candidatas, { fecha: diaPlan, soloZona: true }).filter(venc).length };
+    if (!overview) return { todas: 0, zona: 0 };
+    return { todas: filasPorAgendarHoja(visibleRows, candidatas, { soloZona: false }).filter(venc).length,
+      zona: filasPorAgendarHoja(visibleRows, candidatas, { fecha: diaPlan, soloZona: true }).filter(venc).length };
   }, [datos, candidatas, diaPlan]);
   // La Lista: todo lo programado (asignadas, iniciadas y completadas, las
   // anteriores incluidas), de la más vieja a la más nueva.
@@ -1476,9 +1495,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Con filtro, el Mes cuenta lo filtrado pero el cupo de cada día sigue
   // siendo la carga real del equipo (es capacidad, no un conteo de la vista).
   const mes = useMemoPR(function () {
-    const real = mesHojaVisitas(d0, mesRef.anio, mesRef.mes, inspectores, visitadores, meta, bloqueos);
+    const real = mesHojaVisitas(visibleRows, mesRef.anio, mesRef.mes, inspectores, visitadores, meta, bloqueos);
     if (!conFiltro) return real;
-    const fil = mesHojaVisitas(d0.filter(pasaF), mesRef.anio, mesRef.mes, inspectores, visitadores, meta, bloqueos);
+    const fil = mesHojaVisitas(visibleRows.filter(pasaF), mesRef.anio, mesRef.mes, inspectores, visitadores, meta, bloqueos);
     return fil.map(function (sem, i) { return sem.map(function (d, k) { return Object.assign({}, d, { cupos: real[i][k].cupos }); }); });
   }, [datos, mesRef, inspectores, visitadores, meta, filtroAg, cfg]);
   // Lo programado del día abierto en el Mes, con los mismos renglones (y la
@@ -1505,8 +1524,14 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // dirección), de cualquier zona y año. Memo antes de los early return:
   // la regla de hooks lo exige (React #310).
   const hallados = useMemoPR(function () {
-    return buscando ? buscarCasos(d0, qLimpio).casos : [];
-  }, [datos, q]);
+    if (!buscando) return [];
+    // Para programar se consulta también el historial de casos ya terminados.
+    if (overview || !canInspect) return buscarCasos(visibleRows, qLimpio).casos;
+    const visible = new Set(visibleRows);
+    const candidates = d0.filter(f => visible.has(f) ||
+      ['PENDIENTE', 'COMPLETADO', 'CERRADO'].includes(estadoBuscarDe(f)));
+    return buscarCasos(candidates, qLimpio).casos;
+  }, [visibleRows, q, canInspect, overview]);
 
   // ── La caja de la Lista (modo «tabla») ──
   // Fecha del ancla: hoy de fábrica; una marca de otra pantalla o «Planear
@@ -1607,7 +1632,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       <span className="sp"></span>
       <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); setRegistrando(false); }}
         placeholder="Buscar caso o dirección" aria-label="Buscar por radicado, expediente, orden o dirección" />
-      {usuario.rol === 'ADMIN' && activos && (
+      {canSetRules && activos && (
         <span className="ph-reglas-ancla">
           <button type="button" className="btn-neutro btn-chico" aria-expanded={reglas ? 'true' : 'false'}
             onClick={function () { setReglas(!reglas); }}><Icon.Admin size={14} /> Reglas</button>
@@ -1671,8 +1696,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const hoyTxt = formatearFecha(new Date());
 
   // ── Edición en la celda (paso 3) ──
-  const rol = usuario.rol;
-  const esAdmin = rol === 'ADMIN';
   const planFecha = formatearFecha(diaPlan);
   const fresca = function (f) { return (f && porIdx[f._idx]) || f; };
   const dirDe = function (f) { return casoDeVisitaAudiencias(f).direccion || 'la visita'; };
@@ -1764,7 +1787,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         if (!silencioso) {
           setAviso({ texto: 'No se guardó ' + dirDe(f) + ': ' + motivo + '.',
             reintentar: conflicto ? null : function () {
-              const ff = fresca(f), pl = planGuardadoHoja(ff, cambio, d0, rol);
+              const ff = fresca(f), pl = planGuardadoHoja(ff, cambio, d0, usuario);
               if (pl.payload) guardarFila(ff, cambio, pl);
             } });
         }
@@ -1807,7 +1830,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const mueve = cambio.fecha !== antes.fecha || normNombreAudiencias(cambio.inspector) !== normNombreAudiencias(antes.inspector);
     const bq = mueve && cambio.fecha && cambio.inspector ? bloqueoDelDia(bloqueos, cambio.fecha, cambio.inspector) : null;
     if (bq) { setAviso({ texto: 'El ' + _prDiaCortoLejos(cambio.fecha).toLowerCase() + ' está bloqueado' + (bq.inspector ? ' para ' + nombrePila(bq.inspector) : '') + ': ' + bq.motivo + '.' }); return; }
-    const plan = planGuardadoHoja(ff, cambio, d0, rol);
+    const plan = planGuardadoHoja(ff, cambio, d0, usuario);
     if (plan.bloqueo) { setAviso({ texto: plan.bloqueo }); return; }
     if (plan.falta) {
       if (plan.falta === 'hora' && ancla) {
@@ -1902,7 +1925,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const actualTxt = ini.fecha ? resumenDe(ini.fecha, ini.hora, ini.inspector) : '';
     let anterior = '';
     if (insp && !esInspeccionLugar(f)) {
-      const pl = inspeccionDelCaso(visitasDelCaso(d0, f), rol);
+      const pl = inspeccionDelCaso(visitasDelCaso(d0, f), usuario);
       anterior = pl && pl.inspector ? _primerNombreInsp(pl.inspector) : '';
     }
     const hoyTxtPm = formatearFecha(hoyD);
@@ -1917,9 +1940,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     else if (movido) res = { nuevo: true, t: resumenDe(pm.fecha, pm.hora, pm.inspector) };
     else res = { t: 'Solo cambia el expediente.' };
     const textoBoton = pm.agendar ? 'Agendar' : movido ? 'Mover' : expCambio ? 'Guardar expediente' : 'Mover';
-    const volverTxt = !pm.agendar && esInspeccionLugar(f) && planDevolverInspeccionHoja(f) ? 'Devolver a «Por programar»'
-      : !pm.agendar && !insp && ini.inspector && rol === 'ADMIN' ? 'Devolver a «Por agendar»' : '';
-    const puedeCancelar = !pm.agendar && rol === 'ADMIN' && planCancelarInspeccionHoja(f);
+    const volverTxt = !pm.agendar && canInspect && esInspeccionLugar(f) && planDevolverInspeccionHoja(f) ? 'Devolver a «Por programar»'
+      : !pm.agendar && !insp && ini.inspector && canAssign ? 'Devolver a «Por agendar»' : '';
+    const puedeCancelar = !pm.agendar && canCancel && planCancelarInspeccionHoja(f);
     function guardar() {
       const ff = fresca(f);
       setPanelMov(null);
@@ -2036,10 +2059,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // ¿Se puede mover esta tarjeta? (las mismas reglas que la celda)
   const movible = function (f) {
     const ff = fresca(f);
-    if (bloqueoEdicionHoja(ff, rol)) return false;
+    if (bloqueoEdicionHoja(ff, usuario)) return false;
     // Una decretada que el caso no deja programar (otra visita iniciada) no se mueve.
     if (esInspeccionHoja(ff) && !esInspeccionLugar(ff)) {
-      const pl = inspeccionDelCaso(visitasDelCaso(d0, ff), rol);
+      const pl = inspeccionDelCaso(visitasDelCaso(d0, ff), usuario);
       return !(pl && pl.puede === false);
     }
     return true;
@@ -2128,8 +2151,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       });
       // Una fecha más lejana se elige en el calendario del panel (2026-12-15).
       out.push({ accion: 'otro', texto: 'Otro día…', nota: 'calendario' });
-      if (esInspeccionLugar(f) && planDevolverInspeccionHoja(f)) out.push({ accion: 'devolver', texto: 'Devolver a «Por programar»' });
-      else if (v.inspector && rol === 'ADMIN' && !esInspeccionHoja(f)) out.push({ accion: 'quitar', texto: 'Quitar la asignación (vuelve a «Por agendar»)' });
+      if (canInspect && esInspeccionLugar(f) && planDevolverInspeccionHoja(f)) out.push({ accion: 'devolver', texto: 'Devolver a «Por programar»' });
+      else if (v.inspector && canAssign && !esInspeccionHoja(f)) out.push({ accion: 'quitar', texto: 'Quitar la asignación (vuelve a «Por agendar»)' });
       return out;
     }
     if (m.campo === 'inspector') {
@@ -2138,7 +2161,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       const ref = v.fecha || planFecha;
       let anterior = '';
       if (insp) {
-        const pl = esInspeccionLugar(f) ? null : inspeccionDelCaso(visitasDelCaso(d0, f), rol);
+        const pl = esInspeccionLugar(f) ? null : inspeccionDelCaso(visitasDelCaso(d0, f), usuario);
         anterior = pl && pl.inspector ? normNombreAudiencias(pl.inspector) : '';
       }
       return [{ rotulo: _prDiaCorto(ref) + (insp ? '' : ' · solo quienes reciben visitas') }].concat(lista.map(function (n) {
@@ -2215,7 +2238,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const res = [];
     for (let i = 0; i < lista.length; i++) {
       const it = lista[i];
-      const plan = planGuardadoHoja(it.f, it.cambio, d0, rol);
+      const plan = planGuardadoHoja(it.f, it.cambio, d0, usuario);
       if (!plan.payload) { res.push({ ok: false, f: it.f, motivo: plan.bloqueo || 'falta ' + plan.falta }); continue; }
       res.push(await guardarFila(it.f, it.cambio, plan, true));
     }
@@ -2250,11 +2273,16 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     if (o && o.estado === 'error') return <span className="ph-estv e-error dos"><i aria-hidden="true"></i><span>No se guardó<small>{o.motivo}</small></span></span>;
     if (o && o.estado === 'prop') return <span className="ph-estv e-prop"><i aria-hidden="true"></i>Propuesta</span>;
     if (o && o.estado === 'ok') return _prEstadoVisita(o.inspector ? 'asignada' : '', tipo);
+    // Cancelar puede concederse sin dar acceso a mover ni devolver la inspección.
+    if (canCancel && !canInspect && planCancelarInspeccionHoja(f)) {
+      return <button type="button" className="ph-enlace-osc ph-enlace-peligro"
+        onClick={function (e) { e.stopPropagation(); cancelarInspeccionHoja(f); }}>Cancelar la inspección</button>;
+    }
     if (estadoGuardado) return _prEstadoVisita(estadoGuardado, tipo);
     const e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
     const decretada = !esInspeccionLugar(f) && !!String(f['INSPECCION_DECRETADA'] || '').trim();
     if (decretada) {
-      const pl = inspeccionDelCaso(visitasDelCaso(d0, f), rol);
+      const pl = inspeccionDelCaso(visitasDelCaso(d0, f), usuario);
       if (pl && pl.puede === false) return <span className="ph-estv e-pendiente dos"><span>Por programar<small>{pl.motivo || 'No se puede programar todavía.'}</small></span></span>;
       return <span className="ph-estv e-pendiente">Por programar</span>;
     }
@@ -2277,8 +2305,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const ff = fresca(f);
     // Una decretada que el caso no deja programar (otra visita iniciada…) se
     // dice de entrada, no después de llenar las tres celdas.
-    const pl = esInspeccionHoja(ff) && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelCaso(d0, ff), rol) : null;
-    const bloqueo = bloqueoEdicionHoja(ff, rol) || (pl && pl.puede === false ? (pl.motivo || 'No se puede programar.') : '');
+    const pl = esInspeccionHoja(ff) && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelCaso(d0, ff), usuario) : null;
+    const bloqueo = bloqueoEdicionHoja(ff, usuario) || (pl && pl.puede === false ? (pl.motivo || 'No se puede programar.') : '');
     const editable = !bloqueo;
     const v = valoresDe(ff);
     const o = ov[ff._idx] || {};
@@ -2316,7 +2344,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       barrio: caso.barrio, comuna: claveComunaAgenda(f['COMUNA']), nivel: '', porque: '', espera: '' };
   });
   const filasPendTodas = rowsPend.concat(tocadas);
-  const puedeMarcar = esAdmin;
+  const puedeMarcar = canAssign;
 
   // Dirección con el barrio y la comuna debajo, y la etiqueta «Inspección»:
   // así cabe la columna «Caso» sin ensanchar la tabla.
@@ -2354,7 +2382,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                   <tr className="ph-grupo"><td colSpan={puedeMarcar ? 8 : 7}>{g[1]}<span>{fs.length}</span></td></tr>
                   {fs.map(function (r, i) {
                     const k = r.f ? r.f._idx : null;
-                    const marcable = puedeMarcar && r.f && !esInspeccionHoja(r.f) && !bloqueoEdicionHoja(fresca(r.f), rol);
+                    const marcable = puedeMarcar && r.f && !esInspeccionHoja(r.f) && !bloqueoEdicionHoja(fresca(r.f), usuario);
                     return _prFilaAbrible(r.f, (
                       <React.Fragment>
                         {puedeMarcar && <td className="ph-ck pc-ck" onClick={function (e) { e.stopPropagation(); }}>
@@ -2363,7 +2391,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                         </td>}
                         <td className="pc-caso"><CasoPR f={r.f} extra={{ radicado: r.radicado }} /></td>
                         {celdaDir(r)}
-                        <td className="ph-wrap pc-prio">{r.nivel ? <b>{r.nivel}</b> : null}{r.porque ? ' · ' + r.porque : ''}
+                        <td className="ph-wrap pc-prio">{overview && r.nivel ? <b>{r.nivel}</b> : null}{overview && r.porque ? ' · ' + r.porque : ''}
                           {r.espera && <small className="ph-esp">{r.espera}</small>}</td>
                         <td className="pc-est">{r.f ? estadoFila(fresca(r.f), r.tipo) : null}</td>
                         {r.f ? celdas(r.f) : <React.Fragment><td></td><td></td><td></td></React.Fragment>}
@@ -2401,7 +2429,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           <thead><tr>{alin && puedeMarcar && <th className="ph-ck" aria-hidden="true"></th>}<th>Caso</th><th>Dirección</th>
             {alin && <th>Prioridad</th>}<th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
           <tbody>{rows.map(function (r, i) {
-            const np = alin && r.tipo !== 'inspeccion' ? nivelPrioridad(parseInt(String(r.f['PRIORIDAD'] || ''), 10)) : null;
+            const np = overview && alin && r.tipo !== 'inspeccion' ? nivelPrioridad(parseInt(String(r.f['PRIORIDAD'] || ''), 10)) : null;
             const esHoy = !!(c && c.hoyTxt && r.fecha === c.hoyTxt);
             const iniDia = !!(c && c.porDias && i > 0 && rows[i - 1].fecha !== r.fecha);
             return _prFilaAbrible(r.f, (
@@ -2439,7 +2467,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   };
   const botonBloquear = function (fecha) {
     const d = parsearFecha(fecha);
-    if (!esAdmin || !d || d.getTime() < hoyD.getTime() || !esDiaHabil(d) || bloqueoDelDia(bloqueos, fecha, '')) return null;
+    if (!canSetRules || !d || d.getTime() < hoyD.getTime() || !esDiaHabil(d) || bloqueoDelDia(bloqueos, fecha, '')) return null;
     return (
       <button type="button" className="ph-bloq-b" title="Bloquear este día para el equipo o para una persona"
         onClick={function (e) {
@@ -2518,7 +2546,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           </div>
           {pb.error && <p className="ph-mov-aviso">{pb.error}</p>}
           <div className="ph-mov-pie"><span className="sp"></span>
-            {esAdmin
+            {canSetRules
               ? <button type="button" className="btn-neutro btn-chico" disabled={pb.enviando} onClick={function () { quitarBloqueo(b); }}>{pb.enviando ? 'Quitando…' : 'Quitar el bloqueo'}</button>
               : <button type="button" className="btn-neutro btn-chico" onClick={function () { cerrarPanelBloq(true); }}>Cerrar</button>}
           </div>
@@ -2631,7 +2659,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           <h3>Por agendar para el {_prDiaMes(fecha).toLowerCase()}<span>{pend.length}</span></h3>
           {botonCasosDe}
           <span className="sp"></span>
-          {esAdmin && <button type="button" className="btn-neutro btn-chico" onClick={llenar}
+          {canAssign && <button type="button" className="btn-neutro btn-chico" onClick={llenar}
             title={'Llena el ' + _prDiaCorto(fecha).toLowerCase() + ' con la propuesta: vencidas primero, solo ' + zona.toLowerCase() + ', un barrio por visitador, hasta la meta. No guarda hasta «Asignar».'}>Proponer</button>}
           <button type="button" className="ph-agd-x" aria-label="Cerrar «Por agendar»" onClick={function () { setDiaAbierto(''); }}><Icon.Close size={16} /></button>
         </div>
@@ -2649,8 +2677,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
             {vis.map(function (rw) {
               const ff = fresca(rw.f);
               const insp = rw.tipo === 'inspeccion';
-              const pl = insp && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelCaso(d0, ff), rol) : null;
-              const bloqueo = bloqueoEdicionHoja(ff, rol) || (pl && pl.puede === false ? (pl.motivo || 'No se puede programar.') : '');
+              const pl = insp && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelCaso(d0, ff), usuario) : null;
+              const bloqueo = bloqueoEdicionHoja(ff, usuario) || (pl && pl.puede === false ? (pl.motivo || 'No se puede programar.') : '');
               const o = ov[ff._idx] || {};
               return (
                 <li key={ff._idx} className={'ph-agd-i' + (o.estado === 'prop' ? ' prop' : '')}>
@@ -2659,14 +2687,14 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                     <span>{[titleCaseNombre(rw.barrio), rw.comuna ? (rw.comuna === 'RURAL' ? 'Rural' : 'C' + rw.comuna) : ''].filter(Boolean).join(' · ')}</span>
                     <span className="ph-tv-caso">{_prCasoLinea(ff, { radicado: rw.radicado })}</span>
                   </button>
-                  <span className={'ph-agd-urg' + (rw.grupo === 'vencida' ? ' venc' : '')}>{rw.nivel || ''}{rw.nivel && rw.espera ? ' · ' : ''}{rw.espera}</span>
+                  <span className={'ph-agd-urg' + (overview && rw.grupo === 'vencida' ? ' venc' : '')}>{overview ? rw.nivel || '' : ''}{overview && rw.nivel && rw.espera ? ' · ' : ''}{rw.espera}</span>
                   <span className="ph-agd-acc">
                     {o.estado === 'guardando' ? <span className="ph-estv e-guarda"><i aria-hidden="true"></i>Guardando…</span>
                       : o.estado === 'error' ? <span className="ph-estv e-error"><i aria-hidden="true"></i>{o.motivo || 'No se guardó'}</span>
                       : bloqueo ? <span className="ph-gris ph-agd-mot">{bloqueo}</span>
                       : insp ? (
                         <button type="button" className="ph-agd-b" onClick={function (e) { abrirPanelMov(e, ff, true, fecha); }}>Elegir inspector y hora</button>
-                      ) : esAdmin ? visitadores.map(function (n) {
+                      ) : canAssign ? visitadores.map(function (n) {
                         const u = cargaDe(fecha, n);
                         const prop = o.estado === 'prop' && normNombreAudiencias(o.inspector) === normNombreAudiencias(n);
                         const bqN = bloqueoDelDia(bloqueos, fecha, n);
@@ -2743,7 +2771,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               );
             }
             const primera = i === 0 || rows[i - 1].fecha !== r.fecha;
-            const np = r.tipo !== 'inspeccion' ? nivelPrioridad(parseInt(String(r.f['PRIORIDAD'] || ''), 10)) : null;
+            const np = overview && r.tipo !== 'inspeccion' ? nivelPrioridad(parseInt(String(r.f['PRIORIDAD'] || ''), 10)) : null;
             const pt = celdasPartes(r.f, { fechaLarga: primera, fechaFila: r.fecha });
             const cab = primera ? cabDiaLista(r.fecha) : null;
             const clase = [r.fecha === c.hoyTxt ? 'ph-hoy-fila' : '', primera ? 'ph-dia-1' : '', primera && i > 0 ? 'ph-dia-ini' : '',
@@ -2776,7 +2804,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // El día de la comuna ('Lun'…'Vie' de diaDeComunaHoja), completo y en
   // minúscula, para la línea del caso: «Barrio · C8 · miércoles».
   const DIA_HOJA_LARGO = { Lun: 'lunes', Mar: 'martes', Mié: 'miércoles', Jue: 'jueves', Vie: 'viernes' };
-  const registrable = !!qLimpio && !hallados.length && puedeRegistrarRadicado(qLimpio, d0, rol);
+  const registrable = !!qLimpio && !hallados.length && puedeRegistrarRadicado(qLimpio, d0, usuario);
   function abrirRegistro() {
     setRegistrando(true);
     if (!idxBarrios && typeof _cargarIdxBarriosBQ === 'function') _cargarIdxBarriosBQ().then(setIdxBarrios).catch(function () {});
@@ -2791,12 +2819,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           )}
           <ul className="ph-busca-l">
             {hallados.slice(0, BUSCA_MAX).map(function (c) {
-              const acc = accionAgendarCaso(c, rol);
+              const acc = accionAgendarCaso(c, usuario);
               const f = fresca(acc.f || c.ultima);
               const caso = casoDeVisitaAudiencias(f);
               const insp = esInspeccionHoja(f);
               const puedeAcc = !!acc.accion && movible(f);
-              const pl = !puedeAcc && veTodasLasVisitas(rol) ? inspeccionDelCaso(c.visitas, rol) : null;
+              const pl = !puedeAcc && canInspect ? inspeccionDelCaso(visitasDelCaso(d0, f), usuario) : null;
               const v = valoresDe(f);
               const comuna = claveComunaAgenda(f['COMUNA']);
               const motivo = puedeAcc || (pl && pl.puede) ? '' : (pl && pl.motivo) || acc.motivo;
@@ -2837,7 +2865,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       )}
       {registrable && registrando && typeof RegistrarRadicadoBQ === 'function' && (
         <div className="ph-registrar">
-          <RegistrarRadicadoBQ radicado={claveRadicado(qLimpio)} idxBarrios={idxBarrios} filas={d0} rol={rol}
+          <RegistrarRadicadoBQ radicado={claveRadicado(qLimpio)} idxBarrios={idxBarrios} filas={d0} usuario={usuario}
             onCancelar={function () { setRegistrando(false); }}
             onRegistrado={function (rad) { setRegistrando(false); invalidarCache('visitas'); cargar();
               setAviso({ texto: 'Radicado ' + (rad || claveRadicado(qLimpio)) + ' registrado. Búscalo y agéndalo desde aquí.' }); }}
@@ -2960,6 +2988,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Encabezado de la Lista que es también el filtro: el <select> va
   // transparente sobre toda la celda (teclado y lector de pantalla intactos).
   function thFiltroAg(campo) {
+    if (!overview && campo === 'inspector') return <th>Inspector</th>;
     const v = filtroAg[campo];
     const titulo = campo === 'estado' ? 'Estado' : 'Inspector';
     const corto = !v ? '' : campo === 'estado'
@@ -2983,11 +3012,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           <option value="">Todos</option>
           {opcionesFiltroAg('estado')}
         </select></label>
-      <label className={'ph-filtro' + (filtroAg.inspector ? ' on' : '')}><span>Inspector</span>
+      {overview && <label className={'ph-filtro' + (filtroAg.inspector ? ' on' : '')}><span>Inspector</span>
         <select value={filtroAg.inspector} onChange={cambiarFiltroAg('inspector')}>
           <option value="">Todos</option>
           {opcionesFiltroAg('inspector')}
-        </select></label>
+        </select></label>}
       {conFiltro && (
         <button type="button" className="btn-texto btn-chico" onClick={function () { setFiltroAg({ estado: '', inspector: '' }); }}>Quitar filtros</button>
       )}
@@ -3057,13 +3086,13 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         </React.Fragment>
       )}
       {programarDe && (
-        <DecretarHoja fila={programarDe} visitas={d0} rol={rol} soloProgramar
+        <DecretarHoja fila={programarDe} visitas={d0} usuario={usuario} soloProgramar
           onCerrar={function () { setProgramarDe(null); }}
           onListo={function () { invalidarCache('visitas'); cargar(); }} />
       )}
 
-      {!buscando && modo === 'semana' && (esAdmin || veTodasLasVisitas(rol)) && (
-        <p className="ph-meta">{esAdmin
+      {!buscando && modo === 'semana' && (canAssign || canInspect) && (
+        <p className="ph-meta">{canAssign
           ? 'Para agendar, arrastra un caso de «Por agendar» a su día e inspector, o tócalo. Para reagendar, arrastra la tarjeta o tócala. Las iniciadas, las completadas y los días pasados no se mueven.'
           : 'Toca una inspección para moverla de día, inspector u hora. Las visitas las agenda el admin.'}</p>
       )}
@@ -3091,7 +3120,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                       <span>{textoZonaDia(d.zona, true)}{!d.habil ? ' · festivo' : bloqueoDelDia(bloqueos, d.fecha, '') && !c.usados ? '' : ' · ' + c.usados + ' de ' + c.total}</span>
                     </React.Fragment>
                   )}
-                  {(bloqueosDelDia(bloqueos, d.fecha).length > 0 || (d.habil && esAdmin)) && (
+                  {(bloqueosDelDia(bloqueos, d.fecha).length > 0 || (d.habil && canSetRules)) && (
                     <span className="ph-sem-bloq">{etiquetasBloq(d.fecha)}{botonBloquear(d.fecha)}</span>
                   )}
                 </div>
@@ -3177,7 +3206,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                     <b>{rw.direccion}</b>
                     <span>{[rw.tipo === 'inspeccion' ? 'Inspección' : '', titleCaseNombre(rw.barrio), rw.comuna ? (rw.comuna === 'RURAL' ? 'Rural' : 'C' + rw.comuna) : ''].filter(Boolean).join(' · ')}</span>
                     <span className="ph-tv-caso">{_prCasoLinea(rw.f, { radicado: rw.radicado })}</span>
-                    {(rw.nivel || rw.espera) && <span className={rw.grupo === 'vencida' ? 'ph-pend-urg' : ''}>{rw.nivel || ''}{rw.nivel && rw.espera ? ' · ' : ''}{rw.espera}</span>}
+                    {(rw.nivel || rw.espera) && <span className={overview && rw.grupo === 'vencida' ? 'ph-pend-urg' : ''}>{overview ? rw.nivel || '' : ''}{overview && rw.nivel && rw.espera ? ' · ' : ''}{rw.espera}</span>}
                     {ov[rw.f._idx] && ov[rw.f._idx].estado === 'guardando' && <span className="ph-estv e-guarda"><i aria-hidden="true"></i>Guardando…</span>}
                   </button>
                 );
@@ -3220,7 +3249,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           franja={diaMesV ? (function () {
             const dMes = mes.reduce(function (a, s) { return a.concat(s); }, []).filter(function (d) { return d.fecha === diaMesV; })[0] || null;
             const dd = parsearFecha(diaMesV);
-            const planeable = esAdmin && dd && dMes && dMes.habil && dd.getTime() >= hoyD.getTime();
+            const planeable = canAssign && dd && dMes && dMes.habil && dd.getTime() >= hoyD.getTime();
             const resumen = dMes ? (dMes.habil ? [dMes.zona, dMes.cupos.usados + ' de ' + dMes.cupos.total,
               dMes.inspecciones ? _prPlural(dMes.inspecciones, 'inspección', 'inspecciones') : ''].filter(Boolean).join(' · ') : 'Festivo') : '';
             return (

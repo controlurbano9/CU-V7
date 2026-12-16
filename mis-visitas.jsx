@@ -62,7 +62,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   const conPanel = useAnchoPanelMV();
   // La prioridad de la PQR la ven solo admin y supervisores (decisión del
   // usuario 2026-10-02), igual que el «N de prioridad alta» de Inicio.
-  const verPrioridad = veTodasLasVisitas(usuario.rol);
+  const verPrioridad = veTodasLasVisitas(usuario);
 
   // ── Carga de datos ──
   useEffectMV(() => { cargar(); }, []);

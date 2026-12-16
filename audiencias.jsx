@@ -69,6 +69,13 @@ function useHojaTecladoAU(onCerrar) {
 // con lo último que se leyó y se actualiza por detrás; con la firma, el
 // backend responde «sin cambios» en ~100 bytes.
 var _AU_CLAVE_COPIA = 'cu_audiencias_v1_';
+// Separar las copias al cambiar el alcance de la agenda o el acceso al Excel.
+// Se conserva la clave anterior si sigue vigente el alcance original.
+function hearingCacheKey(session) {
+  const scope = (user) => ['verTodo', 'cupos'].map(key => Number(puede(key, user))).join('');
+  const current = scope(session);
+  return current === scope(session.rol) ? session.rol : session.rol + '_' + current;
+}
 function _auLeerCopia(rol) {
   try { return JSON.parse(localStorage.getItem(_AU_CLAVE_COPIA + rol) || 'null'); } catch (e) { return null; }
 }
@@ -412,7 +419,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
 // Sin señal, la hoja ofrece los cupos apartados.
 function PedirCitaGlobal({ usuario, casoInicial, onCerrar }) {
   const agenda = useMemoAU(function () {
-    const c = _auLeerCopia(usuario.rol);
+    const c = _auLeerCopia(hearingCacheKey(usuario));
     return (c && c.cupos) || [];
   }, []);
   return <PedirCitaHoja usuario={usuario} agenda={agenda} casoInicial={casoInicial}
@@ -508,7 +515,7 @@ function _auDiaMes(fechaTxt) {
   return ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][d.getDay()] + ' ' + d.getDate() + ' ' + _MESES_CORTOS_HOJA[d.getMonth()] +
     (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
 }
-function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecretar, soloProgramar }) {
+function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloDecretar, soloProgramar }) {
   const [activos, setActivos] = useStateAU(null);
   const [fecha, setFecha] = useStateAU('');
   // Día (2026-12-16, decisión del usuario): los 3 días sugeridos de la zona
@@ -526,10 +533,10 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
   const [bloqueosAg, setBloqueosAg] = useStateAU([]);
   useEffectAU(function () {
     listarInspectoresActivos().then(function (l) { setActivos(l || []); }).catch(function () { setActivos([]); });
-    leerConfigAgenda().then(function (c) { setBloqueosAg((c && c.bloqueos) || []); }).catch(function () { /* sin reglas: sin bloqueos */ });
+    if (veTodasLasVisitas(usuario)) leerConfigAgenda().then(function (c) { setBloqueosAg((c && c.bloqueos) || []); }).catch(function () { /* sin reglas: sin bloqueos */ });
   }, []);
   const delCaso = useMemoAU(function () { return visitasDelCaso(visitas, fila); }, [visitas, fila]);
-  const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, rol); }, [delCaso, rol]);
+  const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, usuario); }, [delCaso, usuario]);
   const inspectores = useMemoAU(function () {
     return inspectoresInspeccion(activos || []).map(function (i) { return i.nombre; });
   }, [activos]);
@@ -569,7 +576,7 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
   const completo = !!(fecha && inspector && hora && !bqSel);
 
   async function confirmar() {
-    const pl = planDecretarYProgramar(delCaso, rol, { fecha: fecha, inspector: inspector, hora: hora, expediente: expediente });
+    const pl = planDecretarYProgramar(delCaso, usuario, { fecha: fecha, inspector: inspector, hora: hora, expediente: expediente });
     if (!pl.payload) { setError(pl.bloqueo || 'Falta elegir ' + (pl.falta === 'fecha' ? 'el día' : pl.falta === 'inspector' ? 'el inspector' : 'la hora') + '.'); return; }
     setEnviando(true); setError('');
     try {
@@ -689,7 +696,7 @@ function DecretarHoja({ cita, fila, visitas, rol, onCerrar, onListo, onSoloDecre
 // Una cita de un día ya pasado no dice «Cita confirmada»: dice que ya pasó.
 // Una audiencia pasada no se libera ni se reprograma (2026-11-04): liberar
 // borraba la fecha de citación real de la visita; el servidor también lo rechaza.
-function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
+function CitaHoja({ cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
   // Inspección al lugar (2026-12-02): «Decretar» abre la hoja que la programa
   // en el mismo paso (DecretarHoja). `inspeccion` = { programada } | { decretada } | null.
   const [decreto, setDecreto] = useStateAU('');   // '' | 'enviando' | mensaje de error
@@ -747,16 +754,16 @@ function CitaHoja({ cita, hoyTxt, esAdmin, ocupado, onCerrar, onVerVisita, onLib
             {decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección decretada' : 'Decretar inspección al lugar'}
           </button>
         )}
-        {esAdmin && !pasada && !c.manual && (
+        {canManageSlots && !pasada && !c.manual && (
           <button type="button" className="btn-neutro" disabled={ocupado}
             onClick={function () { setReprogramando(true); }}>Reprogramar</button>
         )}
       </div>
       {decreto && decreto !== 'enviando' && <p className="au-decreto error" role="alert">{decreto}</p>}
-      {(!c.manual || (esAdmin && !pasada)) && (
+      {(!c.manual || (canManageSlots && !pasada)) && (
         <div className="au-cpie">
           {!c.manual && <span>Pedida por {titleCaseNombre(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</span>}
-          {esAdmin && !pasada && !c.manual && <button type="button" className="au-cita-liberar" disabled={ocupado} onClick={onLiberar}>Liberar cita</button>}
+          {canManageSlots && !pasada && !c.manual && <button type="button" className="au-cita-liberar" disabled={ocupado} onClick={onLiberar}>Liberar cita</button>}
         </div>
       )}
       {reprogramando && (
@@ -1167,7 +1174,7 @@ function NovedadesHoja({ mias, esAdmin, usuario, sustanciadores, ocupado, onCerr
                 <li key={c.idCupo}>{c.fecha} · {horaBonitaAudiencias(c.hora)} · {titleCaseNombre(c.sustanciador)} · {_auCaso(c)}{c.citado ? ' · ' + c.citado : ''}
                   {nueva
                     ? <b className="au-afect-ok"> → {nueva.fecha} · {horaBonitaAudiencias(nueva.hora)}</b>
-                    : esAdmin && <> <button type="button" className="au-cl-texto" onClick={function () { setReprogramar(c); }}>Reprogramar</button></>}
+                    : puede('cupos', usuario) && <> <button type="button" className="au-cl-texto" onClick={function () { setReprogramar(c); }}>Reprogramar</button></>}
                 </li>
               );
             })}
@@ -1478,7 +1485,7 @@ function HoyAnteTi({ filas, cupos, hoyTxt, yo, clicableCita, onAbrirCita, decret
 // cuenta y al terminar llaman `onCambio` (recargar).
 // En el celular las filas libres no traen «Bloquear»/«Eliminar»: se marcan y
 // se usa la barra de abajo (cada cupo eran tres renglones de botones).
-function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciadores, ocupado,
+function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, sustanciadores, ocupado,
   escribir, onCambio, onAbrirCita, onAbrirNovedades, copiadoApartar, onCopiarApartar, onConfirmarApartar }) {
   const [fMes, setFMes] = useStateAU('todos');        // 'todos' | 'YYYY-MM'
   const [fEstado, setFEstado] = useStateAU('todos');  // 'todos' | estado del cupo
@@ -1625,10 +1632,10 @@ function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciador
       alClic = function () { onAbrirCita(c); };
     } else if (c.estado === 'BLOQUEADO') {
       txt = 'Bloqueado'; sub = c.motivoBloqueo || '';
-      if (esAdmin) alClic = function () { desbloquear(c); };
+      if (canManageSlots && onAbrirNovedades) alClic = function () { desbloquear(c); };
     } else if (c.estado === 'LIBRE' || c.estado === 'POR_APARTAR') {
       txt = c.estado === 'LIBRE' ? 'Libre' : 'Por apartar';
-      if (esAdmin) {
+      if (canManageSlots) {
         pressed = !!sel[c.idCupo];
         alClic = function () {
           setSel(function (prev) {
@@ -1652,7 +1659,7 @@ function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciador
   }
 
   return (
-    <div className={(esAdmin ? '' : 'au-cl-sinadm') + (selIds.length ? ' au-cl-con-barra' : '')}>
+    <div className={(canManageSlots ? '' : 'au-cl-sinadm') + (selIds.length ? ' au-cl-con-barra' : '')}>
       <p className="au-cl-resumen">
         <b>{res.libres}</b> {res.libres === 1 ? 'libre' : 'libres'} · <b>{res.citados}</b> {res.citados === 1 ? 'citado' : 'citados'} ·
         {' '}<b>{res.bloqueados}</b> {res.bloqueados === 1 ? 'bloqueado' : 'bloqueados'}
@@ -1677,12 +1684,12 @@ function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciador
           aria-controls="au-cl-filtros" onClick={function () { setFiltrosAbiertos(!filtrosAbiertos); }}>
           {nFiltros ? 'Filtros · ' + nFiltros : 'Filtros'}
         </button>
-        {esAdmin && (
+        {canManageSlots && (
           <span className="au-cl-gestion">
-            <button type="button" className="btn-neutro btn-chico au-btn-nov" aria-haspopup="dialog" onClick={onAbrirNovedades}>
+            {onAbrirNovedades && <button type="button" className="btn-neutro btn-chico au-btn-nov" aria-haspopup="dialog" onClick={onAbrirNovedades}>
               <Icon.Admin size={14} aria-hidden="true" />
               <span>Días sin audiencias{datos.novedadesActivas ? ' · ' + datos.novedadesActivas : ''}</span>
-            </button>
+            </button>}
             {/* En tinte: el único botón lleno de la pantalla es «Pedir cita». */}
             <button type="button" className="btn-neutro btn-chico au-cl-agregar" onClick={function () { setHoja({ t: 'agregar' }); }}>
               Agregar cupos
@@ -1690,7 +1697,7 @@ function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciador
           </span>
         )}
       </div>
-      {esAdmin && porApartar.length > 0 && (
+      {canManageSlots && porApartar.length > 0 && (
         <div className="au-cl-aviso">
           <span className="au-cl-aviso-txt">
             <b>{porApartar.length} {_auPluralCupo(porApartar.length)} por apartar en el Excel.</b> Hasta confirmarlos, nadie puede pedirlos.
@@ -1703,7 +1710,7 @@ function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciador
           </span>
         </div>
       )}
-      {esAdmin && visibles.length > 0 && <p className="au-cl-pista">Toca los cupos libres para marcarlos; luego bloquéalos o elimínalos abajo.</p>}
+      {canManageSlots && visibles.length > 0 && <p className="au-cl-pista">Toca los cupos libres para marcarlos; luego bloquéalos o elimínalos abajo.</p>}
       {!visibles.length && <p className="au-vacio-hoy">No hay cupos con esos filtros.</p>}
       {/* Cupos en cuadro (v3, decisión del usuario): un renglón por día y una
           columna por hora y sustanciador; el mes cabe en una pantalla y se ve
@@ -1736,7 +1743,7 @@ function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciador
                 return (
                   <tr key={fecha}>
                     <th className="au-cu-fecha" scope="row">
-                      {esAdmin && marcables.length > 0 ? (
+                      {canManageSlots && marcables.length > 0 ? (
                         <button type="button" className="au-cu-fbtn" aria-pressed={todasMarcadas}
                           title={todasMarcadas ? 'Quitar la marca del día' : 'Marcar los cupos libres del día'}
                           onClick={function () {
@@ -1751,7 +1758,7 @@ function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciador
                       ) : (
                         <span className="au-cu-fbtn"><b>{_AU_DIAS_CORTO[d.getDay()]} {d.getDate()}</b><small>{_AU_MESES[d.getMonth()].slice(0, 3)}</small></span>
                       )}
-                      {esAdmin && puedeBloquearDiaCupos(diaEntero) && (
+                      {canManageSlots && onAbrirNovedades && puedeBloquearDiaCupos(diaEntero) && (
                         <button type="button" className="au-cl-texto au-cu-bdia" onClick={function () { setHoja({ t: 'dia', fecha: fecha }); }}>
                           Bloquear el día
                         </button>
@@ -1815,7 +1822,7 @@ function VistaCupos({ datos, novedades, esAdmin, hoyTxt, filtroSus, sustanciador
 // arranca en «De hoy en adelante»; las pasadas van plegadas y, cuando se
 // busca, abiertas (`pasadasAbiertas`). Las inspecciones al lugar de hoy en
 // adelante entran como filas (`c._insp`): abren la visita, sin sustanciador.
-function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando, esAdmin, clicableCita, onAbrirCita, decreto }) {
+function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando, canManageSlots, clicableCita, onAbrirCita, decreto }) {
   if (!proximas.length && !pasadas.length) {
     return buscando ? null : <p className="au-vacio-hoy">Sin citaciones</p>;
   }
@@ -1897,7 +1904,7 @@ function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando
         <td>{_auCaso(c)}</td>
         <td><b>{c.citado}</b></td>
         <td>{c.citado ? _auDocTxt(c) : null}</td>
-        <td>{titleCaseNombre(c.reservadoPor || '')}{esAdmin && c.sinVisita && <span className="au-sindoc"> · sin visita asociada</span>}</td>
+        <td>{titleCaseNombre(c.reservadoPor || '')}{canManageSlots && c.sinVisita && <span className="au-sindoc"> · sin visita asociada</span>}</td>
         {decreto && <td className="au-dec-td">{decreto(c)}</td>}
       </tr>
     );
@@ -1911,7 +1918,7 @@ function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando
       <span className="l1"><span>{c.fecha} · {horaBonitaAudiencias(c.hora)}</span></span>
       <span className="l2"><b>{c.citado || _auCaso(c)}</b>{c.citado ? <> · {_auDocTxt(c)}</> : null}</span>
       <span className="l3">{_auCaso(c)} · {_auSust(c.sustanciador)}{c.reservadoPor ? ' · ' + _auInsp(c.reservadoPor) : ''}
-        {esAdmin && c.sinVisita ? ' · sin visita asociada' : ''}</span>
+        {canManageSlots && c.sinVisita ? ' · sin visita asociada' : ''}</span>
     </>);
     const dec = decreto ? decreto(c) : null;
     // Con el botón de decretar la fila no puede ser un botón (no se anidan):
@@ -2113,7 +2120,7 @@ var _AU_REFRESCO_MS = 15 * 60 * 1000;
 function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   const [datos, setDatos] = useStateAU(null); // {cupos, novedadesActivas, ultimaFechaConCupo}
   const [novedades, setNovedades] = useStateAU([]);
-  const [excel, setExcel] = useStateAU(null); // solo admin: {lista, pegadas}
+  const [excel, setExcel] = useStateAU(null); // con permiso de cupos: {lista, pegadas}
   const [cargando, setCargando] = useStateAU(true);
   const [error, setError] = useStateAU('');
   const [sinConexion, setSinConexion] = useStateAU(false);
@@ -2147,13 +2154,19 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   // Calendario (v3): semana y día elegidos, y si se ven los cupos libres (el
   // admin los ve de entrada: arma el día como en el Excel).
   const [semana, setSemana] = useStateAU(_auSemanaInicial);
-  const [verLibres, setVerLibres] = useStateAU(usuario.rol === 'ADMIN');
+  const [verLibres, setVerLibres] = useStateAU(puede('cupos', usuario));
   // «Copiar lista para el Excel» de los cupos por apartar (Por hacer y Cupos).
   const [copiadoApartar, setCopiadoApartar] = useStateAU(false);
 
-  const esAdmin = usuario.rol === 'ADMIN';
-  const esSup = !esAdmin && veTodasLasVisitas(usuario.rol);
-  const esInsp = !esAdmin && !esSup;
+  const canManageSlots = puede('cupos', usuario);
+  const canBook = puede('pedirCita', usuario);
+  const canInspect = puede('inspecciones', usuario);
+  const overview = veTodasLasVisitas(usuario);
+  // Días sin audiencias conserva la regla del sustanciador en el servidor.
+  const esSup = usuario.rol === 'SUPERVISOR';
+  const managesTeamDays = usuario.rol === 'ADMIN';
+  const canManageDays = managesTeamDays || esSup;
+  const esInsp = modo !== 'hoja' && !overview && !canManageSlots;
   const yo = normNombreAudiencias(usuario.usuario);
 
   function aplicar(r) {
@@ -2164,7 +2177,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
       observaciones: r.observaciones || {}
     });
     setNovedades(r.novedades || []);
-    if (esAdmin) {
+    if (canManageSlots) {
       setExcel({ lista: r.completadas || [], pegadas: r.pegadas || {} });
       setCopiadasLocal({}); // tras recargar, la marca del servidor es la que manda
     }
@@ -2177,7 +2190,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   // es vieja; antes se veía un instante el estado anterior a lo que se hizo.
   async function cargar(op) {
     const fresca = !!(op && op.fresca);
-    const copia = _auLeerCopia(usuario.rol);
+    const copia = _auLeerCopia(hearingCacheKey(usuario));
     if (copia && !fresca) { aplicar(copia); setCargando(false); }
     else if (!datos) setCargando(true);
     if (!navigator.onLine) {
@@ -2190,7 +2203,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
       const r = await agendaAudiencias({ incluirPasadas: true, firma: copia && copia.firma });
       if (!r.sinCambios) {
         aplicar(r);
-        _auGuardarCopia(usuario.rol, r);
+        _auGuardarCopia(hearingCacheKey(usuario), r);
       }
       setSinConexion(false); setError('');
     } catch (e) {
@@ -2202,7 +2215,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   }
 
   function precargarCupos() {
-    if (esSup || !navigator.onLine) return;
+    if (!canBook || !navigator.onLine) return;
     listarCuposAudiencias().then(function (r) { setCuposPedir(opcionesPedirCita(r.cupos || [], 5)); })
       .catch(function () {});
   }
@@ -2212,7 +2225,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     precargarCupos();
     // Cupos apartados para pedir citas sin señal en campo (se repiten sin daño).
     // Una vez al día por equipo, o si faltan (apartarCuposAudiencias, api.js).
-    if (esInsp && navigator.onLine) apartarCuposAudiencias().catch(function () {});
+    if (canBook && esInsp && navigator.onLine) apartarCuposAudiencias().catch(function () {});
   }, []);
 
   // Refresco: cada _AU_REFRESCO_MS con la pestaña a la vista, al volver a ella y
@@ -2327,7 +2340,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     return excel ? citacionesCompletadasExcel(excel.lista, filas, hoyTxt, datos && datos.cupos) : [];
   }, [excel, filas, hoyTxt, datos]);
 
-  const quedanCupos = esAdmin && datos && datos.ultimaFechaConCupo &&
+  const quedanCupos = canManageSlots && datos && datos.ultimaFechaConCupo &&
     (function () {
       const n = diasHabilesHasta(parsearFecha(datos.ultimaFechaConCupo));
       return n != null && n < 30;
@@ -2468,10 +2481,9 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   // El botón de la fila de la cita: solo admin y supervisor, solo si la cita
   // tiene visita y solo de hoy hacia atrás (se decreta en la audiencia).
   // `r`: cupo (Lista) o renglón de la Agenda ({ fuente, cupo | fila, caso }).
-  // v3 (decisión del usuario): en la fila, solo la supervisora, que es quien
-  // decide en la audiencia. El admin decreta desde la hoja de la cita.
+  // En la hoja se decreta desde la cita y en la lista, desde la fila.
   function decretoDe(r, fechaTxt) {
-    if (!esSup) return null;
+    if (!canInspect) return null;
     const cita = r.fuente === 'visita' ? null : (r.fuente === 'bloque' ? r.cupo : r);
     const fila = r.fuente === 'visita' ? r.fila : null;
     if (cita && cita.sinVisita) return null;
@@ -2582,7 +2594,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   }
 
   function clicableCita(c) {
-    if (esAdmin || esSup) return true;
+    if (overview || canManageSlots) return true;
     return normNombreAudiencias(c.reservadoPor) === yo;
   }
   const abrirCita = function (c) { setHoja({ t: 'cita', cita: c }); };
@@ -2689,35 +2701,35 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
 
   const hojasModales = (
     <React.Fragment>
-      {hoja && hoja.t === 'novedades' && (
-        <NovedadesHoja mias={novedadesVigentes} esAdmin={esAdmin} usuario={usuario} sustanciadores={sustanciadores}
+      {canManageDays && hoja && hoja.t === 'novedades' && (
+        <NovedadesHoja mias={novedadesVigentes} esAdmin={managesTeamDays} usuario={usuario} sustanciadores={sustanciadores}
           ocupado={ocupado} onCerrar={function () { setHoja(null); }}
           onQuitar={quitarNovedad} onGuardar={guardarNovedad}
           onReprogramada={function () { cargar({ fresca: true }); }} />
       )}
-      {hoja && hoja.t === 'pedir' && (
+      {canBook && hoja && hoja.t === 'pedir' && (
         <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir} casoInicial={hoja.caso || null}
           nuevaAudiencia={!!hoja.nueva}
           onCerrar={function () { setHoja(null); }}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
       )}
       {hoja && hoja.t === 'cita' && (
-        <CitaHoja cita={hoja.cita} hoyTxt={hoyTxt} esAdmin={esAdmin} ocupado={ocupado}
+        <CitaHoja cita={hoja.cita} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
           fila={visitaDeCitaAudiencias(conExpedienteDelCaso(filas || []), hoja.cita)}
           comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
           onCerrar={function () { setHoja(null); }}
           onVerVisita={function () { const c = hoja.cita; setHoja(null); abrirVisita(c); }}
           onLiberar={function () { liberarCupoDe(hoja.cita); }}
-          onDecretar={(esAdmin || esSup) ? function (c) { return abrirDecreto(c); } : null}
+          onDecretar={canInspect ? function (c) { return abrirDecreto(c); } : null}
           inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, hoja.cita), hoja.cita.idCupo)}
           onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
-          onNuevaAudiencia={(esAdmin || esSup) ? function (c) {
+          onNuevaAudiencia={canBook && modo === 'hoja' ? function (c) {
             const f = visitaDeCitaAudiencias(filas || [], c);
             setHoja({ t: 'pedir', nueva: true, caso: f ? casoDeVisitaAudiencias(f) : { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
           } : null} />
       )}
-      {hoja && hoja.t === 'decretar' && (
-        <DecretarHoja cita={hoja.cita} fila={hoja.fila} visitas={hoja.visitas} rol={usuario.rol}
+      {canInspect && hoja && hoja.t === 'decretar' && (
+        <DecretarHoja cita={hoja.cita} fila={hoja.fila} visitas={hoja.visitas} usuario={usuario}
           onCerrar={function () { setHoja(null); }}
           onListo={function (info) { decretoListo(hoja, info); }}
           onSoloDecretar={async function () { await decretarInspeccionDe(hoja.cita, hoja.fila); setHoja(null); }} />
@@ -2729,22 +2741,22 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   if (modo === 'hoja') {
     return (
       <React.Fragment>
-        <HojaAudiencias usuario={usuario} esAdmin={esAdmin} esSup={esSup} yo={yo} datos={datos} filas={filas}
+        <HojaAudiencias usuario={usuario} canManageSlots={canManageSlots} esSup={esSup} yo={yo} datos={datos} filas={filas}
           hoyTxt={hoyTxt} sustanciadores={sustanciadores} completadas={completadas}
           pegadas={(excel && excel.pegadas) || {}} copiadasLocal={copiadasLocal} pendientes={pendientes}
           ocupado={ocupado} sinConexion={sinConexion} clicableCita={clicableCita} onAbrirCita={abrirCita}
           decreto={decretoDe}
-          onCopiarFila={copiarFilaExcel} onMarcarCopiadas={esAdmin ? marcarCopiadasExcel : null}
+          onCopiarFila={copiarFilaExcel} onMarcarCopiadas={canManageSlots ? marcarCopiadasExcel : null}
           copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar}
-          onConfirmarApartar={confirmarApartar} onNovedades={function () { setHoja({ t: 'novedades' }); }}
-          onPedirCita={(esAdmin || esSup) ? function (caso) { setHoja({ t: 'pedir', caso: caso || null }); } : null}
+          onConfirmarApartar={confirmarApartar} onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
+          onPedirCita={canBook ? function (caso) { setHoja({ t: 'pedir', caso: caso || null }); } : null}
           onNavegar={onNavegar || function () {}} onHoja={onHoja}
-          cuposEl={(esAdmin || esSup) ? (
-            <VistaCupos datos={datos} novedades={novedades} esAdmin={esAdmin} hoyTxt={hoyTxt}
+          cuposEl={(canManageSlots || overview) ? (
+            <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}
               filtroSus="" sustanciadores={sustanciadores} ocupado={ocupado}
               escribir={escribir} onCambio={function () { cargar({ fresca: true }); }} onAbrirCita={abrirCita}
               copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar} onConfirmarApartar={confirmarApartar}
-              onAbrirNovedades={function () { setHoja({ t: 'novedades' }); }} />
+              onAbrirNovedades={managesTeamDays ? function () { setHoja({ t: 'novedades' }); } : null} />
           ) : null} />
         <span className="sr-only" role="status" aria-live="polite">{avisoCopia}</span>
         {hojasModales}
@@ -2756,7 +2768,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     <div className="au-pantalla">
       <header className="au-cab">
         <h1>{titulo}</h1>
-        {!esSup && (
+        {canBook && !esSup && (
           <button type="button" className="btn-principal au-btn-pedir" onClick={function () { setHoja({ t: 'pedir' }); }}>
             Pedir cita
           </button>
@@ -2774,9 +2786,9 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
 
       {/* Pedidas hoy, un renglón plegable. El admin en escritorio (≥1200) la
           tiene en el riel y este renglón se oculta por CSS. */}
-      <div className={'au-ped-arriba' + (esAdmin ? ' admin' : '')}><PedidasHoyLinea {...propsPedidas} /></div>
+      <div className={'au-ped-arriba' + (canManageSlots ? ' admin' : '')}><PedidasHoyLinea {...propsPedidas} /></div>
 
-      <div className={esAdmin ? 'au-grid' + (vista === 'agenda' ? ' v-agenda' : '') : ''}>
+      <div className={canManageSlots ? 'au-grid' + (vista === 'agenda' ? ' v-agenda' : '') : ''}>
         <div className="au-principal">
           <div className="au-topbar">
             <div className="ag-seg au-seg" role="group" aria-label="Vista">
@@ -2819,32 +2831,32 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           )}
           {vista === 'agenda' && (esInsp || buscando) && (
             <VistaAgenda dias={agendaDias} hoyTxt={hoyTxt} filtroSus={susFiltro} sinInspector={soloMias} buscando={buscando}
-              clicableCita={clicableCita} onAbrirCita={abrirCita} decreto={esSup ? decretoDe : null} />
+              clicableCita={clicableCita} onAbrirCita={abrirCita} decreto={canInspect ? decretoDe : null} />
           )}
           {vista === 'agenda' && !esInsp && !buscando && (
             <VistaCalendario filas={filas} cupos={datos.cupos} hoyTxt={hoyTxt} opts={optsCalendario} filtroSus={susFiltro}
               verLibres={verLibres && !soloInsp} sinInspector={soloMias} semana={semana} onSemana={setSemana}
-              clicableCita={clicableCita} onAbrirCita={abrirCita} decreto={esSup ? decretoCalendario : null} />
+              clicableCita={clicableCita} onAbrirCita={abrirCita} decreto={canInspect ? decretoCalendario : null} />
           )}
           {vista === 'cupos' && (
-            <VistaCupos datos={datos} novedades={novedades} esAdmin={esAdmin} hoyTxt={hoyTxt}
+            <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}
               filtroSus={susFiltro} sustanciadores={sustanciadores} ocupado={ocupado}
               escribir={escribir} onCambio={function () { cargar({ fresca: true }); }} onAbrirCita={abrirCita}
               copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar} onConfirmarApartar={confirmarApartar}
-              onAbrirNovedades={function () { setHoja({ t: 'novedades' }); }} />
+              onAbrirNovedades={managesTeamDays ? function () { setHoja({ t: 'novedades' }); } : null} />
           )}
           {vista === 'lista' && (
             <VistaLista proximas={lista.proximas} pasadas={lista.pasadas} buscando={buscando}
               pasadasAbiertas={buscando || verPasadas} onVerPasadas={function () { setVerPasadas(!verPasadas); }}
-              esAdmin={esAdmin} clicableCita={clicableCita} onAbrirCita={abrirCita}
-              decreto={esSup ? function (c) { return decretoDe(c); } : null} />
+              canManageSlots={canManageSlots} clicableCita={clicableCita} onAbrirCita={abrirCita}
+              decreto={canInspect ? function (c) { return decretoDe(c); } : null} />
           )}
         </div>
 
         {/* Escritorio (≥1200): columna lateral fija, con «Pedidas hoy» primero
             y chica. Más angosto: arriba de la Agenda, solo las completadas (las
             pedidas van en el renglón plegable) y fuera de Cupos y Lista. */}
-        {esAdmin && (
+        {canManageSlots && (
           <aside className="au-riel">
             <div className="au-riel-pedidas"><PedidasHoyCaja {...propsPedidas} /></div>
             {/* Por hacer en el Excel (v3): apartar cupos y el aviso de que se

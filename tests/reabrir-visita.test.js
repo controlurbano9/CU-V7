@@ -112,5 +112,5 @@ test('cliente: «Reabrir» manda la fila con su radicado y su ID_VISITA', () => 
   assert.match(fn[0], /idVisita:/);
   assert.match(fn[0], /appConfirm\(/);
   // Solo una completada y sin otra visita del caso en curso.
-  assert.match(src, /const puedeReabrir = est === 'COMPLETADO' && !abierta;/);
+  assert.match(src, /const puedeReabrir = canComplete && est === 'COMPLETADO' && !abierta;/);
 });
