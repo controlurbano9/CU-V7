@@ -7698,19 +7698,31 @@ function isoDeFechaHoja(fecha) {
   return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
 }
 
-// Horas de inspección ocupadas por `inspector` el día `fecha` (otras filas).
+// Horas de inspección ocupadas por `inspector` el día `fecha` (otras filas:
+// `excepto` es la propia, que al reprogramar no se ocupa a sí misma). Sin
+// inspector, las de cualquiera («la primera hora que nadie tiene»). Las
+// canceladas y las reiteradas no ocupan hora (2026-12-17: mismo criterio que
+// los días sugeridos, sugerenciasInspeccion).
 function horasOcupadasHoja(datos, fecha, inspector, excepto) {
   var yo = _primerNombreInsp(inspector);
   var out = {};
   (datos || []).forEach(function (x) {
     if (!x || x === excepto || !esInspeccionLugar(x)) return;
     if (formatearFecha(x['FECHA ASIGNACION VISITA'] || '') !== fecha) return;
-    var e = _normEstadoVisitaBD(x['ESTADO VISITA'] || '');
-    if (e === 'COMPLETADO' || e === 'COMPLETADA' || e === 'CANCELADO') return;
-    if (_primerNombreInsp(primerVisitador(visitadoresBD(x))) !== yo) return;
+    if (!inspeccionOcupaHora(x)) return;
+    if (yo && _primerNombreInsp(primerVisitador(visitadoresBD(x))) !== yo) return;
     out[horaAudienciasMin(horaProgramadaDe(x))] = true;
   });
   return out;
+}
+
+// ¿La inspección `x` ocupa su hora? No la hecha (COMPLETADO), ni la
+// cancelada, ni la reiterada (el caso siguió en otro radicado). Es el único
+// criterio de estados para horas y días: lo usan la hoja (horasOcupadasHoja)
+// y las fechas sugeridas (sugerenciasInspeccion).
+function inspeccionOcupaHora(x) {
+  var e = _normEstadoVisitaBD((x && x['ESTADO VISITA']) || '');
+  return e !== 'COMPLETADO' && e !== 'COMPLETADA' && e !== 'CANCELADO' && e !== 'REITERADO';
 }
 
 // ── Orden del día en la Semana (2026-10-22) ──────────────────────
@@ -7807,6 +7819,23 @@ function horaParaInput(hora) {
   return String(h).padStart(2, '0') + ':' + m[2];
 }
 
+// Primera visita realizada del caso (2026-12-17, decisión del usuario): la de
+// menor número (numerarVisitasRadicado) que fue iniciada o completada y tuvo
+// quién la diligenciara. Las canceladas, las reiteradas y las asignaciones sin
+// diligenciar no cuentan. `visitas` = visitasDelCaso(datos, f).
+//   → { inspector, nVisita, fila } | null (nadie lo ha visitado)
+function primeraVisitaDelCaso(visitas) {
+  var ord = numerarVisitasRadicado((visitas || []).filter(Boolean));
+  for (var i = 0; i < ord.length; i++) {
+    var e = _normEstadoVisitaBD(ord[i].f['ESTADO VISITA'] || '');
+    if (e !== 'INICIADO' && e !== 'INICIADA' && e !== 'COMPLETADO' && e !== 'COMPLETADA') continue;
+    var quien = primerVisitador(visitadoresBD(ord[i].f));
+    if (!quien) continue;
+    return { inspector: quien, nVisita: ord[i].n, fila: ord[i].f._idx };
+  }
+  return null;
+}
+
 // Qué se puede hacer con la inspección al lugar de un caso, mirando todas sus
 // visitas (`visitasDelCaso(datos, f)`). La programa en la app quien ve todas
 // las visitas (ProgramarInspeccion, ficha-visita.jsx); las reglas son las
@@ -7814,12 +7843,14 @@ function horaParaInput(hora) {
 //   1. sin permiso de inspecciones → puede:false, sin motivo (no se muestra nada)
 //   2. hay una inspección PENDIENTE/ASIGNADA → se reprograma esa fila,
 //      `actual` la precarga; el inspector es el de esa fila (se cambia solo
-//      si no hubo visita anterior)
+//      si no hubo primera visita)
 //   3. hay una visita INICIADA → puede:false, se completa antes
 //   4. hay una visita PENDIENTE/ASIGNADA (sin diligencia) → se monta en ella
 //   5. si no → visita nueva, sobre la última del caso
-// Inspector anterior: el diligenciador de la última visita INICIADA o
-// COMPLETADA (por N° de visita). Si existe → fijo:true (va él, no se elige).
+// Inspector propuesto: el de la PRIMERA visita del caso (primeraVisitaDelCaso;
+// hasta el 2026-12-17 primaba la última). Es una propuesta: quien agenda
+// confirma o cambia (la hoja lo dice como «Primera visita: X»). Si existe →
+// fijo:true (= viene del historial, no se inventa). Nada se reasigna al abrir.
 // Devuelve { puede, motivo, modo: 'nueva'|'montar'|'reprogramar', fila,
 // radicado, nVisita, inspector, fijo, actual: { fecha, hora } } — `fila` es
 // el destino (montar/reprogramar) o el origen (nueva: la última del caso).
@@ -7849,11 +7880,8 @@ function inspeccionDelCaso(visitas, session) {
   ord.forEach(function (x) { nDe[x.f._idx] = x.n; });
   var nDeF = function (f) { return nDe[f._idx] || parseInt(f['N° VISITA'] || f['N VISITA'], 10) || 1; };
   var ultima = conN.length ? conN[conN.length - 1].f : lista[0];
-  var previa = ord.filter(function (x) {
-    var e = estadoDe(x.f);
-    return (e === 'INICIADO' || e === 'COMPLETADO') && primerVisitador(visitadoresBD(x.f));
-  }).pop();
-  var inspPrevio = previa ? primerVisitador(visitadoresBD(previa.f)) : '';
+  var primera = primeraVisitaDelCaso(lista);
+  var inspPrevio = primera ? primera.inspector : '';
 
   var vivaInsp = ord.filter(function (x) {
     var e = estadoDe(x.f);
@@ -7911,32 +7939,146 @@ function diaGrupoInspeccion(f) {
 
 // Fechas sugeridas para la inspección del caso: las 3 próximas del día de su
 // grupo, hábiles y con la anticipación mínima, cada una con cuántas
-// inspecciones lleva ya y la primera hora libre (del inspector, si se sabe;
-// si no, de nadie). Sin comuna: las 3 próximas fechas hábiles.
-//   → [{ fecha: 'DD/MM/YYYY', n, hora }]
+// inspecciones ocupa ya, cuántas horas libres quedan y la primera libre (del
+// inspector, si se sabe; si no, de nadie). Un día sin ninguna hora libre no
+// se ofrece: se busca el siguiente de la zona, hasta 3 fechas en los 60 días
+// (2026-12-17: antes devolvía igual HORAS_INSPECCION[0], una hora ocupada).
+// Sin comuna: las 3 próximas fechas hábiles.
+//   → [{ fecha: 'DD/MM/YYYY', n, hora, libres }]
 // `bloqueos` (opcional, 2026-12-09): salta los días bloqueados para ese inspector.
-function sugerenciasInspeccion(f, datos, inspector, hoy, bloqueos) {
+// `excepto` (opcional): la propia fila al reprogramar; no ocupa su hora ni
+// cuenta en el día (horasOcupadasHoja).
+function sugerenciasInspeccion(f, datos, inspector, hoy, bloqueos, excepto) {
   var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
   var dia = diaGrupoInspeccion(f);
   var d = _soloFecha(ref);
   for (var k = 0; k < ANTICIPACION_INSPECCION; k++) d = moverDiaHabil(d, 1);
-  var quien = normNombreAudiencias(inspector);
   var out = [];
   for (var i = 0; i < 60 && out.length < 3; i++) {
     if (esDiaHabil(d) && (!dia || d.getDay() === dia) && !bloqueoDelDia(bloqueos, d, inspector)) {
       var fecha = formatearFecha(d);
-      var ese = (datos || []).filter(function (x) {
-        return esInspeccionLugar(x) && formatearFecha(x['FECHA ASIGNACION VISITA'] || '') === fecha;
-      });
-      var ocupadas = ese.filter(function (x) {
-        return !quien || normNombreAudiencias(primerVisitador(visitadoresBD(x))) === quien;
-      }).map(function (x) { return horaAudienciasMin(horaProgramadaDe(x)); });
-      var libre = HORAS_INSPECCION.filter(function (h) { return ocupadas.indexOf(horaAudienciasMin(h)) < 0; })[0];
-      out.push({ fecha: fecha, n: ese.length, hora: libre || HORAS_INSPECCION[0] });
+      var ocupadas = horasOcupadasHoja(datos, fecha, inspector, excepto);
+      var libres = HORAS_INSPECCION.filter(function (h) { return !ocupadas[horaAudienciasMin(h)]; });
+      // Sin ninguna hora libre el día no se ofrece: sigue con el próximo de la zona.
+      if (libres.length) {
+        out.push({ fecha: fecha, n: _inspeccionesVivasDia(datos, fecha, excepto).length,
+          hora: libres[0], libres: libres.length });
+      }
     }
     d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
   }
   return out;
+}
+
+// Inspecciones del día `fecha` que ocupan lugar (inspeccionOcupaHora), de
+// cualquiera, sin la propia (`excepto`).
+function _inspeccionesVivasDia(datos, fecha, excepto) {
+  return (datos || []).filter(function (x) {
+    return x && x !== excepto && esInspeccionLugar(x) && inspeccionOcupaHora(x) &&
+      formatearFecha(x['FECHA ASIGNACION VISITA'] || '') === fecha;
+  });
+}
+
+// ── Inspector propuesto para la inspección (2026-12-17, decisiones del
+// usuario). La app propone; quien agenda confirma o cambia. Nada se
+// reasigna al abrir. Para un seguimiento, el de la primera visita del caso;
+// si ese día no está (bloqueo por vacaciones, incapacidad o lo que sea),
+// otro con el criterio de la primera visita. En la primera visita del caso
+// (nadie lo ha visitado), alguien del equipo disponible ese día. El motivo
+// va en palabras, para decirlo en la hoja. Pruebas:
+// tests/inspeccion-propuesta.test.js.
+// ═══════════════════════════════════════════════════════════════
+
+// ¿El motivo de un bloqueo es de salud (incapacidad, cita médica…)? Es texto
+// libre con opciones («Vacaciones», «Incapacidad»). Si se lee a salud no se
+// muestra: la app solo dice que no está ese día.
+function bloqueoEsSalud(motivo) {
+  return /incapacid|salud|m[eé]dic|enferm|\beps\b|licencia|hospital|cl[ií]nica|odont|terapia|psic/i
+    .test(String(motivo || ''));
+}
+
+// Lo que dice la propuesta sobre el bloqueo del de la primera visita: el
+// motivo si no es de salud; si lo es (o no se escribió), solo «bloqueado».
+function _motivoBloqueoPropuesta(b) {
+  var m = String((b && b.motivo) || '').trim();
+  return !m || bloqueoEsSalud(m) ? 'bloqueado' : m;
+}
+
+// 'NIQUÍA' → 'Niquía'; 'VDA. HATO VIEJO' → 'Vda. Hato Viejo' (todas las
+// palabras: titleCaseNombre corta en la segunda).
+function _tituloBarrio(texto) {
+  return String(texto || '').trim().split(/\s+/).map(function (p) {
+    return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
+  }).join(' ');
+}
+
+// Quién del equipo conviene para una inspección en `f` el día `fecha`.
+// Solo quienes hacen inspecciones al lugar (`equipo` = lo que devuelve
+// listarInspectoresActivos; inspectoresInspeccion) y no tienen bloqueo ese
+// día (bloqueoDelDia). Entre ellos: quien ya tiene algo ese día en el mismo
+// barrio del caso, siempre que no pase por más de una visita al menos ocupado
+// (la ruta queda junta); si nadie cumple, el menos ocupado; desempate por
+// misma comuna y luego por nombre. «Algo ese día» = lo que la Agenda le
+// cuenta (visitasDelDia: visitas e inspecciones asignadas o iniciadas).
+// El tope diario por inspector lo resuelve cargaDiaInspector (pendiente):
+// cuando exista, la carga pasa a ser la suya.
+//   → { inspector, motivo } | { inspector: '', motivo: '' } (sin fecha o sin candidatos)
+//   motivo: «Ya visita Niquía ese día» · «Ya tiene visitas en la comuna 8 ese
+//           día» · «Tiene menos visitas ese día»
+function proponerInspectorDia(f, datos, equipo, fecha, bloqueos) {
+  var dia = fecha ? parsearFecha(fecha) : null;
+  if (!dia) return { inspector: '', motivo: '' };
+  var candidatos = inspectoresInspeccion(equipo || []).map(function (i) { return i.nombre; })
+    .filter(function (n) { return !bloqueoDelDia(bloqueos, fecha, n); });
+  if (!candidatos.length) return { inspector: '', motivo: '' };
+  var barrioTxt = String((f && (f['BARRIO/VEREDA'] || f['BARRIO'])) || '').trim();
+  var barrio = claveBarrio(barrioTxt);
+  var comuna = claveComunaAgenda(f && f['COMUNA']);
+  var info = candidatos.map(function (n) {
+    var vis = visitasDelDia(datos, dia, n, true);
+    return { nombre: n, carga: vis.length,
+      barrio: !!barrio && vis.some(function (x) { return claveBarrio(x['BARRIO/VEREDA'] || x['BARRIO']) === barrio; }),
+      comuna: !!comuna && vis.some(function (x) { return claveComunaAgenda(x['COMUNA']) === comuna; }) };
+  });
+  var min = Math.min.apply(null, info.map(function (i) { return i.carga; }));
+  var cerca = info.filter(function (i) { return i.barrio && i.carga <= min + 1; });
+  var elegido = (cerca.length ? cerca : info).slice().sort(function (a, b) {
+    return (a.carga - b.carga) || ((b.comuna ? 1 : 0) - (a.comuna ? 1 : 0)) ||
+      (a.nombre < b.nombre ? -1 : a.nombre > b.nombre ? 1 : 0);
+  })[0];
+  return { inspector: elegido.nombre,
+    motivo: elegido.barrio ? 'Ya visita ' + _tituloBarrio(barrioTxt) + ' ese día'
+      : elegido.comuna ? 'Ya tiene visitas en la comuna ' + comuna + ' ese día'
+      : 'Tiene menos visitas ese día' };
+}
+
+// Inspector que se propone para la inspección al lugar de `f` el día `fecha`,
+// con el motivo en palabras (la hoja de decretar lo muestra bajo el
+// selector). `delCaso` = visitasDelCaso(datos, f); `equipo` =
+// listarInspectoresActivos. Es una propuesta: quien agenda confirma o cambia.
+//   → { inspector, motivo } — inspector '' si no hay a quién proponer; el
+//     motivo dice por qué (sin fecha no hay nada que decir: vacío).
+//   1. El caso ya tuvo visita → su primer visitador («Hizo la primera visita»).
+//      Si ese día tiene bloqueo → otro (proponerInspectorDia) y «Mauricio no
+//      está ese día (Vacaciones)»; de salud, solo «(bloqueado)». Si ya no hace
+//      inspecciones (inactivo o sin la casilla), otro, y se dice.
+//   2. Nadie lo ha visitado → proponerInspectorDia.
+function proponerInspectorInspeccion(f, delCaso, datos, equipo, fecha, bloqueos) {
+  var primera = primeraVisitaDelCaso(delCaso);
+  if (!primera) return proponerInspectorDia(f, datos, equipo, fecha, bloqueos);
+  var quien = primera.inspector;
+  var pila = titleCaseNombre(quien).split(' ')[0];
+  var enEquipo = inspectoresInspeccion(equipo || []).filter(function (i) {
+    return _primerNombreInsp(i.nombre) === _primerNombreInsp(quien);
+  })[0];
+  var bloqueo = fecha ? bloqueoDelDia(bloqueos, fecha, quien) : null;
+  if (enEquipo && !bloqueo) return { inspector: enEquipo.nombre, motivo: 'Hizo la primera visita' };
+  var otro = proponerInspectorDia(f, datos, equipo, fecha, bloqueos);
+  var por = !enEquipo ? pila + ' hizo la primera visita, pero no hace inspecciones ahora'
+    : pila + ' no está ese día (' + _motivoBloqueoPropuesta(bloqueo) + ')';
+  // Sin nadie que pueda ese día se dice, y el motivo explica por qué no el de la primera visita.
+  return { inspector: otro.inspector,
+    motivo: fecha && !otro.inspector ? por + ' y no queda nadie disponible ese día' : por };
 }
 
 // ── Tablero de inspecciones (Agenda › Inspecciones, 2026-11-03; maqueta
@@ -9542,6 +9684,11 @@ var _cuUtilsExports = {
   horaProgramadaDe: horaProgramadaDe,
   inspeccionVisitaTexto: inspeccionVisitaTexto,
   inspeccionDelCaso: inspeccionDelCaso,
+  primeraVisitaDelCaso: primeraVisitaDelCaso,
+  inspeccionOcupaHora: inspeccionOcupaHora,
+  proponerInspectorDia: proponerInspectorDia,
+  proponerInspectorInspeccion: proponerInspectorInspeccion,
+  bloqueoEsSalud: bloqueoEsSalud,
   HORAS_INSPECCION: HORAS_INSPECCION,
   horaCortaInspeccion: horaCortaInspeccion,
   diaGrupoInspeccion: diaGrupoInspeccion,

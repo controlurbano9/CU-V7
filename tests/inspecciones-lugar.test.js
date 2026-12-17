@@ -164,8 +164,10 @@ test('sugerenciasInspeccion: próximos días del grupo, con anticipación y hora
   assert.deepEqual(s.map(x => x.fecha), ['11/11/2026', '18/11/2026', '25/11/2026']);
   assert.equal(s[0].n, 2);
   assert.equal(s[0].hora, '9:00AM'); // Mauricio ya tiene las 8
+  assert.equal(s[0].libres, 7);       // y le quedan 7 (2026-12-17)
   // Sin inspector: la primera hora que nadie tiene.
   assert.equal(sugerenciasInspeccion({ COMUNA: '8' }, datos, '', hoy)[0].hora, '10:00AM');
+  assert.equal(sugerenciasInspeccion({ COMUNA: '8' }, datos, '', hoy)[0].libres, 6);
   // Sin comuna: los próximos días hábiles.
   assert.deepEqual(sugerenciasInspeccion({}, [], '', hoy).map(x => x.fecha), ['06/11/2026', '09/11/2026', '10/11/2026']);
 });

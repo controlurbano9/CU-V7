@@ -498,11 +498,16 @@ function ReprogramarHoja({ cita, onCerrar, onListo }) {
 // Decisión del usuario: la inspección se programa en la misma audiencia en
 // que se decreta, no después. Día (los de la zona del caso, con los 3 días
 // hábiles para citar, como la ficha), inspector (lo elige quien decreta; se
-// muestra quién hizo la visita anterior) y hora (las ocupadas de ese
+// muestra quién hizo la primera visita) y hora (las ocupadas de ese
 // inspector apagadas). Un solo pedido, el de la Agenda (programarInspecciones,
 // planDecretarYProgramar). Al terminar, la confirmación con fecha, hora e
 // inspector para decirla en la audiencia. Si el caso no deja programar (una
 // visita iniciada), se puede solo decretar: queda en «Por programar».
+// Inspector propuesto (2026-12-17): la app propone y quien agenda confirma o
+// cambia; bajo el selector va una línea con el propuesto y su motivo
+// (proponerInspectorInspeccion): el de la primera visita del caso; si ese
+// día no está (bloqueo), otro; si nadie lo ha visitado, alguien disponible.
+// Nada se reasigna al abrir.
 function _auInspTxt(info) {
   return 'Inspección: ' + _auDiaCorto(info.fecha) + ' · ' + horaCortaInspeccion(info.hora) +
     (info.inspector ? ' · ' + nombrePila(info.inspector) : '');
@@ -537,17 +542,28 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
   }, []);
   const delCaso = useMemoAU(function () { return visitasDelCaso(visitas, fila); }, [visitas, fila]);
   const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, usuario); }, [delCaso, usuario]);
+  // Quién hizo la primera visita del caso, para decirlo arriba (hasta el 2026-12-17 se mostraba el de la última).
+  const primera = useMemoAU(function () { return primeraVisitaDelCaso(delCaso); }, [delCaso]);
   const inspectores = useMemoAU(function () {
     return inspectoresInspeccion(activos || []).map(function (i) { return i.nombre; });
   }, [activos]);
-  const sugeridas = useMemoAU(function () { return sugerenciasInspeccion(fila, visitas, inspector, new Date(), bloqueosAg); },
-    [fila, visitas, inspector, bloqueosAg]);
+  // Al reprogramar, la propia fila no ocupa su hora ni cuenta en el día.
+  const propia = useMemoAU(function () {
+    return plan.modo === 'reprogramar' ? (visitas || []).filter(function (x) { return x && x._idx === plan.fila; })[0] || null : null;
+  }, [visitas, plan]);
+  const sugeridas = useMemoAU(function () { return sugerenciasInspeccion(fila, visitas, inspector, new Date(), bloqueosAg, propia); },
+    [fila, visitas, inspector, bloqueosAg, propia]);
   // Rótulo de las sugeridas: el día de la semana y las comunas de su zona.
   const diaZona = diaGrupoInspeccion(fila);
   const rotuloSug = diaZona
     ? 'Días de su zona · ' + ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes'][diaZona] + ', ' + textoZonaDia(diaZona).toLowerCase()
     : 'Próximos días hábiles';
-  const ocupadas = fecha && inspector ? horasOcupadasHoja(visitas, fecha, inspector) : {};
+  const ocupadas = fecha && inspector ? horasOcupadasHoja(visitas, fecha, inspector, propia) : {};
+  // El propuesto para el día elegido (o el primero sugerido, si aún no se eligió).
+  const diaProp = fecha || (sugeridas[0] && sugeridas[0].fecha) || '';
+  const propuesta = useMemoAU(function () {
+    return proponerInspectorInspeccion(fila, delCaso, visitas, activos || [], diaProp, bloqueosAg);
+  }, [fila, delCaso, visitas, activos, diaProp, bloqueosAg]);
   const nEse = function (n) {
     return fecha ? visitasDelDia(visitas, parsearFecha(fecha), n, true).filter(esInspeccionLugar).length : 0;
   };
@@ -612,7 +628,7 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
   return (
     <HojaAU titulo={soloProgramar ? 'Programar inspección al lugar' : 'Decretar inspección al lugar'} clase="au-pedir au-decretar" onCerrar={onCerrar}>
       <FichaCasoAU caso={casoFicha}>
-        {plan.inspector && plan.fijo && <span>Visita anterior: {titleCaseNombre(plan.inspector)}</span>}
+        {primera && <span>Primera visita: {titleCaseNombre(primera.inspector)}</span>}
       </FichaCasoAU>
       {!plan.puede ? (
         <>
@@ -633,7 +649,7 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
             <div className="au-dec-ops">
               {sugeridas.map(function (o) {
                 return <ChipAU key={o.fecha} on={fecha === o.fecha && !otroIso} onClick={function () { elegirSugerida(o.fecha); }}>
-                  {_auDiaMes(o.fecha)}{o.n ? ' · ' + o.n + (o.n === 1 ? ' inspección' : ' inspecciones') : ''}</ChipAU>;
+                  {_auDiaMes(o.fecha)} · {o.libres + (o.libres === 1 ? ' hora libre' : ' horas libres')}</ChipAU>;
               })}
             </div>
             <div className={'au-dec-cal' + (otroElegido && !otroElegido.error ? ' on' : '')}>
@@ -657,6 +673,12 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
                   {nombreCorto(n)}{fecha ? ' · ' + k + ' ese día' : ''}</ChipAU>;
               })}
             </div>
+            {/* La propuesta con su motivo, en una línea: es quien agenda quien confirma o cambia. Sin equipo cargado no se dice nada. */}
+            {activos !== null && inspectores.length > 0 && propuesta.motivo && (
+              <span className="au-dec-sub">{propuesta.inspector
+                ? 'Propuesto: ' + titleCaseNombre(propuesta.inspector) + ' · ' + propuesta.motivo
+                : propuesta.motivo}</span>
+            )}
           </div>
           <div className="au-pgrupo">
             <b className="au-pleg">Hora</b>
