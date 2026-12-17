@@ -1112,8 +1112,9 @@ async function bloquearCuposAudiencias(ids, motivo) {
 
 // ── Pedir cita (TASK 3b): la cita se pide en campo ──
 // `caso` = { radicado, ordenPolicia }: uno de los dos.
-async function listarCuposAudiencias(caso) {
+async function listarCuposAudiencias(caso, originSlotId) {
   const p = { accion: 'listarCupos' };
+  if (originSlotId) p.originSlotId = originSlotId;
   if (caso && caso.radicado) p.radicado = caso.radicado;
   if (caso && caso.ordenPolicia) p.ordenPolicia = caso.ordenPolicia;
   return gasPost(p);
@@ -1201,13 +1202,16 @@ if (typeof offlineOnItemSynced === 'function') {
 
 // Reserva un cupo para el caso. Sin señal, un cupo apartado se encola (es del
 // inspector: no choca con nadie) y sale del equipo; uno libre no se puede.
-async function reservarCupoAudiencias(caso, cupo) {
+async function reservarCupoAudiencias(caso, cupo, originSlotId) {
   const body = { accion: 'reservarCupo', idCupo: cupo.idCupo, requestId: _nuevoRequestId() };
+  if (originSlotId) body.originSlotId = originSlotId;
   if (caso.radicado) body.radicado = caso.radicado;
   if (caso.ordenPolicia) body.ordenPolicia = caso.ordenPolicia;
   try {
     return await gasPost(body);
   } catch (e) {
+    // Una audiencia posterior requiere verificar el resultado en el servidor.
+    if (originSlotId) throw e;
     const apartados = cuposApartadosGuardados();
     const esApartado = apartados.some(function (c) { return c.idCupo === cupo.idCupo; });
     if (esApartado && typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {

@@ -202,13 +202,13 @@ function _auCasoConVisita(base, f) {
 // próximos; sin señal, sus cupos apartados. Al reservar, la fecha, la hora y
 // el sustanciador en grande para copiarlos a la citación de papel.
 // `casoInicial` (opcional): el caso ya puesto, cuando se pide desde la visita.
-function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar, onReservada, nuevaAudiencia }) {
+function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar, onReservada, originSlotId }) {
   const [filas, setFilas] = useStateAU([]);
   const [caso, setCaso] = useStateAU(casoInicial || null);
   // Con el caso de la visita, la casilla lo muestra (si no está en la agenda de
   // hoy, no habría otra señal de cuál quedó elegido).
   const [texto, setTexto] = useStateAU(casoInicial ? (casoInicial.radicado || casoInicial.ordenPolicia || '') : '');
-  const [cupos, setCupos] = useStateAU(cuposIniciales || null);    // null = cargando
+  const [cupos, setCupos] = useStateAU(originSlotId ? null : cuposIniciales || null);
   const [sinSenal, setSinSenal] = useStateAU(!navigator.onLine);
   const [elegido, setElegido] = useStateAU(null);
   const [enviando, setEnviando] = useStateAU(false);
@@ -218,13 +218,17 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   const [errorCupos, setErrorCupos] = useStateAU('');
   const [hecha, setHecha] = useStateAU(null);    // {cupo, caso, encolado}
 
-  async function cargarCupos(enSilencio) {
+  async function cargarCupos(enSilencio, preserveError) {
     if (!enSilencio) setCupos(null);
-    setError('');
+    if (!preserveError) setError('');
     setErrorCupos('');
+    if (originSlotId && !navigator.onLine) {
+      setErrorCupos('Necesitas conexión para verificar el resultado en Procesos.');
+      return;
+    }
     if (!navigator.onLine) { setSinSenal(true); setCupos(cuposApartadosGuardados()); return; }
     try {
-      const r = await listarCuposAudiencias();
+      const r = await listarCuposAudiencias(originSlotId ? casoInicial : null, originSlotId);
       setSinSenal(false);
       setCupos(opcionesPedirCita(r.cupos || [], 5));
     } catch (e) {
@@ -232,6 +236,11 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
       // respondió con error, es un fallo del servicio: no se pasa a «sin
       // señal» (F30). En el refresco por detrás (enSilencio) los cupos ya
       // puestos siguen a la vista y no se pinta el error.
+      if (originSlotId) {
+        setError('');
+        setErrorCupos(esErrorSinRed(e) ? 'Necesitas conexión para verificar el resultado en Procesos.' : e.message);
+        return;
+      }
       if (esErrorSinRed(e)) { setSinSenal(true); setCupos(cuposApartadosGuardados()); return; }
       setSinSenal(false);
       if (!enSilencio) setErrorCupos(e.message || 'No se pudieron leer los cupos libres.');
@@ -239,7 +248,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   }
   useEffectAU(function () {
     // Con los cupos ya precargados se abre al instante y se refresca por detrás.
-    cargarCupos(!!cuposIniciales);
+    cargarCupos(!originSlotId && !!cuposIniciales);
     leerVisitas().then(function (r) { setFilas((r && r.datos) || []); }).catch(function () {});
   }, []);
 
@@ -276,24 +285,20 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     });
     return g;
   }, [cupos]);
-  // «Programar nueva audiencia» (2026-12-03) sale de la audiencia de hoy: esa
-  // (o una pasada) no la impide; solo una cita de mañana en adelante (para
-  // moverla está «Reprogramar»).
-  const desdeVigente = nuevaAudiencia ? formatearFecha(new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate() + 1)) : hoyTxt;
-  const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, desdeVigente) : null;
+  const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, hoyTxt, originSlotId) : null;
   const noEnBase = !caso && texto.trim().length >= 5 && !sugerencias.length;
 
   async function reservar() {
     if (!casoFinal || !elegido || enviando) return;
     setEnviando(true); setError('');
     try {
-      const r = await reservarCupoAudiencias(casoFinal, elegido);
+      const r = await reservarCupoAudiencias(casoFinal, elegido, originSlotId);
       setHecha({ cupo: r.cupo || elegido, caso: casoFinal, encolado: !!r.encolado });
       onReservada();
     } catch (e) {
       setError(e.message || 'No se pudo reservar.');
       setElegido(null);
-      cargarCupos();
+      cargarCupos(false, true);
     }
     setEnviando(false);
   }
@@ -364,9 +369,14 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
 
         <div className="au-pgrupo">
           <b className="au-pleg">Cupo</b>
-          {sinSenal && <p className="au-aviso-linea">Sin señal · tus cupos apartados</p>}
+          {sinSenal && !originSlotId && <p className="au-aviso-linea">Sin señal · tus cupos apartados</p>}
           {yaTiene ? (
             <p className="au-aviso-linea">Ya tiene cita: {_auDiaCorto(yaTiene.fecha)} · {horaBonitaAudiencias(yaTiene.hora)} · {titleCaseNombre(yaTiene.sustanciador)}</p>
+          ) : errorCupos && originSlotId ? (
+            <div role="alert" className="au-aviso-linea">
+              <p>{errorCupos}</p>
+              <button type="button" className="btn-neutro" onClick={() => cargarCupos()}>Volver a comprobar</button>
+            </div>
           ) : errorCupos ? (
             <ErrorCarga compacto titulo="No se pudieron leer los cupos libres." detalle={errorCupos}
               onReintentar={function () { cargarCupos(); }} />
@@ -761,7 +771,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
       {prog && <p className="au-decreto ok">{_auInspTxt(inspeccion.programada)}</p>}
       <div className="au-cacc">
         {/* Otra audiencia para el mismo caso (2026-12-03, admin y supervisores). */}
-        {onNuevaAudiencia && (c.radicado || c.ordenPolicia) && (
+        {onNuevaAudiencia && !c.manual && c.idCupo && c.fecha === hoyTxt && (c.radicado || c.ordenPolicia) && (
           <button type="button" className="btn-neutro" onClick={function () { onNuevaAudiencia(c); }}>Programar nueva audiencia</button>
         )}
         {onDecretar && !c.sinVisita && !prog && (
@@ -2205,7 +2215,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
       )}
       {canBook && hoja && hoja.t === 'pedir' && (
         <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir} casoInicial={hoja.caso || null}
-          nuevaAudiencia={!!hoja.nueva}
+          originSlotId={hoja.originSlotId}
           onCerrar={function () { setHoja(null); }}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
       )}
@@ -2220,8 +2230,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, hoja.cita), hoja.cita.idCupo)}
           onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
           onNuevaAudiencia={canBook && modo === 'hoja' ? function (c) {
-            const f = visitaDeCitaAudiencias(filas || [], c);
-            setHoja({ t: 'pedir', nueva: true, caso: f ? casoDeVisitaAudiencias(f) : { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
+            setHoja({ t: 'pedir', originSlotId: c.idCupo, caso: { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
           } : null} />
       )}
       {canInspect && hoja && hoja.t === 'decretar' && (

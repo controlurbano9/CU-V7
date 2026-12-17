@@ -24,7 +24,7 @@ const hay = fs.existsSync(BACKEND);
 const opts = { skip: hay ? false : 'apps_script_unificado.js no está en esta copia' };
 
 // ── Contexto con las funciones puras del backend ──
-function cargarBackend() {
+function cargarBackend(stubs = {}) {
   const src = fs.readFileSync(BACKEND, 'utf8');
   const nombres = [
     'parsearFechaVisita', '_fechaRadicadoComoDate', '_normRadicadoFila',
@@ -44,13 +44,17 @@ function cargarBackend() {
     // decisión de eliminar.
     '_idCupoAS', '_idCupoUnico', '_claveCupoAS', '_planAgregarCupos', '_decisionEliminarCupo',
     // 2026-11-04: liberar y reprogramar.
-    '_decisionLiberarCupo', '_decisionReprogramarCupo'
+    '_decisionLiberarCupo', '_decisionReprogramarCupo',
+    '_hasHearingResult', '_checkHearingOrigin', '_procFecha', '_procEsDate', '_procClaveDia',
+    '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', 'reservarCupo', 'listarCupos'
   ];
   let codigo = '';
   const mEstado = /var ESTADO_CUPO_RESERVADO = 'RESERVADO';/.exec(src);
   assert.ok(mEstado, 'no se encontró ESTADO_CUPO_RESERVADO');
   codigo += mEstado[0] + '\n';
   const mEstadoVars = [
+    /var _PROC_RE_FECHA = .+;/,
+    /var _PROC_RE_RES_AUDIENCIA = .+;/,
     /var ESTADO_CUPO_APARTADO = 'APARTADO';/,
     /var ESTADO_CUPO_POR_APARTAR = 'POR_APARTAR';/,
     /var APARTADOS_MAX = 3;/,
@@ -67,7 +71,7 @@ function cargarBackend() {
     assert.ok(m, 'no se encontró ' + n);
     codigo += m[0] + '\n';
   });
-  const ctx = vm.createContext({});
+  const ctx = vm.createContext(stubs);
   vm.runInContext(codigo, ctx);
   const out = {};
   nombres.forEach(n => { out[n] = vm.runInContext(n, ctx); });
@@ -684,4 +688,67 @@ test('backend: _estadoCupoAgenda — POR_APARTAR sale tal cual; BLOQUEADO trae n
   assert.equal(bloqueado.novedadId, 'NOV-1');
   // Un cupo libre no trae novedadId.
   assert.equal(B._estadoCupoAgenda(cupo(), []).novedadId, undefined);
+});
+
+test('D07: solo se omite el origen de hoy, nunca una segunda reserva', () => {
+  const { citaVigenteDelCaso } = require('../utils.js');
+  const source = { radicado: '20261094702', idCupo: 'A', estado: 'RESERVADO', fecha: '19/10/2026' };
+  const next = { ...source, idCupo: 'B', fecha: '27/10/2026' };
+  const check = (rows, id) => citaVigenteDelCaso(rows, source, source.fecha, id);
+  assert.equal(check([source]), source);
+  assert.equal(check([source], 'A'), null);
+  assert.equal(check([source, next], 'A'), next);
+  assert.equal(check([next], 'B'), next);
+  assert.equal(check([source, {...source, idCupo:'C'}], 'A').idCupo, 'C');
+});
+
+test('D07: reserva con resultado, reintento, competencia y origen incorrecto', opts, () => {
+  const radicado = '20261094702';
+  const source = cupo({ idCupo:'A', fecha:HOY, fechaTexto:'19/10/2026', radicado, estado:'RESERVADO', idVisita:'V', fila:2 });
+  const before = {...source};
+  const next = cupo({ idCupo:'B', fila:3 });
+  const slots = [source, next, cupo({ idCupo:'C', fila:4 })];
+  const records = [{ PROCESO:'P', TIPO:'Audiencia', FECHA:source.fechaTexto, HORA:source.hora, RESULTADO:'' }];
+  const processes = [{ ID:'P', ID_VISITA:'V', RADICADO:radicado }];
+  let writes = 0, locked = false;
+  const B = cargarBackend({
+    LockService:{getScriptLock:()=>({tryLock:()=>locked=true, releaseLock:()=>{locked=false;}})},
+    _leerCupos:()=>({cupos:slots}), _leerNovedades:()=>[], _hoyBogota:()=>HOY,
+    _liberarApartadosVencidos:()=>false, _visitaParaCupo:()=>null,
+    _procSs:()=>({getSheetByName:x=>x}), PROC_HOJA_PROCESOS:'P', PROC_HOJA_ACTUACIONES:'A',
+    _procLeer:key=>({filas:key==='P'?processes:records}),
+    _escribirCamposCupo:(_,headers,row,fields)=>{
+      assert.ok(locked);
+      writes++;
+      Object.assign(slots.find(s=>s.fila===row), {estado:fields.ESTADO,radicado:fields.RADICADO});
+    },
+    _cupoACliente:c=>c, _invalidarAgendaAudiencias:()=>{}, registrarLog:()=>{},
+    Utilities:{formatDate:()=>source.fechaTexto}
+  });
+  const auth = {usuario:{nombre:'ANA', permisos:['verTodo','pedirCita']}};
+  const data = {idCupo:'B', radicado, originSlotId:'A'};
+  const reserve = (patch={}, actor=auth) => B.reservarCupo({}, {...data,...patch}, actor);
+  assert.match(B.listarCupos({},data,auth).error, /resultado/);
+  assert.match(reserve().error, /resultado/);
+  records[0].RESULTADO = 'Se realizó';
+  assert.equal(B.listarCupos({},data,auth).ok,true);
+  assert.equal(reserve({originSlotId:''}).motivo,'yaCitado');
+  assert.equal(reserve({originSlotId:'X'}).ok,false);
+  assert.equal(reserve({radicado:'20261099999'}).ok,false);
+  assert.equal(reserve({idCupo:'A'}).ok,false);
+  assert.equal(reserve({}, {usuario:{permisos:['pedirCita']}}).ok,false);
+  assert.equal(reserve({}, {usuario:{permisos:['verTodo']}}).ok,false);
+  assert.equal(B._checkHearingOrigin(slots,'A',radicado,'',next.fecha,auth).ok,false);
+  assert.equal(B._hasHearingResult(source,processes,[{...records[0],HORA:'2:00PM'}]),false);
+  assert.equal(B._hasHearingResult(source,processes,[{...records[0],PROCESO:'OTRO'}]),false);
+  assert.equal(B._hasHearingResult(source,processes,[{...records[0],RESULTADO:'',DETALLE:'Cancelada · registro anterior'}]),true);
+  assert.equal(writes,0);
+  assert.equal(reserve().ok,true);
+  assert.equal(reserve().yaReservado,true);
+  const collision = reserve({idCupo:'C'});
+  assert.equal(collision.motivo,'yaCitado');
+  assert.match(collision.error,/05\/04\/2027/);
+  assert.equal(writes,1);
+  assert.deepEqual(source,before);
+  assert.equal(locked,false);
 });
