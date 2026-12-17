@@ -281,3 +281,17 @@ test('bloqueoEsSalud: incapacidad y motivos de salud sí; vacaciones, capacitaci
   assert.equal(bloqueoEsSalud(''), false);
   assert.equal(bloqueoEsSalud(null), false);
 });
+
+test('proponerInspector*: con el máximo del día no se propone a quien ya llegó', () => {
+  const delCaso = [V({ _idx: 10, 'N° VISITA': '1', 'VISITADOR(ES)': 'MAURICIO HERRERA' })];
+  const llenoMH = [1, 2, 3].map(() => VIS('11/11/2026', MH, 'Paris', '1'));
+  // Sin máximo, como antes: el de la primera visita.
+  assert.equal(proponerInspectorInspeccion(CASO8, delCaso, llenoMH, EQUIPO(), '11/11/2026').inspector, MH);
+  // Con máximo 3 y Mauricio en 3: otro, y se dice por qué.
+  const r = proponerInspectorInspeccion(CASO8, delCaso, llenoMH, EQUIPO(), '11/11/2026', [], 3);
+  assert.notEqual(r.inspector, MH);
+  assert.equal(r.motivo, 'Mauricio hizo la primera visita, pero ya tiene 3 de 3 ese día');
+  // Sin visita previa: el lleno no es candidato aunque visite el mismo barrio.
+  const niquia = [1, 2, 3].map(() => VIS('11/11/2026', AH, 'NIQUÍA', '8'));
+  assert.notEqual(proponerInspectorDia(CASO8, niquia, EQUIPO(), '11/11/2026', [], 3).inspector, AH);
+});

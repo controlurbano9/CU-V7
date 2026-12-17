@@ -2035,7 +2035,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                   className={'ph-mov-op' + (on ? ' on' : '') + (bqI ? ' bloq' : slot.reason ? ' full' : '')} onClick={function () { set('inspector', n); }}>
                   <b>{nombrePila(n)}</b>
                   {bqI ? <small>bloqueado · {bqI.motivo}</small>
-                    : (prev || carga) && <small>{[prev ? 'visita anterior' : '', carga].filter(Boolean).join(' · ')}</small>}
+                    : (prev || carga) && <small>{[prev ? 'primera visita' : '', carga].filter(Boolean).join(' · ')}</small>}
                 </button>
               );
             })}
@@ -2204,7 +2204,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       return [{ rotulo: _prDiaCorto(ref) + (insp ? '' : ' · solo quienes reciben visitas') }].concat(lista.map(function (n) {
         const slot = slotFor(ref, n, f);
         const prev = anterior && normNombreAudiencias(n).indexOf(anterior.split(' ')[0]) === 0;
-        return { valor: n, texto: nombreCorto(n) + (prev ? ' · hizo la visita anterior' : ''),
+        return { valor: n, texto: nombreCorto(n) + (prev ? ' · hizo la primera visita' : ''),
           nota: capacityLabel(slot), disabled: !!slot.reason };
       }));
     }

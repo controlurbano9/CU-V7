@@ -536,9 +536,11 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
   const [hecho, setHecho] = useStateAU(null);
   // Días bloqueados de la Agenda (2026-12-09): las fechas sugeridas los saltan.
   const [bloqueosAg, setBloqueosAg] = useStateAU([]);
+  // Máximo de visitas por inspector y día (⚙ Reglas): la propuesta no ofrece a quien ya llegó.
+  const [limiteAg, setLimiteAg] = useStateAU(0);
   useEffectAU(function () {
     listarInspectoresActivos().then(function (l) { setActivos(l || []); }).catch(function () { setActivos([]); });
-    if (veTodasLasVisitas(usuario)) leerConfigAgenda().then(function (c) { setBloqueosAg((c && c.bloqueos) || []); }).catch(function () { /* sin reglas: sin bloqueos */ });
+    if (veTodasLasVisitas(usuario)) leerConfigAgenda().then(function (c) { setBloqueosAg((c && c.bloqueos) || []); setLimiteAg(Number(c && c.visitasPorInspector) || 0); }).catch(function () { /* sin reglas: sin bloqueos */ });
   }, []);
   const delCaso = useMemoAU(function () { return visitasDelCaso(visitas, fila); }, [visitas, fila]);
   const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, usuario); }, [delCaso, usuario]);
@@ -562,8 +564,8 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
   // El propuesto para el día elegido (o el primero sugerido, si aún no se eligió).
   const diaProp = fecha || (sugeridas[0] && sugeridas[0].fecha) || '';
   const propuesta = useMemoAU(function () {
-    return proponerInspectorInspeccion(fila, delCaso, visitas, activos || [], diaProp, bloqueosAg);
-  }, [fila, delCaso, visitas, activos, diaProp, bloqueosAg]);
+    return proponerInspectorInspeccion(fila, delCaso, visitas, activos || [], diaProp, bloqueosAg, limiteAg);
+  }, [fila, delCaso, visitas, activos, diaProp, bloqueosAg, limiteAg]);
   const nEse = function (n) {
     return fecha ? visitasDelDia(visitas, parsearFecha(fecha), n, true).filter(esInspeccionLugar).length : 0;
   };

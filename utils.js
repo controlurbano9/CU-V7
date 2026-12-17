@@ -8025,11 +8025,14 @@ function _tituloBarrio(texto) {
 //   → { inspector, motivo } | { inspector: '', motivo: '' } (sin fecha o sin candidatos)
 //   motivo: «Ya visita Niquía ese día» · «Ya tiene visitas en la comuna 8 ese
 //           día» · «Tiene menos visitas ese día»
-function proponerInspectorDia(f, datos, equipo, fecha, bloqueos) {
+// `limite` = máximo de visitas por inspector y día (⚙ Reglas): quien ya llegó
+// no se propone (2026-12-17, el tope frena al programar).
+function proponerInspectorDia(f, datos, equipo, fecha, bloqueos, limite) {
   var dia = fecha ? parsearFecha(fecha) : null;
   if (!dia) return { inspector: '', motivo: '' };
   var candidatos = inspectoresInspeccion(equipo || []).map(function (i) { return i.nombre; })
-    .filter(function (n) { return !bloqueoDelDia(bloqueos, fecha, n); });
+    .filter(function (n) { return !bloqueoDelDia(bloqueos, fecha, n); })
+    .filter(function (n) { return !limite || cargaDiaInspector(datos, fecha, n) < limite; });
   if (!candidatos.length) return { inspector: '', motivo: '' };
   var barrioTxt = String((f && (f['BARRIO/VEREDA'] || f['BARRIO'])) || '').trim();
   var barrio = claveBarrio(barrioTxt);
@@ -8063,19 +8066,22 @@ function proponerInspectorDia(f, datos, equipo, fecha, bloqueos) {
 //      está ese día (Vacaciones)»; de salud, solo «(bloqueado)». Si ya no hace
 //      inspecciones (inactivo o sin la casilla), otro, y se dice.
 //   2. Nadie lo ha visitado → proponerInspectorDia.
-function proponerInspectorInspeccion(f, delCaso, datos, equipo, fecha, bloqueos) {
+function proponerInspectorInspeccion(f, delCaso, datos, equipo, fecha, bloqueos, limite) {
   var primera = primeraVisitaDelCaso(delCaso);
-  if (!primera) return proponerInspectorDia(f, datos, equipo, fecha, bloqueos);
+  if (!primera) return proponerInspectorDia(f, datos, equipo, fecha, bloqueos, limite);
   var quien = primera.inspector;
   var pila = titleCaseNombre(quien).split(' ')[0];
   var enEquipo = inspectoresInspeccion(equipo || []).filter(function (i) {
     return _primerNombreInsp(i.nombre) === _primerNombreInsp(quien);
   })[0];
   var bloqueo = fecha ? bloqueoDelDia(bloqueos, fecha, quien) : null;
-  if (enEquipo && !bloqueo) return { inspector: enEquipo.nombre, motivo: 'Hizo la primera visita' };
-  var otro = proponerInspectorDia(f, datos, equipo, fecha, bloqueos);
+  var usados = enEquipo && fecha && limite ? cargaDiaInspector(datos, fecha, enEquipo.nombre) : 0;
+  var lleno = !!limite && usados >= limite;
+  if (enEquipo && !bloqueo && !lleno) return { inspector: enEquipo.nombre, motivo: 'Hizo la primera visita' };
+  var otro = proponerInspectorDia(f, datos, equipo, fecha, bloqueos, limite);
   var por = !enEquipo ? pila + ' hizo la primera visita, pero no hace inspecciones ahora'
-    : pila + ' no está ese día (' + _motivoBloqueoPropuesta(bloqueo) + ')';
+    : bloqueo ? pila + ' no está ese día (' + _motivoBloqueoPropuesta(bloqueo) + ')'
+    : pila + ' hizo la primera visita, pero ya tiene ' + usados + ' de ' + limite + ' ese día';
   // Sin nadie que pueda ese día se dice, y el motivo explica por qué no el de la primera visita.
   return { inspector: otro.inspector,
     motivo: fecha && !otro.inspector ? por + ' y no queda nadie disponible ese día' : por };
