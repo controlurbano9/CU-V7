@@ -3528,9 +3528,9 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     _extraerAnioOrden((datosIniciales || {})['N° ORDEN DE POLICIA'] || (datosIniciales || {})['N ORDEN DE POLICIA'] || '')
   );
   // N° de orden pedido desde la visita (2026-12-16): el visitador lo pide en campo, con señal, para la
-  // suspensión en campo (en oficio, siempre). Pedido así, el campo queda fijo: el número ya es suyo.
+  // suspensión en campo (en oficio, siempre). Desde el 2026-12-17 solo la app reparte números: el campo
+  // no se escribe a mano (decisión del usuario).
   const [pidiendoOrden, setPidiendoOrden] = React.useState(false);
-  const [ordenPedida, setOrdenPedida] = React.useState(false);
   // Referencia estable al recognition de voz (debe estar ANTES del early return de fase=modal,
   // de lo contrario React lanza error #310 al cambiar de modal a formulario).
   const recognitionRef = React.useRef(null);
@@ -4302,6 +4302,23 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       await appAlert('Escribe el radicado antes de pedir el número.', { tono: 'aviso', titulo: 'Falta el radicado' });
       return;
     }
+    // Seguimiento de un caso que ya tenía orden en una visita anterior: se usa esa (un caso lleva una sola).
+    if (!d.esOficio && (parseInt(d.nVisita, 10) || 1) > 1) {
+      setPidiendoOrden(true);
+      let previa = '';
+      try {
+        const r = await leerVisitas();
+        previa = ordenAnteriorDelCaso({ nVisita: d.nVisita, radicado: rad, fila: filaEditando }, (r && r.datos) || []);
+      } catch (e) { /* sin la lista, se pide al servidor, que también devuelve la del caso */ }
+      setPidiendoOrden(false);
+      if (previa) {
+        setOrdenAnio(_extraerAnioOrden(previa));
+        setOrdenConsecutivo(_extraerConsecutivoOrden(previa));
+        await appAlert('Este caso ya tiene la orden N° ' + previa + ' de una visita anterior. Se usa ese número: un caso lleva uno solo.',
+          { tono: 'aviso', titulo: 'Este caso ya tiene número' });
+        return;
+      }
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       await appAlert('Sin señal no se puede pedir el número. Pídelo cuando vuelvas a tener señal.', { tono: 'aviso', titulo: 'Sin señal' });
       return;
@@ -4318,7 +4335,6 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       }
       setOrdenAnio(_extraerAnioOrden(res.numero));
       setOrdenConsecutivo(_extraerConsecutivoOrden(res.numero));
-      setOrdenPedida(true);
       const aviso = avisoOrdenVisita(res);
       if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: 'Este caso ya tiene número' });
     } catch (e) {
@@ -4337,18 +4353,16 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           border: '1px solid var(--borde-med)', borderRight: 'none',
         }}>{_ordenPrefijo(ordenAnio)}</span>
         <input
-          type="number"
-          min="1" max="999"
+          type="text"
           className="input-campo mono"
           style={{ borderRadius: '0 8px 8px 0', flex: 1, minWidth: 0 }}
           value={ordenConsecutivo}
-          readOnly={ordenPedida}
-          aria-label="N° de orden de policía"
-          onChange={e => setOrdenConsecutivo(e.target.value)}
-          placeholder="001"
+          readOnly
+          aria-label="N° de orden de policía (lo da la app)"
+          placeholder="—"
         />
       </div>
-      {!ordenConsecutivo && (
+      {!ordenConsecutivo && !_oficioSeguimiento(d) && (
         <button type="button" className="btn-accion" style={{ flex: 'none' }} onClick={pedirOrdenDesdeVisita} disabled={pidiendoOrden}>
           {pidiendoOrden ? 'Pidiendo…' : 'Pedir número'}
         </button>

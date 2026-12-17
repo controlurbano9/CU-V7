@@ -2200,6 +2200,24 @@ function faltaOrdenEscaneada(v, datos) {
   });
 }
 
+// Orden de policía que ya tenía una visita anterior del mismo caso (2026-12-17): solo la app reparte
+// números y un caso lleva uno solo, así que una visita de seguimiento usa esa en vez de pedir otro.
+// La más nueva gana. '' si no hay. tests/orden-visita.test.js.
+function ordenAnteriorDelCaso(v, datos) {
+  var n = parseInt(v && v.nVisita, 10) || 1;
+  if (n <= 1 || !Array.isArray(datos)) return '';
+  var esta = { RADICADO: v.radicado, _idx: v.fila };
+  var mejor = '', nMejor = 0;
+  visitasDelCaso(datos, esta).forEach(function (x) {
+    if (x === esta) return;
+    var nx = parseInt(x['N° VISITA'] || x['N VISITA'], 10) || 1;
+    if (nx >= n) return;
+    var o = ordenPoliciaDe(x);
+    if (o && nx > nMejor) { mejor = o; nMejor = nx; }
+  });
+  return mejor;
+}
+
 // Expediente del caso (col EXPEDIENTE, 2026-10-19): dígitos o vacío. 'NUEVO'
 // no es un expediente, es «aún sin expediente» — misma lectura que el campo
 // al asignar, donde vacío significa NUEVO. tests/expediente.test.js.
@@ -9604,6 +9622,7 @@ var _cuUtilsExports = {
   esRadicadoDeCaso: esRadicadoDeCaso,
   radicadoDeOficio: radicadoDeOficio,
   avisoOrdenVisita: avisoOrdenVisita,
+  ordenAnteriorDelCaso: ordenAnteriorDelCaso,
   textoReiterados: textoReiterados,
   radicadosReiterados: radicadosReiterados,
   coincideReiterado: coincideReiterado,
