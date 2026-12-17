@@ -93,3 +93,18 @@ test('la gestión explica el bloqueo de reapertura aunque Buscar separe el radic
   assert.match(source, /findOtherLiveVisit\(f, acciones\.datos \|\| todas\)/);
   assert.match(source, /Este radicado ya tiene una visita abierta\. Consulta esa visita antes de reabrir la anterior\./);
 });
+
+test('Buscar y ficha frenan una asignación y un seguimiento cuando el destino está completo', async () => {
+  const messages = [];
+  const day = '07/04/2027';
+  const rows = [visit, { ...visit, _idx: 3, 'ESTADO VISITA': 'PENDIENTE', 'VISITADOR(ES)': '' }];
+  const ctx = vm.createContext({ ...ui, useRefGV: current => ({ current }), useStateGV: value => [value, () => {}],
+    appAlert: async message => messages.push(message), gasPost: () => assert.fail('No debe guardar') });
+  vm.runInContext(actionsSource, ctx);
+  const actions = ctx.useGestionVisita({ datos: rows, recargar() {} });
+  const rules = { visitasPorInspector: 1 };
+  await actions.asignar(3, 'LUIS', rows[1], day, '', rules);
+  await actions.asignarNuevaVisita(2, 'LUIS', day, '', rules);
+  assert.equal(messages.length, 2);
+  assert.ok(messages.every(message => message.includes('Luis ya tiene 1 de 1')));
+});

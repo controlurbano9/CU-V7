@@ -1,7 +1,6 @@
 // ═══════════════════════════════════════════════════════════════
 // tests/agenda-cupos.test.js — Agenda rediseñada (2026-11-10): cupos del
-// día sin separar por visitador (meta × visitadores, cuentan visitas e
-// inspecciones, no es tope), fecha con año en la confirmación, agrupar
+// día por inspector (cuentan visitas e inspecciones), fecha con año en la confirmación, agrupar
 // por barrio y «Proponer».
 //
 // utils.js → cuposDiaEquipo, fechaLargaConAnio, horaLargaInspeccion,
@@ -28,8 +27,9 @@ test('cupos: 2 por visitador de la agenda, sin contar a quien no está en Reglas
   assert.deepEqual(cuposDiaEquipo(semana, 4, [AH, MH], 2), { total: 4, usados: 0, libres: 4 });
 });
 
-test('cupos: es meta, no tope (pasarse deja libres negativo)', () => {
-  assert.deepEqual(cuposDiaEquipo(semana, 3, [AH, MH], 2), { total: 4, usados: 5, libres: -1 });
+test('cupos: el exceso histórico de uno no resta cupos a los demás', () => {
+  assert.deepEqual(cuposDiaEquipo(semana, 3, [AH, MH], 2), { total: 4, usados: 5, libres: 0 });
+  assert.deepEqual(cuposDiaEquipo(semana, 1, [AH, DP], 2), { total: 4, usados: 5, libres: 1 });
   assert.deepEqual(cuposDiaEquipo(null, 0, [AH], 2), { total: 2, usados: 0, libres: 2 });
 });
 
@@ -108,4 +108,34 @@ test('backend: asignarRadicado no reasigna una visita completada', { skip: fsB.e
   const cuerpo = src.slice(ini, src.indexOf("setValue('ASIGNADO')", ini));
   assert.match(cuerpo, /estadoActual === 'COMPLETADO' \|\| estadoActual === 'COMPLETADA'/);
   assert.match(cuerpo, /return \{ ok: false/);
+});
+
+test('borrador y propuesta dejan intacto al inspector con exceso y respetan el último cupo', () => {
+  const { armarBorradorAgenda } = require('../utils.js');
+  const visits = [1, 2, 3, 4].map(fila => ({ fila, barrio: 'Centro' }));
+  const draft = armarBorradorAgenda([{ comuna: 1, visitas: visits }], [AH, MH], 3, { [AH]: 4, [MH]: 2 });
+  assert.deepEqual(draft[AH], []);
+  assert.equal(draft[MH].length, 1);
+  const proposal = proponerDiaAgenda(visits, { [AH]: { n: 4 }, [MH]: { n: 2 } }, [AH, MH], 3);
+  assert.deepEqual(proposal.map(x => x.inspector), [MH]);
+});
+
+test('las reservas locales conservan el origen hasta la confirmación y nunca duplican un seguimiento', () => {
+  const { aplicarCambiosHoja, cargaDiaInspector } = require('../utils.js');
+  const day = '07/04/2027', next = '08/04/2027';
+  const source = { _idx: 2, 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': AH, 'FECHA ASIGNACION VISITA': day };
+  const change = { inspector: MH, fecha: next, estado: 'guardando' };
+  const held = aplicarCambiosHoja([source], { 2: change }, true);
+  assert.equal(cargaDiaInspector(held, day, AH), 1);
+  assert.equal(cargaDiaInspector(held, next, MH), 1);
+  assert.equal(cargaDiaInspector(aplicarCambiosHoja([source], { 2: { ...change, estado: 'ok' } }, true), day, AH), 0);
+  const closed = { ...source, 'ESTADO VISITA': 'COMPLETADO' };
+  const overlay = { 2: { ...change, createsRow: true, createdId: 3, estado: 'ok' } };
+  const newRow = { ...source, _idx: 3, 'VISITADOR(ES)': MH, 'FECHA ASIGNACION VISITA': next };
+  for (const rows of [[closed], [closed, newRow]]) {
+    const current = aplicarCambiosHoja(rows, overlay, true);
+    assert.equal(cargaDiaInspector(current, day, AH), 1);
+    assert.equal(cargaDiaInspector(current, next, MH), 1);
+    assert.deepEqual(aplicarCambiosHoja(rows, overlay), rows);
+  }
 });

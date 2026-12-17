@@ -91,7 +91,7 @@ const agenda = funciones('programacion.jsx', ['enviar', 'guardarFila', 'recargar
 test('Semana mueve y deshace con el día recién guardado como conocido', async () => {
   const pedidos = [];
   let deshacer;
-  const ctx = vm.createContext({ ...ui, setAjustes() {}, setAviso() {}, invalidarCache() {},
+  const ctx = vm.createContext({ ...ui, datosEf: [], rules: {}, setAjustes() {}, setAviso() {}, invalidarCache() {},
     mostrarAviso: (_, fn) => { deshacer = fn; },
     gasPost: async p => { pedidos.push(p); return { ok: true }; } });
   vm.runInContext(envio + '\n' + semana, ctx);
@@ -108,7 +108,7 @@ test('Semana descarta la fecha local y recarga una vez ante conflicto al mover o
     let ajustes = { 8: { orden: 'otro' } }, deshacer, intentos = 0;
     const pasos = [];
     const ctx = vm.createContext({ ...ui,
-      setAjustes: aplicar => { ajustes = aplicar(ajustes); }, setAviso: () => { deshacer = null; },
+      datosEf: [], rules: {}, setAjustes: aplicar => { ajustes = aplicar(ajustes); }, setAviso: () => { deshacer = null; },
       mostrarAviso: (_, fn) => { deshacer = fn; },
       gasPost: async () => {
         intentos++;
@@ -133,7 +133,7 @@ test('un refresco con el panel abierto no sustituye lo que vio la persona al ele
   const actual = { ...fila, 'VISITADOR(ES)': 'MARTA', 'FECHA ASIGNACION VISITA': '09/04/2027' };
   let enviado;
   const ctx = vm.createContext({ ...ui, rol: 'ADMIN', usuario: { rol: 'ADMIN' }, d0: [actual], ov: {}, bloqueos: [],
-    fresca: () => actual, guardarFila: (_, __, plan) => { enviado = plan; } });
+    slotFor: () => ({ reason: '' }), fresca: () => actual, guardarFila: (_, __, plan) => { enviado = plan; } });
   vm.runInContext(funciones('programacion.jsx', ['ponerCambio', 'valoresDe']), ctx);
   ctx.ponerCambio(fila, cambio);
   assert.deepEqual(enviado.payload.conocido, antes);
@@ -177,4 +177,66 @@ test('el encabezado de Semana abre la Agenda en la fecha elegida, incluso sin vi
     const dias = ui.conDiasVaciosLista([], '15/12/2026', fecha);
     assert.equal(dias[ui.indiceHoyListaAgenda(dias, fecha)].fecha, fecha);
   }
+});
+
+test('Semana de Inicio impide el arrastre a un día completo antes de escribir', async () => {
+  const messages = [];
+  const destination = { ...fila, _idx: 8, 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': cambio.fecha };
+  const ctx = vm.createContext({ ...ui, datosEf: [fila, destination], rules: { visitasPorInspector: 1 },
+    appAlert: async message => messages.push(message), gasPost: () => assert.fail('No debe escribir') });
+  vm.runInContext(envio + '\n' + semana, ctx);
+  await ctx.moverDeDia(fila, cambio.fecha);
+  assert.deepEqual(messages, ['Luis ya tiene 1 de 1 visitas el 08/04/2027.']);
+});
+
+test('Agenda revisa la celda de fecha, el cambio y la propuesta con la carga diaria vigente', () => {
+  const assigned = { ...fila, 'ESTADO VISITA': 'ASIGNADO' };
+  const destination = { ...assigned, _idx: 8, 'FECHA ASIGNACION VISITA': cambio.fecha };
+  const notices = [];
+  const ctx = vm.createContext({ ...ui, cfg: { visitasPorInspector: 1 }, meta: 1, ov: {}, bloqueos: [],
+    rowsByDay: { [cambio.fecha]: [destination], [antes.fecha]: [assigned] },
+    opcionesFechaHoja: () => [{ fecha: cambio.fecha }, { fecha: antes.fecha }], canInspect: false,
+    canAssign: true, nombrePila: name => name, setAviso: value => notices.push(value.texto),
+    guardarFila: () => assert.fail('No debe guardar una cuarta visita') });
+  vm.runInContext(funciones('programacion.jsx', ['slotFor', 'capacityLabel', 'valoresDe', 'opcionesDe',
+    'ponerCambio', 'batchReason']), ctx);
+  const menu = ctx.opcionesDe({ f: assigned, campo: 'fecha' });
+  assert.equal(menu[0].disabled, true);
+  assert.match(menu[0].nota, /Completo/);
+  assert.equal(menu[1].disabled, false);
+  ctx.ponerCambio(assigned, { fecha: cambio.fecha });
+  assert.match(notices[0], /Luis ya tiene/);
+  ctx.cfg.visitasPorInspector = 2;
+  const change = { fecha: cambio.fecha, inspector: 'LUIS' };
+  assert.equal(ctx.batchReason([change, cambio]), '');
+  assert.match(ctx.batchReason([change, change]), /queda 1 cupo/);
+});
+
+test('Agenda y Semana vuelven a leer y muestran el motivo exacto del tope del servidor', async () => {
+  const response = { ok: false, tope: true, error: 'Ana ya tiene 3 de 3 visitas el 08/04/2027.' };
+  for (const screen of ['semana', 'agenda']) {
+    const events = [];
+    const ctx = vm.createContext({ ...ui, datosEf: [], rules: {}, setAjustes() {}, ponerOv() {}, retener() {},
+      encolar: (_, task) => task(), gasPost: async () => response, invalidarCache() {},
+      setAviso: value => { if (value) events.push(value.texto); }, appAlert: message => events.push(message),
+      cargar: force => events.push(force), onRecargar: () => events.push(true) });
+    vm.runInContext(envio + '\n' + semana + '\n' + agenda, ctx);
+    if (screen === 'semana') await ctx.moverDeDia(fila, cambio.fecha);
+    else await ctx.guardarFila(fila, cambio, ui.planGuardadoHoja(fila, cambio, [fila], 'ADMIN'));
+    assert.deepEqual(events, [true, response.error]);
+  }
+});
+
+test('la hoja de inspecciones recibe el motivo de tope y actualiza las visitas sin reintentar la escritura', async () => {
+  const events = [];
+  const response = { ok: false, tope: true, error: 'Ana ya tiene 3 de 3 visitas el 08/04/2027.' };
+  const ctx = vm.createContext({ _politicaReintento: () => ({}), _ACCIONES_CON_RESPALDO: {},
+    invalidarCache: key => events.push(key), leerVisitas: async opts => events.push(opts.forzar) });
+  vm.runInContext(funciones('api.js', ['_llamarWebhook']), ctx);
+  await assert.rejects(ctx._llamarWebhook(async () => {
+    events.push('programar');
+    return { ok: true, json: async () => response };
+  }, { accion: 'programarInspecciones' }), error => error.message === response.error &&
+    error.respuesta.tope && error.refreshStarted);
+  assert.deepEqual(events, ['programar', 'visitas', true]);
 });

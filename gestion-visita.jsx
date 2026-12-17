@@ -34,12 +34,12 @@ function useGestionVisita({ datos, recargar }) {
     await appAlert('Error: ' + e.message, { tono: 'error', titulo: 'Error' });
   }
 
-  async function asignar(fila, inspector, f, fechaAsignacion, expediente) {
+  async function asignar(fila, inspector, f, fechaAsignacion, expediente, config) {
     // La confirmación del relevo de una INICIADA va en asignarVisitaAdmin
     // (visita-card.jsx), compartida con la Semana de Inicio.
     setBusyFila(fila);
     try {
-      if (await asignarVisitaAdmin(fila, inspector, f || filaDe(fila), fechaAsignacion, expediente)) {
+      if (await asignarVisitaAdmin(fila, inspector, f || filaDe(fila), fechaAsignacion, expediente, datosRef.current, config)) {
         setAsignandoFila(null);
         await recargarRef.current();
       }
@@ -49,7 +49,12 @@ function useGestionVisita({ datos, recargar }) {
     } finally { setBusyFila(null); }
   }
 
-  async function asignarNuevaVisita(filaOrigen, inspector, fechaAsignacion, expediente) {
+  async function asignarNuevaVisita(filaOrigen, inspector, fechaAsignacion, expediente, config) {
+    const slot = assignmentCapacity(datosRef.current, null, fechaAsignacion || hoyDDMMAAAA(), inspector, config);
+    if (slot.reason) {
+      await appAlert(slot.reason, { titulo: 'No se pudo asignar', tono: 'aviso' });
+      return;
+    }
     setBusyFila(filaOrigen);
     try {
       const fOrigen = filaDe(filaOrigen);
@@ -68,7 +73,12 @@ function useGestionVisita({ datos, recargar }) {
       await recargarRef.current();
       await appAlert('Visita N°' + (r.nVisita || '?') + ' creada y asignada a ' + inspector + '.',
         { tono: 'exito', titulo: 'Nueva visita asignada' });
-    } catch (e) { await avisarError(e); }
+    } catch (e) {
+      if (avisoConflictoAsignacion(e)) {
+        setAsignandoFila(null);
+        await avisarErrorAsignacion(e, recargarRef.current);
+      } else await avisarError(e);
+    }
     setBusyFila(null);
   }
 
@@ -364,12 +374,12 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
       </div>
       {/* Panel de inspectores: debajo de los botones, como en la fila vieja. */}
       {canAssign && est !== 'COMPLETADO' && !inspSinIniciar && (
-        <PanelSeleccionInspector
+        <PanelSeleccionInspector rows={acciones.datos}
           f={f} busy={busy} abierto={abierto} inspectores={inspectores}
           accion="asignar" conFecha conExpediente onAsignar={acciones.asignar} />
       )}
       {conNueva && (
-        <PanelSeleccionInspector
+        <PanelSeleccionInspector rows={acciones.datos}
           f={filaBase} busy={busyFila === filaBase._idx} abierto={panelNuevaAbierto}
           inspectores={inspectores} accion="nueva" conFecha conExpediente
           onAsignar={acciones.asignar} onAsignarNuevaVisita={acciones.asignarNuevaVisita} />

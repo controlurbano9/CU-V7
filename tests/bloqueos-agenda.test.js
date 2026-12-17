@@ -36,6 +36,6 @@ test('cuposDiaEquipo: sin cupo el día del equipo; la persona bloqueada no suma 
   const sem = { dias: [{ fecha: '14/12/2026' }, { fecha: '15/12/2026' }],
     filas: [{ inspector: AH, dias: [{ total: 0 }, { total: 1 }] }, { inspector: MH, dias: [{ total: 0 }, { total: 2 }] }] };
   assert.deepEqual(cuposDiaEquipo(sem, 0, [AH, MH], 3, B), { total: 0, usados: 0, libres: 0 });
-  assert.deepEqual(cuposDiaEquipo(sem, 1, [AH, MH], 3, B), { total: 3, usados: 3, libres: 0 });
+  assert.deepEqual(cuposDiaEquipo(sem, 1, [AH, MH], 3, B), { total: 3, usados: 3, libres: 2 });
   assert.deepEqual(cuposDiaEquipo(sem, 1, [AH, MH], 3), { total: 6, usados: 3, libres: 3 });
 });

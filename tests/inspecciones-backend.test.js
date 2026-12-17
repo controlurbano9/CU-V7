@@ -131,7 +131,7 @@ function mundo() {
   const ss = { getSheetByName: (n) => hojas[n] || null, insertSheet: (n) => (hojas[n] = hoja([])) };
   const cache = new Map();
   const ctx = vm.createContext({
-    SpreadsheetApp: { openById: () => ss },
+    SpreadsheetApp: { openById: () => ss, flush() {} },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (a, t) => Array.from(crypto.createHash(a).update(t, 'utf8').digest())
@@ -171,7 +171,7 @@ function mundo() {
     const r = hojas['BD VISITAS']._v[n - 1];
     return r == null ? undefined : r[BD.indexOf(col)];
   };
-  return { hojas, post, ses, programar, val };
+  return { hojas, post, ses, programar, val, ctx };
 }
 
 // ── P1: la nota no se borra ──
@@ -300,4 +300,41 @@ test('un reintento con el mismo requestId devuelve el resultado guardado sin ree
   const r2 = m.programar(item, { requestId: 'R-INSP-1' });
   assert.equal(r2.deduplicado, true);
   assert.equal(m.val(5, 'INSPECCION_DECRETADA'), marca);
+});
+
+test('el router lee el máximo editable bajo lock y el último cupo no se puede tomar dos veces', opts, () => {
+  const { ctx, post, ses, hojas, val, programar } = mundo();
+  const events = [];
+  let locked = false;
+  ctx.LockService.getScriptLock = () => ({
+    tryLock() { assert.equal(locked, false); locked = true; return true; },
+    releaseLock() { locked = false; events.push('liberado'); },
+  });
+  ctx.SpreadsheetApp.flush = () => { assert.equal(locked, true); events.push('escrito'); };
+  const rules = hoja([['CLAVE', 'VALOR'], ['VISITAS_POR_INSPECTOR', '2']]);
+  hojas.CONFIG_AGENDA = { getDataRange() {
+    events.push(locked ? 'reglas bajo lock' : 'sin lock');
+    return rules.getDataRange();
+  } };
+  const target = { inspector: 'MAURICIO HERRERA', fechaAsignacion: '07/04/2027' };
+  const result = post({ ...ses, ...target, accion: 'asignarRadicado', fila: 2,
+    idVisita: 'V-10', radicadoConocido: '20271110010' });
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual(events, ['reglas bajo lock', 'escrito', 'liberado']);
+  const reason = 'Mauricio ya tiene 2 de 2 visitas el 07/04/2027.';
+  const conflict = programar({ modo: 'montar', fila: 7, radicadoConocido: '20271110013',
+    inspector: target.inspector, fecha: target.fechaAsignacion, hora: '11:00AM' });
+  assert.equal(conflict.tope, true, conflict.error);
+  assert.equal(conflict.error, reason);
+  assert.equal(val(7, 'ESTADO VISITA'), 'PENDIENTE');
+  const batch = post({ ...ses, accion: 'confirmarAgenda', asignaciones: [
+    { ...target, visitas: [{ fila: 7, radicado: '20271110013' }] },
+  ] });
+  assert.equal(batch.omitidas[0].motivo, reason);
+  hojas['BD VISITAS']._v[8][BD.indexOf('ESTADO VISITA')] = 'COMPLETADO';
+  const created = post({ ...ses, ...target, accion: 'crearNuevaVisitaAsignada', fila: 9,
+    idVisita: 'V-17', radicadoConocido: '20271110014' });
+  assert.equal(created.tope, true, created.error);
+  assert.equal(hojas['BD VISITAS'].getLastRow(), 9);
+  assert.deepEqual(events.slice(3), Array(3).fill(['reglas bajo lock', 'liberado']).flat());
 });

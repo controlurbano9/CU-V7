@@ -1861,7 +1861,12 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   // La Agenda cruza los cupos con las citas viejas de BD VISITAS
   // (FECHA CITACION): carga al montar y se re-pinta con el refresco.
   useEffectAU(() => {
-    const leer = () => leerVisitas().then(function (r) { setFilas((r && r.datos) || []); }).catch(function () {});
+    const leer = () => leerVisitas().then(function (r) {
+      const rows = (r && r.datos) || [];
+      setFilas(rows);
+      setHoja(current => current && current.t === 'decretar'
+        ? { ...current, visitas: rows.concat(r.noCompetencia || []) } : current);
+    }).catch(function () {});
     leer();
     return suscribirVisitas(leer);
   }, []);

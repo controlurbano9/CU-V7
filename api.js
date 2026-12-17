@@ -330,6 +330,13 @@ async function _llamarWebhook(hacerFetch, body) {
       }
       if (!d.ok) {
         const err = new Error(d.error || 'Apps Script error');
+        // La hoja de inspecciones también se abre desde Audiencias.
+        // Avisar a sus suscriptores si otra sesión tomó el último cupo.
+        if (d.tope && body && body.accion === 'programarInspecciones') {
+          invalidarCache('visitas');
+          leerVisitas({ forzar: true }).catch(() => {});
+          err.refreshStarted = true;
+        }
         // Una respuesta del script es definitiva (credenciales, conflicto,
         // validación...), salvo el aviso de "sigue en curso" del dedup.
         err.definitivo = !d.enCurso;

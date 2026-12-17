@@ -1582,7 +1582,7 @@ function rangoSemana(ref, offsetSemanas) {
 function fechaAgendaVisita(fila) {
   if (!fila) return null;
   var e = _normEstadoVisitaBD(fila['ESTADO VISITA'] || fila[13] || '');
-  if (e === 'INICIADO' || e === 'COMPLETADO') {
+  if (/^(INICIAD|COMPLETAD)[OA]$/.test(e)) {
     return parsearFecha(fila['FECHA DE VISITA'] || '') ||
            parsearFecha(fila['FECHA ASIGNACION VISITA'] || '');
   }
@@ -1754,7 +1754,7 @@ function armarJornadaPorBarrio(visitas, n, barrioElegido) {
 }
 
 // ── Agenda por inspector (2026-10-03) ───────────────────────────
-// Regla del usuario: sin mañana/tarde. Cada inspector tiene su día (meta 3,
+// Regla del usuario: sin mañana/tarde. Cada inspector tiene su día (máximo editable,
 // aunque salgan juntos), cada visita va a uno solo y la ruta empieza en la
 // visita más lejana de la Alcaldía. agenda.jsx solo pinta;
 // tests/agenda-inspector.test.js.
@@ -2014,7 +2014,7 @@ function claveComunaAgenda(c) {
 }
 
 // Borrador del día (el tablero arranca armado, decisión del usuario): por
-// inspector, en orden, faltan = meta − lo que ya tiene ese día. Toma de la
+// inspector, en orden, faltan = máximo − lo que ya tiene ese día. Toma de la
 // primera comuna que ningún otro inspector use, agrupando por barrio
 // (armarJornadaPorBarrio); si no alcanza, sigue con la siguiente, y solo al
 // final repite comuna. Nunca la misma visita en dos inspectores.
@@ -2024,7 +2024,7 @@ function claveComunaAgenda(c) {
 // quien ya tiene visitas ese día solo recibe sugerencias de esas mismas
 // comunas (o de rural, si las suyas son rurales). Un día con dos veredas y
 // una casa en C2 no se puede recorrer (revisión 2026-10-13). Si ahí no queda
-// nada, se queda corto: la meta es aviso, no tope. Van primero, para que
+// nada, se deja el cupo libre. Van primero, para que
 // otro inspector no les gaste su zona.
 function armarBorradorAgenda(comunas, inspectores, meta, yaPorInspector, zonasPorInspector) {
   var borrador = {};
@@ -2043,7 +2043,7 @@ function armarBorradorAgenda(comunas, inspectores, meta, yaPorInspector, zonasPo
   (inspectores || []).forEach(function (nombre) { borrador[nombre] = []; });
   orden.forEach(function (nombre) {
     var zonas = zonasDe(nombre);
-    var faltan = Math.max(0, (meta || 0) - ((yaPorInspector && yaPorInspector[nombre]) || 0));
+    var faltan = remainingVisits(meta, yaPorInspector && yaPorInspector[nombre]);
     if (zonas) Object.keys(zonas).forEach(function (k) { usadas[k] = true; });
     [false, true].forEach(function (repetir) {
       (comunas || []).forEach(function (g) {
@@ -2092,18 +2092,19 @@ function fechaLargaAgenda(fecha) {
 }
 
 // Lo que un inspector ya tiene ese día: asignadas o iniciadas cuya fecha de
-// agenda es esa, con la regla del diligenciador. Cuenta para su meta.
+// agenda es esa, con la regla del diligenciador. Cuenta para su máximo diario.
 // conCompletadas (la Agenda, 2026-11-26): también las completadas de ese día
 // (fechaAgendaVisita = FECHA DE VISITA), para ver lo que se hizo y que cuenten
-// en la meta del día.
+// en la carga del día.
 function visitasDelDia(filas, fecha, nombre, conCompletadas) {
   var t = _soloFecha(fecha).getTime();
   return (filas || []).filter(function (f) {
     var e = estadoVisitaAgenda(f);
     var comp = e === 'COMPLETADO' || e === 'COMPLETADA';
-    if (e !== 'ASIGNADO' && e !== 'INICIADO' && !(conCompletadas && comp)) return false;
+    var assigned = e === 'ASIGNADO' || e === 'ASIGNADA';
+    if (!assigned && e !== 'INICIADO' && e !== 'INICIADA' && !(conCompletadas && comp)) return false;
     var d = fechaAgendaVisita(f);
-    return !!d && _soloFecha(d).getTime() === t && _esVisitaDe(f, nombre);
+    return !!d && _soloFecha(d).getTime() === t && matchesAgendaInspector(f, nombre, assigned);
   });
 }
 
@@ -7038,7 +7039,7 @@ function fraseHojaAudiencias(n) {
 
 // ── Programación · hoja Visitas (2026-12-01, paso 2 de la propuesta D) ───
 // Lectura: la tabla, la semana y el mes de las visitas e inspecciones al
-// lugar, con la zona y la meta de la Agenda. Editar en la celda llega en el
+// lugar, con la zona y el máximo de la Agenda. Editar en la celda llega en el
 // paso 3 (necesita los cambios de backend del documento de la auditoría).
 // Se apoya en lo que ya usa la Agenda: candidatasAgenda, porAgendarDia,
 // bandejaInspecciones, semanaEquipo, motivoPrioridad, zonaDelDia.
@@ -7198,7 +7199,7 @@ function filasProgramadasHoja(semana, soloDia) {
 
 // El mes de visitas, de lunes a viernes: por día, lo programado de todo el
 // equipo (visitas e inspecciones; las completadas cuentan, como en la Agenda)
-// contra los cupos (meta × visitadores de ⚙ Reglas).
+// contra la suma de cupos disponibles por inspector.
 //   → [semana: [{ fecha, dia, fuera, zona, total, hechas, inspecciones,
 //                 cupos, habil, porInspector: [{ inspector, total }] }]]
 // `porInspector` (2026-12-03): cuánto lleva cada uno ese día, en el orden de
@@ -7311,6 +7312,7 @@ function planAsignacionVisita(f, cambio, visto) {
 
 function avisoConflictoAsignacion(error) {
   var r = error && (error.respuesta || error);
+  if (r && r.tope) return r.error || 'El inspector ya está completo ese día.';
   return r && r.conflicto ? 'Otra persona cambió la visita. Revisa los datos actuales.' : '';
 }
 
@@ -7446,11 +7448,26 @@ function filaRefleja(f, cambio) {
 // apenas se suelta, sin esperar el refresco. `ov` = { fila: { fecha,
 // inspector, hora, estado } }; solo cuentan 'guardando' y 'ok' (lo «a medias»
 // y la propuesta no se han guardado). inspector '' = asignación quitada.
-function aplicarCambiosHoja(datos, ov) {
+function aplicarCambiosHoja(datos, ov, forCapacity) {
   var hay = ov && Object.keys(ov).some(function (k) { return ov[k].estado === 'guardando' || ov[k].estado === 'ok'; });
   if (!hay) return datos || [];
-  return (datos || []).map(function (f) {
+  var reservations = [];
+  var rows = (datos || []).map(function (f) {
     var o = f && ov[f._idx];
+    // No cambiar la visita completada que dio origen a una inspección nueva.
+    // Reservar su cupo solo para el cálculo hasta recibir la nueva fila de BD.
+    if (o && o.createsRow) {
+      if (forCapacity && !(o.createdId && datos.some(function (row) { return row._idx === o.createdId; }))) {
+        reservations.push({ 'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': o.inspector,
+          'FECHA ASIGNACION VISITA': o.fecha, DILIGENCIA: 'INSPECCIÓN AL LUGAR', HORA_PROGRAMADA: o.hora });
+      }
+      return f;
+    }
+    if (forCapacity && o && o.estado === 'guardando') {
+      if (o.cancelada || !o.inspector) return f;
+      // Hasta confirmar un traslado también se conserva el cupo de origen.
+      if (!cargaDiaInspector([f], o.fecha, o.inspector)) reservations.push(f);
+    }
     if (o && o.cancelada && (o.estado === 'guardando' || o.estado === 'ok')) return null;
     if (!o || (o.estado !== 'guardando' && o.estado !== 'ok') || o.fecha === undefined) return f;
     var c = Object.assign({}, f);
@@ -7465,6 +7482,7 @@ function aplicarCambiosHoja(datos, ov) {
     if (o.hora && esInspeccionHoja(f)) { c.HORA_PROGRAMADA = o.hora; if (!esInspeccionLugar(f)) c.DILIGENCIA = 'INSPECCIÓN AL LUGAR'; }
     return c;
   }).filter(Boolean);
+  return rows.concat(reservations);
 }
 
 // Vista «Todas» de la hoja Visitas: lo programado de `desde` en adelante, en
@@ -8390,11 +8408,64 @@ function porAgendarDia(datos, candidatas, fecha) {
   return { inspecciones: inspecciones, visitas: visitas };
 }
 
-// Cupos del día en la Agenda (2026-11-10, decisión del usuario): meta por
-// visitador × visitadores de la agenda (⚙ Reglas), sin separar por persona.
-// Cuentan visitas e inspecciones al lugar. Es meta, no tope: libres puede
-// quedar negativo. semana = semanaEquipo(...); k = día (0–4).
-//   → { total, usados, libres }
+// En una asignación cuentan los coasignados. Tras iniciar, solo cuenta el
+// diligenciador. Las filas antiguas a veces guardan únicamente el nombre de pila.
+function matchesAgendaInspector(row, inspector, assigned) {
+  var name = normNombreAudiencias(inspector).replace(/\s+/g, ' ');
+  if (!name) return true;
+  var names = visitadoresBD(row).split(/[/,]/);
+  if (!assigned) names = names.slice(0, 1);
+  return names.some(function (part) {
+    var other = normNombreAudiencias(part).replace(/\s+/g, ' ');
+    return name === other || ((name.indexOf(' ') < 0 || other.indexOf(' ') < 0) &&
+      name.split(' ')[0] === other.split(' ')[0]);
+  });
+}
+
+// excepto admite la fila original, una copia o su número en la hoja.
+function cargaDiaInspector(datos, fecha, inspector, excepto) {
+  var date = parsearFecha(fecha);
+  if (!date || !inspector) return 0;
+  var rows = visitasDelDia(datos, date, inspector, true);
+  if (!excepto) return rows.length;
+  var id = excepto._idx || excepto;
+  return rows.filter(function (row) { return row !== excepto && row._idx !== id; }).length;
+}
+
+function remainingVisits(limit, used) {
+  return Math.max(0, (Number(limit) || 3) - (Number(used) || 0));
+}
+
+// Una reserva que permanece en la misma persona y día no necesita cupo
+// adicional, aunque se haya reducido el máximo desde que se creó.
+function agendaCapacity(rows, date, inspector, except, config) {
+  var limit = Number(config && config.visitasPorInspector) || 3;
+  var day = formatearFecha(parsearFecha(date));
+  var used = cargaDiaInspector(rows, day, inspector);
+  var free = remainingVisits(limit, used);
+  var block = day && bloqueoDelDia(config && config.bloqueos, day, inspector);
+  var keepsSlot = except && used && cargaDiaInspector(rows, day, inspector, except) < used;
+  var reason = '';
+  if (!keepsSlot && block) reason = textoBloqueoDia(block);
+  else if (!keepsSlot && !free) reason = titleCaseNombre(inspector.split(/\s+/)[0]) +
+    ' ya tiene ' + used + ' de ' + limit + ' visitas el ' + day + '.';
+  return { used: used, limit: limit, free: block ? 0 : free, reason: reason };
+}
+
+// La reasignación de una iniciada conserva su día efectivo. Al crear un
+// seguimiento la fila anterior sí ocupa su propio cupo.
+function assignmentCapacity(rows, row, date, inspector, config) {
+  var started = row && /^INICIAD[OA]$/.test(estadoVisitaAgenda(row));
+  var day = (started && fechaAgendaVisita(row)) || date;
+  var names = String(inspector || '').split(/[/,]/);
+  var result;
+  for (var i = 0; i < names.length; i++) {
+    result = agendaCapacity(rows, day, names[i].trim(), row, config);
+    if (result.reason || started) break;
+  }
+  return result;
+}
+
 // ── Días bloqueados de la Agenda (2026-12-09, decisiones del usuario) ──
 // `bloqueos` = [{ id, desde, hasta, inspector ('' = todo el equipo), motivo }],
 // como los manda leerConfigAgenda. Misma regla que el backend
@@ -8437,22 +8508,23 @@ function textoBloqueoDia(b) {
 }
 
 // `bloqueos` (opcional): un día bloqueado para el equipo no tiene cupo, y una
-// persona bloqueada no suma su meta (lo que ya tenga sigue contando).
+// persona bloqueada no aporta cupos libres (lo que ya tenga sigue contando).
 function cuposDiaEquipo(semana, k, visitadores, meta, bloqueos) {
   var lista = visitadores || [];
   var diaK = semana && semana.dias && semana.dias[k];
   if (bloqueos && diaK) {
     lista = lista.filter(function (n) { return !bloqueoDelDia(bloqueos, diaK.fecha, n); });
   }
-  var total = (Number(meta) || 0) * lista.length;
-  lista = visitadores || [];
-  var usados = 0;
-  ((semana && semana.filas) || []).forEach(function (fila) {
-    if (lista.indexOf(fila.inspector) < 0) return;
-    var c = fila.dias && fila.dias[k];
-    usados += c ? (c.total || 0) : 0;
+  var total = (Number(meta) || 3) * lista.length;
+  var usados = 0, libres = 0;
+  (visitadores || []).forEach(function (name) {
+    var row = ((semana && semana.filas) || []).find(function (item) { return item.inspector === name; });
+    var day = row && row.dias && row.dias[k];
+    var used = day && day.total || 0;
+    usados += used;
+    if (lista.indexOf(name) >= 0) libres += remainingVisits(meta, used);
   });
-  return { total: total, usados: usados, libres: total - usados };
+  return { total: total, usados: usados, libres: libres };
 }
 
 // ── Agenda v3 (2026-11-26, decisiones del usuario; maqueta
@@ -8465,7 +8537,7 @@ function estadoItemAgenda(it) {
   if (it.nueva) return 'nueva';
   var e = _normEstadoVisitaBD((it.f && it.f['ESTADO VISITA']) || '');
   if (e === 'COMPLETADO' || e === 'COMPLETADA') return 'completada';
-  if (e === 'INICIADO') return 'iniciada';
+  if (e === 'INICIADO' || e === 'INICIADA') return 'iniciada';
   return 'asignada';
 }
 
@@ -8543,8 +8615,8 @@ function agruparPorBarrioAgenda(visitas) {
   return grupos;
 }
 
-// «Proponer» de la Agenda: llena lo que le falta a cada visitador para su
-// meta con lo más urgente, prefiriendo un barrio que ese visitador ya visita
+// «Proponer» de la Agenda: usa los cupos libres de cada visitador
+// para lo más urgente, prefiriendo un barrio que ese visitador ya visita
 // ese día (o el que va tomando), para que la ruta quede junta. Solo propone:
 // lo propuesto va al borrador.
 //   visitas    — sugeridas del día, por urgencia: [{ fila, radicado, barrio }]
@@ -8558,7 +8630,7 @@ function proponerDiaAgenda(visitas, ocupados, visitadores, meta) {
   (visitadores || []).forEach(function (n) {
     var o = (ocupados && ocupados[n]) || { n: 0, barrios: [] };
     var barrios = (o.barrios || []).map(norm);
-    var faltan = (Number(meta) || 0) - (o.n || 0);
+    var faltan = remainingVisits(meta, o.n);
     while (faltan > 0 && libres.length) {
       var i = -1;
       for (var j = 0; j < libres.length; j++) {
@@ -9498,6 +9570,9 @@ var _cuUtilsExports = {
   porAgendarDia: porAgendarDia,
   envioBorrador: envioBorrador,
   itemBorradorVigente: itemBorradorVigente,
+  cargaDiaInspector: cargaDiaInspector,
+  agendaCapacity: agendaCapacity,
+  assignmentCapacity: assignmentCapacity,
   cuposDiaEquipo: cuposDiaEquipo,
   estadoItemAgenda: estadoItemAgenda,
   resumenDiaEquipo: resumenDiaEquipo,

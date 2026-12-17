@@ -1797,7 +1797,7 @@ button.fg-celda { width: 100%; padding: 0; appearance: none; cursor: pointer; }
   overflow: hidden;
 }
 .agenda-stepper button {
-  width: 40px; height: 36px;
+  width: 44px; height: 44px;
   border: none; background: transparent;
   color: var(--ink); font-family: inherit; font-size: var(--fs-3); line-height: 1;
   cursor: pointer;
@@ -6978,10 +6978,11 @@ button.au-ped-r { cursor: pointer; }
 /* Menú de la celda: flota sobre la página. */
 .ph-menu { position: fixed; z-index: 1200; min-width: 220px; max-width: 320px; max-height: 340px; overflow: auto; padding: 6px;
   background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-md), 0 0 0 1px var(--line-2); }
-.ph-menu button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; min-height: 36px;
+.ph-menu button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px;
   padding: 6px 10px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .ph-menu button small { font-weight: 500; color: var(--ink-3); font-size: var(--fs-1); white-space: nowrap; }
 .ph-menu button:hover, .ph-menu button:focus-visible { background: var(--valla-bg); outline: none; }
+.ph-menu button:disabled small { white-space: normal; }
 .ph-menu button:disabled { color: var(--ink-4); cursor: default; background: none; }
 .ph-menu button.accion { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0; color: var(--ink-2); font-weight: 500; }
 .ph-menu-rot { padding: 8px 10px 4px; font-family: var(--font-cond); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
@@ -6993,7 +6994,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-lote > div span { color: var(--ink-3); font-size: var(--fs-1); }
 .ph-lote .sp { display: none; }
 .ph-lote-campo { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-1); color: var(--ink-3); }
-.ph-lote-campo select { height: 36px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); padding: 0 8px; font: inherit; color: var(--ink); }
+.ph-lote-campo select { height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); padding: 0 8px; font: inherit; color: var(--ink); }
 
 /* Aviso de abajo (Guardado · Deshacer). */
 .ph-aviso { position: fixed; left: 50%; bottom: 24px; z-index: 1100; transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
@@ -7038,7 +7039,8 @@ button.au-ped-r { cursor: pointer; }
   color: var(--ink-2); font-size: var(--fs-1); line-height: 1.35; }
 .ph-tabla td.ph-wrap { white-space: normal; min-width: 150px; max-width: 220px; line-height: 1.25; padding-top: 4px; padding-bottom: 4px; }
 .ph-tabla td.ph-wrap-c { min-width: 90px; max-width: 120px; }
-.ph-lote .btn-principal, .ph-lote .btn-neutro { width: auto; flex: none; }
+.ph-lote .btn-principal, .ph-lote .btn-neutro { width: auto; flex: none; min-height: 44px; }
+.ph-agd-cab .btn-chico { min-height: 44px; }
 .ph-lote > div { flex: 1 1 280px; min-width: 0; }
 
 /* Decretar y programar la inspección (2026-12-02) */
@@ -7158,7 +7160,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-mov-ops { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .ph-mov-ops.dias { grid-template-columns: repeat(4, 1fr); }
 .ph-mov-ops.horas { grid-template-columns: repeat(4, 1fr); }
-.ph-mov-op { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 40px; padding: 5px 8px; text-align: left;
+.ph-mov-op { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 44px; padding: 5px 8px; text-align: left;
   border: 0; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; box-shadow: inset 0 0 0 1px transparent; }
 .ph-mov-op b { font-weight: 600; font-size: var(--fs-1); }
 .ph-mov-op small { font-size: var(--fs-1); color: var(--ink-3); line-height: 1.2; }
@@ -7170,7 +7172,7 @@ button.au-ped-r { cursor: pointer; }
 /* «Otro día…»: calendario bajo los 8 días (2026-12-15) */
 .ph-mov-otro { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: var(--fs-1); color: var(--ink-2); }
 .ph-mov-otro label { font-weight: 600; }
-.ph-mov-otro input { height: 40px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 0 8px; font: inherit; background: var(--surface); color: var(--ink); }
+.ph-mov-otro input { height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 0 8px; font: inherit; background: var(--surface); color: var(--ink); }
 .ph-mov-otro input:focus-visible { outline: 3px solid var(--valla); outline-offset: 1px; }
 .ph-mov-otro input[aria-invalid="true"] { border-color: var(--amber); }
 .ph-mov-otro.on input { background: var(--valla-bg); border-color: var(--ink); box-shadow: inset 0 0 0 .5px var(--ink); }
@@ -7474,7 +7476,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-dia-cab .ph-hoy { margin: 0; }
 .ph-dc { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ph-dc.pasa { color: var(--amber); font-weight: 600; }
-.ph-ag-aqui { border: 0; border-radius: var(--r-ctl); background: var(--surface-2, #ECE5D9); color: var(--ink); font: inherit; font-size: var(--fs-1); font-weight: 600; padding: 4px 8px; cursor: pointer; }
+.ph-ag-aqui { min-height: 44px; border: 0; border-radius: var(--r-ctl); background: var(--surface-2, #ECE5D9); color: var(--ink); font: inherit; font-size: var(--fs-1); font-weight: 600; padding: 4px 8px; cursor: pointer; }
 .ph-ag-aqui:hover { background: var(--line); }
 .ph-ag-aqui.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1px var(--ink); cursor: default; }
 @media (min-width: 900px) {
@@ -7586,10 +7588,11 @@ button.au-ped-r { cursor: pointer; }
 .ph-agd-urg { font-size: var(--fs-1); color: var(--ink-3); }
 .ph-agd-urg.venc { color: var(--ink); font-weight: 600; }
 .ph-agd-acc { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.ph-agd-b { display: inline-flex; align-items: baseline; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-ctl);
+.ph-agd-b { display: inline-flex; gap: 6px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl);
   background: var(--surface-2); color: var(--ink); font: inherit; font-size: var(--fs-1); font-weight: 600; cursor: pointer; white-space: nowrap; align-items: center; }
 .ph-agd-b small { font-weight: 400; font-size: var(--fs-1); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.ph-agd-b:hover { background: var(--line); }
+button.ph-agd-b:hover { background: var(--line); }
+.ph-agd-b.full, .ph-mov-op.full:disabled { background: var(--surface-2); color: var(--ink-3); opacity: 1; cursor: default; text-decoration: none; }
 .ph-agd-b.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .ph-agd-b:focus-visible { outline: 3px solid var(--valla); outline-offset: 1px; }
 .ph-agd-mot { font-size: var(--fs-1); max-width: 260px; text-align: right; }

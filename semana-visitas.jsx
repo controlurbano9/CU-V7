@@ -301,7 +301,7 @@ function useArrastreDiaSV(contRef, activo, alSoltar) {
 }
 
 // ── Tarjeta de visita ──────────────────────────────────────────
-function SemanaCard({ f, movil, onAbrir, n, arrastrable, ordenable, onDragStart, onDragOver, onDrop, inspectores, onReasignar, marca }) {
+function SemanaCard({ f, movil, onAbrir, n, arrastrable, ordenable, onDragStart, onDragOver, onDrop, inspectores, onReasignar, marca, rows, rules }) {
   // Reasignar (solo ADMIN): tocar el nombre del inspector abre la lista.
   const [reasignando, setReasignando] = useStateSV(false);
   const [ocupada, setOcupada] = useStateSV(false);
@@ -314,7 +314,7 @@ function SemanaCard({ f, movil, onAbrir, n, arrastrable, ordenable, onDragStart,
     inspectores && inspectores.length > 0;
   async function reasignar(fila, nombre, fv, fecha) {
     setOcupada(true);
-    const hecho = await onReasignar(fila, nombre, fv, fecha);
+    const hecho = await onReasignar(fila, nombre, fv, fecha, rows, rules);
     setOcupada(false);
     if (hecho) setReasignando(false);
   }
@@ -337,7 +337,7 @@ function SemanaCard({ f, movil, onAbrir, n, arrastrable, ordenable, onDragStart,
         </button>
       ) : undefined}
       pie={puedeReasignar ? (
-        <PanelSeleccionInspector f={f} busy={ocupada} abierto={reasignando}
+        <PanelSeleccionInspector rows={rows} rules={rules} f={f} busy={ocupada} abierto={reasignando}
           inspectores={inspectores.map(n => ({ nombre: n }))}
           accion="asignar" conFecha onAsignar={reasignar} />
       ) : null}
@@ -427,6 +427,7 @@ function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, 
   }, [offset]);
 
   // La BD con los cambios hechos aquí que todavía no han vuelto del servidor.
+  const rules = useAgendaRules(puedeGestionar, datos);
   const datosEf = useMemoSV(() => {
     if (!Object.keys(ajustes).length) return datos;
     return (datos || []).map((f) => {
@@ -530,6 +531,8 @@ function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, 
 
   async function aplicarMovimiento(pedido, deshacer) {
     const fila = pedido.fila;
+    const slot = assignmentCapacity(datosEf, { _idx: fila }, pedido.fechaAsignacion, pedido.inspector, rules);
+    if (slot.reason) { await appAlert(slot.reason, { tono: 'aviso' }); return; }
     setAviso(null);
     setAjustes((a) => Object.assign({}, a, { [fila]: { fecha: pedido.fechaAsignacion } }));
     try {
@@ -662,7 +665,7 @@ function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, 
           )}
           {porDia[sel].map((f, i) => (
             <SemanaCard key={f._idx || i} f={f} movil onAbrir={onAbrir} n={i + 1} marca={!!enAtencion && enAtencion.has(f._idx)}
-              inspectores={inspectores} onReasignar={onReasignar}
+              inspectores={inspectores} onReasignar={onReasignar} rows={datosEf} rules={rules}
               ordenable={puedeOrdenar(f) && porDia[sel].length > 1} />
           ))}
           {pieOrden(dias[sel], porDia[sel])}
@@ -708,7 +711,7 @@ function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, 
             {!cargando && porDia[i].length === 0 && <div className="sv-vacio">Sin visitas</div>}
             {porDia[i].map((f, j) => (
               <SemanaCard key={f._idx || j} f={f} onAbrir={onAbrir} n={j + 1} marca={!!enAtencion && enAtencion.has(f._idx)}
-                inspectores={inspectores} onReasignar={onReasignar}
+                inspectores={inspectores} onReasignar={onReasignar} rows={datosEf} rules={rules}
                 arrastrable={puedeOrdenar(f) || puedeMover(f)}
                 onDragStart={(e) => { setArrastre(f._idx); try { e.dataTransfer.setData('text/plain', String(f._idx)); } catch (x) {} }}
                 onDragOver={(e) => { if (arrastre != null) e.preventDefault(); }}

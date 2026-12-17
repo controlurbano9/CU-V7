@@ -261,13 +261,27 @@ function BotonMapaVisita({ f, variante, sinIcono }) {
 //
 // La fila completa de onAsignar identifica la visita y lo que se vio al elegir.
 // ═══════════════════════════════════════════════════════════════
-function PanelSeleccionInspector({ f, busy, abierto, inspectores,
+function useAgendaRules(active, rows) {
+  const [rules, setRules] = useStateVC(null);
+  useEffectVC(() => {
+    if (!active) return;
+    let current = true;
+    const update = value => { if (current) setRules(value || {}); };
+    leerConfigAgenda({ onActualizado: update }).then(update).catch(() => update({}));
+    return () => { current = false; };
+  }, [active, rows]);
+  return rules;
+}
+
+function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
   onAsignar, onAsignarNuevaVisita, accion, conFecha, conExpediente }) {
   // Hooks antes de cualquier early return (React #310).
   const [fecha, setFecha] = useStateVC('');
   const [aviso, setAviso] = useStateVC('');
   const [expediente, setExpediente] = useStateVC('');
 
+  const localRules = useAgendaRules(abierto && rules === undefined, rows);
+  const config = rules === undefined ? localRules : rules;
   const asignables = inspectoresAsignables(inspectores);
   if (!abierto || asignables.length === 0) return null;
   const est = normalizarEstado(f['ESTADO VISITA'] || f[13] || '');
@@ -282,11 +296,11 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores,
   // del usuario), cuando la visita ya se hizo y se registra después.
   const maxIso = _isoSumandoDias(90);
 
+  const ddmmaaaa = fecha ? _isoADDMMAAAA(fecha) : hoyDDMMAAAA();
   function elegir(nombre) {
-    const ddmmaaaa = fecha ? _isoADDMMAAAA(fecha) : hoyDDMMAAAA();
     const exp = conExpediente ? expediente : '';
-    if (esNueva && onAsignarNuevaVisita) onAsignarNuevaVisita(f._idx, nombre, ddmmaaaa, exp);
-    else onAsignar(f._idx, nombre, f, ddmmaaaa, exp);
+    if (esNueva && onAsignarNuevaVisita) onAsignarNuevaVisita(f._idx, nombre, ddmmaaaa, exp, config);
+    else onAsignar(f._idx, nombre, f, ddmmaaaa, exp, config);
   }
 
   function cambiarFecha(v) {
@@ -331,17 +345,26 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores,
         </div>
       )}
 
-      {asignables.map(i => (
-        <button key={i.nombre} type="button"
-          onClick={() => elegir(i.nombre)} disabled={busy} style={{
+      {asignables.map(i => {
+        const slot = assignmentCapacity(rows, esNueva ? null : f, ddmmaaaa, i.nombre, config);
+        const disabled = busy || !config || !!slot.reason;
+        return (
+        <button key={i.nombre} type="button" title={slot.reason}
+          onClick={() => elegir(i.nombre)} disabled={disabled} style={{
             background: 'var(--superficie)', border: '1px solid var(--borde)', borderRadius: 6,
             padding: '8px 10px', fontFamily: 'inherit', fontSize: 13, textAlign: 'left',
-            cursor: busy ? 'not-allowed' : 'pointer',
+            cursor: disabled ? 'not-allowed' : 'pointer', minHeight: 44,
           }}>
           {i.nombre}
           {i.cargo && <span style={{ color: 'var(--texto-suave)', fontSize: 13 }}> · {i.cargo}</span>}
+          <small style={{ display: 'block', color: 'var(--texto-suave)' }}>
+            {!config ? 'Consultando cupos…' : slot.reason
+              ? (slot.used >= slot.limit ? 'Completo · ' : '') + slot.reason
+              : slot.used + ' de ' + slot.limit}
+          </small>
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -350,7 +373,7 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores,
 // servidor. Si llega un rechazo directo, se conserva igual el conflicto.
 async function enviarAsignacionVisita(payload) {
   const r = await gasPost(payload);
-  if (r && (r.ok === false || r.conflicto)) {
+  if (r && (r.ok === false || r.conflicto || r.tope)) {
     const error = new Error(r.error || 'No se pudo cambiar la asignación.');
     error.respuesta = r;
     throw error;
@@ -364,7 +387,7 @@ async function avisarErrorAsignacion(error, recargar) {
   const aviso = avisoConflictoAsignacion(error);
   invalidarCache('visitas');
   await recargar();
-  if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: 'Visita modificada' });
+  if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: error.respuesta && error.respuesta.tope ? 'Día completo' : 'Visita modificada' });
   else await appAlert(error.message, { tono: 'error', titulo: 'No se pudo cambiar la asignación' });
 }
 
@@ -374,11 +397,16 @@ async function avisarErrorAsignacion(error, recargar) {
 // inspector anterior deja de verla, y su borrador local (localStorage) no
 // viaja — por eso se confirma. Devuelve false si el admin canceló; lanza si
 // el webhook falla.
-async function asignarVisitaAdmin(fila, inspector, f, fechaAsignacion, expediente) {
+async function asignarVisitaAdmin(fila, inspector, f, fechaAsignacion, expediente, rows, config) {
   if (!f || f._idx !== fila) throw new Error('No se pudo identificar la visita.');
   const plan = planAsignacionVisita(f, { inspector, fecha: fechaAsignacion || hoyDDMMAAAA(), expediente });
   if (plan.bloqueo) {
     await appAlert(plan.bloqueo, { titulo: 'No se pudo asignar', tono: 'aviso' });
+    return false;
+  }
+  const slot = assignmentCapacity(rows, f, plan.payload.fechaAsignacion, inspector, config);
+  if (slot.reason) {
+    await appAlert(slot.reason, { titulo: 'No se pudo asignar', tono: 'aviso' });
     return false;
   }
   if (plan.confirmacion) {

@@ -142,9 +142,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
 
   // Reasignar desde la tarjeta de la Semana (solo ADMIN; el supervisor ve,
   // no gestiona). Misma acción y confirmación que Buscar.
-  async function reasignarDesdeSemana(fila, nombre, f, fecha) {
+  async function reasignarDesdeSemana(fila, nombre, f, fecha, rows, rules) {
     try {
-      if (!(await asignarVisitaAdmin(fila, nombre, f, fecha))) return false;
+      if (!(await asignarVisitaAdmin(fila, nombre, f, fecha, '', rows, rules))) return false;
       await cargar(true, true);
       return true;
     } catch (e) {
