@@ -493,7 +493,9 @@ function _procesarVisitas(filas, nums) {
     .filter(o => jEst < 0 || (o[jEst] || '').toUpperCase() !== 'REITERADO')
     // Inspección al lugar cancelada desde la Agenda (2026-11-24): no se hará.
     // La fila queda en el Sheet; en la app no sale en ninguna pantalla.
-    .filter(o => jEst < 0 || (o[jEst] || '').toUpperCase() !== 'CANCELADO');
+    .filter(o => jEst < 0 || (o[jEst] || '').toUpperCase() !== 'CANCELADO')
+    // Radicado anulado por el admin (2026-12-17): registrado por error.
+    .filter(o => jEst < 0 || (o[jEst] || '').trim().toUpperCase() !== 'ANULADO');
   // NO COMPETENCIA fuera de la app (decisión del usuario, 2026-09-25), salvo
   // Buscar: un radicado viejo tiene que encontrarse (2026-10-15). Van aparte,
   // en `noCompetencia`, y solo Buscar las junta con `datos`.
@@ -1313,6 +1315,16 @@ async function agregarReiterado(radicadoPrincipal, reiterado, fechaReiterado, op
 
 async function quitarReiterado(radicadoPrincipal, reiterado) {
   const r = await gasPost({ accion: 'quitarReiterado', radicadoPrincipal, reiterado });
+  invalidarCache('visitas');
+  return r;
+}
+
+// Radicado registrado por error (2026-12-17): todas sus filas pasan a ANULADO
+// con el motivo y salen de la app, sin borrarse del Sheet. Solo el admin
+// (permiso `asignar`) y solo si ninguna visita se inició: el backend lo revisa
+// (_decisionAnularRadicado). Devuelve { ok, filas } | { ok: false, error }.
+async function anularRadicado(radicado, motivo) {
+  const r = await gasPost({ accion: 'anularRadicado', radicado, motivo });
   invalidarCache('visitas');
   return r;
 }
@@ -2633,7 +2645,7 @@ Object.assign(window, {
   subirFotoConDescripcion,
   subirOrdenPolicia, cargarJsPDF,
   obtenerPdfsSolicitud, subirSolicitudUnificada, armarSolicitudUnificada,
-  agregarReiterado, quitarReiterado, linksPdfReiterados, obtenerPdfPqr, cargarPdfJs,
+  agregarReiterado, quitarReiterado, anularRadicado, linksPdfReiterados, obtenerPdfPqr, cargarPdfJs,
   listarFotosActa, describirFotoDesdeId,
   describirFotos, preDescribirFotosCarpeta, descripcionesEnCurso,
   consultarPOT,
