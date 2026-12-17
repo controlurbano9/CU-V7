@@ -3778,6 +3778,12 @@ var _ESTADO_LOG = { PENDIENTE: 'pendiente', PENDIENTES: 'pendiente', ASIGNADO: '
 function describirLog(accion) {
   var r = _describirLogBase(String(accion || '').trim());
   if (!r.tipo) r.tipo = 'otro';
+  if (/\bfila\s+\d+/i.test(r.texto)) {
+    const ref = String(accion).match(/radicado\s+([0-9]+)/i);
+    // Se quita solo el número de fila (pudo correrse); la acción se conserva.
+    r.texto = r.texto.replace(/\s*(?:en |de )?(?:la )?fila\s+\d+(?: de la hoja)?/ig, '').trim() || 'Actualizó la visita';
+    if (!r.detalle || /fila/i.test(r.detalle)) r.detalle = ref ? 'Radicado ' + ref[1] : 'Sin referencia del caso';
+  }
   return r;
 }
 var _MANT_LOG = { normalizarDireccionesBD: 'direcciones normalizadas', repararCoordenadasBD: 'coordenadas reparadas',
@@ -3802,12 +3808,12 @@ function _describirLogBase(a) {
   if (/^\w+ BLOQUEADO: no existe la visita/.test(a))
     return { texto: 'Se evitó escribir en una visita que ya no existe', detalle: '', tipo: 'seguridad' };
   if ((x = a.match(/^\w+: la visita \S+ pasó de la fila (\d+) a la (\d+)/)))
-    return { texto: 'Encontró la visita en su fila nueva y escribió ahí', detalle: 'Fila ' + x[1] + ' → ' + x[2], tipo: 'sistema' };
+    return { texto: 'Encontró la visita en su fila nueva y escribió ahí', detalle: 'Sin referencia del caso', tipo: 'sistema' };
   // Visitas.
   if ((x = a.match(/^Visita reescrita por reintento offline — fila (\d+)(?: \(radicado ([^)]+)\))?$/)))
-    return { texto: 'Guardó una visita hecha sin señal', detalle: x[2] ? 'Radicado ' + x[2] : 'Fila ' + x[1] + ' de la hoja', tipo: 'visita' };
+    return { texto: 'Guardó una visita hecha sin señal', detalle: x[2] ? 'Radicado ' + x[2] : 'Sin referencia del caso', tipo: 'visita' };
   if ((x = a.match(/^Revisión del texto cerrada con justificación — fila (\d+)(?: \(radicado ([^)]+)\))?: ([\s\S]*)$/)))
-    return { texto: 'Cerró la revisión del texto con justificación', detalle: (x[2] ? 'Radicado ' + x[2] : 'Fila ' + x[1] + ' de la hoja') + ' · ' + x[3], tipo: 'visita' };
+    return { texto: 'Cerró la revisión del texto con justificación', detalle: (x[2] ? 'Radicado ' + x[2] : 'Sin referencia del caso') + ' · ' + x[3], tipo: 'visita' };
   if ((x = a.match(/^Reiterado AGREGADO: (\S+) (?:\(radicado el [^)]+\) al caso|en) (\S+)/)))
     return { texto: 'Agregó un reiterado', detalle: 'Radicado ' + x[2] + ' · reiterado ' + x[1], tipo: 'visita' };
   if ((x = a.match(/^Reiterado QUITADO: (\S+) del caso (\S+)/)))
@@ -3866,7 +3872,7 @@ function _describirLogBase(a) {
     var k = String(e || '').trim().toUpperCase();
     return _ESTADO_LOG[k] || String(e || '').trim().toLowerCase();
   };
-  var cual = function (fila, rad) { return rad ? 'Radicado ' + rad : 'Fila ' + fila + ' de la hoja'; };
+  var cual = function (fila, rad) { return rad ? 'Radicado ' + rad : 'Sin referencia del caso'; };
   var m = a.match(/^Visita fila (\d+)(?: \(radicado ([^)]+)\))?: (.*)$/);
   if (m) {
     var resto = m[3];

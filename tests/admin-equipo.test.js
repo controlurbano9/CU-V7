@@ -181,17 +181,17 @@ test('describirLog — frases internas del log como hechos, sin inventar el radi
   assert.deepEqual(_dl('Logout V6'), { texto: 'Cerró sesión', detalle: '' });
   // Registro viejo: solo la fila, que NO se traduce a radicado (la fila pudo correrse).
   assert.deepEqual(_dl('Visita fila 1614: ESTADO ASIGNADO → INICIADO'),
-    { texto: 'Inició una visita', detalle: 'Fila 1614 de la hoja · asignada → iniciada' });
+    { texto: 'Inició una visita', detalle: 'Sin referencia del caso · asignada → iniciada' });
   assert.deepEqual(_dl('Visita fila 12 (radicado 20261094702): ESTADO INICIADO → COMPLETADO'),
     { texto: 'Completó una visita', detalle: 'Radicado 20261094702 · iniciada → completada' });
   assert.deepEqual(_dl('Visita fila 12: ESTADO → COMPLETADO'),
-    { texto: 'Completó una visita', detalle: 'Fila 12 de la hoja' });
+    { texto: 'Completó una visita', detalle: 'Sin referencia del caso' });
   assert.deepEqual(_dl('Visita fila 12: ESTADO (vacío) → INICIADO'),
-    { texto: 'Inició una visita', detalle: 'Fila 12 de la hoja' });
+    { texto: 'Inició una visita', detalle: 'Sin referencia del caso' });
   assert.deepEqual(_dl('Visita fila 40 (radicado 20261000001): REASIGNADA de NELSON CUERVO → MAURICIO HERRERA (estado INICIADO → INICIADO)'),
     { texto: 'Reasignó una visita de Nelson Cuervo a Mauricio Herrera', detalle: 'Radicado 20261000001' });
   assert.deepEqual(_dl('Visita fila 40: ASIGNADA → MAURICIO HERRERA (estado PENDIENTE → ASIGNADO)'),
-    { texto: 'Asignó una visita a Mauricio Herrera', detalle: 'Fila 40 de la hoja' });
+    { texto: 'Asignó una visita a Mauricio Herrera', detalle: 'Sin referencia del caso' });
   assert.deepEqual(_dl('Visita creada — fila 1700 (radicado 20261099999)'),
     { texto: 'Creó una visita', detalle: 'Radicado 20261099999' });
   assert.deepEqual(_dl('Cambió su PIN'), { texto: 'Cambió su PIN', detalle: '' });
@@ -217,7 +217,7 @@ test('describirLog — cada mensaje del backend en lenguaje del oficio, con su t
     ['DUPLICADO bloqueado: radicado 20261000003 (visita N°2) ya existe en fila 40',
       'Se evitó duplicar una visita', 'Radicado 20261000003 · visita N° 2', 'seguridad'],
     ['actualizar: la visita abc pasó de la fila 12 a la 11 — se escribió en la 11',
-      'Encontró la visita en su fila nueva y escribió ahí', 'Fila 12 → 11', 'sistema'],
+      'Encontró la visita en su fila nueva y escribió ahí', 'Sin referencia del caso', 'sistema'],
     ['Visita reescrita por reintento offline — fila 99 (radicado 20261000004)',
       'Guardó una visita hecha sin señal', 'Radicado 20261000004', 'visita'],
     ['Revisión del texto cerrada con justificación — fila 235 (radicado 20251084835): el área no se pudo medir',
@@ -261,11 +261,19 @@ test('describirLog — cada mensaje del backend en lenguaje del oficio, con su t
       'Se evitó guardar en el caso equivocado', 'Radicado 20261026273 (la fila ya tenía 20261041285)', 'seguridad'],
     ['CONFIG_AGENDA actualizada: máx 4/jornada, mañana C1-C6', 'Cambió las reglas de la agenda', '', 'gestion'],
     ['PIN reseteado para: MAURICIO GOMEZ', 'Reseteó el PIN de Mauricio Gomez', '', 'gestion'],
-    ['Visita fila 16: ASIGNADA', 'Asignó una visita', 'Fila 16 de la hoja', 'visita'],
+    ['Visita fila 16: ASIGNADA', 'Asignó una visita', 'Sin referencia del caso', 'visita'],
     ['Reiterado AGREGADO: 20261054116 en 20261049145 (fila 1369)', 'Agregó un reiterado', 'Radicado 20261049145 · reiterado 20261054116', 'visita'],
     ['Algo nuevo del backend', 'Algo nuevo del backend', '', 'otro'],
   ];
   casos.forEach(([entrada, texto, detalle, tipo]) => {
     assert.deepEqual(describirLog(entrada), { texto, detalle, tipo }, entrada);
   });
+});
+
+test('Actividad muestra el radicado registrado o indica que falta', () => {
+  assert.deepEqual(_dl('Visita fila 99 (radicado 20261094702): actualización'), {texto:'Visita: actualización', detalle:'Radicado 20261094702'});
+  // Un mensaje con fila conserva la acción y pierde solo el número de fila.
+  assert.equal(_dl('Desasignó la fila 12').texto.indexOf('fila'), -1);
+  assert.match(_dl('Desasignó la fila 12').texto, /Desasignó/);
+  assert.equal(_dl('Visita fila 99: actualización').detalle, 'Sin referencia del caso');
 });

@@ -59,6 +59,7 @@ const ADM_REQUIERE = { equipo: ['us', 'vis'], bandeja: ['vis', 'log'], evidencia
 function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
   const esAdmin = usuario.rol === 'ADMIN';
   const canManage = puede('administrar', usuario);
+  const [person, setPerson] = useStateA('');
   const [selectedTab, setTab] = useStateA('equipo');
   const tab = !esAdmin && selectedTab === 'equipo' ? 'bandeja' : !canManage ? 'equipo' : selectedTab;   // equipo | bandeja | evidencias | actividad
   const [usuarios, setUsuarios] = useStateA([]);
@@ -165,7 +166,7 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
           ].filter(t => t.k === 'equipo' ? esAdmin : canManage).map(t => (
             <button key={t.k} role="tab" aria-selected={tab === t.k}
               className={'adm-tab' + (tab === t.k ? ' activo' : '')}
-              onClick={() => setTab(t.k)}>{t.l}</button>
+              onClick={() => { setPerson(''); setTab(t.k); }}>{t.l}</button>
           ))}
         </div>
       </div>
@@ -183,10 +184,10 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
           pend={pend} pendError={pendError} onReintentarPend={cargarPendientes}
           onQuitarHallazgo={(fh) => setPend(p => p && Object.assign({}, p, {
             hallazgos: p.hallazgos.filter(h => h._filaHoja !== fh) }))} /> :
-        tab === 'actividad'  ? <TabActividad log={log} total={logTotal} /> :
+        tab === 'actividad'  ? <TabActividad person={person} clearPerson={() => setPerson("")} log={log} total={logTotal} /> :
         // Reporte mensual de evidencias (reporte-evidencias.jsx, 2026-11-04).
         tab === 'evidencias' ? <TabEvidencias visitas={visitas} /> :
-        <TabEquipo usuarios={usuarios} datos={visitas} logDesc={canManage ? logDesc : []} logListo={canManage && fuentes.log === 'ok'} conPanel={conPanel}
+        <TabEquipo onActivity={canManage ? name => { setPerson(name); setTab('actividad'); } : null} usuarios={usuarios} datos={visitas} logDesc={canManage ? logDesc : []} logListo={canManage && fuentes.log === 'ok'} conPanel={conPanel}
           yo={usuario.usuario} onAbrirReglas={puede('reglasAgenda', usuario) ? onAbrirReglasAgenda : null} onNavegar={veTodasLasVisitas(usuario) ? onNavegar : null}
           recargarUsuarios={recargarUsuarios} />
       )}
@@ -328,16 +329,66 @@ function TabBandeja({ canComplete, vig, logDesc, recargarVisitas, pend, pendErro
     </button>
   );
 
+  const [historyOpen, setHistoryOpen] = useStateA(false);
+  const count = vig.listos.length + rechazados.length + bloqueadas.length;
+  const pendingCount = totalVig - vig.listos.length + hallazgos.length;
   return (
     <div className="adm-bandeja">
-      {totalVig === 0 && bloqueadas.length === 0 && !hallazgos.length && !rechazados.length && !pendError ? (
-        <div className="card adm-vacio">
-          <b>Nada pendiente</b>
-          <span>No hay oficios de vigilancia, hallazgos por revisar, informes rechazados ni guardados bloqueados.</span>
-        </div>
-      ) : (
-        <>
-          {totalVig > 0 && (
+      <div className="adm-seg" role="group" aria-label="Bandeja">
+        <button type="button" className="vc-btn" aria-pressed={!historyOpen} onClick={() => setHistoryOpen(false)}>Por resolver</button>
+        <button type="button" className="vc-btn" aria-pressed={historyOpen} onClick={() => setHistoryOpen(true)}>Antecedentes · {count}</button>
+      </div>
+      {historyOpen ? <>
+        {!count && <p>No hay antecedentes</p>}
+              {vig.listos.length > 0 && (
+                <>
+                  <button type="button" className="adm-grupo-btn" aria-expanded={listosAbierto}
+                    onClick={() => setListosAbierto(v => !v)}>
+                    Listos para enviar<span>{vig.listos.length}</span>
+                  </button>
+                  {listosAbierto && vig.listos.map(f => item(f,
+                    <a className="vc-btn vc-btn-cta" href={f['LINK_SOLICITUD_PDF']} target="_blank" rel="noopener noreferrer">PDF para enviar</a>,
+                    true))}
+                </>
+              )}
+          {rechazados.length > 0 && (
+            <div className="card adm-seccion">
+              <div className="card-titulo">Informes rechazados por la verificación<small>últimos 30 días</small></div>
+              {rechazados.map(r => {
+                const k = 'r' + r._filaHoja;
+                return (
+                  <div key={k} className="adm-pend">
+                    <div className="adm-pend-cab">
+                      <span className="vc-rad">{r.RADICADO || '—'}</span>
+                      <span className="adm-pend-meta">{titleCaseNombre(r.INSPECTOR) || '—'} · {r.FECHA}</span>
+                    </div>
+                    <ul className="adm-pend-prob">{partes(r.PROBLEMAS).map((x, i) => <li key={i}>{x}</li>)}</ul>
+                    {plegado(k + 'g', 'Ver el texto generado', [
+                      ['Antecedentes', r.ANTECEDENTES_GENERADOS, false],
+                      ['Conclusiones', r.CONCLUSIONES_GENERADAS, true],
+                      ['Recomendaciones', r.RECOMENDACIONES_GENERADAS, true],
+                    ])}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {bloqueadas.length > 0 && (
+            <div className="card adm-seccion">
+              <div className="card-titulo">Guardados bloqueados<small>últimos 7 días</small></div>
+              {bloqueadas.map((f, i) => (
+                <div key={i} className="adm-log-fila seg">
+                  <div className="adm-log-acc">{f[2]}</div>
+                  <div className="adm-log-meta">
+                    {titleCaseNombre(f[1]) || 'Sistema'} · {formatearFechaHora(f[0])}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+      </> : <>
+        {!pendingCount && !pendError && <p>No hay pendientes</p>}
+        {totalVig > vig.listos.length && (
             <div className="card adm-seccion">
               <div className="card-titulo">Oficios de vigilancia</div>
               {vig.porGenerar.length > 0 && (
@@ -351,17 +402,6 @@ function TabBandeja({ canComplete, vig, logDesc, recargarVisitas, pend, pendErro
                   <div className="mv-grupo">Falta la orden escaneada<span>{vig.faltaOrden.length}</span></div>
                   {vig.faltaOrden.map(f => item(f,
                     <a className="vc-btn" href={f['LINK_SOLICITUD_VIGILANCIA']} target="_blank" rel="noopener noreferrer">Abrir oficio</a>,
-                    true))}
-                </>
-              )}
-              {vig.listos.length > 0 && (
-                <>
-                  <button type="button" className="adm-grupo-btn" aria-expanded={listosAbierto}
-                    onClick={() => setListosAbierto(v => !v)}>
-                    Listos para enviar<span>{vig.listos.length}</span>
-                  </button>
-                  {listosAbierto && vig.listos.map(f => item(f,
-                    <a className="vc-btn vc-btn-cta" href={f['LINK_SOLICITUD_PDF']} target="_blank" rel="noopener noreferrer">PDF para enviar</a>,
                     true))}
                 </>
               )}
@@ -402,43 +442,7 @@ function TabBandeja({ canComplete, vig, logDesc, recargarVisitas, pend, pendErro
               })}
             </div>
           )}
-          {rechazados.length > 0 && (
-            <div className="card adm-seccion">
-              <div className="card-titulo">Informes rechazados por la verificación<small>últimos 30 días</small></div>
-              {rechazados.map(r => {
-                const k = 'r' + r._filaHoja;
-                return (
-                  <div key={k} className="adm-pend">
-                    <div className="adm-pend-cab">
-                      <span className="vc-rad">{r.RADICADO || '—'}</span>
-                      <span className="adm-pend-meta">{titleCaseNombre(r.INSPECTOR) || '—'} · {r.FECHA}</span>
-                    </div>
-                    <ul className="adm-pend-prob">{partes(r.PROBLEMAS).map((x, i) => <li key={i}>{x}</li>)}</ul>
-                    {plegado(k + 'g', 'Ver el texto generado', [
-                      ['Antecedentes', r.ANTECEDENTES_GENERADOS, false],
-                      ['Conclusiones', r.CONCLUSIONES_GENERADAS, true],
-                      ['Recomendaciones', r.RECOMENDACIONES_GENERADAS, true],
-                    ])}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {bloqueadas.length > 0 && (
-            <div className="card adm-seccion">
-              <div className="card-titulo">Guardados bloqueados<small>últimos 7 días</small></div>
-              {bloqueadas.map((f, i) => (
-                <div key={i} className="adm-log-fila seg">
-                  <div className="adm-log-acc">{f[2]}</div>
-                  <div className="adm-log-meta">
-                    {titleCaseNombre(f[1]) || 'Sistema'} · {formatearFechaHora(f[0])}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      )}
+      </>}
     </div>
   );
 }
@@ -460,7 +464,7 @@ function _actividadRelativa(d, hoy) {
   return { texto: 'hace ' + dias + ' días', dias: dias };
 }
 
-function TabEquipo({ usuarios, datos, logDesc, logListo, conPanel, yo, onAbrirReglas, onNavegar, recargarUsuarios }) {
+function TabEquipo({ onActivity, usuarios, datos, logDesc, logListo, conPanel, yo, onAbrirReglas, onNavegar, recargarUsuarios }) {
   const [sel, setSel]           = useStateA(null); // nombre de la persona elegida
   const [verInactivos, setVerInactivos] = useStateA(false);
   const [agregando, setAgregando] = useStateA(false);
@@ -554,14 +558,14 @@ function TabEquipo({ usuarios, datos, logDesc, logListo, conPanel, yo, onAbrirRe
       )}
 
       {elegido && (conPanel ? (
-        <PanelPersona u={elegido} info={cargas[elegido.nombre]} logDesc={logDesc} conPanel={conPanel}
+        <PanelPersona onActivity={onActivity} u={elegido} info={cargas[elegido.nombre]} logDesc={logDesc} conPanel={conPanel}
           yo={yo} onAbrirReglas={onAbrirReglas} onNavegar={onNavegar} recargarUsuarios={recargarUsuarios}
             pinRecien={pinRecien} onPinVisto={() => setPinRecien(null)} />
       ) : (
         <div className="adm-panel-movil">
           <button type="button" className="adm-volver" onClick={() => setSel(null)}
             aria-label="Volver a la lista de Equipo"><Icon.ArrowLeft size={16} /> Equipo</button>
-          <PanelPersona u={elegido} info={cargas[elegido.nombre]} logDesc={logDesc} conPanel={conPanel}
+          <PanelPersona onActivity={onActivity} u={elegido} info={cargas[elegido.nombre]} logDesc={logDesc} conPanel={conPanel}
             yo={yo} onAbrirReglas={onAbrirReglas} onNavegar={onNavegar} recargarUsuarios={recargarUsuarios}
             pinRecien={pinRecien} onPinVisto={() => setPinRecien(null)} />
         </div>
@@ -866,7 +870,7 @@ function PermisosPersona({ u, esYo, recargarUsuarios }) {
   );
 }
 
-function PanelPersona({ u, info, logDesc, conPanel, yo, onNavegar, recargarUsuarios, pinRecien, onPinVisto }) {
+function PanelPersona({ onActivity, u, info, logDesc, conPanel, yo, onNavegar, recargarUsuarios, pinRecien, onPinVisto }) {
   const cajaRef = useRefA(null);
   const [busy, setBusy] = useStateA(false);
   // PIN temporal recién generado: se muestra una sola vez y nunca se guarda
@@ -874,7 +878,6 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onNavegar, recargarUsuar
   const [pinNuevo, setPinNuevo] = useStateA(null);   // {pin, vence}
   const [busyPin, setBusyPin]   = useStateA(false);
   const [busyRol, setBusyRol]   = useStateA(false);
-  const c = (info && info.carga) || { hacer: 0, curso: 0, demoradas: 0, completadasMes: 0, completadasMesAnterior: 0, masDemoradas: [], futuras: 0 };
 
   // Otra persona: el panel vuelve arriba.
   useEffectA(() => { if (cajaRef.current) cajaRef.current.scrollTop = 0; setPinNuevo(null); }, [u.fila]);
@@ -893,6 +896,7 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onNavegar, recargarUsuar
     if (u.activo) {
       // Visitas abiertas contando las asignadas a futuro: mientras esté
       // inactivo nadie las verá en Mis visitas.
+      const c = info.carga;
       const n = c.hacer + c.curso + c.futuras;
       const extra = n > 0
         ? `\n\nTiene ${n} visitas abiertas (${c.hacer} por hacer, ${c.curso} en curso). ` +
@@ -950,16 +954,6 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onNavegar, recargarUsuar
 
   const iniciales = String(u.nombre || '').trim().split(/\s+/).slice(0, 2)
     .map(t => t.charAt(0).toUpperCase()).join('');
-  const hoy = new Date();
-  const mesActual = _MESES_ES[hoy.getMonth()];
-  const mesAnterior = _MESES_ES[hoy.getMonth() === 0 ? 11 : hoy.getMonth() - 1];
-  // Solo lo que hizo con visitas (revisión de arquitectura 2026-10-27, punto
-  // 8): los accesos y los avisos del sistema se ven en la pestaña Actividad, y
-  // los guardados bloqueados ya tienen su lugar en la Bandeja.
-  const suLog = (logDesc || []).filter(f =>
-    String(f[1] || '').trim().toUpperCase() === String(u.nombre || '').trim().toUpperCase() &&
-    describirLog(f[2]).tipo === 'visita').slice(0, 5);
-
   return (
     <section className="adm-panel" ref={cajaRef} aria-label={'Detalle de ' + titleCaseNombre(u.nombre)}>
       <div className="adm-p-cab">
@@ -975,52 +969,6 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onNavegar, recargarUsuar
           </div>
         </div>
       </div>
-
-      {/* Dos columnas cuando el panel tiene ancho (@container en styles.css):
-          a la izquierda el trabajo de la persona, a la derecha su acceso. */}
-      <div className="adm-p-cuerpo">
-        <div className="adm-p-trabajo">
-          <div className="adm-cifras">
-            {/* Mismos términos que la tarjeta de la lista («por hacer», «en curso»).
-                Atrasadas cuenta las dos, no solo las en curso. Los dos meses van
-                en una sola cifra: el anterior es la referencia, no un indicador. */}
-            <div className="adm-cifra"><b>{c.hacer}</b><span>Por hacer</span></div>
-            <div className="adm-cifra"><b>{c.curso}</b><span>En curso</span></div>
-            <div className={'adm-cifra' + (c.demoradas > 0 ? ' demora' : '')}>
-              <b>{c.demoradas}</b><span>Atrasadas · {DIAS_DEMORA_ADMIN} días o más</span>
-            </div>
-            <div className="adm-cifra">
-              <b>{c.completadasMes}</b><span>Completadas en {mesActual}</span>
-              <em>{c.completadasMesAnterior} en {mesAnterior}</em>
-            </div>
-          </div>
-
-          {/* La lista «Más demoradas» se quitó (E4a): repetía las Alertas de
-              Inicio filtradas por inspector. El detalle vivo está en Buscar. */}
-          {onNavegar && (
-            <button type="button" className="vc-btn adm-ver-visitas"
-              onClick={() => _irBuscarConVisitador(u.nombre, onNavegar)}>
-              <Icon.Search size={14} /> Ver sus visitas en Buscar
-            </button>
-          )}
-
-          <div className="adm-bloque">
-            <h3 className="mv-sub">Lo último que hizo con visitas</h3>
-            {suLog.length === 0 && <div className="adm-nota">Sin registros recientes.</div>}
-            {suLog.map((f, i) => {
-              const dsc = describirLog(f[2]);
-              return (
-                <div key={i} className="adm-log-fila adm-log-compacta" title={f[2]}>
-                  <div className="adm-log-txt">
-                    <div className="adm-log-acc">{dsc.texto || '—'}</div>
-                    {dsc.detalle && <div className="adm-log-meta">{dsc.detalle}</div>}
-                  </div>
-                  <div className="adm-log-hora">{formatearFechaHora(f[0])}</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
 
         <div className="adm-p-ajustes">
           <h3 className="mv-sub">Acceso y permisos</h3>
@@ -1076,8 +1024,16 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onNavegar, recargarUsuar
               </button>
             </div>
           )}
+        <footer className="adm-p-pie">
+          {onNavegar && (
+            <button type="button" className="vc-btn adm-ver-visitas"
+              onClick={() => _irBuscarConVisitador(u.nombre, onNavegar)}>
+              <Icon.Search size={14} /> Ver sus visitas en Buscar
+            </button>
+          )}
+          {onActivity && <button type="button" className="vc-btn" onClick={() => onActivity(u.nombre)}>Ver actividad</button>}
+      </footer>
         </div>
-      </div>
     </section>
   );
 }
@@ -1085,12 +1041,18 @@ function PanelPersona({ u, info, logDesc, conPanel, yo, onNavegar, recargarUsuar
 // ═══════════════════════════════════════════════════════════════
 // Actividad — log de auditoría con filtros y búsqueda
 // ═══════════════════════════════════════════════════════════════
-function TabActividad({ log, total }) {
+function TabActividad({ person, clearPerson, log, total }) {
   const [filtro, setFiltro] = useStateA('');
+  // Al llegar desde la ficha de una persona, la pantalla vuelve arriba para
+  // que se vea «Solo X · Quitar filtro» (la ficha dejaba la vista corrida).
+  const raizRef = useRefA(null);
+  useEffectA(() => {
+    for (let el = raizRef.current; el; el = el.parentElement) if (el.scrollTop) el.scrollTop = 0;
+  }, [person]);
   const [q, setQ] = useStateA('');
   const [limite, setLimite] = useStateA(200);
 
-  const filas = useMemoA(() => (log || []).slice(1).reverse(), [log]); // más nueva primero
+  const filas = useMemoA(() => (log || []).slice(1).reverse().filter(f => !person || String(f[1]).trim().toUpperCase() === person.trim().toUpperCase()), [log, person]); // más nueva primero
   const _norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const qn = _norm(q.trim());
   const cat = (f) => categoriaLog(f[1], f[2]);
@@ -1126,7 +1088,8 @@ function TabActividad({ log, total }) {
   });
 
   return (
-    <div className="adm-actividad">
+    <div className="adm-actividad" ref={raizRef}>
+      {person && <button type="button" className="vc-btn adm-filtro-persona" onClick={clearPerson}>Solo {titleCaseNombre(person)} · Quitar filtro</button>}
       <input className="adm-buscar" type="search" value={q} placeholder="Buscar en la acción o el usuario…"
         aria-label="Buscar en la actividad"
         onChange={e => { setQ(e.target.value); setLimite(200); }} />
@@ -1149,12 +1112,12 @@ function TabActividad({ log, total }) {
           {g.items.map(({ f, d }, i) => {
             const dsc = describirLog(f[2]);
             return (
-              // El texto original al pasar el mouse: para revisar un error.
-              <div key={i} className={'adm-log-fila' + (cat(f) === 'seguridad' ? ' seg' : '')} title={f[2]}>
+              <div key={i} className={'adm-log-fila' + (cat(f) === 'seguridad' ? ' seg' : '')}>
                 <div className="adm-log-acc">{dsc.texto || '—'}</div>
                 <div className="adm-log-meta">
                   {titleCaseNombre(f[1]) || 'Sistema'}{d ? ' · ' + hhmm(d) : ''}{dsc.detalle ? ' · ' + dsc.detalle : ''}
                 </div>
+                <details className="adm-log-tec"><summary>Detalle técnico</summary>{f[2]}</details>
               </div>
             );
           })}
