@@ -1292,11 +1292,16 @@ async function subirSolicitudUnificada(params) {
 }
 
 // ── Radicados reiterados de un caso ────────────────────────────
-// Solo ADMIN (lo exige el backend). `fechaReiterado` en DD/MM/YYYY: el
-// servidor rechaza el que se radicó más de 3 meses después del principal
-// (ese es un caso nuevo, con su fila). Devuelve { ok, reiterados, aviso }.
-async function agregarReiterado(radicadoPrincipal, reiterado, fechaReiterado) {
-  const r = await gasPost({ accion: 'agregarReiterado', radicadoPrincipal, reiterado, fechaReiterado: fechaReiterado || '' });
+// Solo ADMIN (lo exige el backend), salvo `alRegistrar`: al registrar un
+// radicado nuevo en una placa con casos, quien registra (supervisor y
+// radicador también) lo anota como reiterado, si aún no está en la base
+// (2026-12-17). `fechaReiterado` en DD/MM/YYYY: el servidor rechaza el que se
+// radicó más de 3 meses después del principal (ese es un caso nuevo, con su
+// fila). Devuelve { ok, reiterados, aviso }.
+async function agregarReiterado(radicadoPrincipal, reiterado, fechaReiterado, opts) {
+  const r = await gasPost(Object.assign(
+    { accion: 'agregarReiterado', radicadoPrincipal, reiterado, fechaReiterado: fechaReiterado || '' },
+    opts && opts.alRegistrar ? { alRegistrar: true } : {}));
   invalidarCache('visitas');
   return r;
 }

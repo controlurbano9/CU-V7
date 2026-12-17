@@ -3776,6 +3776,20 @@ button.sv-col-head {
 .rr-placa-ver { flex: 0 0 auto; }
 .rr-placa-mas { color: var(--ink-3); }
 @media (pointer: coarse) { .rr-placa-ver { min-height: 44px; min-width: 56px; } }
+/* Elegir «misma queja» o «caso aparte» (2026-12-17): obligatorio con casos en la placa. */
+.rr-elige { border: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rr-elige legend { float: left; width: 100%; padding: 0; margin: 0 0 6px; font-size: var(--fs-2); }
+.rr-elige legend b { font-weight: 600; }
+.rr-op { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.rr-op input[type="radio"] { flex: 0 0 auto; width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.rr-op label { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; cursor: pointer; padding: 4px 0; }
+.rr-op label b { font-weight: 600; font-size: var(--fs-2); }
+.rr-op label small { font-size: var(--fs-1); color: var(--ink-3); overflow-wrap: anywhere; }
+.rr-op-no label { cursor: default; }
+.rr-op-no label b { color: var(--ink-3); }
+.rr-op .rr-op-motivo { color: var(--ink); }
+.rr-elige .rr-err { margin-top: 4px; }
+.rr-hecho-aviso { margin: 10px 0 0; }
 .rr-pie { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
   margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--line); }
 .rr-pie .rr-nota { max-width: 420px; }

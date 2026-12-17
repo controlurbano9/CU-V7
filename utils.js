@@ -631,6 +631,33 @@ function casosRelacionados(filas, opts) {
   });
 }
 
+// Registrar un radicado en una placa que ya tiene casos (2026-12-17, decisión
+// del usuario): no basta un aviso, quien registra elige «es la misma queja de
+// …» (va como reiterado de ese caso, sin fila propia) o «caso aparte».
+// `casos`: los de casosRelacionados; `fechaIso`: aaaa-mm-dd del radicado nuevo
+// (o ''). Una opción por caso con radicado real; `fueraDePlazo` = se radicó
+// más de 3 meses después del caso (el servidor lo rechaza como reiterado:
+// _evaluarReiterado), y entonces solo cabe «caso aparte».
+var REITERADO_MESES_MAX_CLIENTE = 3;
+function opcionesReiteradoRegistro(casos, fechaIso) {
+  var fr = fechaIso ? parsearFecha(fechaIso) : null;
+  return (casos || []).filter(function (c) {
+    return c && !c.sinRadicado && esRadicadoDeCaso(c.radicado);
+  }).map(function (c) {
+    var fp = null;
+    (c.visitas || [c.ultima]).some(function (f) {
+      fp = f ? parsearFecha(f['FECHA RADICADO']) : null;
+      return !!fp;
+    });
+    var fuera = false;
+    if (fr && fp) {
+      var limite = new Date(fp.getFullYear(), fp.getMonth() + REITERADO_MESES_MAX_CLIENTE, fp.getDate());
+      fuera = new Date(fr.getFullYear(), fr.getMonth(), fr.getDate()) > limite;
+    }
+    return { clave: c.clave, radicado: c.radicado, caso: c, fechaRadicado: fp ? formatearFecha(fp) : '', fueraDePlazo: fuera };
+  });
+}
+
 // Buscar sin resultados con una dirección (2026-12-01, decisión del usuario):
 // se ofrece abrir un caso de oficio en esa dirección. Solo si lo tecleado es
 // una dirección con placa completa (vía, número y placa) y ningún caso de la
@@ -9632,6 +9659,7 @@ var _cuUtilsExports = {
   tipoBusquedaCaso: tipoBusquedaCaso,
   buscarCasos: buscarCasos,
   casosRelacionados: casosRelacionados,
+  opcionesReiteradoRegistro: opcionesReiteradoRegistro,
   oficioDesdeBuscar: oficioDesdeBuscar,
   PERMISOS_POR_ROL_FRONT: PERMISOS_POR_ROL_FRONT,
   puede: puede,

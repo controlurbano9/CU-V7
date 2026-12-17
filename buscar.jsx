@@ -2037,6 +2037,36 @@ function _dirFilaBQ(f) { return String((f && (f['DIRECCION INFRACCION'] || f['DI
 function ResumenRegistroBQ({ r, usuario, onVer, onCerrar }) {
   const ref = useRefB(null);
   useEffectB(() => { ref.current && ref.current.focus(); }, []);
+  // Anotado como reiterado (2026-12-17): no hay caso nuevo, solo la anotación.
+  if (r.reiteradoDe) {
+    const u = r.casoPrincipal && r.casoPrincipal.ultima;
+    return (
+      <div className="rr rr-hecho" role="status" aria-labelledby="rr-hecho-titulo" tabIndex={-1} ref={ref}
+        onKeyDown={e => { if (e.key === 'Escape') onCerrar(); }}>
+        <div className="rr-cab">
+          <div>
+            <h2 id="rr-hecho-titulo"><span className="rr-dot rr-dot-ok" aria-hidden="true"></span>Radicado {r.radicado} anotado como reiterado</h2>
+            <p>No se creó un caso nuevo: al buscar {r.radicado} se llega al caso {r.reiteradoDe}.</p>
+          </div>
+          <button type="button" className="rr-cerrar" aria-label="Cerrar" onClick={onCerrar}>
+            <Icon.Close size={18} />
+          </button>
+        </div>
+        <dl className="rr-hecho-lista">
+          <div><dt>Radicado</dt><dd>{r.radicado}</dd></div>
+          <div><dt>Fecha de radicado</dt><dd>{r.fechaRadicado}</dd></div>
+          <div><dt>Reiterado de</dt><dd>{r.reiteradoDe}{u ? ' · ' + direccionVisible(_dirFilaBQ(u)) : ''}</dd></div>
+        </dl>
+        {r.aviso && <p className="rr-ayuda rr-hecho-aviso">{r.aviso}</p>}
+        <div className="rr-pie">
+          <div className="rr-botones">
+            {u && <button type="button" className="btn-neutro" onClick={() => onVer(u)}>Ver el caso</button>}
+            <button type="button" className="btn btn-primary" onClick={onCerrar}>Listo</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   const comuna = r.rural ? 'Zona rural' : r.comuna ? 'Comuna ' + r.comuna : 'Sin comuna';
   const filas = [
     ['Radicado', r.radicado],
@@ -2048,6 +2078,7 @@ function ResumenRegistroBQ({ r, usuario, onVer, onCerrar }) {
     ['Denunciante', r.denunciante],
     ['Ubicación', r.conPunto ? 'Punto del predio de catastro (el inspector la confirma en la visita)' : 'Sin punto en el mapa: el inspector la ubica en la visita'],
     ['Estado', 'Pendiente, sin asignar'],
+    r.aparte ? ['Relación', 'Caso aparte de los que ya había en esta placa'] : null,
   ].filter(Boolean);
   const casos = r.enPlaca || [];
   return (
@@ -2110,6 +2141,17 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
   const enPlaca = useMemoB(
     () => (dirNorm.length >= 5 ? casosRelacionados(filas || [], { direccion: dirNorm, radicadoPropio: rad }) : []),
     [dirNorm, filas, rad]);
+  // Con casos en la placa hay que elegir (2026-12-17, decisión del usuario):
+  // «misma queja de …» (queda como reiterado, sin fila propia) o «caso aparte».
+  // `tipo`: '' · 'aparte' · la clave del caso. Una elección que dejó de valer
+  // (cambió la dirección o la fecha la saca de plazo) cuenta como sin elegir.
+  const [tipo, setTipo] = useStateB('');
+  const opcionesRei = useMemoB(() => opcionesReiteradoRegistro(enPlaca, fecha), [enPlaca, fecha]);
+  const hayQueElegir = opcionesRei.length > 0;
+  const eleccion = !hayQueElegir ? null
+    : tipo === 'aparte' ? 'aparte'
+    : (opcionesRei.find(o => o.clave === tipo && !o.fueraDePlazo) || null);
+  const reiteradoDe = eleccion && eleccion !== 'aparte' ? eleccion : null;
 
   // Llega desde una dirección sin radicado: el cursor va al radicado.
   useEffectB(() => { const el = radicado ? fechaRef.current : radRef.current; el && el.focus(); }, []);
@@ -2169,8 +2211,10 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
     radicado: !formaRadicadoValida(rad) ? 'El radicado debe tener 11 dígitos (o la forma AAAA-NNNNNN).' : '',
     fecha: !fecha ? 'Falta la fecha de radicado.' : (fecha > _isoBQ(new Date()) ? 'La fecha de radicado no puede ser futura.' : ''),
     direccion: !dirNorm ? 'Falta la dirección.' : '',
-    barrio: !ubic.barrio ? 'Falta el barrio.' : '',
-    denunciante: !den.trim() ? 'Falta el denunciante.' : '',
+    tipo: hayQueElegir && !eleccion ? 'Elige si es la misma queja de un caso de esta placa o un caso aparte.' : '',
+    // Un reiterado no crea fila: barrio y denunciante no se guardan en ninguna parte.
+    barrio: !reiteradoDe && !ubic.barrio ? 'Falta el barrio.' : '',
+    denunciante: !reiteradoDe && !den.trim() ? 'Falta el denunciante.' : '',
   };
   const msgCampo = (k) => (intentado && faltan[k]) || (err && err.campo === k ? err.error : '');
   const buscando = ubic.estado === 'buscando';
@@ -2182,6 +2226,22 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
     setGuardando(true);
     try {
       const [a, m, d] = fecha.split('-');
+      if (reiteradoDe) {
+        // Misma queja: se anota en el caso, sin fila nueva. El servidor revisa
+        // otra vez el plazo de 3 meses y que el radicado no esté ya en la base.
+        const r = await agregarReiterado(reiteradoDe.radicado, claveRadicado(rad), d + '/' + m + '/' + a, { alRegistrar: true });
+        if (r && r.ok) {
+          onRegistrado({
+            radicado: claveRadicado(rad), fechaRadicado: d + '/' + m + '/' + a,
+            direccion: dirNorm, reiteradoDe: reiteradoDe.radicado, casoPrincipal: reiteradoDe.caso,
+            aviso: r.aviso || '',
+          });
+          return;
+        }
+        setErr(r || { error: 'No se pudo anotar el reiterado.' });
+        setGuardando(false);
+        return;
+      }
       const r = await registrarRadicado({
         radicado: claveRadicado(rad), fechaRadicado: d + '/' + m + '/' + a,
         direccion: dirNorm, barrio: ubic.barrio, comuna: ubic.comuna, denunciante: den.trim(),
@@ -2195,7 +2255,9 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
           radicado: claveRadicado(rad), fechaRadicado: d + '/' + m + '/' + a,
           direccion: dirNorm, referencia: referencia.trim(),
           barrio: ubic.barrio, comuna: ubic.comuna, rural: ubic.estado === 'vereda' || ubic.comuna === 'Vereda',
-          denunciante: den.trim(), conPunto: !!ubic.punto, enPlaca,
+          denunciante: den.trim(), conPunto: !!ubic.punto,
+          // Si ya eligió «caso aparte» no se vuelve a preguntar si es reiterado.
+          enPlaca: hayQueElegir ? [] : enPlaca, aparte: eleccion === 'aparte',
         });
         return;
       }
@@ -2267,7 +2329,45 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
             placeholder="Ej.: portón verde" />
         </div>
 
-        {enPlaca.length > 0 && (
+        {hayQueElegir && (
+          <fieldset className="rr-placa rr-elige rr-ancho" aria-describedby={describe('tipo')}>
+            <legend>
+              <b>{opcionesRei.length === 1 ? 'Esta placa ya tiene un caso.' : 'Esta placa ya tiene ' + opcionesRei.length + ' casos.'}</b>
+              {' '}¿Es la misma queja?
+            </legend>
+            {opcionesRei.map(o => {
+              const u = o.caso.ultima;
+              const est = BQ_EST_1[estadoBuscarDe(u)];
+              const id = 'rr-tipo-' + o.clave;
+              return (
+                <div key={o.clave} className={'rr-op' + (o.fueraDePlazo ? ' rr-op-no' : '')}>
+                  <input type="radio" id={id} name="rr-tipo" value={o.clave} checked={tipo === o.clave}
+                    disabled={o.fueraDePlazo || guardando} onChange={() => setTipo(o.clave)} />
+                  <label htmlFor={id}>
+                    <b>Sí, es reiterado de {o.radicado}</b>
+                    <small>
+                      {direccionVisible(_dirFilaBQ(u)) + (est ? ' · ' + est : '') + (o.fechaRadicado ? ' · rad. ' + o.fechaRadicado : '')}
+                    </small>
+                    {o.fueraDePlazo && (
+                      <small className="rr-op-motivo">Se radicó más de 3 meses después de ese caso: va como caso aparte.</small>
+                    )}
+                  </label>
+                  <button type="button" className="vc-btn rr-placa-ver" onClick={() => onVerCaso(u)}>Ver</button>
+                </div>
+              );
+            })}
+            <div className="rr-op">
+              <input type="radio" id="rr-tipo-aparte" name="rr-tipo" value="aparte" checked={tipo === 'aparte'}
+                disabled={guardando} onChange={() => setTipo('aparte')} />
+              <label htmlFor="rr-tipo-aparte">
+                <b>No, es otra obra: caso aparte</b>
+                <small>Queda como caso nuevo, pendiente y sin asignar.</small>
+              </label>
+            </div>
+            {campoErr('tipo')}
+          </fieldset>
+        )}
+        {!hayQueElegir && enPlaca.length > 0 && (
           <div className="rr-placa rr-ancho" role="status">
             <p>
               <b>{enPlaca.length === 1 ? 'Esta placa ya tiene un caso.' : 'Esta placa ya tiene ' + enPlaca.length + ' casos.'}</b>
@@ -2278,6 +2378,8 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
           </div>
         )}
 
+        {/* Misma queja: no se crea caso, así que barrio y denunciante sobran. */}
+        {!reiteradoDe && (<>
         <div className="rr-ubic rr-ancho" aria-live="polite">
           <span className="rr-lbl">{ubic.estado === 'vereda' ? 'Vereda' : 'Barrio y comuna'}</span>
           {buscando && (
@@ -2325,17 +2427,21 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
             aria-describedby={describe('denunciante')} />
           {campoErr('denunciante')}
         </div>
+        </>)}
 
         <div className="rr-pie rr-ancho">
           <span className="rr-nota">
-            {ubic.punto
+            {reiteradoDe
+              ? 'No se crea un caso nuevo: el radicado queda anotado en el caso ' + reiteradoDe.radicado + ' y al buscarlo lleva a ese caso.'
+              : ubic.punto
               ? 'El punto del predio queda como ubicación aproximada; el inspector la confirma en la visita.'
               : 'Sin punto del predio: el inspector toma la ubicación en la visita.'}
           </span>
           <div className="rr-botones">
             <button type="button" className="btn-neutro" onClick={onCancelar} disabled={guardando}>Cancelar</button>
-            <button type="submit" className="btn btn-primary" disabled={guardando || buscando}>
-              {guardando ? 'Registrando…' : 'Registrar radicado'}
+            <button type="submit" className="btn btn-primary" disabled={guardando || (buscando && !reiteradoDe)}>
+              {guardando ? (reiteradoDe ? 'Anotando…' : 'Registrando…')
+                : reiteradoDe ? 'Anotar como reiterado' : 'Registrar radicado'}
             </button>
           </div>
         </div>
