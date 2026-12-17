@@ -13,6 +13,56 @@ const vm = require('node:vm');
 const L = require('../procesos-logica.js');
 const HOY = new Date(2026, 11, 14);   // lunes 14/12/2026
 
+test('El primer proceso ofrece solo supervisores activos, sin duplicados', () => {
+  const team = [
+    { nombre: 'Víctor Ruiz', rol: 'SUPERVISOR' }, { nombre: 'VICTOR  RUIZ', rol: 'SUPERVISOR' },
+    { nombre: 'Ana', rol: 'supervisor' }, { nombre: 'Luis', rol: 'ADMIN' },
+    { nombre: 'Sol', rol: 'INSPECTOR' }, { nombre: ' ', rol: 'SUPERVISOR' }, 'Sin rol'
+  ];
+  assert.deepEqual(L.procSupervisorNames(team, []), ['Ana', 'Víctor Ruiz']);
+});
+
+test('El filtro y la ficha reconocen variantes del directorio y nombres históricos', () => {
+  const views = [{ sus: 'VICTOR RUIZ' }, { sus: 'Víctor Ruiz' }, { sus: 'Elena' }, { sus: '' }];
+  const names = L.procSupervisorNames([{ nombre: 'Víctor Ruiz', rol: 'SUPERVISOR' }], views);
+  assert.deepEqual(names, ['Elena', 'VICTOR RUIZ']);
+  assert.equal(L.procSelectedName(names, views[1].sus), 'VICTOR RUIZ');
+  assert.equal(L.procSelectedName(names, ''), '');
+  assert.deepEqual(L.procFiltrar(views, { sus: 'víctor ruiz' }, HOY), views.slice(0, 2));
+  assert.deepEqual(L.procSupervisorNames(['Sin rol'], views), ['Elena', 'VICTOR RUIZ']);
+});
+
+test('Sustanciadores: el directorio en forma corta y la forma histórica de la misma persona', () => {
+  const team = [
+    { nombre: 'VICTOR HUGO QUIROZ PORTILLA', rol: 'SUPERVISOR' },
+    { nombre: 'JUAN SEBASTIAN PINZON GAONA', rol: 'SUPERVISOR' },
+    { nombre: 'PATRICIA ELENA LOPEZ LOPEZ', rol: 'SUPERVISOR' },
+    { nombre: 'DANIEL PEDRAZA ARANGO', rol: 'ADMIN' }
+  ];
+  // Base vacía: los tres supervisores, en forma corta; el admin no
+  assert.deepEqual(L.procSupervisorNames(team, []), ['JUAN PINZON', 'PATRICIA LOPEZ', 'VICTOR QUIROZ']);
+  // Con procesos importados: gana la forma histórica y nadie sale dos veces
+  const views = [{ sus: 'Juanse Pinzon' }, { sus: 'Victor Quiroz' }, { sus: 'Jaime Arenas' }, { sus: 'Juan Pinzon' }];
+  const names = L.procSupervisorNames(team, views);
+  assert.deepEqual(names, ['Jaime Arenas', 'Juanse Pinzon', 'PATRICIA LOPEZ', 'Victor Quiroz']);
+  // El filtro encuentra a la persona en sus dos formas
+  assert.deepEqual(L.procFiltrar(views, { sus: 'Juanse Pinzon' }, HOY), [views[0], views[3]]);
+  assert.equal(L.procSelectedName(names, 'Juan Pinzon'), 'Juanse Pinzon');
+  assert.equal(L.procMismaPersona('Juan Guillermo', 'Juan Pinzon'), false);
+});
+
+test('procNumeroParaAbrir: la suspensión del libro, si no la de la visita, si no uno nuevo (como el backend)', () => {
+  const sueltas = [
+    { PROCESO: '', RADICADO: '20261097730', TIPO: 'Suspensión en campo', FECHA: '05/12/2026', NUMERO_ACTO: '2026-09-460' },
+    { PROCESO: '', RADICADO: '20261097730', TIPO: 'Suspensión preventiva', FECHA: '01/12/2026', NUMERO_ACTO: '2026-09-451' },
+    { PROCESO: 'p9', RADICADO: '20261097731', TIPO: 'Suspensión en campo', FECHA: '01/12/2026', NUMERO_ACTO: '2026-09-452' },
+    { PROCESO: '', RADICADO: '20261097732', TIPO: 'Orden de policía', FECHA: '01/12/2026', NUMERO_ACTO: '2026-09-453' }];
+  assert.deepEqual(L.procNumeroParaAbrir('2026 1097730', sueltas, '2026-09-300'),
+    { numero: '2026-09-451', de: 'suspension', tipo: 'Suspensión preventiva', fecha: '01/12/2026' });
+  assert.deepEqual(L.procNumeroParaAbrir('20261097731', sueltas, '2026-09-300'), { numero: '2026-09-300', de: 'visita', tipo: '' }, 'la de otro expediente no cuenta');
+  assert.deepEqual(L.procNumeroParaAbrir('20261097732', sueltas, 'N/A'), { numero: '', de: '', tipo: '' }, 'solo suspensiones; la visita sin número real');
+});
+
 // ── Datos inventados (como los de la maqueta): Exp. 1310, obra en cuarto piso sin licencia ──
 const PROCESO = {
   ID: 'P-1310', TIPO: 'Proceso', CARPETA: '1310', ESTADO: 'Abierto', RADICADO: '20261071310', FECHA_RADICADO: '02/09/2026',
@@ -465,7 +515,7 @@ test('procPlan: duplicidad de la multa sin término vencido, sin concesión, con
   const eje = conc('01/09/2026').concat([{ ID: 'X-2', PROCESO: 'P-1310', TIPO: 'Acta de ejecutoria', FECHA: '20/11/2026', NUMERO_ACTO: '2026-09-070' }]);
   p = L.procPlan(vista(conDec, ACTS.concat(eje)), { dup_valor: '5000000' }, HOY);
   assert.deepEqual(p.faltas, []);
-  assert.deepEqual(acto(p, 'Duplicidad de la multa'), { TIPO: 'Duplicidad de la multa', FECHA: '20/11/2026', DETALLE: '5000000 · ordenada en el acta de ejecutoria' });
+  assert.deepEqual(acto(p, 'Duplicidad de la multa'), { TIPO: 'Duplicidad de la multa', FECHA: '20/11/2026', DETALLE: '5000000' });
   assert.deepEqual(p.resumen, ['duplicidad de la multa'], 'sin «N° al guardar»: el número es el de la ejecutoria');
   // La licencia aportada en este mismo guardado también cuenta
   assert.equal(falta(L.procPlan(vista(conDec, ACTS.concat(eje)), { dup_valor: '5000000', dc_licAp: 'Sí', lic_n: '1234', lic_fecha: '15/10/2026' }, HOY), 'Duplicidad: Aportó licencia dentro del término.').k, 'dup_valor');
@@ -618,7 +668,7 @@ test('procPlan: caso completo (resultado de audiencia con reposición, apelació
   assert.deepEqual(p.datos, { OBSERVACIONES: 'Cambio', DECISION: MULTA, VALOR_MULTA: '5000000', ESTADO: 'En apelación' }, 'el motivo de abstenerse ya estaba vacío: no va');
   assert.equal(p.personas, null);
   assert.deepEqual(p.resumen, ['resultado de la audiencia del 11/12', 'radicado adicional', 'apelación', 'concesión del término de 60 días',
-                               'acta de audiencia (N° al guardar)', 'licencia aportada', '1 dato del caso']);
+                               'acta de audiencia', 'licencia aportada', '1 dato del caso']);
   assert.deepEqual(p.dec, { keys: ['multa'], motivo: '', otro: '', valor: '5000000' });
   // El radicado adicional con menos o más de 11 dígitos no pasa
   assert.equal(falta(L.procPlan(v, { radAd: '2026123456' }, HOY), 'Radicado adicional: son 11 dígitos.').k, 'radAd');
@@ -648,7 +698,7 @@ test('procPlan: corregir una decisión ya guardada (con acta): no se crea otra a
   assert.deepEqual(acto(p, 'Acta de audiencia'), { TIPO: 'Acta de audiencia', FECHA: '10/12/2026', DETALLE: 'Decisión: se abstiene', DECISION: ['abstiene'], editarDecision: true });
   assert.equal(acto(p, 'Corrección de la decisión').DETALLE, 'Antes: Se abstiene · falta de competencia. Ahora: Se abstiene. Motivo: Motivo correcto');
   assert.deepEqual(p.datos, { MOTIVO_ABSTENCION: 'No se probó la infracción', MOTIVO_ABSTENCION_OTRO: '', ESTADO: 'Cerrado' }, 'la decisión sigue siendo abstenerse: solo cambia el motivo');
-  assert.deepEqual(p.resumen, ['acta de audiencia (N° al guardar)', 'corrección de la decisión'], 'como en la maqueta: el acta nueva y, además, la corrección');
+  assert.deepEqual(p.resumen, ['acta de audiencia', 'corrección de la decisión'], 'como en la maqueta: el acta nueva y, además, la corrección');
   // Con dos medidas, «y» en el detalle del acta; el motivo de abstenerse va en los datos
   p = L.procPlan(vista(), { dec_multa: '1', dec_demolicion: '1', dec_valor: '8000000', dec_fecha: '01/12/2026' }, HOY);
   assert.equal(acto(p, 'Acta de audiencia').DETALLE, 'Decisión: multa especial por infracción urbanística y demolición de obra');
@@ -726,7 +776,7 @@ test('procPlan: recursos, licencia, segunda instancia, ejecutoria y verificació
   // Ejecutoria: el número lo da el servidor
   p = L.procPlan(vista({ DECISION: MULTA, VALOR_MULTA: '5000000' }), { eje_fecha: '11/12/2026' }, HOY);
   assert.deepEqual(acto(p, 'Acta de ejecutoria'), { TIPO: 'Acta de ejecutoria', FECHA: '11/12/2026', DETALLE: '' });
-  assert.deepEqual(p.resumen, ['acta de ejecutoria (N° al guardar)']);
+  assert.deepEqual(p.resumen, ['acta de ejecutoria']);
   assert.deepEqual(p.datos, { ESTADO: 'Cerrado' });
   // Verificación de cumplimiento: hace falta una medida que cumplir y el resultado
   const soloMulta = vista({ DECISION: MULTA, VALOR_MULTA: '5000000' });
@@ -852,7 +902,7 @@ TB('_procPlanGuardar acepta lo de procPlan: caso completo (audiencia con subsidi
   assert.equal(r.actualizaciones.length, 1);
   assert.equal(r.actualizaciones[0].RESULTADO, 'Se realizó');
   const acta = r.nuevas.find(a => a.TIPO === 'Acta de audiencia');
-  assert.match(acta.NUMERO_ACTO, /^2026-09-\d{3}$/, 'el número lo pone el backend');
+  assert.ok(!acta.NUMERO_ACTO, 'el acta no recibe número: es del proceso (2026-12-16)');
   assert.equal(r.proceso.DECISION, MULTA);
   assert.equal(r.proceso.ACTA_DECISION, acta.ID);
   assert.equal(r.proceso.ESTADO, 'En apelación');
@@ -892,7 +942,7 @@ TB('_procPlanGuardar acepta lo de procPlan: corrección de la decisión, pago to
   r = porBackend({ DECISION: 'Demolición de obra', VALOR_MULTA: '' }, null, null, { eje_fecha: '11/12/2026', ver_fecha: '12/12/2026', ver_res: 'No cumplió', otros: [{ tipo: 'Auto de archivo', fecha: '10/12/2026', num: '2026-09-077' }] });
   assert.equal(r.error, undefined, r.error);
   assert.equal(r.nuevas.length, 3);
-  assert.match(r.nuevas.find(a => a.TIPO === 'Acta de ejecutoria').NUMERO_ACTO, /^2026-09-\d{3}$/);
+  assert.ok(!r.nuevas.find(a => a.TIPO === 'Acta de ejecutoria').NUMERO_ACTO, 'la ejecutoria no recibe número');
   assert.equal(r.nuevas.find(a => a.TIPO === 'Auto de archivo').NUMERO_ACTO, '2026-09-077');
   assert.equal(r.proceso.ESTADO, 'Cerrado');
 });
@@ -910,7 +960,7 @@ TB('_procPlanGuardar acepta lo de procPlan: apelación, segunda instancia con re
                { ID: 'X-2', PROCESO: 'P-1310', TIPO: 'Acta de ejecutoria', FECHA: '20/11/2026', NUMERO_ACTO: '2026-09-070' }];
   r = porBackend({ DECISION: MULTA, VALOR_MULTA: '5000000', ESTADO: 'Cerrado' }, ACTS.concat(eje), null, { dup_valor: '5000000' });
   assert.equal(r.error, undefined, r.error);
-  assert.equal(r.nuevas[0].NUMERO_ACTO, '2026-09-070', 'la duplicidad lleva el número del acta de ejecutoria');
+  assert.equal(r.nuevas[0].NUMERO_ACTO, '2026-09-045', 'la duplicidad lleva el número de orden del proceso: el primero que tiene');
   // Control: lo mismo sin la concesión, mandado directo, el backend lo rechaza (procPlan lo evitó antes con la misma regla)
   const fn = cargarBackend();
   let n = 0;

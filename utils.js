@@ -326,6 +326,19 @@ function esRadicadoDeCaso(r) {
 // de su orden de policía (OFICIO-<orden>). Una visita de seguimiento (N° > 1)
 // conserva el del caso: si lo recalculara, una orden nueva (o ninguna) le
 // cambiaría el radicado y la sacaría del grupo de la 1ª visita.
+// Pedir el N° de orden desde la visita (2026-12-16): un caso lleva un solo número. Si el radicado ya
+// tenía expediente o suspensión, el backend devuelve ese (`existente`) y la visita lo usa; esto es lo
+// que se le dice al visitador. Número nuevo: '' (sin aviso de éxito, el campo se llena solo).
+function avisoOrdenVisita(res) {
+  if (!res || res.ok === false || !res.existente) return '';
+  const fin = ' Se usa ese número: un caso lleva uno solo.';
+  if (res.existente === 'expediente') {
+    return 'Este caso ya tiene expediente' + (res.carpeta ? ' (Exp. ' + res.carpeta + ')' : '') + ' con el N° de orden ' + res.numero + '.' + fin;
+  }
+  const tipo = String(res.tipo || 'suspensión').toLowerCase();
+  return 'Este caso ya tiene la orden N° ' + res.numero + ' (' + tipo + (res.fecha ? ' del ' + res.fecha : '') + ').' + fin;
+}
+
 function radicadoDeOficio(radicadoBD, orden, nVisita) {
   var bd = String(radicadoBD == null ? '' : radicadoBD).trim().toUpperCase();
   if ((parseInt(nVisita, 10) || 1) > 1 && /^OFICIO-/.test(bd)) return bd;
@@ -9286,6 +9299,7 @@ var _cuUtilsExports = {
   claveRadicado: claveRadicado,
   esRadicadoDeCaso: esRadicadoDeCaso,
   radicadoDeOficio: radicadoDeOficio,
+  avisoOrdenVisita: avisoOrdenVisita,
   textoReiterados: textoReiterados,
   radicadosReiterados: radicadosReiterados,
   coincideReiterado: coincideReiterado,

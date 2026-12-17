@@ -1011,6 +1011,11 @@ async function abrirProceso(datos) {
 async function guardarActuaciones(datos) {
   return gasPost(Object.assign({ accion: 'guardarActuaciones' }, datos));
 }
+// El visitador pide desde la visita el N° de orden de la suspensión en campo (2026-12-16). Solo con
+// señal: no se encola (el número hay que escribirlo en la orden en papel en ese momento).
+async function pedirOrdenVisita(datos) {
+  return gasPost(Object.assign({ accion: 'pedirOrdenVisita' }, datos));
+}
 async function pedirNumeroSuelto(datos) {
   return gasPost(Object.assign({ accion: 'pedirNumeroSuelto' }, datos));
 }

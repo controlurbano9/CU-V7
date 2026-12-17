@@ -3537,6 +3537,10 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   const [ordenAnio, setOrdenAnio] = React.useState(() =>
     _extraerAnioOrden((datosIniciales || {})['N° ORDEN DE POLICIA'] || (datosIniciales || {})['N ORDEN DE POLICIA'] || '')
   );
+  // N° de orden pedido desde la visita (2026-12-16): el visitador lo pide en campo, con señal, para la
+  // suspensión en campo (en oficio, siempre). Pedido así, el campo queda fijo: el número ya es suyo.
+  const [pidiendoOrden, setPidiendoOrden] = React.useState(false);
+  const [ordenPedida, setOrdenPedida] = React.useState(false);
   // Referencia estable al recognition de voz (debe estar ANTES del early return de fase=modal,
   // de lo contrario React lanza error #310 al cambiar de modal a formulario).
   const recognitionRef = React.useRef(null);
@@ -4297,6 +4301,70 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       setCampo('orden', '');
     }
   }, [ordenConsecutivo, ordenAnio]);
+
+  // Pedir el N° de orden de la suspensión en campo desde la visita (2026-12-16). Solo con señal; en
+  // oficio no hace falta radicado (se forma con el número). Si el caso ya tenía número (expediente o
+  // suspensión), el backend devuelve ese y se avisa: un caso lleva uno solo.
+  const pedirOrdenDesdeVisita = async () => {
+    if (pidiendoOrden) return;
+    const rad = String(d.radicado || '').trim();
+    if (!d.esOficio && !rad) {
+      await appAlert('Escribe el radicado antes de pedir el número.', { tono: 'aviso', titulo: 'Falta el radicado' });
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      await appAlert('Sin señal no se puede pedir el número. Pídelo cuando vuelvas a tener señal.', { tono: 'aviso', titulo: 'Sin señal' });
+      return;
+    }
+    const ok = await appConfirm('El número queda a tu nombre y no se anula. Escríbelo en la orden en papel.',
+      { titulo: '¿Pedir el N° de orden de la suspensión?', btnOk: 'Pedir número' });
+    if (!ok) return;
+    setPidiendoOrden(true);
+    try {
+      const res = await pedirOrdenVisita(d.esOficio ? { oficio: true } : { radicado: rad });
+      if (!res || res.ok === false) {
+        await appAlert((res && res.error) || 'No se pudo pedir el número. Intenta otra vez.', { tono: 'error', titulo: 'Sin número' });
+        return;
+      }
+      setOrdenAnio(_extraerAnioOrden(res.numero));
+      setOrdenConsecutivo(_extraerConsecutivoOrden(res.numero));
+      setOrdenPedida(true);
+      const aviso = avisoOrdenVisita(res);
+      if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: 'Este caso ya tiene número' });
+    } catch (e) {
+      await appAlert('No se pudo pedir el número: ' + e.message, { tono: 'error', titulo: 'Sin número' });
+    } finally {
+      setPidiendoOrden(false);
+    }
+  };
+  const _campoOrdenPolicia = () => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', flex: '1 1 140px', minWidth: 0 }}>
+        <span style={{
+          fontFamily: 'var(--font-mono)', fontSize: 15, fontWeight: 600,
+          color: 'var(--texto-suave)', whiteSpace: 'nowrap',
+          padding: '10px 8px', background: 'var(--slate-100)', borderRadius: '8px 0 0 8px',
+          border: '1px solid var(--borde-med)', borderRight: 'none',
+        }}>{_ordenPrefijo(ordenAnio)}</span>
+        <input
+          type="number"
+          min="1" max="999"
+          className="input-campo mono"
+          style={{ borderRadius: '0 8px 8px 0', flex: 1, minWidth: 0 }}
+          value={ordenConsecutivo}
+          readOnly={ordenPedida}
+          aria-label="N° de orden de policía"
+          onChange={e => setOrdenConsecutivo(e.target.value)}
+          placeholder="001"
+        />
+      </div>
+      {!ordenConsecutivo && (
+        <button type="button" className="btn-accion" style={{ flex: 'none' }} onClick={pedirOrdenDesdeVisita} disabled={pidiendoOrden}>
+          {pidiendoOrden ? 'Pidiendo…' : 'Pedir número'}
+        </button>
+      )}
+    </div>
+  );
 
   // Auto-recuperación de carpeta Drive faltante.
   // Si la visita se guardó offline, la cola la sincroniza sin LINK_DRIVE
@@ -6840,23 +6908,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
         )}
         {d.esOficio && (
           <_Campo label="N° Orden de policía">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{
-                fontFamily: 'var(--font-mono)', fontSize: 15, fontWeight: 600,
-                color: 'var(--texto-suave)', whiteSpace: 'nowrap',
-                padding: '10px 8px', background: 'var(--slate-100)', borderRadius: '8px 0 0 8px',
-                border: '1px solid var(--borde-med)', borderRight: 'none',
-              }}>{_ordenPrefijo(ordenAnio)}</span>
-              <input
-                type="number"
-                min="1" max="999"
-                className="input-campo mono"
-                style={{ borderRadius: '0 8px 8px 0', flex: 1 }}
-                value={ordenConsecutivo}
-                onChange={e => setOrdenConsecutivo(e.target.value)}
-                placeholder="001"
-              />
-            </div>
+            {_campoOrdenPolicia()}
           </_Campo>
         )}
         <_AvisoCasosRelacionados casos={_casosRelacPor('orden')} motivo="orden"
@@ -7414,23 +7466,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
             </_Campo>
             {d.suspension === 'SI' && (
               <_Campo label="N° Orden de policía">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{
-                    fontFamily: 'var(--font-mono)', fontSize: 15, fontWeight: 600,
-                    color: 'var(--texto-suave)', whiteSpace: 'nowrap',
-                    padding: '10px 8px', background: 'var(--slate-100)', borderRadius: '8px 0 0 8px',
-                    border: '1px solid var(--borde-med)', borderRight: 'none',
-                  }}>{_ordenPrefijo(ordenAnio)}</span>
-                  <input
-                    type="number"
-                    min="1" max="999"
-                    className="input-campo mono"
-                    style={{ borderRadius: '0 8px 8px 0', flex: 1 }}
-                    value={ordenConsecutivo}
-                    onChange={e => setOrdenConsecutivo(e.target.value)}
-                    placeholder="001"
-                  />
-                </div>
+                {_campoOrdenPolicia()}
               </_Campo>
             )}
           </>
