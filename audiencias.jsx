@@ -14,10 +14,7 @@
 //   listarNovedades y, solo admin, listaDiariaExcel. La lógica va en
 //   utils.js (tests/audiencias-pantalla.test.js); aquí solo se pinta.
 //
-//   Piezas (2026-11-04): HojaAU es el marco de todas las hojas (teclado
-//   incluido); VistaAgenda, VistaCupos y VistaLista son las tres vistas;
-//   CompletadasCaja y PedidasHoyCaja, las cajas del admin. AudienciasScreen
-//   lee los datos, guarda la vista y los filtros, y abre una hoja a la vez.
+//   AudienciasScreen comparte carga y hojas entre despacho y Citaciones.
 //   VistaCupos es dueña de sus filtros, su selección y sus hojas.
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStateAU, useEffect: useEffectAU, useMemo: useMemoAU, useRef: useRefAU } = React;
@@ -69,13 +66,6 @@ function useHojaTecladoAU(onCerrar) {
 // con lo último que se leyó y se actualiza por detrás; con la firma, el
 // backend responde «sin cambios» en ~100 bytes.
 var _AU_CLAVE_COPIA = 'cu_audiencias_v1_';
-// Separar las copias al cambiar el alcance de la agenda o el acceso al Excel.
-// Se conserva la clave anterior si sigue vigente el alcance original.
-function hearingCacheKey(session) {
-  const scope = (user) => ['verTodo', 'cupos'].map(key => Number(puede(key, user))).join('');
-  const current = scope(session);
-  return current === scope(session.rol) ? session.rol : session.rol + '_' + current;
-}
 function _auLeerCopia(rol) {
   try { return JSON.parse(localStorage.getItem(_AU_CLAVE_COPIA + rol) || 'null'); } catch (e) { return null; }
 }
@@ -696,12 +686,32 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
 // Una cita de un día ya pasado no dice «Cita confirmada»: dice que ya pasó.
 // Una audiencia pasada no se libera ni se reprograma (2026-11-04): liberar
 // borraba la fecha de citación real de la visita; el servidor también lo rechaza.
-function CitaHoja({ cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
+// Procesos para «Ver proceso» en la cita: una sola descarga cada 5 minutos,
+// no una por cada cita que se abre.
+var _auProcesosCache = null;
+function _auProcesosAsociables() {
+  if (_auProcesosCache && Date.now() - _auProcesosCache.t < 5 * 60 * 1000) return _auProcesosCache.p;
+  const p = listarProcesos({}).catch(e => { _auProcesosCache = null; throw e; });
+  _auProcesosCache = { t: Date.now(), p };
+  return p;
+}
+
+function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
   // Inspección al lugar (2026-12-02): «Decretar» abre la hoja que la programa
   // en el mismo paso (DecretarHoja). `inspeccion` = { programada } | { decretada } | null.
   const [decreto, setDecreto] = useStateAU('');   // '' | 'enviando' | mensaje de error
   const [reprogramando, setReprogramando] = useStateAU(false);
   const c = cita;
+  // La asociación se consulta sin modificar el proceso.
+  const [matches, setMatches] = useStateAU([]);
+  useEffectAU(() => {
+    let active = true;
+    setMatches([]);
+    if (onNavegar && puede('procesosVer', usuario)) _auProcesosAsociables().then(r => {
+      if (active) setMatches(relatedProcesses(c, r.procesos || []));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [c.idCupo, usuario]);
   const dC = parsearFecha(c.fecha), dH = parsearFecha(hoyTxt);
   const pasada = !!(dC && dH && dC < dH);
   async function decretar() {
@@ -734,12 +744,17 @@ function CitaHoja({ cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita
         {c.citado && <span className="au-ficha-cit">Citado: {c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}
       </FichaCasoAU>
       {c.nota && <p className="au-cnota">{c.nota}</p>}
-      {hayDocs && (
+      {(hayDocs || matches.length > 0) && (
         <div className="au-cita-acc" aria-label="Documentos del caso">
           {docs.pqr && typeof abrirPqr === 'function' && <button type="button" className="btn-neutro" onClick={function () { abrirPqr(docs.pqr); }}>PQR</button>}
           {docs.acta && <a className="btn-neutro" href={docs.acta} target="_blank" rel="noopener">Acta</a>}
           {docs.informe && <a className="btn-neutro" href={docs.informe} target="_blank" rel="noopener">Informe</a>}
           {docs.orden && <a className="btn-neutro" href={docs.orden} target="_blank" rel="noopener">Orden</a>}
+          {matches.length === 1 && <button className="btn-neutro" type="button" onClick={() => onNavegar('procesos', matches[0].ID)}>Ver proceso</button>}
+          {matches.length > 1 && <select aria-label="Ver proceso" style={{minHeight:44}} value="" onChange={e => onNavegar('procesos', e.target.value)}>
+            <option value="" disabled>Ver proceso…</option>
+            {matches.map(p => <option key={p.ID} value={p.ID}>{p.CARPETA || p.ID} · {p.RADICADO}</option>)}
+          </select>}
           {!c.sinVisita && <button type="button" className="btn-neutro" onClick={onVerVisita}>Ver visita</button>}
         </div>
       )}
@@ -1210,107 +1225,6 @@ function NovedadesHoja({ mias, esAdmin, usuario, sustanciadores, ocupado, onCerr
 // «Inspector» en la columna (no tienen sustanciador); al tocarlas abren la visita.
 function _auPrimerNombre(n) { return titleCaseNombre(String(n || '').trim().split(/\s+/)[0] || ''); }
 // Los cupos libres (fuente 'libre', Calendario v3) se cuentan aparte.
-function _auCuentaDia(citas) {
-  const i = citas.filter(function (r) { return r.fuente === 'inspeccion'; }).length;
-  const l = citas.filter(function (r) { return r.fuente === 'libre'; }).length;
-  const a = citas.length - i - l;
-  return [a ? a + (a === 1 ? ' audiencia' : ' audiencias') : '',
-    i ? i + (i === 1 ? ' inspección al lugar' : ' inspecciones al lugar') : '',
-    l ? l + (l === 1 ? ' cupo libre' : ' cupos libres') : ''].filter(Boolean).join(' · ');
-}
-const _AU_SVG_PIN = (
-  <svg className="au-pin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
-);
-
-function VistaAgenda({ dias, hoyTxt, filtroSus, sinInspector, buscando, clicableCita, onAbrirCita, decreto }) {
-  if (!dias.length) {
-    // Con búsqueda, la línea de resultado ya dice que no hay nada.
-    return buscando ? null : <p className="au-vacio-hoy">Sin audiencias de hoy en adelante</p>;
-  }
-  const conColumna = !filtroSus;
-  function fila(r, clave, fecha) {
-    // Cupo libre (Calendario v3): el día completo, como en el Excel del despacho.
-    if (r.fuente === 'libre') {
-      return (
-        <div className="au-row au-row-libre" key={clave}>
-          <span className="hora">{horaBonitaAudiencias(r.hora)}
-            {conColumna && <span className="au-sus-corto">{_auPrimerNombre(r.sustanciador)}</span>}</span>
-          <span className="t"><b>Libre</b></span>
-          {conColumna && (
-            <span className="au-sus"><span className="rot">Sustanciador</span><span className="nom">{titleCaseNombre(r.sustanciador)}</span></span>
-          )}
-        </div>
-      );
-    }
-    const esInsp = r.fuente === 'inspeccion';
-    const clicable = r.fuente === 'bloque' ? clicableCita(r.cupo) : !!(r.fila && window.abrirVisitaDetail);
-    const Tag = clicable ? 'button' : 'div';
-    const alClic = !clicable ? undefined : (r.fuente === 'bloque'
-      ? function () { onAbrirCita(r.cupo); }
-      : function () { window.abrirVisitaDetail(r.fila); });
-    const dec = !esInsp && decreto ? decreto(r, fecha) : null;
-    let titulo, sub, colRot, colNom, colCorto, colSin = false;
-    if (esInsp) {
-      titulo = <><b>{_AU_SVG_PIN}Inspección al lugar</b> · {[r.direccion, r.barrio].filter(Boolean).join(' · ')}</>;
-      // El caso como en las citas («Exp. N» o el radicado). Sin la columna, el
-      // inspector va en el renglón gris.
-      sub = <>{_auCaso(r.caso || {})}{[r.nota, conColumna ? '' : _auInsp(r.inspector)]
-        .filter(Boolean).map(function (x) { return ' · ' + x; }).join('')}</>;
-      colRot = 'Inspector'; colNom = titleCaseNombre(r.inspector || ''); colCorto = 'Insp. ' + _auPrimerNombre(r.inspector);
-    } else {
-      titulo = <><b>{r.citado || _auCaso(r.caso)}</b>{r.citado ? <> · {_auCaso(r.caso)}</> : null}</>;
-      sub = [r.direccion, sinInspector ? '' : _auInsp(r.inspector)].filter(Boolean).join(' · ');
-      colRot = 'Sustanciador';
-      colSin = !r.sustanciador;
-      colNom = colSin ? 'Sin asignar' : titleCaseNombre(r.sustanciador);
-      colCorto = colSin ? 'Sin sust.' : _auPrimerNombre(r.sustanciador);
-    }
-    return (
-      <div className={'au-row' + (dec ? ' au-row-dec' : '') + (esInsp ? ' au-row-insp' : '')} key={clave}>
-        <span className="hora">{r.hora ? horaBonitaAudiencias(r.hora) : 'Sin hora'}
-          {conColumna && <span className={'au-sus-corto' + (colSin ? ' sin' : '')}>{colCorto}</span>}</span>
-        <Tag className="t" type={clicable ? 'button' : undefined} onClick={alClic}>
-          {titulo}
-          <small>{sub}</small>
-        </Tag>
-        {/* «Decretar inspección» antes de la columna: así la columna queda en
-            el mismo sitio en todas las filas, tenga o no el botón. */}
-        {dec && <span className="au-dec">{dec}</span>}
-        {conColumna && (
-          <span className={'au-sus' + (colSin ? ' sin' : '')}
-            title={colSin ? 'Cita anotada a mano en la visita: el sustanciador se asigna en el Excel' : undefined}>
-            <span className="rot">{colRot}</span><span className="nom">{colNom}</span>
-          </span>
-        )}
-      </div>
-    );
-  }
-  return (
-    <div>
-      {dias.map(function (g) {
-        return (
-          <div className={'au-grupo' + (g.fecha === hoyTxt ? ' hoy' : '')} key={g.fecha}>
-            <h2>{g.fecha === hoyTxt ? 'Hoy · ' : ''}{_auMayus(_auFechaLarga(g.fecha))}
-              <span className="au-grupo-n"> · {_auCuentaDia(g.citas)}</span></h2>
-            {g.citas.map(function (r, i) { return fila(r, g.fecha + i, g.fecha); })}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// ── Vista Calendario (v3, 2026-11-26, decisiones del usuario; maqueta
-// propuesta-agenda-audiencias-v3.html) ──
-// Reemplaza a la vista «Agenda» (admin y supervisor): la misma forma que la
-// Agenda de visitas, semana arriba y día abajo. La tira dice por día cuántas
-// audiencias hay y cuántos cupos quedan; el día va por hora, con los cupos
-// libres en su sitio (verLibres) como en el Excel del despacho. Al buscar, la
-// pantalla muestra en su lugar la lista de hoy en adelante (VistaAgenda) con el
-// enlace a la Lista para las pasadas.
-// `semana` = { lunes: Date, diaSel: 0–4 } vive en la pantalla: no se pierde al
-// pasar a Cupos o a la Lista y volver.
 const _AU_DIAS_CORTO = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 function _auRangoSemana(dias) {
   const a = dias[0], b = dias[4];
@@ -1318,107 +1232,6 @@ function _auRangoSemana(dias) {
     ? a.getDate() + ' – ' + b.getDate() + ' de ' + _AU_MESES[b.getMonth()]
     : a.getDate() + ' de ' + _AU_MESES[a.getMonth()] + ' – ' + b.getDate() + ' de ' + _AU_MESES[b.getMonth()];
 }
-function VistaCalendario({ filas, cupos, hoyTxt, opts, filtroSus, verLibres, sinInspector, semana, onSemana,
-  clicableCita, onAbrirCita, decreto }) {
-  const lunes = semana.lunes;
-  const dias = [0, 1, 2, 3, 4].map(function (k) {
-    const d = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + k);
-    d.setHours(0, 0, 0, 0);
-    return d;
-  });
-  const fechas = dias.map(formatearFecha);
-  const hoyD = parsearFecha(hoyTxt);
-  // Citas de la semana (mismos filtros que la pantalla) y cupos de cada día.
-  const porFecha = useMemoAU(function () {
-    const m = {};
-    agendaAudienciasDias(filas, cupos, fechas[0], opts).forEach(function (g) { m[g.fecha] = g.citas; });
-    return m;
-  }, [filas, cupos, fechas[0], opts]);
-  const cuposDe = function (f) {
-    return (cupos || []).filter(function (c) {
-      return c.fecha === f && (!filtroSus || normNombreAudiencias(c.sustanciador) === filtroSus);
-    });
-  };
-  const esEsta = lunes.getTime() === lunesInspecciones(_auHoy()).getTime();
-  const mover = function (n) {
-    onSemana({ lunes: new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + n), diaSel: 0 });
-  };
-
-  const k = semana.diaSel;
-  const f = fechas[k];
-  const delDia = cuposDe(f);
-  const yaPaso = hoyD && dias[k] < hoyD;
-  const libres = verLibres && !yaPaso ? delDia.filter(function (c) { return c.estado === 'LIBRE'; }).map(function (c) {
-    return { fuente: 'libre', hora: c.hora, minutos: horaAudienciasMin(c.hora), sustanciador: c.sustanciador, idCupo: c.idCupo };
-  }) : [];
-  // Citas primero dentro de la misma hora; los libres después.
-  const filasDia = (porFecha[f] || []).map(function (r, i) { return { r: r, i: i, l: 0 }; })
-    .concat(libres.map(function (r, i) { return { r: r, i: i, l: 1 }; }))
-    .sort(function (a, b) {
-      const ma = a.r.minutos == null ? 24 * 60 : a.r.minutos, mb = b.r.minutos == null ? 24 * 60 : b.r.minutos;
-      return (ma - mb) || (a.l - b.l) || (a.i - b.i);
-    }).map(function (x) { return x.r; });
-
-  return (
-    <div className="au-cal">
-      <div className="au-cal-cab">
-        <button type="button" className="au-cal-flecha" aria-label="Semana anterior" onClick={function () { mover(-7); }}>
-          <Icon.ChevronLeft size={16} />
-        </button>
-        <b className="au-cal-rango">{_auRangoSemana(dias)}</b>
-        <button type="button" className="au-cal-flecha" aria-label="Semana siguiente" onClick={function () { mover(7); }}>
-          <Icon.ChevronRight size={16} />
-        </button>
-        {!esEsta && (
-          <button type="button" className="au-cal-hoy" onClick={function () { onSemana(_auSemanaInicial()); }}>Esta semana</button>
-        )}
-      </div>
-      <div className="au-cal-tira" role="group" aria-label="Día de la semana">
-        {dias.map(function (d, j) {
-          const fj = fechas[j];
-          const citas = porFecha[fj] || [];
-          const cu = cuposDe(fj);
-          const nLib = cu.filter(function (c) { return c.estado === 'LIBRE'; }).length;
-          const nBloq = cu.filter(function (c) { return c.estado === 'BLOQUEADO'; }).length;
-          const usables = cu.filter(function (c) { return c.estado === 'LIBRE' || c.estado === 'RESERVADO'; });
-          const nRes = usables.filter(function (c) { return c.estado === 'RESERVADO'; }).length;
-          const pasado = hoyD && d < hoyD;
-          const esHoy = fj === hoyTxt;
-          const cuenta = _auCuentaDia(citas);
-          return (
-            <button key={fj} type="button" className={'au-cal-dia' + (pasado ? ' pasado' : '') + (!cu.length && !citas.length ? ' vacio' : '')}
-              aria-pressed={j === k} aria-current={esHoy ? 'date' : undefined}
-              onClick={function () { onSemana({ lunes: lunes, diaSel: j }); }}>
-              <span className="au-cal-d1"><b>{_AU_DIAS_CORTO[d.getDay()]} {d.getDate()}</b>{esHoy && <span className="as-hoy-tag">Hoy</span>}</span>
-              <span className="au-cal-d2">{cuenta || (cu.length ? 'Sin audiencias' : 'Sin cupos de Control Urbano')}</span>
-              {!pasado && cu.length > 0 && (
-                <span className="au-cal-d3">
-                  <span><b>{nLib}</b> {nLib === 1 ? 'libre' : 'libres'}{nBloq ? ' · ' + nBloq + (nBloq === 1 ? ' bloqueado' : ' bloqueados') : ''}</span>
-                  {usables.length > 0 && (
-                    <span className="as-medidor" aria-hidden="true">
-                      {usables.map(function (c, i) { return <i key={i} className={i < nRes ? 'on' : undefined}></i>; })}
-                    </span>
-                  )}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      {filasDia.length ? (
-        <VistaAgenda dias={[{ fecha: f, citas: filasDia }]} hoyTxt={hoyTxt} filtroSus={filtroSus} sinInspector={sinInspector}
-          buscando={false} clicableCita={clicableCita} onAbrirCita={onAbrirCita} decreto={decreto} />
-      ) : (
-        <div className="au-cal-vacio">
-          <b>{_auMayus(_auFechaLarga(f))}</b>
-          <span>{delDia.length ? 'Sin audiencias este día.' : 'Este día no tiene cupos de Control Urbano.'}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-// Semana y día con que abre el Calendario: la de hoy, en hoy (fin de semana:
-// la siguiente, en lunes; lunesInspecciones ya salta).
 function _auSemanaInicial() {
   const l = lunesInspecciones(_auHoy());
   const h = new Date(_auHoy()); h.setHours(0, 0, 0, 0);
@@ -1426,65 +1239,6 @@ function _auSemanaInicial() {
   return { lunes: l, diaSel: k >= 0 && k <= 4 ? k : 0 };
 }
 
-// ── «Hoy ante ti» (v3): la sustanciadora entra a sus audiencias del día con lo
-// que necesita para presidirlas en la misma fila (PQR, acta, informe, orden),
-// sin abrir cita por cita. Sin imprimir (decisión del usuario). ──
-function HoyAnteTi({ filas, cupos, hoyTxt, yo, clicableCita, onAbrirCita, decreto }) {
-  const rows = audienciasDelDia(filas, cupos, hoyTxt, { sustanciador: yo });
-  const proxima = !rows.length
-    ? (agendaAudienciasDias(filas, cupos, hoyTxt, { sustanciador: yo }).find(function (g) { return g.fecha !== hoyTxt; }) || null)
-    : null;
-  const doc = function (href, txt, falta) {
-    if (href) return <a className="au-hoy-doc" href={href} target="_blank" rel="noopener noreferrer" key={txt}>{txt}</a>;
-    return falta ? <span className="au-hoy-doc falta" key={txt}>{falta}</span> : null;
-  };
-  return (
-    <section className="au-hoy" aria-labelledby="au-hoy-t">
-      <div className="au-hoy-cab">
-        <h2 id="au-hoy-t">Hoy ante ti</h2>
-        <span>{rows.length ? _auCuentaDia(rows) + ' · la primera a las ' + horaBonitaAudiencias(rows[0].hora) : _auMayus(_auFechaLarga(hoyTxt))}</span>
-      </div>
-      {!rows.length ? (
-        <p className="au-hoy-nada">
-          Hoy no tienes audiencias.
-          {proxima && proxima.citas[0] ? ' La próxima: ' + _auDiaCorto(proxima.fecha) + ' · ' + horaBonitaAudiencias(proxima.citas[0].hora) + '.' : ''}
-        </p>
-      ) : rows.map(function (r, i) {
-        const cita = r.fuente === 'bloque' ? r.cupo : null;
-        const f = r.fila || (cita ? visitaDeCitaAudiencias(filas, cita) : null);
-        const rad = (f && String(f['RADICADO'] || '').trim()) || (r.caso && r.caso.radicado) || '';
-        const clicable = cita ? clicableCita(cita) : !!(f && window.abrirVisitaDetail);
-        const abrir = cita ? function () { onAbrirCita(cita); } : function () { window.abrirVisitaDetail(f); };
-        const dec = decreto ? decreto(r, hoyTxt) : null;
-        return (
-          <div className="au-hoy-fila" key={i}>
-            <span className="hora">{horaBonitaAudiencias(r.hora)}</span>
-            <button type="button" className="t" onClick={clicable ? abrir : undefined} disabled={!clicable}>
-              <b>{r.citado || _auCaso(r.caso || {})}</b>{r.citado ? <> · {_auCaso(r.caso || {})}</> : null}
-              <small>{[r.direccion, _auInsp(r.inspector)].filter(Boolean).join(' · ')}</small>
-            </button>
-            <span className="au-hoy-docs">
-              {f && linkPdfRadicado(f) && rad
-                ? <button type="button" className="au-hoy-doc" onClick={function () { abrirPqr(rad); }}>PQR</button> : null}
-              {f ? doc(f['LINK_PDF_ACTA'] || f['LINK_XLSX_ACTA'], 'Acta', 'Sin acta') : null}
-              {f ? doc(f['LINK_DOCX_INFORME'], 'Informe', 'Sin informe') : null}
-              {f ? doc(f['LINK_ORDEN_POLICIA'], 'Orden', '') : null}
-            </span>
-            {dec && <span className="au-dec">{dec}</span>}
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
-// ── Vista Cupos (2026-11-03): la lista de la maqueta propuesta-cupos.html ──
-// Dueña de sus filtros, su selección y sus hojas: al salir de la vista todo
-// eso se descarta solo. Las escrituras de un toque pasan por `escribir` de la
-// pantalla (ocupado + aviso de error + recarga); las hojas escriben por su
-// cuenta y al terminar llaman `onCambio` (recargar).
-// En el celular las filas libres no traen «Bloquear»/«Eliminar»: se marcan y
-// se usa la barra de abajo (cada cupo eran tres renglones de botones).
 function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, sustanciadores, ocupado,
   escribir, onCambio, onAbrirCita, onAbrirNovedades, copiadoApartar, onCopiarApartar, onConfirmarApartar }) {
   const [fMes, setFMes] = useStateAU('todos');        // 'todos' | 'YYYY-MM'
@@ -1819,12 +1573,12 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
 // `decreto(c)`: el botón «Decretar inspección» de la fila (o null). Sin
 // `decreto` (inspector) la tabla no lleva esa columna.
 // (2026-11-11) El buscador es de la pantalla (común con la Agenda). La Lista
-// arranca en «De hoy en adelante»; las pasadas van plegadas y, cuando se
+// arranca en «Próximas»; las pasadas van plegadas y, cuando se
 // busca, abiertas (`pasadasAbiertas`). Las inspecciones al lugar de hoy en
 // adelante entran como filas (`c._insp`): abren la visita, sin sustanciador.
 function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando, canManageSlots, clicableCita, onAbrirCita, decreto }) {
   if (!proximas.length && !pasadas.length) {
-    return buscando ? null : <p className="au-vacio-hoy">Sin citaciones</p>;
+    return <p className="au-vacio-hoy">{buscando ? 'Sin coincidencias' : 'Sin citaciones'}</p>;
   }
   const verPasadas = pasadasAbiertas && pasadas.length > 0;
   const nCol = decreto ? 8 : 7;
@@ -1832,25 +1586,9 @@ function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando
   const botonPasadas = !buscando && pasadas.length > 0 && (
     <button type="button" className="au-cl-texto au-ver-pegadas" aria-expanded={pasadasAbiertas ? 'true' : 'false'}
       onClick={onVerPasadas}>
-      {pasadasAbiertas ? 'Ocultar las pasadas' : 'Ver las ' + pasadas.length + ' pasadas'}
+      {pasadasAbiertas ? 'Ocultar las pasadas' : 'Anteriores · ' + pasadas.length}
     </button>
   );
-  const filaInspTabla = function (c) {
-    return (
-      <tr key={c.idCupo} className="clic" onClick={function () { window.abrirVisitaDetail && window.abrirVisitaDetail(c.fila); }}>
-        <td><button type="button" className="au-tabla-abrir"
-          aria-label={'Abrir la inspección al lugar del ' + c.fecha}
-          onClick={function (e) { e.stopPropagation(); window.abrirVisitaDetail && window.abrirVisitaDetail(c.fila); }}>{c.fecha}</button></td>
-        <td>{c.hora ? horaBonitaAudiencias(c.hora) : 'Sin hora'}</td>
-        <td><span className="au-sindoc">—</span></td>
-        <td>{_auCaso(c)}</td>
-        <td><b>{_AU_SVG_PIN}Inspección al lugar</b>{c.nota ? <span className="au-sindoc"> · {c.nota}</span> : null}</td>
-        <td></td>
-        <td>{titleCaseNombre(c.inspector || '')}</td>
-        {decreto && <td></td>}
-      </tr>
-    );
-  };
   return (
     <div>
       <div className="au-tabla">
@@ -1858,33 +1596,22 @@ function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando
           <thead><tr><th>Fecha</th><th>Hora</th><th>Sustanciador</th><th>Exp./Radicado</th>
             <th>Citado</th><th>Documento</th><th>Inspector</th>{decreto && <th>Inspección</th>}</tr></thead>
           <tbody>
-            {proximas.length > 0 && sep('De hoy en adelante', 'sep-prox')}
-            {proximas.map(function (c) { return c._insp ? filaInspTabla(c) : filaTabla(c); })}
-            {verPasadas && sep('Pasadas', 'sep-pas')}
+            {proximas.length > 0 && sep('Próximas', 'sep-prox')}
+            {proximas.map(filaTabla)}
+            {verPasadas && sep('Anteriores', 'sep-pas')}
             {verPasadas && pasadas.map(filaTabla)}
           </tbody>
         </table>
       </div>
       <div className="au-lrows">
-        {proximas.length > 0 && <p className="au-lrows-sep">De hoy en adelante</p>}
-        {proximas.map(function (c) { return c._insp ? filaInspMovil(c) : filaMovil(c); })}
-        {verPasadas && <p className="au-lrows-sep">Pasadas</p>}
+        {proximas.length > 0 && <p className="au-lrows-sep">Próximas</p>}
+        {proximas.map(filaMovil)}
+        {verPasadas && <p className="au-lrows-sep">Anteriores</p>}
         {verPasadas && pasadas.map(filaMovil)}
       </div>
       {botonPasadas}
     </div>
   );
-
-  function filaInspMovil(c) {
-    return (
-      <button type="button" className="au-lrow clic" key={c.idCupo}
-        onClick={function () { window.abrirVisitaDetail && window.abrirVisitaDetail(c.fila); }}>
-        <span className="l1"><span>{c.fecha} · {c.hora ? horaBonitaAudiencias(c.hora) : 'Sin hora'}</span></span>
-        <span className="l2"><b>{_AU_SVG_PIN}Inspección al lugar</b> · {c.direccion}</span>
-        <span className="l3">{_auCaso(c)}{[c.nota, _auInsp(c.inspector)].filter(Boolean).map(function (x) { return ' · ' + x; }).join('')}</span>
-      </button>
-    );
-  }
 
   function filaTabla(c) {
     // Con teclado se abre desde el botón de la fecha (la fila sigue siendo
@@ -1902,7 +1629,7 @@ function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando
         <td>{horaBonitaAudiencias(c.hora)}</td>
         <td>{titleCaseNombre(c.sustanciador)}</td>
         <td>{_auCaso(c)}</td>
-        <td><b>{c.citado}</b></td>
+        <td><b>{c.citado}</b> · {c.statusLabel}</td>
         <td>{c.citado ? _auDocTxt(c) : null}</td>
         <td>{titleCaseNombre(c.reservadoPor || '')}{canManageSlots && c.sinVisita && <span className="au-sindoc"> · sin visita asociada</span>}</td>
         {decreto && <td className="au-dec-td">{decreto(c)}</td>}
@@ -1916,7 +1643,7 @@ function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando
     const Fila = clic ? 'button' : 'div';
     const cuerpo = (<>
       <span className="l1"><span>{c.fecha} · {horaBonitaAudiencias(c.hora)}</span></span>
-      <span className="l2"><b>{c.citado || _auCaso(c)}</b>{c.citado ? <> · {_auDocTxt(c)}</> : null}</span>
+      <span className="l2"><b>{c.citado || _auCaso(c)}</b> · {c.statusLabel}{c.citado ? <> · {_auDocTxt(c)}</> : null}</span>
       <span className="l3">{_auCaso(c)} · {_auSust(c.sustanciador)}{c.reservadoPor ? ' · ' + _auInsp(c.reservadoPor) : ''}
         {canManageSlots && c.sinVisita ? ' · sin visita asociada' : ''}</span>
     </>);
@@ -1938,113 +1665,6 @@ function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando
   }
 }
 
-// ── Citaciones visitas completadas (solo admin): copiar de a una ──
-// (2026-11-05) Cada renglón rotula sus datos (citado, caso, sustanciador):
-// antes decía «sin sustanciador · 20261126691 · Nombre» todo seguido y no se
-// sabía qué era cada cosa. «Copiar» deja la citación marcada como copiada
-// (marca local al instante + marcarPegadasExcel por detrás, hoja
-// EXCEL_PEGADAS): se copia de a una, nunca todas juntas, y la palabra es
-// «copiada» — la app no sabe si ya se pegó. El renglón recién copiado no se
-// mueve ni se atenúa (no saltar bajo el dedo); en la siguiente carga pasa al
-// grupo de abajo, plegado y atenuado.
-// «Caso»: el radicado (o «Orden …») y, con expediente, la etiqueta «Exp. N»
-// al lado — antes el radicado se escondía cuando traía expediente. El
-// «radicado» de una fila sin radicado real es la orden.
-function _auCasoExcel(r) {
-  const rad = String(r.radicado || '').trim();
-  const ord = r.ordenPolicia || (normOrdenAudiencias(rad) ? rad : '');
-  const caso = rad && rad !== ord ? rad : (ord ? 'Orden ' + ord : '');
-  const exp = r.expediente && r.expediente !== 'NUEVO'
-    ? <span className="exp-tag">Exp. {r.expediente}</span> : null;
-  if (exp) return <>{exp} {caso}</>;
-  return caso || '';
-}
-
-// (2026-11-11, maqueta propuesta-audiencias-v2.html) Tope de 3 por copiar y
-// «Ver N más»: la lista no tenía tope y empujaba todo lo demás hacia abajo
-// (por debajo de 1200 px va encima de la Agenda).
-var _AU_COMPLETADAS_TOPE = 3;
-function CompletadasCaja({ lista, pegadas, copiadasLocal, aviso, onCopiar }) {
-  const [verCopiadas, setVerCopiadas] = useStateAU(false);
-  const [verTodas, setVerTodas] = useStateAU(false);
-  const sep = separarPegadasExcel(lista, pegadas);
-  const ocultas = verTodas ? 0 : Math.max(0, sep.pendientes.length - _AU_COMPLETADAS_TOPE);
-  // «N por copiar» descuenta las recién copiadas (marca local): el renglón se
-  // queda en su sitio hasta recargar, pero el conteo dice lo que falta.
-  const porCopiar = sep.pendientes.filter(function (r) { return !copiadasLocal[r.idCupo]; }).length;
-  const fila = function (r) {
-    // La marca del servidor (r.pegada) manda; la local solo pinta el botón y
-    // el renglón mientras no se recarga la pantalla.
-    // Una cambiada después de copiar: la marca local de la copia corregida
-    // manda sobre la del servidor (que guarda la fila vieja).
-    const loc = copiadasLocal[r.idCupo];
-    const cambiada = r.cambio && !(loc && loc.fila === r.filaTSV);
-    const m = cambiada ? null : (loc && r.cambio ? loc : (r.pegada || loc || null));
-    const cit = partirCitadoExcel(r.citado);
-    // v3: tres renglones cortos (antes cinco con rótulos): cuándo + Copiar,
-    // quién, y el caso con su sustanciador.
-    return (
-      <div className={'au-exc2' + (r.pegada ? ' pegada' : '')} key={r.idCupo}
-        title={r.fechaCompletada ? 'Visita completada ' + formatearFecha(r.fechaCompletada) : undefined}>
-        <div className="au-exc2-l1">
-          <b>{_auDiaCorto(r.fecha)}/{String(r.fecha).slice(-4)} · {horaBonitaAudiencias(r.hora)}</b>
-          <button type="button" className={'btn-accion au-exc-btn' + (m ? ' ok' : '')}
-            aria-label={m ? 'Copiar otra vez la citación del ' + r.fecha : 'Copiar fila para el Excel'}
-            title={m ? 'Copiar otra vez la fila para el Excel' : 'Copiar fila para el Excel'}
-            onClick={function () { onCopiar(r); }}>
-            {m ? '✓ Copiada' : <>{_AU_SVG_COPIAR}{cambiada ? 'Copiar corregida' : 'Copiar'}</>}
-          </button>
-        </div>
-        {cambiada && (
-          <p className="au-exc-cambio">Cambió después de copiarla el {r.pegada.en}: {cambiosFilaExcel(r.filaAntes, r.filaTSV).map(function (c) {
-            return c.columna.toLowerCase() + ' (antes «' + (c.antes || 'vacío') + '»)';
-          }).join(', ')}. Corrígela en el Excel.</p>
-        )}
-        <p className="au-exc2-l2">
-          {cit.nombre
-            ? <>{cit.nombre}{cit.documento ? ' · C.C. ' + _auDocPuntos(cit.documento) : ''}</>
-            : <span className="au-sindoc">Sin nombre</span>}
-        </p>
-        <p className="au-exc2-l3">
-          {_auCasoExcel(r)}{' · '}
-          {r.sustanciador ? titleCaseNombre(r.sustanciador) : <span className="au-exc-sin">Sustanciador por asignar en el Excel</span>}
-        </p>
-        {m && <p className="au-exc-marca">Copiada el {m.en}{m.por ? ' · ' + titleCaseNombre(m.por) : ''}</p>}
-      </div>
-    );
-  };
-  return (
-    <section className="au-caja" aria-labelledby="au-t-exc">
-      <h2 id="au-t-exc">Citaciones visitas completadas</h2>
-      <p className="au-exc-ayuda">Cópialas de a una y pégalas en el Excel del despacho.</p>
-      {!sep.pendientes.length
-        ? <p className="au-vacio-hoy">{sep.pegadas.length ? 'Todas están copiadas' : 'Sin citaciones'}</p>
-        : <p className="au-exc-cuenta">{porCopiar} por copiar</p>}
-      <p className="sr-only" role="status" aria-live="polite">{aviso}</p>
-      {(ocultas ? sep.pendientes.slice(0, _AU_COMPLETADAS_TOPE) : sep.pendientes).map(fila)}
-      {(ocultas > 0 || (verTodas && sep.pendientes.length > _AU_COMPLETADAS_TOPE)) && (
-        <button type="button" className="au-cl-texto au-ver-pegadas" aria-expanded={verTodas ? 'true' : 'false'}
-          onClick={function () { setVerTodas(!verTodas); }}>
-          {verTodas ? 'Ver menos' : 'Ver ' + ocultas + ' más'}
-        </button>
-      )}
-      {sep.pegadas.length > 0 && (
-        <button type="button" className="au-cl-texto au-ver-pegadas" aria-expanded={verCopiadas ? 'true' : 'false'}
-          onClick={function () { setVerCopiadas(!verCopiadas); }}>
-          {verCopiadas ? 'Ocultar las ya copiadas' : 'Ver las ' + sep.pegadas.length + ' ya copiadas'}
-        </button>
-      )}
-      {verCopiadas && sep.pegadas.map(fila)}
-    </section>
-  );
-}
-
-// ── Pedidas hoy: lo que reservaron hoy todos los inspectores ──
-// Con las pedidas sin señal que la cola todavía no confirmó (`pendientes`).
-// (2026-11-11, decisión del usuario: arriba, pero chica) Un renglón de una
-// línea por pedida. Admin en escritorio (≥1200): primera caja del riel, encima
-// de las completadas. Resto (inspector, supervisor y admin <1200): un solo
-// renglón plegable bajo el título (PedidasHoyLinea).
 function _auPedidasTodas(cupos, pendientes, hoyTxt) {
   return pendientes.map(function (p) {
     return { c: Object.assign({}, p.cupo, { radicado: p.caso.radicado, ordenPolicia: p.caso.ordenPolicia }),
@@ -2074,28 +1694,17 @@ function AuPedidasRenglones({ items, usuario, yo, clicableCita, onAbrirCita }) {
   });
 }
 
-function PedidasHoyCaja({ cupos, pendientes, hoyTxt, usuario, yo, clicableCita, onAbrirCita }) {
-  const items = _auPedidasTodas(cupos, pendientes, hoyTxt);
-  return (
-    <section className="au-caja au-pedidas" aria-labelledby="au-t-ped">
-      <h2 id="au-t-ped">Pedidas hoy{items.length ? <span className="au-grupo-n"> · {items.length}</span> : null}</h2>
-      {!items.length ? <p className="au-pedidas-nada">Ninguna</p>
-        : <AuPedidasRenglones items={items} usuario={usuario} yo={yo} clicableCita={clicableCita} onAbrirCita={onAbrirCita} />}
-    </section>
-  );
-}
-
 function PedidasHoyLinea({ cupos, pendientes, hoyTxt, usuario, yo, clicableCita, onAbrirCita }) {
   const [abierta, setAbierta] = useStateAU(false);
   const items = _auPedidasTodas(cupos, pendientes, hoyTxt);
-  if (!items.length) return <p className="au-ped-linea vacia">Hoy no se han pedido citas</p>;
+  if (!items.length) return <p className="au-ped-linea vacia">Pedidas hoy · 0</p>;
   const u = items[0].c;
   return (
     <div className="au-ped-wrap">
       <button type="button" className="au-ped-linea" aria-expanded={abierta ? 'true' : 'false'} aria-controls="au-ped-abierta"
         onClick={function () { setAbierta(!abierta); }}>
         <span className="au-est-dot ok" aria-hidden="true"></span>
-        <b>{items.length} {items.length === 1 ? 'pedida hoy' : 'pedidas hoy'}</b>
+        <b>Pedidas hoy · {items.length}</b>
         <span className="ult">· la última: {_auDiaCorto(u.fecha)} · {horaBonitaAudiencias(u.hora)}</span>
         <span className="ver">{abierta ? 'Ocultar' : 'Ver'}</span>
       </button>
@@ -2117,25 +1726,14 @@ var _AU_REFRESCO_MS = 15 * 60 * 1000;
 
 // modo="hoja": la pestaña Programación (programacion.jsx) usa esta pantalla para
 // cargar y escribir, y pinta la hoja en lugar de las vistas de siempre.
-function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
+function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
+  modo = screenAccess(usuario).fullHearings ? 'hoja' : 'lista';
   const [datos, setDatos] = useStateAU(null); // {cupos, novedadesActivas, ultimaFechaConCupo}
   const [novedades, setNovedades] = useStateAU([]);
   const [excel, setExcel] = useStateAU(null); // con permiso de cupos: {lista, pegadas}
   const [cargando, setCargando] = useStateAU(true);
   const [error, setError] = useStateAU('');
   const [sinConexion, setSinConexion] = useStateAU(false);
-  // 'agenda' | 'cupos' | 'lista'. Programación › «Cupos…» deja la marca para abrir en Cupos.
-  const [vista, setVista] = useStateAU(function () {
-    try {
-      const v = sessionStorage.getItem('cu_au_vista_ini');
-      if (v) { sessionStorage.removeItem('cu_au_vista_ini'); if (v === 'cupos' || v === 'lista') return v; }
-    } catch (e) { /* sin sessionStorage: la de siempre */ }
-    return 'agenda';
-  });
-  const [filtroSus, setFiltroSus] = useStateAU(''); // '' = todos; norm(nombre)
-  const [misCitas, setMisCitas] = useStateAU(true); // inspector: «Mis citas» al entrar
-  const [q, setQ] = useStateAU('');                 // búsqueda común de Agenda y Lista
-  const [verPasadas, setVerPasadas] = useStateAU(false); // Lista: las pasadas abiertas
   // «Citaciones visitas completadas»: marcas de copiado optimistas (la del
   // servidor viaja en excel.pegadas) y el aviso para el lector de pantalla.
   const [copiadasLocal, setCopiadasLocal] = useStateAU({});
@@ -2151,10 +1749,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   // La hoja abierta de la pantalla, una a la vez: {t:'pedir'} | {t:'cita', cita}
   // | {t:'novedades'}. Las hojas de la vista Cupos viven en VistaCupos.
   const [hoja, setHoja] = useStateAU(null);
-  // Calendario (v3): semana y día elegidos, y si se ven los cupos libres (el
-  // admin los ve de entrada: arma el día como en el Excel).
-  const [semana, setSemana] = useStateAU(_auSemanaInicial);
-  const [verLibres, setVerLibres] = useStateAU(puede('cupos', usuario));
   // «Copiar lista para el Excel» de los cupos por apartar (Por hacer y Cupos).
   const [copiadoApartar, setCopiadoApartar] = useStateAU(false);
 
@@ -2166,7 +1760,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   const esSup = usuario.rol === 'SUPERVISOR';
   const managesTeamDays = usuario.rol === 'ADMIN';
   const canManageDays = managesTeamDays || esSup;
-  const esInsp = modo !== 'hoja' && !overview && !canManageSlots;
+  const esInsp = !screenAccess(usuario).fullHearings;
   const yo = normNombreAudiencias(usuario.usuario);
 
   function aplicar(r) {
@@ -2190,13 +1784,17 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   // es vieja; antes se veía un instante el estado anterior a lo que se hizo.
   async function cargar(op) {
     const fresca = !!(op && op.fresca);
+    setLoaded(false);
+    citasPendientes().then(items => setPendientes(items.filter(p => normNombreAudiencias(p.owner) === yo))).catch(() => {});
     const copia = _auLeerCopia(hearingCacheKey(usuario));
     if (copia && !fresca) { aplicar(copia); setCargando(false); }
     else if (!datos) setCargando(true);
     if (!navigator.onLine) {
       setSinConexion(true);
-      if (!copia && !datos) setError('Sin conexión y sin datos guardados en este equipo.');
+      if (!copia && !datos && esInsp) aplicar({cupos:[]});
+      else if (!copia && !datos) setError('Sin conexión y sin datos guardados en este equipo.');
       setCargando(false);
+      setLoaded(true);
       return;
     }
     try {
@@ -2211,7 +1809,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
       else setError(e.message || 'No se pudo cargar la agenda de audiencias.');
     }
     setCargando(false);
-    citasPendientes().then(setPendientes).catch(function () {});
+    setLoaded(true);
   }
 
   function precargarCupos() {
@@ -2272,64 +1870,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     return out;
   }, [datos]);
 
-  // El supervisor entra filtrado por su nombre como sustanciador, una sola
-  // vez: antes el efecto corría con cada recarga (sustanciadores se recalcula)
-  // y si había elegido «Todos» lo devolvía a su nombre.
-  const filtroSupAplicado = useRefAU(false);
-  useEffectAU(() => {
-    if (!esSup || filtroSupAplicado.current) return;
-    const mio = sustanciadores.find(function (s) { return s.norm === yo; });
-    if (!mio) return;
-    filtroSupAplicado.current = true;
-    if (!filtroSus) setFiltroSus(mio.norm);
-  }, [sustanciadores]);
-
-  // ── Derivados de vista ──
-  const soloMias = esInsp && misCitas;
-
-  // Chip «Inspecciones al lugar» (2026-11-11): vive en filtroSus como 'INSP'.
-  // Un sustanciador elegido filtra audiencias; las inspecciones siguen
-  // (decisión del usuario: la supervisora entra filtrada y también las ve).
-  const soloInsp = filtroSus === 'INSP';
-  const susFiltro = soloInsp ? '' : filtroSus;
-  const buscando = !!q.trim();
-
-  // Lista: citas del bloque con los mismos filtros de la Agenda (antes los
-  // chips de sustanciador no la filtraban) más las inspecciones de hoy en
-  // adelante, partidas en próximas y pasadas.
-  const lista = useMemoAU(function () {
-    if (!datos) return { proximas: [], pasadas: [] };
-    const citas = soloInsp ? [] : filtrarListaAudiencias(datos.cupos, {
-      q: q, incluirPasadas: true, hoy: hoyTxt, deQuien: soloMias ? yo : '', sustanciador: susFiltro
-    });
-    const p = partirListaAudiencias(citas, hoyTxt);
-    const insp = agendaAudienciasDias(filas, [], hoyTxt,
-      { soloInspecciones: true, q: q, soloDe: soloMias ? usuario.usuario : '' })
-      .reduce(function (a, g) { return a.concat(g.citas); }, [])
-      .map(function (r) {
-        return { _insp: true, idCupo: 'insp-' + (r.fila._idx != null ? r.fila._idx : r.caso.radicado), fecha: r.fechaTxt,
-          hora: r.hora, radicado: r.caso.radicado, ordenPolicia: r.caso.ordenPolicia, expediente: r.caso.expediente,
-          direccion: r.direccion, inspector: r.inspector, nota: r.nota, fila: r.fila };
-      });
-    const proximas = p.proximas.concat(insp).sort(function (a, b) {
-      return (parsearFecha(a.fecha) - parsearFecha(b.fecha)) || (horaAudienciasMin(a.hora) - horaAudienciasMin(b.hora));
-    });
-    return { proximas: proximas, pasadas: p.pasadas };
-  }, [datos, filas, q, hoyTxt, soloMias, yo, susFiltro, soloInsp]);
-
-  // Vista Agenda: filtros vigentes («Mis citas» del inspector, chip de
-  // sustanciador — con sustanciador elegido las citas viejas no salen), la
-  // búsqueda común y las inspecciones al lugar.
-  const optsAgenda = useMemoAU(function () {
-    return { soloDe: soloMias ? usuario.usuario : '', sustanciador: susFiltro, q: q,
-      inspecciones: true, soloInspecciones: soloInsp };
-  }, [soloMias, susFiltro, soloInsp, q]);
-  const agendaDias = useMemoAU(function () {
-    return agendaAudienciasDias(filas, (datos && datos.cupos) || [], hoyTxt, optsAgenda);
-  }, [filas, datos, hoyTxt, optsAgenda]);
-  // El Calendario lee la semana sin búsqueda (al buscar se ve la lista).
-  const optsCalendario = useMemoAU(function () { return Object.assign({}, optsAgenda, { q: '' }); }, [optsAgenda]);
-
   const decretadas = useMemoAU(function () { return inspeccionesDecretadas(filas); }, [filas]);
   const programadas = useMemoAU(function () { return inspeccionesProgramadasCaso(filas); }, [filas]);
 
@@ -2339,12 +1879,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     // esperar la respuesta del servidor.
     return excel ? citacionesCompletadasExcel(excel.lista, filas, hoyTxt, datos && datos.cupos) : [];
   }, [excel, filas, hoyTxt, datos]);
-
-  const quedanCupos = canManageSlots && datos && datos.ultimaFechaConCupo &&
-    (function () {
-      const n = diasHabilesHasta(parsearFecha(datos.ultimaFechaConCupo));
-      return n != null && n < 30;
-    })();
 
   // ── Escrituras ──
   // Todas las de un toque pasan por aquí: una a la vez (ocupado), el error en
@@ -2597,6 +2131,15 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     if (overview || canManageSlots) return true;
     return normNombreAudiencias(c.reservadoPor) === yo;
   }
+  const requested = useRefAU(target);
+  const [loaded, setLoaded] = useStateAU(false);
+  useEffectAU(() => {
+    if (!datos || !requested.current || !loaded || cargando) return;
+    const match = datos.cupos.find(c => c.idCupo === requested.current && c.estado === 'RESERVADO' && clicableCita(c));
+    requested.current = null;
+    if (match) setHoja({ t:'cita', cita:match });
+    else appAlert('La cita ya no está disponible.');
+  }, [datos, cargando, loaded]);
   const abrirCita = function (c) { setHoja({ t: 'cita', cita: c }); };
 
   // Desde los 3 s se dice qué se espera (escalonEspera, utils.js).
@@ -2628,7 +2171,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
   }
   if (!datos) return null;
 
-  if (!datos.cupos.length) {
+  if (!esInsp && !datos.cupos.length) {
     return (
       <div className="au-pantalla">
         <header className="au-cab"><h1>{titulo}</h1></header>
@@ -2652,53 +2195,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     return !esSup || normNombreAudiencias(n.sustanciador) === yo;
   }).sort(function (a, b) { return (parsearFecha(a.desde) || 0) - (parsearFecha(b.desde) || 0); });
 
-  const nPorApartar = datos.cupos.filter(function (c) { return c.estado === 'POR_APARTAR'; }).length;
-  // «Hoy ante ti»: la supervisora que también es sustanciadora. Sus citas de hoy
-  // ya llevan «Decretar» allí; en el Calendario no se repite.
-  const verHoyAnteTi = esSup && !buscando && sustanciadores.some(function (x) { return x.norm === yo; });
-  const decretoCalendario = function (r, fechaTxt) {
-    const sus = r.sustanciador || (r.cupo && r.cupo.sustanciador) || '';
-    if (verHoyAnteTi && fechaTxt === hoyTxt && normNombreAudiencias(sus) === yo) return null;
-    return decretoDe(r, fechaTxt);
-  };
-  const propsPedidas = { cupos: datos.cupos, pendientes: pendientes, hoyTxt: hoyTxt, usuario: usuario, yo: yo,
-    clicableCita: clicableCita, onAbrirCita: abrirCita };
-
-  // Vistas en control segmentado y filtros en chips: antes eran el mismo chip
-  // y en el celular se mezclaban al saltar de renglón.
-  // v3: «Calendario» (semana y día) para admin y supervisor; el inspector
-  // sigue con la lista de sus próximas citas.
-  const vistas = [['agenda', esInsp ? 'Próximas' : 'Calendario']].concat(esInsp ? [] : [['cupos', 'Cupos']]).concat([['lista', 'Lista']]);
-  // «Inspecciones al lugar» no aplica a Cupos: allí no se ofrece.
-  const filtros = esInsp
-    ? [['mias', 'Mis citas', misCitas, function () { setMisCitas(true); }],
-       ['todas', 'Todas', !misCitas, function () { setMisCitas(false); }]]
-    : [['todos', 'Todos', !filtroSus, function () { setFiltroSus(''); }]].concat(sustanciadores.map(function (s) {
-        return [s.norm, titleCaseNombre(s.nombre.split(' ')[0]), filtroSus === s.norm, function () { setFiltroSus(s.norm); }];
-      })).concat(vista === 'cupos' ? [] : [['INSP', 'Inspecciones al lugar', soloInsp, function () { setFiltroSus('INSP'); }]]);
-  function irVista(v) {
-    if (v === 'cupos' && soloInsp) setFiltroSus('');
-    setVista(v);
-  }
-
-  // Línea de resultado de la búsqueda. En la Agenda (de hoy en adelante) dice
-  // cuántas pasadas coinciden y lleva a la Lista, donde salen abiertas.
-  const resultado = buscando && vista !== 'cupos' && (function () {
-    const prox = vista === 'agenda'
-      ? agendaDias.reduce(function (a, g) { return a.concat(g.citas); }, [])
-      : lista.proximas.map(function (c) { return c._insp ? { fuente: 'inspeccion' } : {}; });
-    const nP = lista.pasadas.length;
-    const txt = prox.length ? _auCuentaDia(prox) + ' de hoy en adelante' : 'Nada de hoy en adelante';
-    return (
-      <p className="au-resultado" role="status" aria-live="polite">
-        <span>{txt}{nP ? ' · ' + nP + (vista === 'agenda' ? (nP === 1 ? ' ya pasó' : ' ya pasaron') : (nP === 1 ? ' pasada' : ' pasadas')) : ''}</span>
-        {vista === 'agenda' && nP > 0 && (
-          <button type="button" className="au-cl-texto" onClick={function () { irVista('lista'); }}>Ver en la Lista</button>
-        )}
-      </p>
-    );
-  })();
-
   const hojasModales = (
     <React.Fragment>
       {canManageDays && hoja && hoja.t === 'novedades' && (
@@ -2714,7 +2210,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
       )}
       {hoja && hoja.t === 'cita' && (
-        <CitaHoja cita={hoja.cita} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
+        <CitaHoja usuario={usuario} onNavegar={onNavegar} cita={hoja.cita} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
           fila={visitaDeCitaAudiencias(conExpedienteDelCaso(filas || []), hoja.cita)}
           comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
           onCerrar={function () { setHoja(null); }}
@@ -2764,136 +2260,28 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja }) {
     );
   }
 
-  return (
-    <div className="au-pantalla">
-      <header className="au-cab">
-        <h1>{titulo}</h1>
-        {canBook && !esSup && (
-          <button type="button" className="btn-principal au-btn-pedir" onClick={function () { setHoja({ t: 'pedir' }); }}>
-            Pedir cita
-          </button>
-        )}
-        {esSup && (
-          <button type="button" className="btn-neutro btn-chico au-btn-nov" aria-haspopup="dialog"
-            onClick={function () { setHoja({ t: 'novedades' }); }}>
-            <Icon.Admin size={14} aria-hidden="true" />
-            <span>Días sin audiencias{datos.novedadesActivas ? ' · ' + datos.novedadesActivas : ''}</span>
-          </button>
-        )}
-      </header>
 
-      {sinConexion && <p className="au-aviso-linea">Sin conexión</p>}
+  return <div className="au-pantalla">
+    <header className="au-cab"><h1>Citaciones</h1>
+      {canBook && <button type="button" className="btn-principal" onClick={() => setHoja({t:'pedir'})}>Pedir cita</button>}
+    </header>
+      {sinConexion && <p role="status">Sin conexión · copia del equipo</p>}
+    <CitacionesInspector usuario={usuario} datos={datos} pendientes={pendientes} hoyTxt={hoyTxt} onAbrirCita={abrirCita} />
+    {hojasModales}
+  </div>;
+}
 
-      {/* Pedidas hoy, un renglón plegable. El admin en escritorio (≥1200) la
-          tiene en el riel y este renglón se oculta por CSS. */}
-      <div className={'au-ped-arriba' + (canManageSlots ? ' admin' : '')}><PedidasHoyLinea {...propsPedidas} /></div>
-
-      <div className={canManageSlots ? 'au-grid' + (vista === 'agenda' ? ' v-agenda' : '') : ''}>
-        <div className="au-principal">
-          <div className="au-topbar">
-            <div className="ag-seg au-seg" role="group" aria-label="Vista">
-              {vistas.map(function (v) {
-                return <button type="button" key={v[0]} aria-pressed={vista === v[0] ? 'true' : 'false'}
-                  onClick={function () { irVista(v[0]); }}>{v[1]}</button>;
-              })}
-            </div>
-            <span className="sp"></span>
-            <div className="au-filtro" role="group" aria-label={esInsp ? 'Qué citas' : 'Sustanciador'}>
-              {filtros.map(function (f) {
-                return <React.Fragment key={f[0]}>{f[0] === 'INSP' && <span className="au-chip-sep" aria-hidden="true"></span>}
-                  <ChipAU on={f[2]} onClick={f[3]}>{f[1]}</ChipAU></React.Fragment>;
-              })}
-            </div>
-          </div>
-
-          {/* Un solo buscador para Agenda y Lista (2026-11-11): lo escrito se
-              conserva al cambiar de vista. */}
-          {vista !== 'cupos' && (
-            <div className="au-lis-tools">
-              <input className="au-lis-buscar" type="search" value={q}
-                placeholder="Nombre, documento, radicado, expediente…"
-                title="Busca por citado, documento, radicado, N° de orden, expediente, dirección, sustanciador o inspector"
-                aria-label="Buscar audiencia por citado, documento, radicado, orden, expediente, sustanciador o inspector"
-                onChange={function (e) { setQ(e.target.value); }} />
-              {vista === 'agenda' && !esInsp && !buscando && (
-                <label className="au-ver-libres">
-                  <input type="checkbox" checked={verLibres} onChange={function (e) { setVerLibres(e.target.checked); }} />
-                  Ver cupos libres
-                </label>
-              )}
-            </div>
-          )}
-          {resultado}
-
-          {vista === 'agenda' && verHoyAnteTi && (
-            <HoyAnteTi filas={filas} cupos={datos.cupos} hoyTxt={hoyTxt} yo={yo}
-              clicableCita={clicableCita} onAbrirCita={abrirCita} decreto={decretoDe} />
-          )}
-          {vista === 'agenda' && (esInsp || buscando) && (
-            <VistaAgenda dias={agendaDias} hoyTxt={hoyTxt} filtroSus={susFiltro} sinInspector={soloMias} buscando={buscando}
-              clicableCita={clicableCita} onAbrirCita={abrirCita} decreto={canInspect ? decretoDe : null} />
-          )}
-          {vista === 'agenda' && !esInsp && !buscando && (
-            <VistaCalendario filas={filas} cupos={datos.cupos} hoyTxt={hoyTxt} opts={optsCalendario} filtroSus={susFiltro}
-              verLibres={verLibres && !soloInsp} sinInspector={soloMias} semana={semana} onSemana={setSemana}
-              clicableCita={clicableCita} onAbrirCita={abrirCita} decreto={canInspect ? decretoCalendario : null} />
-          )}
-          {vista === 'cupos' && (
-            <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}
-              filtroSus={susFiltro} sustanciadores={sustanciadores} ocupado={ocupado}
-              escribir={escribir} onCambio={function () { cargar({ fresca: true }); }} onAbrirCita={abrirCita}
-              copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar} onConfirmarApartar={confirmarApartar}
-              onAbrirNovedades={managesTeamDays ? function () { setHoja({ t: 'novedades' }); } : null} />
-          )}
-          {vista === 'lista' && (
-            <VistaLista proximas={lista.proximas} pasadas={lista.pasadas} buscando={buscando}
-              pasadasAbiertas={buscando || verPasadas} onVerPasadas={function () { setVerPasadas(!verPasadas); }}
-              canManageSlots={canManageSlots} clicableCita={clicableCita} onAbrirCita={abrirCita}
-              decreto={canInspect ? function (c) { return decretoDe(c); } : null} />
-          )}
-        </div>
-
-        {/* Escritorio (≥1200): columna lateral fija, con «Pedidas hoy» primero
-            y chica. Más angosto: arriba de la Agenda, solo las completadas (las
-            pedidas van en el renglón plegable) y fuera de Cupos y Lista. */}
-        {canManageSlots && (
-          <aside className="au-riel">
-            <div className="au-riel-pedidas"><PedidasHoyCaja {...propsPedidas} /></div>
-            {/* Por hacer en el Excel (v3): apartar cupos y el aviso de que se
-                acaban, juntos. Antes eran un aviso en Cupos y otro bajo el título. */}
-            {(nPorApartar > 0 || quedanCupos) && (
-              <section className="au-caja au-porhacer" aria-labelledby="au-t-ph">
-                <h2 id="au-t-ph">Por hacer en el Excel</h2>
-                {nPorApartar > 0 && (
-                  <div className="au-ph-item">
-                    <p><b>Apartar {nPorApartar} {_auPluralCupo(nPorApartar)} nuevos</b> Hasta confirmarlos, nadie puede pedirlos.</p>
-                    <span className="au-ph-acc">
-                      <button type="button" className="btn-neutro btn-chico" disabled={ocupado} onClick={copiarApartar}>
-                        {copiadoApartar ? '✓ Copiado' : 'Copiar lista'}
-                      </button>
-                      <button type="button" className="btn-neutro btn-chico" disabled={ocupado} onClick={confirmarApartar}>Ya los aparté</button>
-                    </span>
-                  </div>
-                )}
-                {quedanCupos && (
-                  <div className="au-ph-item aviso">
-                    <p><b>Hay cupos solo hasta el {datos.ultimaFechaConCupo}</b> Hay que apartar más en el Excel.</p>
-                    {vista !== 'cupos' && (
-                      <span className="au-ph-acc">
-                        <button type="button" className="btn-neutro btn-chico" onClick={function () { irVista('cupos'); }}>Ir a Cupos</button>
-                      </span>
-                    )}
-                  </div>
-                )}
-              </section>
-            )}
-            <CompletadasCaja lista={completadas} pegadas={(excel && excel.pegadas) || {}}
-              copiadasLocal={copiadasLocal} aviso={avisoCopia} onCopiar={copiarFilaExcel} />
-          </aside>
-        )}
-      </div>
-
-      {hojasModales}
-    </div>
-  );
+function CitacionesInspector({ usuario, datos, pendientes, hoyTxt, onAbrirCita }) {
+  const [query, setQuery] = useStateAU('');
+  const [past, setPast] = useStateAU(false);
+  const yo = normNombreAudiencias(usuario.usuario);
+  const own = ownHearings(datos.cupos, pendientes, usuario);
+  const list = partirListaAudiencias(filtrarListaAudiencias(own, { q: query, incluirPasadas: true }), hoyTxt);
+  return <>
+    <PedidasHoyLinea cupos={own.filter(c => !c.pending)} pendientes={pendientes.filter(p => normNombreAudiencias(p.owner) === yo && formatearFecha(new Date(p.ts)) === hoyTxt)}
+      hoyTxt={hoyTxt} usuario={usuario} yo={yo} clicableCita={() => true} onAbrirCita={onAbrirCita} />
+    <input type="search" style={{minHeight:44,width:'100%'}} aria-label="Buscar citaciones" placeholder="Radicado, orden o dirección" value={query} onChange={e => setQuery(e.target.value)} />
+    <VistaLista buscando={!!query.trim()} {...list} pasadasAbiertas={past || !!query.trim()} onVerPasadas={() => setPast(!past)}
+      clicableCita={c => !c.pending} onAbrirCita={onAbrirCita} />
+  </>;
 }

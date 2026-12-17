@@ -478,12 +478,12 @@ function AppV6() {
       if (window._cuVisorFotos) return;
       const destino = (e.state && e.state.cuPantalla) || 'home';
       const actual = pilaRef.current[pilaRef.current.length - 1];
-      if (actual === 'nueva-visita' && !saltarGuardRef.current
+      if (['nueva-visita', 'procesos'].includes(actual) && !saltarGuardRef.current
           && typeof window._cuGuardSalir === 'function') {
         const ok = await window._cuGuardSalir();
         if (!ok) {
           // Cancelado: reponer la entrada que el navegador acaba de consumir.
-          history.pushState({ cuPantalla: 'nueva-visita' }, '');
+          history.pushState({ cuPantalla: actual }, '');
           return;
         }
         setContextoNueva(null);
@@ -502,13 +502,16 @@ function AppV6() {
   // Si hay formulario montado, se consulta el mismo guard que popstate:
   // sin esto, el sidebar (desktop) y el atajo ⚙ (móvil) sacaban al inspector
   // del formulario sin la confirmación que sí tiene el botón atrás.
-  async function navegar(destino) {
+  const [target, setTarget] = useStateApp(null);
+  useEffectApp(() => { if (target) setTarget(null); }, [target]);
+  async function navegar(destino, id) {
     if (destino === pilaRef.current[pilaRef.current.length - 1]) return;
-    if (pantallaBase === 'nueva-visita' && typeof window._cuGuardSalir === 'function') {
+    if (['nueva-visita', 'procesos'].includes(pantallaBase) && typeof window._cuGuardSalir === 'function') {
       const ok = await window._cuGuardSalir();
       if (!ok) return;
       setContextoNueva(null);
     }
+    setTarget(typeof id === "string" ? id : null);
     pilaRef.current = pilaRef.current.concat([destino]);
     history.pushState({ cuPantalla: destino }, '');
     setPantalla(destino);
@@ -800,6 +803,11 @@ function AppV6() {
     try {
       const vigente = (typeof obtenerFilaVigente === 'function') ? await obtenerFilaVigente(fila, datos) : datos;
       if (aperturaRef.current !== apertura) return; // la cancelaron
+      const decision = accionVisita(vigente, usuario, [], new Date());
+      if (!['iniciar', 'continuar'].includes(decision.accion)) {
+        window.abrirVisitaDetail(vigente);
+        return;
+      }
       setContextoNueva({ fila, datos: vigente });
       navegar('nueva-visita');
     } finally {
@@ -974,9 +982,9 @@ function AppV6() {
             onContinuar={esRadicador(usuario.rol) ? null : irContinuar} onNuevaVisita={puedeNuevaVisita ? irNuevaVisitaRadicado : null} />}
           {(pantalla === 'agenda' || pantalla === 'programacion') && access.agenda && <HojaVisitas key={permissionKey} usuario={usuario} onNavegar={navegar} />}
           {pantalla === 'audiencias' && access.audiencias && (access.fullHearings
-            ? <AudienciasScreen key={permissionKey} usuario={usuario} modo="hoja" onNavegar={navegar} />
-            : <AudienciasScreen key={permissionKey} usuario={usuario} />)}
-          {pantalla === 'procesos' && access.procesos && <ProcesosScreen usuario={usuario} />}
+            ? <AudienciasScreen target={target} key={permissionKey} usuario={usuario} modo="hoja" onNavegar={navegar} />
+            : <AudienciasScreen target={target} onNavegar={navegar} key={permissionKey} usuario={usuario} />)}
+          {pantalla === 'procesos' && access.procesos && <ProcesosScreen usuario={usuario} target={target} onNavegar={navegar} />}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}
           {pantalla === 'nueva-visita' && <NuevaVisitaScreen
             usuario={usuario}

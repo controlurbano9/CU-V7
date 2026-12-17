@@ -280,11 +280,12 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // Reabrir: solo una completada y solo si el caso no tiene otra visita en
   // curso (dos iniciadas del mismo radicado no se distinguen en las listas).
   // Las filas V2 «COMPLETADA» también entran (estadoBuscarDe las pliega).
-  const puedeReabrir = canComplete && est === 'COMPLETADO' && !abierta;
+  const decision = accionVisita(f, SESSION_V6.leer(), acciones.datos || todas, new Date());
+  const puedeReabrir = decision.accion === 'reabrir';
   // Seguimiento: completada y sin otra visita viva del caso (una PENDIENTE
   // también cuenta: sobre ella va «Asignar»).
   const conNueva = puedeNueva && est === 'COMPLETADO' && !abierta;
-  const avisoAbierta = canComplete && est === 'COMPLETADO' && !!abierta;
+  const avisoAbierta = decision.accion === 'verAbierta';
   const enCurso = puedeNueva && !!abierta && est !== 'COMPLETADO';
   const canSchedule = canAssign && ['PENDIENTE', 'ASIGNADO', 'INICIADO'].includes(est);
   // Sin acciones (p. ej. una cerrada sin visita) no hay barra.
@@ -334,7 +335,10 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
           </button>
         )}
         {avisoAbierta && (
-          <span className="vc-dilig">Este radicado ya tiene una visita abierta. Consulta esa visita antes de reabrir la anterior.</span>
+          <>
+            <span className="vc-dilig">Este radicado ya tiene una visita abierta. Consulta esa visita antes de reabrir la anterior.</span>
+            <button type="button" className="vc-btn" onClick={() => window.abrirVisitaDetail(abierta)}>Ver visita abierta</button>
+          </>
         )}
         {enCurso && (
           // `abierta` es la fila cruda: el número sale de la numeración del caso.

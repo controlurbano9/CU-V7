@@ -267,7 +267,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   }
 
   const linkPqr = linkPdfRadicado(f);
-  const bloques = bloquesFicha(f, usuario && usuario.rol);
+  const bloques = bloquesFicha(f, usuario);
   const predio = _predioFV(f);
 
   // Datos del caso: cada uno solo si tiene algo que decir.
@@ -302,7 +302,8 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   // tenga su «Completar» lleno, que pasa solo con la visita lista para cerrar
   // (auditoría F27, decisión del usuario 2026-12-16: lleno lo que se puede
   // hacer ahora; antes, con la gestión presente, «Continuar» iba siempre en tinte).
-  const puedeAbrir = viva && !!onContinuar && puedeDiligenciar(f);
+  const decision = accionVisita(f, usuario, visitas || [], new Date());
+  const puedeAbrir = viva && !!onContinuar && ['iniciar', 'continuar'].includes(decision.accion);
   const diligenciaOtro = !puedeAbrir && viva && quienes.length > 0 && !esMia;
   const completarLleno = conGestion && puede('completar', usuario) && est === 'INICIADO' && entregablesFaltantes(f).length === 0;
   const principal = puedeAbrir
@@ -315,7 +316,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
     // («Inspector: X», decisión del usuario 2026-12-04; antes «La lleva X»).
     : diligenciaOtro
       ? <span className="fv-lleva">Inspector: <b>{inspectorTxt}</b></span>
-      : null;
+      : decision.motivo ? <span className="fv-lleva">{decision.motivo}</span> : null;
 
   const cierre = est === 'INICIADO' ? _cierreFV(f) : null;
   const docs = empezada ? _documentosFV(f) : [];
@@ -462,7 +463,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
               <h2 className="fv-lat-h">Para cerrar la visita</h2>
               {cierre.listo && (
                 <div className="fv-completo"><EstadoAnillo estado="COMPLETADO" />
-                  {conGestion ? 'Entregables completos' : 'Entregables completos · falta que el administrador la complete'}
+                  Entregables completos
                 </div>
               )}
               <ul className="fv-ents">

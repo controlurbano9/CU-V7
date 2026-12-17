@@ -724,7 +724,8 @@ async function obtenerFilaVigente(fila, respaldo) {
   const buscar = res => {
     const f = res && res.datos.find(x => x._idx === fila);
     // Si alguien borró u ordenó filas en el Sheet, el _idx ya es otra visita.
-    return (f && respaldo && f['RADICADO'] === respaldo['RADICADO']) ? f : respaldo;
+    return (f && respaldo && f['RADICADO'] === respaldo['RADICADO'] &&
+      (!(respaldo.ID_VISITA || f.ID_VISITA) || f.ID_VISITA === respaldo.ID_VISITA)) ? f : respaldo;
   };
   if (!fila) return respaldo;
   if (_visitasDeRed && !_visitasSucias) return buscar(_visitasUltimas);
@@ -1182,7 +1183,7 @@ async function citasPendientes() {
     const it = items.find(function (x) { return x.body && x.body.requestId === p.requestId; });
     // Sin ítem en la cola y sin confirmación: se descarta (se borró a mano).
     if (!it) return null;
-    return Object.assign({}, p, { estado: it.ultimoError ? 'fallo' : 'cola', error: it.ultimoError || '' });
+    return Object.assign({}, p, { owner: it.body.sesionUsuario, estado: it.ultimoError ? 'fallo' : 'cola', error: it.ultimoError || '' });
   }).filter(Boolean);
 }
 if (typeof offlineOnItemSynced === 'function') {

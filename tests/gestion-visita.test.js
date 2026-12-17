@@ -87,7 +87,7 @@ test('la Agenda solo devuelve o cancela inspecciones sin iniciar y nunca las des
 
 test('la gestión explica el bloqueo de reapertura aunque Buscar separe el radicado por espacios', () => {
   const row = { ...visit, 'ESTADO VISITA': 'COMPLETADO' };
-  const other = { ...visit, _idx: 3, RADICADO: '2026 1234567', 'ESTADO VISITA': 'PENDIENTE' };
+  const other = { ...visit, _idx: 3, ID_VISITA: 'V3', RADICADO: '2026 1234567', 'ESTADO VISITA': 'PENDIENTE' };
   assert.equal(ui.findOtherLiveVisit(row, [row, other]), other);
   assert.equal(ui.findOtherLiveVisit(row, [row, { ...other, RADICADO: 'OPERATIVO' }]), null);
   assert.match(source, /findOtherLiveVisit\(f, acciones\.datos \|\| todas\)/);

@@ -224,12 +224,14 @@ test('seccionesFicha — sin visita: «N° orden policía» no falta (todavía n
 
 // ── Inspector vs admin en la sección 3 ─────────────────────────
 
-test('seccionesFicha — la sección 3 es igual para todos los roles (como el modal de hoy)', () => {
-  for (const rol of ['ADMIN', 'SUPERVISOR', 'INSPECTOR']) {
-    const s3 = seccionesFicha(FILA_COMPLETA, rol).find(s => s.n === 3);
-    assert.ok(etiquetas(s3).includes('Identificación'), rol + ' ve Identificación');
-    assert.ok(etiquetas(s3).includes('Dirección notificación'), rol + ' ve Dirección notificación');
-    assert.ok(etiquetas(s3).includes('Teléfono'), rol + ' ve Teléfono');
+test('seccionesFicha oculta contactos y sus vacíos sin participación ni verTodo', () => {
+  for (const permisos of [[], ['verTodo']]) {
+    const person = { usuario:'AJENO', rol:'INSPECTOR', permisos };
+    const section = seccionesFicha(FILA_COMPLETA, person).find(s => s.n === 3);
+    for (const label of ['Identificación','Teléfono','Correo electrónico']) {
+      assert.equal(etiquetas(section).concat(section.sinDato).includes(label), !!permisos.length);
+    }
+    assert.ok(etiquetas(section).includes('Dirección notificación'));
   }
 });
 

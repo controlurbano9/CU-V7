@@ -20,13 +20,15 @@ const opts = { skip: hay ? false : 'apps_script_unificado.js no está en esta co
 function cargar() {
   const src = fs.readFileSync(BACKEND, 'utf8');
   const piezas = [
+    /function parsearFechaVisita\([^)]*\) \{[\s\S]*?\n\}/.exec(src),
+    /function _fechaRadicadoComoDate\([^)]*\) \{[\s\S]*?\n\}/.exec(src),
     /function _normNombre\([^)]*\) \{[\s\S]*?\n\}/.exec(src),
     /function _primerVisitadorBD\([^)]*\) \{[\s\S]*?\n\}/.exec(src),
     /function _mismoVisitadorBD\([^)]*\) \{[\s\S]*?\n\}/.exec(src),
     /function _decisionGuardadoVisita\([^)]*\) \{[\s\S]*?\n\}/.exec(src),
   ];
   piezas.forEach((p, i) => assert.ok(p, 'falta la pieza ' + i + ' en el backend'));
-  const ctx = vm.createContext({});
+  const ctx = vm.createContext({ Utilities: { formatDate: (_, zone) => { assert.equal(zone, 'America/Bogota'); return '17/12/2026'; } } });
   vm.runInContext(piezas.map(p => p[0]).join('\n'), ctx);
   return vm.runInContext('_decisionGuardadoVisita', ctx);
 }
@@ -104,4 +106,13 @@ test('nombres con tildes, espacios o solo el primer nombre (filas viejas)', opts
 
 test('iniciada sin diligenciador en la hoja no se bloquea (como la pantalla)', opts, () => {
   assert.equal(cargar()(con({ visitadoresAnteriores: '', visitadoresNuevos: 'MAURICIO HERRERA', nombre: 'MAURICIO HERRERA' })), null);
+});
+
+test('fecha futura en Bogotá incluso con permiso de editar ajenas', opts, () => {
+  const decide = cargar();
+  for (const puedeEditarAjenas of [true,false]) {
+    const args = {...base, puedeEditarAjenas, estadoAnterior:'ASIGNADO'};
+    assert.equal(decide({...args, assignmentDate:'17/12/2026'}), null);
+    assert.equal(decide({...args, assignmentDate:'18/12/2026'}).futura, true);
+  }
 });

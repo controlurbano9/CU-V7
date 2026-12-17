@@ -326,12 +326,16 @@ function procVista(proceso, actuaciones, personas, hoy, citas) {
     var f = procPd(c.fecha);
     if (!f || !_str(c.idCupo)) return;
     // Ya anotada: una «Audiencia» ese día a la misma hora (o sin hora anotada en alguna de las dos).
-    var ya = rec.some(function (r) {
+    var ya = rec.find(function (r) {
       var fr = procPd(r.fecha);
       return r.tipo === 'Audiencia' && !r.deAgenda && fr && _dia(fr) === _dia(f) && (!_str(r.hora) || !_str(c.hora) || _str(r.hora) === _str(c.hora));
     });
-    if (ya) return;
+    if (ya) {
+      ya.idCupo = _str(c.idCupo);
+      return;
+    }
     rec.push({
+      idCupo: _str(c.idCupo),
       id: 'cupo:' + _str(c.idCupo), fecha: procDmy(f), hora: _str(c.hora), tipo: 'Audiencia',
       numero: '', numeroEn: '', detalle: ['Ante ' + _str(c.sustanciador), _str(c.citado) ? 'citado ' + _str(c.citado) : ''].filter(function (x) { return x && x !== 'Ante '; }).join(' · '),
       resultado: '', valor: '', preside: '', sustancio: _str(c.sustanciador), por: '', enlace: '', deAgenda: true,

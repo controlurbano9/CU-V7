@@ -52,14 +52,17 @@ function _prcProp(s) { return typeof nombrePropio === 'function' ? nombrePropio(
 // ─────────────────────────────────────────────────────────────
 // Pantalla
 // ─────────────────────────────────────────────────────────────
-function ProcesosScreen({ usuario }) {
+function ProcesosScreen({ usuario, target, onNavegar }) {
+  const manage = puede('procesosGestionar', usuario);
+  const openSlot = screenAccess(usuario).audiencias && onNavegar
+    ? id => onNavegar('audiencias', id) : null;
   const [datos, setDatos] = useStatePRC(null);
   const [error, setError] = useStatePRC('');
   const [cargando, setCargando] = useStatePRC(false);
-  const [sel, setSel] = useStatePRC(null);
+  const [sel, setSel] = useStatePRC(target || null);
   const [q, setQ] = useStatePRC('');
   const [filtro, setFiltro] = useStatePRC({ tipo: '', estado: '', aviso: false, sus: '', carpeta: '' });
-  const [listaOculta, setListaOculta] = useStatePRC(false);
+  const [listaOculta, setListaOculta] = useStatePRC(!!target);
   const [borr, setBorr] = useStatePRC({});
   const [tocados, setTocados] = useStatePRC({});
   const [hoja, setHoja] = useStatePRC(null);       // { tipo: 'abrir'|'suelto'|'mover'|'dado', ... }
@@ -104,6 +107,12 @@ function ProcesosScreen({ usuario }) {
     if (!visibles.length) return;
     if (!sel || !visibles.some(x => x.id === sel)) setSel(visibles[0].id);
   }, [visibles, sel]);
+
+  useEffectPRC(() => {
+    window._cuGuardSalir = async () => !guardando && (!Object.keys(borr).length ||
+      await appConfirm('Hay cambios sin guardar. ¿Salir de Procesos y descartarlos?'));
+    return () => { delete window._cuGuardSalir; };
+  }, [borr, guardando]);
 
   const b = (actual && borr[actual.id]) || { otros: [] };
   function cambiarB(f) {
@@ -163,9 +172,9 @@ function ProcesosScreen({ usuario }) {
         <input className="prc-buscar" value={q} onChange={e => { setQ(e.target.value); setListaOculta(false); }}
           placeholder="Buscar expediente, radicado, nombre, dirección o número de acto" aria-label="Buscar en procesos" />
         <div className="prc-der">
-          <button type="button" className="prc-btn tinte" onClick={() => setHoja({ tipo: 'suelto' })}>Orden de suspensión</button>
+          {manage && <><button type="button" className="prc-btn tinte" onClick={() => setHoja({ tipo: 'suelto' })}>Orden de suspensión</button>
           <button type="button" className={'prc-btn ' + (hoja || (actual && actual.tipo === 'Proceso') ? 'tinte' : 'lleno')} onClick={() => setHoja({ tipo: 'abrir' })}>
-            <Icon.Plus size={18} aria-hidden="true" />Nuevo expediente</button>
+            <Icon.Plus size={18} aria-hidden="true" />Nuevo expediente</button></>}
           <button type="button" className="prc-btn-ico" onClick={() => cargar(true)} aria-label="Volver a cargar" title="Volver a cargar">
             <span className={cargando ? 'icono-girando' : ''}><Icon.Refresh size={18} /></span></button>
         </div>
@@ -203,11 +212,11 @@ function ProcesosScreen({ usuario }) {
         </div>
         <div className="prc-ficha">
           {actual
-            ? (actual.tipo === 'Proceso'
-              ? <FormularioPRC key={actual.id} v={actual} b={b} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
+            ? (manage && actual.tipo === 'Proceso'
+              ? <FormularioPRC openSlot={openSlot} key={actual.id} v={actual} b={b} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
                   cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando}
                   sustanciadores={sustanciadores} citasError={!!(datos && datos.citasError)} onMover={() => setHoja({ tipo: 'mover', v: actual })} />
-              : <FichaSimplePRC v={actual} hoy={hoy} />)
+              : <FichaSimplePRC openSlot={openSlot} v={actual} hoy={hoy} />)
             : <p className="prc-vacia" style={{ padding: 28 }}>{vistas.length
               ? (visibles.length ? 'Elige un caso de la lista.' : 'Ajusta la búsqueda o los filtros para ver casos.')
               : <>Para registrar el primer caso, selecciona <strong>Nuevo expediente</strong> junto al buscador.</>}</p>}
@@ -262,7 +271,7 @@ function CabeceraPRC({ v }) {
 }
 
 // Sin infracción y remitidos: solo lectura.
-function FichaSimplePRC({ v, hoy }) {
+function FichaSimplePRC({ openSlot, v, hoy }) {
   return (
     <div className="prc-in">
       <CabeceraPRC v={v} />
@@ -274,15 +283,16 @@ function FichaSimplePRC({ v, hoy }) {
       </dl>
       {v.hechos && <section className="prc-bloque-t"><h2>Hechos</h2><div className="prc-texto">{v.hechos}</div></section>}
       <section className="prc-bloque-t"><h2>Recorrido <span>{v.rec.length} actuaciones</span></h2>
-        <ListaRecPRC rs={v.rec} /></section>
+        <ListaRecPRC openSlot={openSlot} rs={v.rec} /></section>
     </div>
   );
 }
 
-function ListaRecPRC({ rs, sinNombre }) {
+function ListaRecPRC({ openSlot, rs, sinNombre }) {
   if (!rs.length) return null;
   return <ul className="prc-fl">{rs.map(r => (
     <li key={r.id || (r.fecha + r.tipo)}>
+          {openSlot && r.idCupo && <button type="button" className="prc-btn" style={{minHeight:44}} onClick={() => openSlot(r.idCupo)}>Ver cita</button>}
       <span className="r-f">{r.fecha}</span>
       <span className="r-c">{!sinNombre && <b>{r.tipo}</b>}{r.prox && <> <span className="prc-tag">Programada</span></>}
         {r.numero && <span className="r-n">N° {r.numero}</span>}
@@ -428,7 +438,7 @@ function ResultadoAudPRC({ c, r }) {
   </>;
 }
 
-function FormularioPRC({ v, b, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, sustanciadores, citasError, onMover }) {
+function FormularioPRC({ openSlot, v, b, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, sustanciadores, citasError, onMover }) {
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const [refVisible, setRefVisible] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
@@ -560,7 +570,8 @@ function FormularioPRC({ v, b, hoy, sheetOpen, tocados, cambiarB, tocar, descart
             ? <ol className="prc-agenda">{agendaRecs.map(r => (
               <li key={r.id} className={r.pend ? 'pend-a' : ''}>
                 <span className="ag-f">{r.fecha}{r.hora ? <small> · {r.hora}</small> : null}</span>
-                <div className="ag-c"><b>{r.tipo}</b>{r.prox && <span className="prc-tag">Programada</span>}
+                <div className="ag-c"><b>{r.tipo}</b>
+          {openSlot && r.idCupo && <button type="button" className="prc-btn" style={{minHeight:44}} onClick={() => openSlot(r.idCupo)}>Ver cita</button>}{r.prox && <span className="prc-tag">Programada</span>}
                   {(r.resultado || r.detalle) && <span className="r-d">{_prcDetalleRec(r)}</span>}
                   {r.por && <span className="r-q">Registró {_prcPor(r.por)}</span>}
                   {r.pend && <div className="prc-pend-box"><ResultadoAudPRC c={c} r={r} /></div>}</div></li>))}</ol>

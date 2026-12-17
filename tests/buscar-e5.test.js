@@ -175,7 +175,7 @@ test('seccionesFicha: «Persona que atiende» sin atención va en una sola líne
   assert.deepEqual(s3.sinDato, []);
   // Con un dato real, se muestran todos tal cual.
   const s3b = U.seccionesFicha({ 'ESTADO VISITA': 'INICIADO', 'FECHA DE VISITA': '05/03/2026',
-    'NOMBRE PERSONA ATIENDE': 'Ana Pérez', 'ID PERSONA ATIENDE': t }).find(s => s.clave === 'persona');
+    'NOMBRE PERSONA ATIENDE': 'Ana Pérez', 'ID PERSONA ATIENDE': t }, 'ADMIN').find(s => s.clave === 'persona');
   assert.equal(s3b.campos.length, 2);
 });
 

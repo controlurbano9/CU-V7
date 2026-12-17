@@ -438,7 +438,7 @@ function renderTodo() {
   renderBar();
   if (!_qaRoot) _qaRoot = ReactDOM.createRoot(document.getElementById('root'));
   _qaRoot.render(
-    React.createElement(AudienciasScreen, { usuario: ROLES[ROL_QA], key: ROL_QA + '|' + window._AU_HOY + '|' + AVISO_QA + '|' + CASO }));
+    React.createElement(AudienciasScreen, { modo: screenAccess(ROLES[ROL_QA]).fullHearings ? 'hoja' : 'lista', usuario: ROLES[ROL_QA], key: ROL_QA + '|' + window._AU_HOY + '|' + AVISO_QA + '|' + CASO }));
 }
 renderTodo();
 </script>

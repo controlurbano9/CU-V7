@@ -284,7 +284,7 @@ function primerVisitador(visitadores) {
 // Sin esto, abrir una visita asignada a otro y guardarla la dejaba a nombre
 // del asignado, que nunca la empezó. Formato de salida: "A / B" (col R).
 function ponerDiligenciadorPrimero(visitadores, nombre) {
-  var partes = String(visitadores || '').split(/\s*\/\s*/)
+  var partes = String(visitadores || '').split(/\s*[\/,]\s*/)
     .map(function(s) { return s.trim(); }).filter(Boolean);
   var n = String(nombre || '').trim();
   if (!n) return partes.join(' / ');
@@ -652,26 +652,48 @@ function borradorEsDeLaFila(borrador, radicadoFila) {
   return suyo === actual;
 }
 
-// Regla del diligenciador aplicada a la escritura: solo el primer nombre de
-// VISITADOR(ES) puede diligenciar la visita, porque al pasar a INICIADO solo él
-// la sigue viendo. Un co-asignado que la iniciara la perdería de su lista y la
-// dejaría a nombre de quien nunca la empezó.
-//   - En las ajenas se comprueba el permiso correspondiente a su estado.
-//   - Sin diligenciador asignado: cualquiera puede tomarla.
-//   - Sin sesión legible: no bloqueamos; la pantalla ya filtró qué mostrar.
-function puedeDiligenciar(fila) {
-  var s = null;
-  try { s = (typeof SESSION_V6 !== 'undefined') ? SESSION_V6.leer() : null; } catch (e) { s = null; }
-  // El supervisor no diligencia visitas (auditoría F05, decisión del usuario
-  // 2026-12-16): sin formulario, Inicio, Buscar y la ficha le abren «Ver datos».
-  if (s && (s.rol === 'SUPERVISOR' || esRadicador(s.rol))) return false;
-  var dilig = primerVisitador(visitadoresBD(fila)).toUpperCase();
-  if (!dilig) return true;
-  if (!s) return true;
-  if (String(s.usuario || '').toUpperCase() === dilig) return true;
-  // Iniciar una ajena y continuar una ya iniciada son permisos independientes.
-  var state = fila && (fila['ESTADO VISITA'] || fila[13]);
-  return puede(visitaSinIniciar(state) ? 'asignar' : 'editarAjenas', s);
+// La asignación se puede tomar. Una vez iniciada manda el primer visitador.
+function accionVisita(row, user, rows, today) {
+  const view = motivo => ({ accion: 'ver', motivo: motivo || '' });
+  const action = accion => ({ accion, motivo: '' });
+  if (!row || !user || !screenAccess(user)['nueva-visita']) return view();
+  const state = estadoBuscarDe(row);
+  if (state === 'COMPLETADO') {
+    if (findOtherLiveVisit(row, rows)) return action('verAbierta');
+    return puede('completar', user) ? action('reabrir') : view();
+  }
+  if (state === 'ASIGNADO' || state === 'PENDIENTE') {
+    const date = state === 'ASIGNADO' && asignacionFutura(row, today);
+    if (date) return view('Asignada para el ' + fechaCortaDia(date, today) + ': para adelantarla cambia la fecha en la Agenda.');
+    return action('iniciar');
+  }
+  if (state !== 'INICIADO') return view();
+  const owner = primerVisitador(visitadoresBD(row));
+  return (owner && _normBuscar(owner) === _normBuscar(user.usuario)) || puede('editarAjenas', user)
+    ? action('continuar') : view(owner ? 'La diligencia ' + owner + '.' : 'Sin diligenciador asignado.');
+}
+
+function textoAccionFormulario(decision) {
+  return decision.accion === 'iniciar' ? 'Iniciar' : decision.accion === 'continuar' ? 'Continuar' : '';
+}
+
+function puedeDiligenciar(row, user, today) {
+  if (arguments.length < 2 && typeof SESSION_V6 !== 'undefined') {
+    try { user = SESSION_V6.leer(); } catch (e) { return false; }
+  }
+  return !!textoAccionFormulario(accionVisita(row, user, [], today || new Date()));
+}
+
+function canViewContact(row, user) {
+  const name = _normBuscar(user && user.usuario);
+  return puede('verTodo', user) || (!!name && visitadoresBD(row).split(/[\/,]/).some(n => _normBuscar(n) === name));
+}
+
+// DENUNCIANTE/REMITENTE es texto libre. Si trae números o un correo junto
+// al nombre, se reserva la celda entera en vez de intentar separar sus datos.
+function denuncianteFicha(row, user) {
+  const value = String(row['DENUNCIANTE/REMITENTE'] || row.DENUNCIANTE || '').trim();
+  return /[\d@]/.test(value) && !canViewContact(row, user) ? '' : value;
 }
 
 // ── Primer guardado manual ────────────────────────────────────
@@ -684,7 +706,7 @@ function puedeDiligenciar(fila) {
 // seguir ASIGNADA (reportado el 2026-10-05 con el radicado 2026-015246).
 function visitaSinIniciar(estado) {
   var e = _normEstadoVisitaBD(estado);
-  return e === 'PENDIENTE' || e === 'ASIGNADO';
+  return !!_PENDIENTE_BUSCAR[e] || e === 'ASIGNADO' || e === 'ASIGNADA';
 }
 
 // Una visita nueva aún no tiene fila. Sus reintentos comparten clientId.
@@ -2640,8 +2662,10 @@ function pendienteAsignada(f) {
 function findOtherLiveVisit(row, rows) {
   if (!esRadicadoDeCaso(row.RADICADO)) return null;
   var key = claveRadicado(row.RADICADO);
-  return rows.find(function (other) {
-    if (other._idx === row._idx || claveRadicado(other.RADICADO) !== key) return false;
+  return (rows || []).find(function (other) {
+    if (other === row || claveRadicado(other.RADICADO) !== key) return false;
+    if (row.ID_VISITA && other.ID_VISITA ? other.ID_VISITA === row.ID_VISITA
+      : row._idx != null && other._idx === row._idx) return false;
     var status = String(other['ESTADO VISITA'] || other[13] || '').trim().toUpperCase();
     return _PENDIENTE_BUSCAR[status] || _visitaEnCursoFila(other);
   }) || null;
@@ -3924,7 +3948,7 @@ function _siNoFicha(v) {
   return String(v);
 }
 
-function seccionesFicha(f, rol) {
+function seccionesFicha(f, usuario) {
   if (!f) return [];
 
   // Separar actuación y conclusiones (van juntas en BD col AU, con el
@@ -3957,7 +3981,8 @@ function seccionesFicha(f, rol) {
   // van en la cabecera fija; no se repiten.
   var s1 = seccion(1, 'identificacion', 'Identificación del caso');
   campo(s1, 'Fecha radicado', formatearFecha(_gFicha(f, 'FECHA RADICADO', 2)));
-  campo(s1, 'Denunciante', _gFicha(f, 'DENUNCIANTE/REMITENTE', 'DENUNCIANTE', 6));
+  const complainant = denuncianteFicha(f, usuario);
+  if (complainant) campo(s1, 'Denunciante', complainant);
   campo(s1, 'N° visita', _gFicha(f, 'N° VISITA', 'N VISITA', 16));
   // ordenPoliciaDe descarta el «N/A» de las filas migradas de V2: sin orden real, va a «Sin dato».
   campo(s1, 'N° orden policía', ordenPoliciaDe(f));
@@ -3971,16 +3996,14 @@ function seccionesFicha(f, rol) {
   campo(s2, 'Código catastral', _gFicha(f, 'CODIGO CATASTRAL', 'CATASTRAL', 32));
   campo(s2, 'N° ficha predial', _gFicha(f, 'N° FICHA PREDIAL', 'N FICHA PREDIAL', 33));
 
-  // 3. Persona que atiende — igual para todos los roles, como el modal de
-  // hoy. Ocultarle datos del tercero al inspector sería un cambio de
-  // comportamiento que nadie decidió; `rol` queda en la firma por si se decide.
+  const showContact = canViewContact(f, usuario);
   var s3 = seccion(3, 'persona', 'Persona que atiende');
   campo(s3, 'Nombre', _gFicha(f, 'NOMBRE PERSONA ATIENDE', 7));
-  campo(s3, 'Identificación', _gFicha(f, 'ID PERSONA ATIENDE', 8));
-  campo(s3, 'Teléfono', _gFicha(f, 'TELEFONO PERSONA ATIENDE', 9));
+  if (showContact) campo(s3, 'Identificación', f['ID PERSONA ATIENDE']);
+  if (showContact) campo(s3, 'Teléfono', f['TELEFONO PERSONA ATIENDE']);
   campo(s3, 'Relación con el evento', _gFicha(f, 'RELACION CON EL EVENTO', 10));
   campo(s3, 'Dirección notificación', _gFicha(f, 'DIR NOTIFICACION', 11));
-  campo(s3, 'Correo electrónico', _gFicha(f, 'CORREO ELECTRONICO', 12));
+  if (showContact) campo(s3, 'Correo electrónico', f['CORREO ELECTRONICO']);
   // «No se atiende / No suministra datos» copiado en cada casilla: una sola
   // línea en vez de seis repeticiones. Solo pantalla; la BD queda igual.
   var _sinAtencion = /^\s*no\s+se\s+atiende|no\s+suministr/i;
@@ -4084,7 +4107,7 @@ function seccionesFicha(f, rol) {
 // Agrupa las secciones de seccionesFicha en los tres bloques de la maqueta
 // propuesta-ficha.html. Fuera: identificación (1) y funcionarios (8), que ya
 // están en la cabecera; ubicación (2) va a la columna del lugar.
-//   bloquesFicha(f, rol) → [{ clave, titulo, campos, sinDato }]
+//   bloquesFicha(f, usuario) → [{ clave, titulo, campos, sinDato }]
 // «Sin dato» solo en la iniciada: la completada (y la cerrada sin visita)
 // muestra únicamente lo que existe, y un bloque sin nada no se menciona.
 var _GRUPOS_FICHA = [
@@ -4092,8 +4115,8 @@ var _GRUPOS_FICHA = [
   { clave: 'licencia',   titulo: 'Licencia y norma', ns: [5, 9] },
   { clave: 'decision',   titulo: 'Decisión',         ns: [7, 10] },
 ];
-function bloquesFicha(f, rol) {
-  var secciones = seccionesFicha(f, rol);
+function bloquesFicha(f, usuario) {
+  var secciones = seccionesFicha(f, usuario);
   if (!secciones.length) return [];
   // Asignada sin visita: el cuerpo es solo el predio y el mapa.
   if (secciones.some(function(s) { return s.resumen; })) return [];
@@ -6000,6 +6023,29 @@ function coincideRenglonAudiencias(r, q) {
 // Lista: lo de hoy en adelante (más próximo primero) y lo pasado (más reciente
 // primero, plegado en la pantalla salvo cuando se busca). Antes la Lista
 // arrancaba por la cita más vieja del año.
+function relatedProcesses(c, processes) {
+  const id = c.idVisita || c.ID_VISITA;
+  const byId = id && processes.filter(p => p.ID && p.ID_VISITA === id);
+  if (byId && byId.length) return byId;
+  return esRadicadoDeCaso(c.radicado) ? processes.filter(p => p.ID && claveRadicado(p.RADICADO) === claveRadicado(c.radicado)) : [];
+}
+
+function hearingCacheKey(user) {
+  return encodeURIComponent(user.usuario) + '_' + user.rol + '_' + ['verTodo','cupos','observaciones','inspecciones'].map(k => Number(puede(k,user))).join('');
+}
+
+function ownHearings(slots, queue, user) {
+  const name = normNombreAudiencias(user.usuario);
+  if (!name) return [];
+  const confirmed = slots.filter(c => c.estado === 'RESERVADO' && normNombreAudiencias(c.reservadoPor) === name)
+    .map(c => ({...c, statusLabel:'Confirmada'}));
+  return confirmed.concat(queue.filter(p => normNombreAudiencias(p.owner) === name &&
+    !confirmed.some(c => c.idCupo === p.cupo.idCupo)).map(p => ({
+      ...p.caso, ...p.cupo, reservadoPor:user.usuario, estado:'RESERVADO', pending:true,
+      statusLabel:p.estado === 'fallo' ? 'No se pudo' : 'En cola'
+    })));
+}
+
 function partirListaAudiencias(rows, hoyTxt) {
   var h = parsearFecha(hoyTxt);
   var proximas = [], pasadas = [];
@@ -9637,6 +9683,8 @@ var _cuUtilsExports = {
   puede: puede,
   screenAccess: screenAccess,
   radicadoDisponible: radicadoDisponible,
+  ownHearings, hearingCacheKey, relatedProcesses,
+  accionVisita, visitAction: accionVisita, textoAccionFormulario, canViewContact, denuncianteFicha,
   puedeDiligenciar: puedeDiligenciar,
   visitaSinIniciar: visitaSinIniciar,
   colaGuardadoVisita: colaGuardadoVisita,

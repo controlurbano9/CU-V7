@@ -3000,6 +3000,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
             {/* Radicado encontrado */}
             {resultado.encontrado && (() => {
               const u = resultado.ultimaVisita;
+              const decision = accionVisita(u, SESSION_V6.leer(), [], new Date());
               const est = normalizarEstado(u['ESTADO VISITA']);
               const nVis = parseInt(u['N° VISITA'] || u['N VISITA'] || 1);
               const fecha = u['FECHA DE VISITA'] || u['FECHA RADICADO'] || '';
@@ -3064,14 +3065,8 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                         dejaba iniciar y guardar sobre la fila de otro inspector. Crear una
                         visita NUEVA del mismo radicado sí es legítimo (visita de seguimiento),
                         y nace a nombre de quien la crea. */}
-                    {!puedeDiligenciar(u) ? (
-                      <>
-                        <div style={{ fontSize: 13, color: 'var(--texto-suave)' }}>
-                          La diligencia {primerVisitador(visitadoresBD(u))}. No puedes continuar
-                          una visita de otro inspector.
-                          {!esCompletada && ' Para hacer una visita de seguimiento, esa debe completarse primero.'}
-                        </div>
-                      </>
+                    {!esCompletada && decision.accion === 'ver' ? (
+                      <div>{decision.motivo || 'Solo puedes consultar esta visita.'}</div>
                     ) : (
                       <>
                         {esIniciada && (
@@ -5753,7 +5748,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       }
     } catch (e) {
       setErrorGuardar(e && e.message ? e.message : 'error desconocido');
-      await appAlert('Error: ' + e.message, { tono: 'error', titulo: 'Error al guardar' });
+      await appAlert(e.message, { tono: 'error', titulo: 'Error al guardar' });
     }
     setGuard(false);
   }

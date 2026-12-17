@@ -207,14 +207,14 @@ function _nGruposBQ(universo, pred) {
 // arquitectura 2026-10-27, punto 4): «Todos los casos» es no marcar chips
 // (o «Limpiar todo»), «Lo vivo» y «Por asignar» son chips de estado y «Mías en
 // curso» es Mis visitas. Quedan las dos que cruzan estado con otra condición.
-function _vistasBaseBQ(veTodo, hoy) {
+function _vistasBaseBQ(usuario, hoy) {
   const pm = _iniMesBQ(hoy.getFullYear(), hoy.getMonth() - 1);
   return [
     // Ocupa el lugar de «Completadas sin informe» (2026-10-13): el informe ya
     // no es un faltante. Iniciadas con acta, registro y orden escaneada.
     { id: 'cerrar', n: 'Listas para cerrar', s: { estados: ['INICIADO'], listas: true } },
     { id: 'mes', n: 'Completadas en ' + _MESES_ES[pm.getMonth()], s: { estados: ['COMPLETADO'], campo: 'cierre', desde: _isoBQ(pm), hasta: _isoBQ(_finMesBQ(pm.getFullYear(), pm.getMonth())) } },
-  ];
+  ].filter(v => v.id !== 'cerrar' || puede('completar', usuario));
 }
 function _leerVistasPropiasBQ() {
   try { return JSON.parse(localStorage.getItem(BQ_VISTAS_KEY)) || []; } catch (e) { return []; }
@@ -690,7 +690,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   // ── Vistas ──
   const firmaVista = v => { const n = Object.assign(filtrosBuscarVacios(), v.s); n.estados = normEstadosBuscar(n.estados); return JSON.stringify(_diffBQ(n)); };
   const firmaActual = JSON.stringify(_diffBQ(S));
-  const vistasTodas = _vistasBaseBQ(veTodo, hoy).concat(vistasPropias.map(v => Object.assign({ propia: true }, v)));
+  const vistasTodas = _vistasBaseBQ(usuario, hoy).concat(vistasPropias.map(v => Object.assign({ propia: true }, v)));
   const contarVista = (v) => _nGruposBQ(universo, c => pasaBuscar(c, Object.assign(filtrosBuscarVacios(), v.s)));
   function aplicarVista(v) {
     setQInput(v.s.q || '');
@@ -1299,7 +1299,7 @@ function FilaBQ({ c, q, exacta, porVisitador, sel, conPanel, canAssign, yo, veTo
 
   let accion;   // undefined = la de la tarjeta (Iniciar/Continuar si puede)
   if (c.estado === 'PENDIENTE') {
-    accion = canAssign ? { texto: 'Asignar', fn: () => onAsignarFila(c) } : { texto: 'Iniciar', fn: () => onContinuar(f._idx, f) };
+    accion = canAssign ? { texto: 'Asignar', fn: () => onAsignarFila(c) } : puedeDiligenciar(f) ? { texto: 'Iniciar', fn: () => onContinuar(f._idx, f) } : null;
   }
   if ((conPanel || soloLectura) && !(accion && accion.texto === 'Asignar')) accion = null;
 

@@ -115,7 +115,7 @@ function client() {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('diligenciar una ajena requiere asignar al inicio y editarAjenas después', () => {
+test('iniciar una ajena es directo y continuar requiere editarAjenas', () => {
   const c = client();
   const row = { 'VISITADOR(ES)': 'OTRO', 'ESTADO VISITA': 'ASIGNADO' };
   const started = { ...row, 'ESTADO VISITA': 'INICIADO' };
@@ -124,7 +124,7 @@ test('diligenciar una ajena requiere asignar al inicio y editarAjenas después',
   assert.equal(c.puedeDiligenciar(row), true);
   assert.equal(c.puedeDiligenciar(started), false);
   save('ADMIN', ['editarAjenas']);
-  assert.equal(c.puedeDiligenciar(row), false);
+  assert.equal(c.puedeDiligenciar(row), true);
   assert.equal(c.puedeDiligenciar(started), true);
   save('ADMIN', []);
   assert.equal(c.puedeDiligenciar({ ...started, 'VISITADOR(ES)': 'YO' }), true);

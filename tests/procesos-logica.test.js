@@ -1035,7 +1035,9 @@ test('procVista: dos citas el mismo día; se esconde solo la que ya tiene su «A
     { idCupo: 'D-2', fecha: '11/12/2026', hora: '2:00', sustanciador: 'Ana', citado: '' }
   ];
   const acts = ACTS.map(a => a.TIPO === 'Audiencia' ? Object.assign({}, a, { HORA: '9:00' }) : a);
-  const ids = L.procVista(PROCESO, acts, PERSONAS, HOY, dos).rec.filter(r => r.deAgenda).map(r => r.id);
+  const records = L.procVista(PROCESO, acts, PERSONAS, HOY, dos).rec;
+  assert.equal(records.filter(r => r.idCupo === 'D-1' && !r.deAgenda).length, 1);
+  const ids = records.filter(r => r.deAgenda).map(r => r.id);
   assert.deepEqual(ids, ['cupo:D-2']);
 });
 
