@@ -348,7 +348,7 @@ function SemanaCard({ f, movil, onAbrir, n, arrastrable, ordenable, onDragStart,
 
 // ── Componente principal ───────────────────────────────────────
 function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, onAbrir, onReasignar, inspector: inspectorExt, onInspector, onAbrirDia,
-  offset: offsetExt, onOffset, enAtencion, cargando }) {
+  offset: offsetExt, onOffset, enAtencion, cargando, onRecargar }) {
   // `cargando`: primera carga sin copia local. Se pintan los días y las
   // columnas reales con esqueletos en vez de «Sin visitas» (propuesta de
   // esperas, 2026-11-04): al llegar los datos la Semana no salta.
@@ -522,22 +522,22 @@ function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, 
     } catch (e) { appAlert('No se pudo volver a la ruta sugerida: ' + e.message, { tono: 'error' }); }
   }
 
-  async function moverDeDia(f, dia, silencioso) {
-    const antes = f['FECHA ASIGNACION VISITA'];
-    const nueva = formatearFecha(dia);
-    setAjustes((a) => Object.assign({}, a, { [f._idx]: { fecha: nueva } }));
+  async function moverDeDia(f, dia) {
+    const plan = planAsignacionVisita(f, { inspector: f['VISITADOR(ES)'], fecha: dia });
+    if (plan.bloqueo) { await appAlert(plan.bloqueo, { tono: 'aviso' }); return; }
+    await aplicarMovimiento(plan.payload, plan.deshacer);
+  }
+
+  async function aplicarMovimiento(pedido, deshacer) {
+    const fila = pedido.fila;
+    setAviso(null);
+    setAjustes((a) => Object.assign({}, a, { [fila]: { fecha: pedido.fechaAsignacion } }));
     try {
-      const r = await gasPost({ accion: 'asignarRadicado', fila: f._idx, inspector: f['VISITADOR(ES)'] || '',
-        radicadoConocido: f['RADICADO'] || '', idVisita: f['ID_VISITA'] || '', fechaAsignacion: nueva });
-      if (r && r.ok === false) throw new Error(r.error || 'No se pudo mover.');
-      invalidarCache('visitas');
-      if (!silencioso) {
-        mostrarAviso('Movida al ' + SV_ROTULOS[dia.getDay() - 1] + ' ' + dia.getDate(),
-          () => moverDeDia(Object.assign({}, f, { 'FECHA ASIGNACION VISITA': nueva }), parsearFecha(antes), true));
-      } else setAviso(null);
+      await enviarAsignacionVisita(pedido);
+      if (deshacer) mostrarAviso('Movida al ' + pedido.fechaAsignacion, () => aplicarMovimiento(deshacer));
     } catch (e) {
-      setAjustes((a) => { const b = Object.assign({}, a); delete b[f._idx]; return b; });
-      appAlert('No se pudo mover la visita: ' + e.message, { tono: 'error' });
+      setAjustes((a) => { const b = Object.assign({}, a); delete b[fila]; return b; });
+      await avisarErrorAsignacion(e, onRecargar);
     }
   }
 
@@ -650,7 +650,7 @@ function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, 
               )}
               {onAbrirDia && (
                 <button type="button" className="sv-agendar" onClick={() => onAbrirDia(dias[sel])}>
-                  Agendar
+                  Ver en Agenda
                 </button>
               )}
             </div>
@@ -683,10 +683,10 @@ function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, 
           <div key={i} className={'sv-col' + (i === hoyIdx ? ' hoy' : '')}
             onDragOver={(e) => { if (arrastre != null) e.preventDefault(); }}
             onDrop={(e) => { e.preventDefault(); soltar(d, porDia[i], null); }}>
-            {/* Con onAbrirDia la cabecera abre Programación planeando ese día. */}
+            {/* La cabecera abre la Agenda en el día elegido. */}
             {onAbrirDia ? (
               <button type="button" className={'sv-col-head' + (i === hoyIdx ? ' hoy' : '')}
-                aria-label={'Planear el ' + SV_ROTULOS[i] + ' ' + d.getDate() + ' en Programación'}
+                aria-label={'Abrir el ' + formatearFecha(d) + ' en la Agenda de visitas'}
                 onClick={() => onAbrirDia(d)}>
                 {SV_ROTULOS[i]} {d.getDate()}{i === hoyIdx && <span className="sv-pill-hoy">hoy</span>}
                 {porDia[i].length > 0 && <span className="sv-col-n">{porDia[i].length}</span>}

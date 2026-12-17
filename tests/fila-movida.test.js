@@ -139,19 +139,26 @@ test('backend: el control corre antes del dedup y del switch', opts, () => {
 });
 
 test('cliente: asignar, desasignar y completar mandan radicadoConocido', () => {
-  // asignarRadicado vive en asignarVisitaAdmin (visita-card.jsx), compartida con Inicio;
-  // el resto, en useGestionVisita (gestion-visita.jsx), de Buscar y del modal «Ver datos».
-  const buscar = fs.readFileSync(path.join(__dirname, '..', 'gestion-visita.jsx'), 'utf8') +
-    fs.readFileSync(path.join(__dirname, '..', 'visita-card.jsx'), 'utf8');
-  for (const accion of ['asignarRadicado', 'crearNuevaVisitaAsignada', 'desasignarRadicado', 'completarRegistro']) {
+  // Crear una visita y completar siguen fuera del constructor de asignaciones.
+  const buscar = fs.readFileSync(path.join(__dirname, '..', 'gestion-visita.jsx'), 'utf8');
+  for (const accion of ['crearNuevaVisitaAsignada', 'completarRegistro']) {
     const i = buscar.indexOf("accion: '" + accion + "'");
     assert.ok(i > 0, accion);
     assert.ok(buscar.slice(i, i + 160).includes('radicadoConocido'), accion + ' sin radicadoConocido');
   }
-  // La Agenda de visitas (programacion.jsx; agenda-semana.jsx salió del bundle
-  // el 2026-12-09) guarda cada fila con planGuardadoHoja: su fila Y su radicado.
+  const { planAsignacionVisita, planGuardadoHoja, planQuitarAsignacionHoja } = require('../utils.js');
+  const f = { _idx: 5, RADICADO: '20261079955', ID_VISITA: 'V5', 'ESTADO VISITA': 'ASIGNADO',
+    'VISITADOR(ES)': 'ANA', 'FECHA ASIGNACION VISITA': '10/12/2026' };
+  const cambio = { inspector: 'LUIS', fecha: '12/12/2026' };
+  for (const plan of [planAsignacionVisita(f, cambio), planGuardadoHoja(f, cambio, [f], 'ADMIN'), planQuitarAsignacionHoja(f)]) {
+    for (const pedido of [plan.payload, plan.deshacer]) {
+      assert.equal(pedido.fila, f._idx);
+      assert.equal(pedido.radicadoConocido, f.RADICADO);
+      assert.equal(pedido.idVisita, f.ID_VISITA);
+      assert.ok(pedido.conocido);
+    }
+  }
   const utils = fs.readFileSync(path.join(__dirname, '..', 'utils.js'), 'utf8');
-  assert.match(utils, /accion: 'asignarRadicado', fila: f\._idx, inspector: cambio\.inspector,\s+fechaAsignacion: cambio\.fecha, radicadoConocido: rad/);
   assert.match(utils, /mover\.push\(\{ fila: x\.fila, radicadoConocido: x\.radicado/);
   assert.match(utils, /visitas\.push\(\{ fila: x\.fila, radicado: x\.radicado/);
 });

@@ -148,9 +148,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       await cargar(true, true);
       return true;
     } catch (e) {
-      // La escritura pudo hacerse y perderse la respuesta: se recarga igual.
-      invalidarCache('visitas'); cargar(true, true);
-      await appAlert('Error: ' + e.message, { tono: 'error', titulo: 'Error' });
+      await avisarErrorAsignacion(e, () => cargar(true, true));
       return false;
     }
   }
@@ -244,6 +242,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           cargando={cargando}
           datos={datos}
           esAdmin={veTodo}
+          onRecargar={() => cargar(true, true)}
           puedeGestionar={puede('asignar', usuario)}
           miNombre={miNombre}
           inspectores={inspectores}

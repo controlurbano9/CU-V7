@@ -63,6 +63,7 @@ function EstadoAnillo({ estado }) {
 //   tiempo      reemplaza el texto de tiempo (Atención: el motivo); lo pintan
 //               en rojo urgente y también la demora de la tarjeta (t.demora)
 //   sinTiempo   la Semana: el día ya es el tiempo
+//   expediente se muestra junto al radicado en las completadas de Buscar
 //   ident, ubic nodos que reemplazan radicado y ubicación (Buscar resalta lo
 //               buscado)
 //   radicada    con la fecha de radicado (solo Buscar)
@@ -74,7 +75,7 @@ function EstadoAnillo({ estado }) {
 //               (la Semana de Inicio la señala sin repetirla)
 // ═══════════════════════════════════════════════════════════════
 function TarjetaVisita({ f, densidad, opts, accion, onAccion, onAbrir, tiempo, urgente, sinTiempo,
-  ident, ubic, radicada, aviso, inspector, n, extra, pie, sel, arrastre, marca, mapa }) {
+  expediente, ident, ubic, radicada, aviso, inspector, n, extra, pie, sel, arrastre, marca, mapa }) {
   const t = tarjetaVisita(f, Object.assign({ puede: puedeDiligenciar(f) }, opts));
   // Inspección al lugar: cita fija con las partes (en la Semana, solo la hora).
   const dil = inspeccionVisitaTexto(f, { sinDia: !!sinTiempo });
@@ -101,7 +102,7 @@ function TarjetaVisita({ f, densidad, opts, accion, onAccion, onAbrir, tiempo, u
     : null);
   const ubicNodo = ubic || (t.ubic ? <span>{t.ubic}</span> : null);
   const inspNodo = inspector || (t.inspector ? <span>{t.inspector}</span> : null);
-  const meta = [renglon && <span key="e" className="tv-est">{estadoNodo}</span>, identNodo, ubicNodo,
+  const meta = [renglon && <span key="e" className="tv-est">{estadoNodo}</span>, expediente, identNodo, ubicNodo,
     // En la pendiente el tiempo ya dice desde cuándo está radicada.
     radicada && t.radicada && t.estado !== 'PENDIENTE' && <span key="r">radicada {t.radicada}</span>, inspNodo].filter(Boolean);
 
@@ -258,9 +259,7 @@ function BotonMapaVisita({ f, variante, sinIcono }) {
 //   conExpediente — campo opcional «Expediente» (solo dígitos, 1-6): quien
 //     asigna es quien conoce el caso (decisión 2026-10-19). Vacío = NUEVO.
 //
-// El 3er argumento de onAsignar (la fila completa) es opcional para el caller:
-// Buscar lo usa para advertir antes de relevar una visita INICIADA; Agenda,
-// donde todo está en PENDIENTE, lo ignora.
+// La fila completa de onAsignar identifica la visita y lo que se vio al elegir.
 // ═══════════════════════════════════════════════════════════════
 function PanelSeleccionInspector({ f, busy, abierto, inspectores,
   onAsignar, onAsignarNuevaVisita, accion, conFecha, conExpediente }) {
@@ -347,6 +346,28 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores,
   );
 }
 
+// Envío común, también para Deshacer. gasPost lanza con la respuesta del
+// servidor. Si llega un rechazo directo, se conserva igual el conflicto.
+async function enviarAsignacionVisita(payload) {
+  const r = await gasPost(payload);
+  if (r && (r.ok === false || r.conflicto)) {
+    const error = new Error(r.error || 'No se pudo cambiar la asignación.');
+    error.respuesta = r;
+    throw error;
+  }
+  invalidarCache('visitas');
+  return r;
+}
+
+// También se recarga si se perdió la respuesta después de escribir.
+async function avisarErrorAsignacion(error, recargar) {
+  const aviso = avisoConflictoAsignacion(error);
+  invalidarCache('visitas');
+  await recargar();
+  if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: 'Visita modificada' });
+  else await appAlert(error.message, { tono: 'error', titulo: 'No se pudo cambiar la asignación' });
+}
+
 // Asignar o reasignar una visita (admin). Lo usan Buscar y la Semana de
 // Inicio. Relevar una INICIADA no es lo mismo que asignar una pendiente: el
 // backend conserva el estado, pero por la regla del diligenciador el
@@ -354,38 +375,18 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores,
 // viaja — por eso se confirma. Devuelve false si el admin canceló; lanza si
 // el webhook falla.
 async function asignarVisitaAdmin(fila, inspector, f, fechaAsignacion, expediente) {
-  const estActual = normalizarEstado(f ? (f['ESTADO VISITA'] || f[13] || '') : '');
-  // La inspección al lugar sin iniciar se cambia en Programación: asignarla
-  // aquí movía su día sin mirar la hora ni los cruces (2026-11-09). Las
-  // pantallas no la ofrecen (Semana: puedeReasignar); esto queda de red.
-  if (f && esInspeccionLugar(f) && estActual !== 'INICIADO') {
-    await appAlert('La inspección al lugar se cambia en la Agenda de visitas, donde se revisa la hora.',
-      { titulo: 'Inspección al lugar' });
+  if (!f || f._idx !== fila) throw new Error('No se pudo identificar la visita.');
+  const plan = planAsignacionVisita(f, { inspector, fecha: fechaAsignacion || hoyDDMMAAAA(), expediente });
+  if (plan.bloqueo) {
+    await appAlert(plan.bloqueo, { titulo: 'No se pudo asignar', tono: 'aviso' });
     return false;
   }
-  if (estActual === 'INICIADO') {
-    const actual = primerVisitador(visitadoresBD(f));
-    const ok = await appConfirm(
-      'Esta visita está INICIADA' + (actual ? ' por ' + actual : '') + '.\n\n' +
-      'Al pasarla a ' + inspector + ' conserva el estado y todo lo guardado en BD, ' +
-      'pero ' + (actual || 'el inspector actual') + ' dejará de verla y se perderá lo que ' +
-      'aún no haya guardado en su dispositivo.',
-      { titulo: 'Reasignar visita iniciada', btnOk: 'Reasignar', peligro: true }
-    );
+  if (plan.confirmacion) {
+    const ok = await appConfirm(plan.confirmacion,
+      { titulo: 'Reasignar visita iniciada', btnOk: 'Reasignar', tono: 'aviso' });
     if (!ok) return false;
   }
-  // Un rechazo del backend (fila movida, inspección al lugar…) es error, no
-  // éxito: antes se daba por asignada y solo se recargaba.
-  const r = await gasPost({
-    accion: 'asignarRadicado', fila, inspector,
-    radicadoConocido: (f && f['RADICADO']) || '',
-    idVisita: (f && f['ID_VISITA']) || '',
-    fechaAsignacion: fechaAsignacion || hoyDDMMAAAA(),
-    // Vacío no pisa un expediente que ya exista (regla del backend).
-    expediente: expediente || '',
-  });
-  if (r && r.ok === false) throw new Error(r.error || 'No se pudo asignar.');
-  invalidarCache('visitas');
+  await enviarAsignacionVisita(plan.payload);
   return true;
 }
 

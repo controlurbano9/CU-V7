@@ -13,6 +13,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { tarjetaVisita, nombreCortoVisita, ubicacionCortaVisita, diasSinIniciar } = require('../utils.js');
+const { prepararCasoBuscar, motivoFilaBuscar } = require('../utils.js');
 
 const HOY = new Date(2026, 9, 27); // martes 27/10/2026
 
@@ -23,6 +24,48 @@ function fila(extra) {
     'VISITADOR(ES)': 'DANIEL PEDRAZA / ALEJANDRO HENAO',
   }, extra);
 }
+
+test('Buscar — la completada conserva ambos números y una sola fecha con año', () => {
+  const f = fila({ 'ESTADO VISITA': 'COMPLETADO', 'EXPEDIENTE': '2201', 'FECHA DE VISITA': '2025-02-07' });
+  const t = tarjetaVisita(f, { buscar: true, veTodo: true });
+  assert.equal(t.estadoTxt, 'Completada');
+  assert.equal(t.dirVisible, f['DIRECCION INFRACCION']);
+  assert.deepEqual(t.ident, { principal: 'Exp. 2201', secundario: '20261006648' });
+  assert.equal(t.tiempo, '07/02/2025');
+  assert.equal(t.radicada, '');
+  assert.equal(t.ubic, '');
+  assert.equal(t.inspector, '');
+  assert.equal(tarjetaVisita(f, { buscar: true, veTodo: true, porVisitador: true }).inspector, 'Daniel P.');
+  assert.equal(tarjetaVisita(f, { fechaCompleta: true }).tiempo, '07/02/2025');
+  assert.equal(tarjetaVisita(f, { veTodo: true }).ubic, 'Hato Viejo · C5');
+});
+
+test('Buscar — sin fecha de visita no se usa la de radicación ni se inventa expediente', () => {
+  const t = tarjetaVisita(fila({ 'ESTADO VISITA': 'COMPLETADO' }), { buscar: true });
+  assert.equal(t.tiempo, 'Sin fecha de visita');
+  assert.equal(t.radicada, '');
+  assert.deepEqual(t.ident, { principal: '20261006648', secundario: '' });
+});
+
+test('Buscar — otras filas mantienen fechas, ubicación, responsable y acciones', () => {
+  for (const estado of ['PENDIENTE', 'ASIGNADO', 'INICIADO', 'CERRADO']) {
+    const f = fila({ 'FECHA ASIGNACION VISITA': '02/10/2026', 'FECHA DE VISITA': '08/10/2026' });
+    const opts = { estado, veTodo: true, hoy: HOY };
+    assert.deepEqual(tarjetaVisita(f, { ...opts, buscar: true }), tarjetaVisita(f, opts));
+  }
+});
+
+test('Buscar — orden y persona aparecen solo si explican la coincidencia', () => {
+  const c = prepararCasoBuscar(fila({
+    'ESTADO VISITA': 'COMPLETADO', 'N° ORDEN DE POLICIA': '2026-09-015',
+    'NOMBRE PERSONA ATIENDE': 'Lucía Ríos', 'EXPEDIENTE': '2201',
+  }), null, HOY);
+  for (const q of ['', '20261006648', '2201', 'Hato Viejo', 'CL 53A', 'sin coincidencia']) {
+    assert.equal(motivoFilaBuscar(c, q), null);
+  }
+  assert.deepEqual(motivoFilaBuscar(c, '2026-09-015'), { texto: 'coincide en orden de policía:', valor: '2026-09-015' });
+  assert.deepEqual(motivoFilaBuscar(c, 'lucia'), { texto: 'coincide en persona que atiende:', valor: 'Lucía Ríos' });
+});
 
 test('asignada: tiempo en días hábiles igual al de las alertas y acción Iniciar', () => {
   const f = fila({ 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '13/10/2026' });

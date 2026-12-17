@@ -39,12 +39,14 @@ function useGestionVisita({ datos, recargar }) {
     // (visita-card.jsx), compartida con la Semana de Inicio.
     setBusyFila(fila);
     try {
-      if (await asignarVisitaAdmin(fila, inspector, f, fechaAsignacion, expediente)) {
+      if (await asignarVisitaAdmin(fila, inspector, f || filaDe(fila), fechaAsignacion, expediente)) {
         setAsignandoFila(null);
         await recargarRef.current();
       }
-    } catch (e) { await avisarError(e); }
-    setBusyFila(null);
+    } catch (e) {
+      if (avisoConflictoAsignacion(e)) setAsignandoFila(null);
+      await avisarErrorAsignacion(e, recargarRef.current);
+    } finally { setBusyFila(null); }
   }
 
   async function asignarNuevaVisita(filaOrigen, inspector, fechaAsignacion, expediente) {
@@ -70,19 +72,25 @@ function useGestionVisita({ datos, recargar }) {
     setBusyFila(null);
   }
 
-  async function desasignar(fila, rad, idVisita) {
+  async function desasignar(f) {
+    const fila = f._idx;
+    const rad = f['RADICADO'];
     const ok = await appConfirm(
-      '¿Quitar asignación de ' + (rad || 'este radicado') + '?\nVolverá a estado PENDIENTE.',
+      '¿Quitar asignación de ' + (rad || 'este radicado') + '?\n' +
+      (estadoBuscarDe(f) === 'INICIADO'
+        ? 'Vuelve a pendiente, sin inspector. Lo que se haya diligenciado queda guardado.'
+        : 'Volverá a estado PENDIENTE.'),
       { titulo: 'Desasignar', btnOk: 'Desasignar', peligro: true }
     );
     if (!ok) return;
     setBusyFila(fila);
     try {
-      await gasPost({ accion: 'desasignarRadicado', fila, radicadoConocido: rad || '', idVisita: idVisita || '' });
-      invalidarCache('visitas');
+      const plan = planAsignacionVisita(f, { quitar: true });
+      if (plan.bloqueo) throw new Error(plan.bloqueo);
+      await enviarAsignacionVisita(plan.payload);
       await recargarRef.current();
-    } catch (e) { await avisarError(e); }
-    setBusyFila(null);
+    } catch (e) { await avisarErrorAsignacion(e, recargarRef.current); }
+    finally { setBusyFila(null); }
   }
 
   async function completar(fila, fechaAsig) {
@@ -222,7 +230,7 @@ function useGestionVisita({ datos, recargar }) {
     setBusyFila(null);
   }
 
-  return { busyFila, asignandoFila, setAsignandoFila, asignar, asignarNuevaVisita, desasignar, completar, reabrir };
+  return { datos, busyFila, asignandoFila, setAsignandoFila, asignar, asignarNuevaVisita, desasignar, completar, reabrir };
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -245,14 +253,11 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   const busy = busyFila === f._idx;
   const abierto = asignandoFila === f._idx;
 
-  // El caso completo (todas las visitas del radicado) decide si puede abrir
-  // un seguimiento: una visita en curso bloquea crear otra sobre el mismo
-  // radicado, y una PENDIENTE no lo habilita (sobre ella va «Asignar»).
-  const abierta = todas.find(x => {
-    const e = estadoBuscarDe(x);
-    return e === 'ASIGNADO' || e === 'INICIADO';
-  });
-  const pendiente = todas.find(x => estadoBuscarDe(x) === 'PENDIENTE');
+  // Buscar puede separar radicados escritos con espacios. Para reabrir y
+  // crear un seguimiento se comprueba la lista completa con la clave de BD.
+  const abierta = est === 'COMPLETADO'
+    ? findOtherLiveVisit(f, acciones.datos || todas)
+    : todas.find(x => ['ASIGNADO', 'INICIADO'].includes(estadoBuscarDe(x)));
   const ordenadas = useMemoGV(() => numerarVisitasRadicado(todas), [todas]);
   const filaBase = ordenadas.length ? ordenadas[ordenadas.length - 1].f : null;
   const radicadoReal = esRadicadoDeCaso(String(f['RADICADO'] || '').trim().toUpperCase());
@@ -266,7 +271,9 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // La inspección al lugar sin iniciar no se asigna ni se reasigna aquí: su
   // día, hora e inspector se cambian en Programación, que revisa la hora
   // (2026-11-09; antes en la Agenda). Asignar desde aquí movía su día sin mirar la hora.
-  const inspSinIniciar = esInspeccionLugar(f) && est !== 'INICIADO';
+  // Al devolverla ya no hay DILIGENCIA, pero el decreto sigue en la fila.
+  const inspection = est === 'PENDIENTE' ? esInspeccionHoja(f) : esInspeccionLugar(f);
+  const inspSinIniciar = inspection && est !== 'INICIADO';
   const irAgendaInsp = () => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion',
     { detail: { fecha: formatearFecha(f['FECHA ASIGNACION VISITA'] || ''), fila: f._idx,
       radicado: String(f['RADICADO'] || '').trim() } }));
@@ -274,10 +281,15 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // curso (dos iniciadas del mismo radicado no se distinguen en las listas).
   // Las filas V2 «COMPLETADA» también entran (estadoBuscarDe las pliega).
   const puedeReabrir = canComplete && est === 'COMPLETADO' && !abierta;
-  // Sin acciones (p. ej. completada con otra visita en curso) no hay barra.
-  const conNueva = puedeNueva && (abierta || (!pendiente && est === 'COMPLETADO'));
+  // Seguimiento: completada y sin otra visita viva del caso (una PENDIENTE
+  // también cuenta: sobre ella va «Asignar»).
+  const conNueva = puedeNueva && est === 'COMPLETADO' && !abierta;
+  const avisoAbierta = canComplete && est === 'COMPLETADO' && !!abierta;
+  const enCurso = puedeNueva && !!abierta && est !== 'COMPLETADO';
   const canSchedule = canAssign && ['PENDIENTE', 'ASIGNADO', 'INICIADO'].includes(est);
-  if (!canSchedule && !(canComplete && est === 'INICIADO') && !conNueva && !puedeReabrir) return null;
+  // Sin acciones (p. ej. una cerrada sin visita) no hay barra.
+  if (!canSchedule && !(canComplete && est === 'INICIADO') && !conNueva && !puedeReabrir
+    && !avisoAbierta && !enCurso) return null;
 
   return (
     <section className="bq-gestion" aria-label="Gestión">
@@ -298,10 +310,11 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
                 {abierto ? 'Cancelar' : 'Reasignar'}
               </button>
             )}
-            <button type="button" className="vc-btn" disabled={busy}
-              onClick={() => acciones.desasignar(f._idx, f['RADICADO'], f['ID_VISITA'])}>
-              <Icon.Undo size={14} /> Desasignar
-            </button>
+            {!inspection && (
+              <button type="button" className="vc-btn" disabled={busy} onClick={() => acciones.desasignar(f)}>
+                <Icon.Undo size={14} /> Desasignar
+              </button>
+            )}
           </>
         )}
         {/* Lleno solo con la visita lista para cerrar; si falta algo es un
@@ -320,26 +333,30 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
             <Icon.Edit size={14} /> Reabrir
           </button>
         )}
-        {puedeNueva && (abierta
+        {avisoAbierta && (
+          <span className="vc-dilig">Este radicado ya tiene una visita abierta. Consulta esa visita antes de reabrir la anterior.</span>
+        )}
+        {enCurso && (
           // `abierta` es la fila cruda: el número sale de la numeración del caso.
-          ? <span className="vc-dilig" title="Completa la visita en curso antes de abrir otra">
-              Visita {(ordenadas.find(x => x.f === abierta) || {}).n || ''} en curso
-            </span>
-          : !pendiente && est === 'COMPLETADO' && (
-            <>
-              {/* Dos botones, un trabajo cada uno: «+ Nueva visita» abre el
-                  formulario; «Asignar» crea la fila ya asignada. */}
-              {onNuevaVisita && <button type="button" className="vc-btn" style={{ borderStyle: 'dashed', borderColor: 'var(--brand-accent)' }}
-                disabled={busyFila === filaBase._idx}
-                onClick={() => onNuevaVisita && onNuevaVisita(filaBase, totalVisitas + 1)}>
-                + Nueva visita
-              </button>}
-              <button type="button" className="vc-btn" disabled={busyFila === filaBase._idx}
-                onClick={() => abrirPanel('nueva:' + filaBase._idx)}>
-                {panelNuevaAbierto ? 'Cancelar' : 'Asignar'}
-              </button>
-            </>
-          ))}
+          <span className="vc-dilig" title="Completa la visita en curso antes de abrir otra">
+            Visita {(ordenadas.find(x => x.f === abierta) || {}).n || ''} en curso
+          </span>
+        )}
+        {conNueva && (
+          <>
+            {/* Dos botones, un trabajo cada uno: «+ Nueva visita» abre el
+                formulario; «Asignar» crea la fila ya asignada. */}
+            {onNuevaVisita && <button type="button" className="vc-btn" style={{ borderStyle: 'dashed', borderColor: 'var(--brand-accent)' }}
+              disabled={busyFila === filaBase._idx}
+              onClick={() => onNuevaVisita(filaBase, totalVisitas + 1)}>
+              + Nueva visita
+            </button>}
+            <button type="button" className="vc-btn" disabled={busyFila === filaBase._idx}
+              onClick={() => abrirPanel('nueva:' + filaBase._idx)}>
+              {panelNuevaAbierto ? 'Cancelar' : 'Asignar'}
+            </button>
+          </>
+        )}
       </div>
       {/* Panel de inspectores: debajo de los botones, como en la fila vieja. */}
       {canAssign && est !== 'COMPLETADO' && !inspSinIniciar && (
@@ -347,7 +364,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
           f={f} busy={busy} abierto={abierto} inspectores={inspectores}
           accion="asignar" conFecha conExpediente onAsignar={acciones.asignar} />
       )}
-      {puedeNueva && !abierta && !pendiente && est === 'COMPLETADO' && (
+      {conNueva && (
         <PanelSeleccionInspector
           f={filaBase} busy={busyFila === filaBase._idx} abierto={panelNuevaAbierto}
           inspectores={inspectores} accion="nueva" conFecha conExpediente

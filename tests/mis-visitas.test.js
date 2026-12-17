@@ -175,14 +175,24 @@ test('agruparMisVisitas — sin nombre no devuelve las visitas de todos', () => 
 
 const hecha = (rad, fecha) => ({ f: { 'RADICADO': rad }, fecha: fecha });
 
+test('mesesMisVisitas — cero o una completada no añaden otro título', () => {
+  assert.deepEqual(mesesMisVisitas([], null, HOY), []);
+  for (const fecha of [new Date(2025, 8, 10), null]) {
+    const unica = hecha('A', fecha);
+    const [mes] = mesesMisVisitas([unica], null, HOY);
+    assert.equal(mes.rotulo, '');
+    assert.deepEqual(mes.items, [unica]);
+  }
+});
+
 test('mesesMisVisitas — un grupo por mes, con el año solo si no es el actual', () => {
   const m = mesesMisVisitas([
     hecha('A', new Date(2026, 8, 15)), hecha('B', new Date(2026, 8, 2)),
     hecha('C', new Date(2026, 7, 20)), hecha('D', new Date(2025, 11, 10)), hecha('E', null),
   ], null, HOY);
   assert.deepEqual(m.map(g => g.rotulo), [
-    'Completadas en septiembre', 'Completadas en agosto',
-    'Completadas en diciembre de 2025', 'Completadas sin fecha de visita',
+    'Septiembre', 'Agosto',
+    'Diciembre de 2025', 'Sin fecha de visita',
   ]);
   assert.deepEqual(m.map(g => g.total), [2, 1, 1, 1]);
 });
@@ -243,6 +253,17 @@ test('recorridoVisita — completada: nada en espera; sin fecha de devolución s
 
 // ── pendientesMisVisitas / citaVisitaTexto (arquitectura 2026-10-27) ──
 
+test('pendientes — la indicación de orden solo aparece si hay varias visitas por ordenar', () => {
+  for (const cantidad of [0, 1, 10]) {
+    const datos = Array.from({ length: cantidad }, (_, i) => fila({
+      _idx: i + 2, 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '01/09/2026',
+    }));
+    const p = pendientesMisVisitas(agruparMisVisitas(datos, YO, HOY), YO, HOY);
+    assert.equal(p.lista.length, cantidad);
+    assert.equal(p.orden, cantidad > 1 ? 'Mayor demora primero' : '');
+  }
+});
+
 test('pendientes — la siguiente es una asignada de hoy; el resto va por demora, sin repetirla', () => {
   const datos = [
     fila({ 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '18/09/2026', 'RADICADO': 'HOY' }),
@@ -272,6 +293,7 @@ test('pendientes — la siguiente respeta el orden del día guardado a mano', ()
   const p = pendientesMisVisitas(agruparMisVisitas(datos, YO, HOY), YO, HOY);
   assert.equal(p.siguiente.x.f['RADICADO'], 'B');
   assert.equal(p.siguiente.de, 2);
+  assert.equal(p.orden, '', 'queda una sola visita después de la siguiente');
   assert.deepEqual(p.lista.map(x => x.f['RADICADO']), ['A']);
 });
 
@@ -282,6 +304,7 @@ test('pendientes — la que diligencia otro va aparte, aunque sea de hoy', () =>
   assert.equal(p.siguiente, null);
   assert.equal(p.lista.length, 0);
   assert.equal(p.acompanas.length, 1);
+  assert.equal(p.orden, '');
 });
 
 test('citaVisitaTexto — hoy, mañana, día de la semana; pasadas no; urgente a ≤3 días hábiles', () => {

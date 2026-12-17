@@ -1374,12 +1374,6 @@ body.is-offline .titulo-fijo { top: calc(var(--header-h) + 40px); }
 .nv-header .estado-resumen { gap: 4px 14px; }
 .nv-header .resumen-chip { font-size: var(--fs-1); color: var(--ink-2); }
 .resumen-titulo { font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
-/* Un renglón: el panel no pasa de dos. El texto completo vive en el aviso
-   de la zona de entregables (.ent-aviso). */
-.nv-header .estado-aviso {
-  padding: 4px 10px; align-self: flex-start; max-width: 100%;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
 /* Volver: sin texto, así que el icono tiene que leerse solo — flecha SVG
    de trazo 2 en un cuadrado táctil de 44 px (antes «←» a 14 px, que con
    la letra anterior se veía como un guion). */
@@ -1396,7 +1390,7 @@ body.is-offline .titulo-fijo { top: calc(var(--header-h) + 40px); }
 }
 .nv-acciones .barra-estado-gs {
   margin-bottom: 0; min-height: 0; font-size: var(--fs-1);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.25; text-wrap: balance;
 }
 /* Separación de la tira única; desde 1440 va en la columna derecha y
    se anula para quedar a ras de «Identificación del caso». */
@@ -1406,9 +1400,6 @@ body.is-offline .titulo-fijo { top: calc(var(--header-h) + 40px); }
    los pendientes ya están en la zona de entregables. */
 @media (max-width: 767px) {
   .nv-header .estado-resumen { display: none; }
-  /* A 390 el aviso de «sin guardar» envolvía a 4 renglones (~130 px de
-     cabecera fija); lo mismo lo dice la zona de entregables. */
-  .nv-header .estado-aviso { display: none; }
   /* Medido en 360 (qa-header-static): sin wrap la fila [←][panel][acciones]
      deja al panel ~174 px y la dirección colapsa a 0 px. Con wrap + basis
      100 % el badge y el radicado ocupan la primera línea y la dirección
@@ -1587,11 +1578,6 @@ body.is-offline .titulo-fijo { top: calc(var(--header-h) + 40px); }
 .resumen-chip.rc-ok   .rc-dot { background: var(--green); }
 .resumen-chip.rc-pend .rc-dot { background: var(--amber); }
 .resumen-chip.rc-cola .rc-dot { background: var(--amber); box-shadow: 0 0 0 2px var(--amber-bg); }
-.estado-aviso {
-  font-size: var(--fs-1); color: var(--amber); background: var(--amber-bg);
-  border: 1px dashed var(--amber); border-radius: var(--r-sm);
-  padding: 8px 10px;
-}
 
 /* Zona de entregables: un renglón por pieza */
 .ent-fila {
@@ -4363,7 +4349,7 @@ tr.clic:hover td { background: var(--surface-2); }
 .sv-aviso { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 80; display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: var(--r-card);
   background: var(--ink); color: var(--surface); font: 500 var(--fs-2) var(--font-sans); box-shadow: var(--shadow-sm); }
-.sv-aviso button { min-height: 36px; padding: 0 10px; border: 0; background: none; color: inherit;
+.sv-aviso button { min-height: var(--tap); padding: 0 10px; border: 0; background: none; color: inherit;
   font: 600 var(--fs-2) var(--font-sans); text-decoration: underline; cursor: pointer; }
 @media (min-width: 900px) { .sv-aviso { bottom: 24px; } }
 
@@ -4827,6 +4813,9 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .buscar-pantalla .tv-e-completado { background: var(--surface); border-color: var(--line-2); }
 .buscar-pantalla .tv-e-completado .anillo { opacity: 1; }
 @media (hover: hover) { .tv-e-completado:hover { background: var(--surface); } }
+/* Cada identificador puede bajar entero. Solo los valores muy largos se parten. */
+.buscar-pantalla .tv-e-completado .tv-meta { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.buscar-pantalla .tv-e-completado .exp-tag { max-width: 100%; white-space: normal; }
 /* Un solo botón lleno por pantalla (2026-10-28, decisión del usuario): la
    acción de cada tarjeta va en tinte; el lleno queda para la placa de la
    siguiente visita (.mv-sig-acc, más abajo). A 390 eran cuatro negros a la vez. */
@@ -4951,6 +4940,7 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .sv-col.hoy { box-shadow: none; border: 2px solid var(--ink); padding: 0 6px 6px; }
 .sv-col-head, button.sv-col-head { min-height: 32px; } /* con o sin conteo, el mismo alto */
 .sv-col-head.hoy { padding-top: 8px; min-height: 30px; }
+button.sv-col-head, button.sv-col-head.hoy { min-height: var(--tap); }
 .sv-col-head,
 button.sv-col-head { font-family: var(--font-cond); font-weight: 700; }
 .sv-col-head.hoy { color: var(--ink); }
@@ -6792,7 +6782,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-dir { font-family: var(--font-cond); font-weight: 700; }
 .ph-cap { caption-side: top; text-align: left; padding: 10px 12px 2px; font-size: var(--fs-1); color: var(--ink-3); white-space: normal; }
 .ph-excel td:first-child { padding-right: 4px; }
-.ph-copiar { min-height: 32px; }
+.ph-copiar, .ph-lista .au-ped-r { min-height: var(--tap); }
 /* «Por copiar»: día, hora y sustanciador de la audiencia a la vista (2026-12-03). */
 .ph-aud-excel { white-space: nowrap; }
 .ph-aud-excel b { display: block; font-family: var(--font-cond); font-size: var(--fs-2); }
@@ -6997,6 +6987,7 @@ button.au-ped-r { cursor: pointer; }
   background: var(--ink); color: #fff; border-radius: var(--r-card); box-shadow: var(--shadow-md); transition: opacity .16s, transform .16s; }
 .ph-aviso.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .ph-aviso > span { flex: 1; line-height: 1.35; }
+.ph-aviso .ph-enlace, .ph-mov-mas .ph-enlace-osc { min-height: var(--tap); }
 .ph-enlace { border: 0; background: none; color: var(--valla); font: inherit; font-weight: 700; padding: 6px 4px; cursor: pointer; white-space: nowrap; }
 .ph-enlace:focus-visible { outline: 2px solid var(--valla); outline-offset: 2px; }
 .ph-aviso-x { display: inline-flex; border: 0; background: none; color: #fff; opacity: .7; padding: 8px; cursor: pointer; border-radius: var(--r-ctl); }
@@ -7210,8 +7201,13 @@ button.au-ped-r { cursor: pointer; }
 .ph-seg button { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-1); }
 .ph-seg-n { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--ink-4); }
 .ph-seg button[aria-pressed="true"] .ph-seg-n { color: var(--ink-3); }
-.ph-seg-grupo { display: inline-flex; align-items: center; gap: 8px; }
-.ph-seg-et { font-family: var(--font-cond); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+/* Excel queda en tinte cuando solo se consulta. Las tres listas se ven al abrirlo. */
+.ph-excel-btn { width: auto; margin: 0; padding: 11px 16px; border-radius: var(--r-ctl); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ph-excel-btn[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.ph-vistas-excel { margin-bottom: 10px; }
+.ph-vistas-excel .ph-seg { flex-wrap: wrap; }
+.ph-vistas-excel button { min-height: var(--tap); }
+.ph-vistas-excel button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .ph-cupos-btn.on { background: var(--valla-bg); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
 .ph-subbarra { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: -2px 0 10px; font-size: var(--fs-1); color: var(--ink-3); }
 .ph-subbarra b { color: var(--ink); font-weight: 600; }
@@ -7226,8 +7222,6 @@ button.au-ped-r { cursor: pointer; }
   .ph-subbarra .ph-enlace-osc { min-height: 44px; }
 }
 .ph-barra > .sp { flex: 1; }
-.ph-seg-grupo { max-width: 100%; min-width: 0; }
-.ph-seg-grupo .ph-seg { min-width: 0; flex: 0 1 auto; }
 .ph-dia-sel { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ph-nav-dia b { min-width: 64px; text-align: center; }
 .ph-nav-dia b small { font-weight: 500; color: var(--ink-3); }
@@ -7282,10 +7276,9 @@ button.au-ped-r { cursor: pointer; }
 /* Lista de la Agenda (2026-12-09): el botón de los tramos («Ver N anteriores»)
    al tope de la caja, con el mismo aire que las celdas de la tabla. */
 .ph-mas-ant { padding: 10px 10px 6px; }
-/* Tabla del Excel: lo ya copiado en gris (lo por copiar resalta) y el número del botón «Por copiar». */
+/* Tabla del Excel: lo ya copiado en gris para resaltar lo que falta. */
 .ph-tabla tr.ph-copiada-fila > td { color: var(--ink-3); }
 .ph-tabla td.ph-est-excel { white-space: nowrap; height: auto; padding-top: 6px; padding-bottom: 6px; }
-.ph-btn-n { margin-left: 6px; }
 /* Quejoso y accionado (tabla de Audiencias): se parten en renglones, más angostos que .ph-wrap. */
 .ph-tabla td.ph-wrap-q { min-width: 120px; max-width: 200px; }
 /* ── Tabla de Audiencias (2026-12-03): sin desplazamiento de lado. Anchos fijos que
