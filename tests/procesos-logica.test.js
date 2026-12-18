@@ -318,7 +318,11 @@ test('procOtrosQueAplican: qué actos pueden seguir según lo que ya tiene el pr
 test('procAvisos: audiencia sin resultado sale (ámbar, «Anotar», agenda) y no sale cuando todas tienen resultado', () => {
   const a = L.procAvisos(vista(), HOY);
   assert.equal(a.length, 1);
-  assert.deepEqual(a[0], { c: 'ambar', corto: 'Audiencia sin resultado', largo: 'Falta el resultado de la audiencia del 11/12/2026.', accion: 'Anotar', seccion: 'agenda' });
+  assert.deepEqual(a[0], { tipo: 'audienciaSinResultado', fecha: '11/12/2026', c: 'ambar', corto: 'Audiencia sin resultado', largo: 'Falta el resultado de la audiencia del 11/12/2026.', accion: 'Anotar', seccion: 'agenda' });
+  const delDia = L.procVista(PROCESO, [], [], '11/12/2026', [{ idCupo: 'C', fecha: '11/12/2026' }]);
+  assert.equal(delDia.rec[0].pend, true, 'se puede anotar hoy');
+  assert.deepEqual(L.procAvisos(delDia, '11/12/2026'), []);
+  assert.equal(L.procAvisos(delDia, '12/12/2026')[0].tipo, 'audienciaSinResultado', 'desde el sábado');
   const acts = [{ ID: 'C-1', PROCESO: 'P-1310', TIPO: 'Audiencia', FECHA: '11/12/2026', RESULTADO: 'Se realizó' }];
   assert.deepEqual(L.procAvisos(vista({}, acts), HOY), []);
   assert.deepEqual(L.procAvisos(vista({}, [{ ID: 'C-2', PROCESO: 'P-1310', TIPO: 'Audiencia', FECHA: '18/12/2026' }]), HOY), [], 'la próxima no cuenta');
@@ -330,7 +334,7 @@ test('procAvisos: remitir la apelación al superior en 2 días hábiles (vence h
   const ap = fecha => [{ ID: 'X', PROCESO: 'P-1310', TIPO: 'Apelación', FECHA: fecha }];
   const a = L.procAvisos(vista({}, ap('10/12/2026')), HOY);
   assert.equal(a.length, 1);
-  assert.deepEqual(a[0], { c: 'ambar', corto: 'Remitir apelación · vence hoy', largo: 'Remitir la apelación al superior antes del lun 14/12/2026.', accion: 'Registrar', seccion: 'recursos' });
+  assert.deepEqual(a[0], { tipo: 'remitirApelacion', fecha: '14/12/2026', c: 'rojo', corto: 'Remitir apelación · vence hoy', largo: 'Remitir la apelación al superior antes del lun 14/12/2026.', accion: 'Registrar', seccion: 'recursos' });
   assert.equal(L.procAvisos(vista({}, ap('11/12/2026')), HOY)[0].corto, 'Remitir apelación · falta 1 día');
   const vencido = L.procAvisos(vista({}, ap('07/12/2026')), HOY);
   assert.equal(vencido[0].c, 'rojo');
@@ -340,28 +344,54 @@ test('procAvisos: remitir la apelación al superior en 2 días hábiles (vence h
   assert.deepEqual(L.procAvisos(vista({}, remitida), HOY), []);
   // Una resolución de segunda instancia también lo apaga: si el superior ya resolvió, la apelación llegó
   const resuelta = ap('10/12/2026').concat([{ ID: 'X3', PROCESO: 'P-1310', TIPO: 'Resolución de segunda instancia', FECHA: '11/12/2026' }]);
-  assert.deepEqual(L.procAvisos(vista({}, resuelta), HOY), []);
+  assert.deepEqual(L.procAvisos(vista({}, resuelta), HOY).map(a => a.tipo), ['segundaSinNotificacion']);
 });
 
+function concesion(fecha) {
+  return [{ TIPO: 'Audiencia', FECHA: fecha, RESULTADO: 'Se realizó' },
+    { TIPO: 'Concesión del término de 60 días', FECHA: fecha, DETALLE: 'Para solicitar el reconocimiento (art. 135, par. 2)' }];
+}
+
 test('procAvisos: término de 60 días para pedir el reconocimiento (solo cuando faltan 10 días o menos)', () => {
-  const conc = fecha => [{ ID: 'X', PROCESO: 'P-1310', TIPO: 'Concesión del término de 60 días', FECHA: fecha }];
-  const a = L.procAvisos(vista({}, conc('17/09/2026')), HOY);
+  const actos = concesion('17/09/2026');
+  const a = L.procAvisos(vista({}, actos), HOY);
   assert.equal(a.length, 1);
-  assert.deepEqual(a[0], { c: 'ambar', corto: 'Término de 60 días · faltan 2 días', largo: 'Término de 60 días para pedir el reconocimiento: vence el mié 16/12/2026.', accion: '', seccion: 'decision' });
-  assert.deepEqual(L.procAvisos(vista({}, conc('01/12/2026')), HOY), [], 'vence en febrero: aún no');
-  assert.deepEqual(L.procAvisos(vista({ DECISION: MULTA }, conc('17/09/2026')), HOY), [], 'ya hay decisión');
-  assert.deepEqual(L.procAvisos(vista({ ESTADO: 'Cerrado' }, conc('17/09/2026')), HOY), [], 'proceso cerrado');
-  const vencido = L.procAvisos(vista({}, conc('01/09/2026')), HOY);
+  assert.deepEqual(a[0], { tipo: 'termino60', fecha: '16/12/2026', c: 'ambar', corto: 'Término de 60 días · faltan 2 días', largo: 'Término de 60 días para pedir el reconocimiento: vence el mié 16/12/2026.', accion: '', seccion: 'decision' });
+  assert.deepEqual(L.procAvisos(vista({}, actos), '30/11/2026'), [], 'faltan 11 hábiles');
+  assert.equal(L.procAvisos(vista({}, actos), '01/12/2026')[0].c, 'ambar', 'faltan 10 hábiles');
+  assert.deepEqual(L.procAvisos(vista(CON_MULTA, actos), HOY), a, 'sigue con decisión');
+  assert.deepEqual(L.procAvisos(vista({ ESTADO: 'Cerrado' }, actos), HOY), [], 'proceso cerrado');
+  assert.deepEqual(L.procAvisos(vista({ NUMERALES: 'A-3' }, actos), HOY), []);
+  assert.deepEqual(L.procAvisos(vista({}, actos.slice(1)), HOY), [], 'sin audiencia');
+  assert.deepEqual(L.procAvisos(vista({}, [{ ...actos[0], RESULTADO: 'Cancelada' }, actos[1]]), HOY), []);
+  const vencido = L.procAvisos(vista({}, concesion('01/09/2026')), HOY);
   assert.equal(vencido[0].c, 'rojo');
   assert.equal(vencido[0].corto, 'Término de 60 días · vencido');
   assert.equal(vencido[0].largo, 'Término de 60 días para pedir el reconocimiento: venció el vie 27/11/2026.');
+});
+
+test('procAvisos: revisar duplicidad desde el vencimiento, una sola vez y exclusivamente con multa vigente', () => {
+  const avisos = (extra, p = CON_MULTA) => L.procAvisos(vista(p, concesion('17/09/2026').concat(extra)), '16/12/2026');
+  assert.deepEqual(avisos([]).map(a => [a.tipo, a.c]), [['termino60', 'rojo'], ['revisarDuplicidad', 'ambar']]);
+  assert.deepEqual(avisos([], {}).map(a => a.tipo), ['termino60']);
+  assert.deepEqual(avisos([{ TIPO: 'Acta de ejecutoria', FECHA: '10/12/2026' }], { ...CON_MULTA, ESTADO: 'Cerrado' })
+    .map(a => a.tipo), ['revisarDuplicidad'], 'la ejecutoria cierra el proceso pero subsiste la multa');
+  for (const TIPO of ['Duplicidad de la multa', 'Pérdida de fuerza ejecutoria']) {
+    assert.deepEqual(avisos([{ TIPO, FECHA: '16/12/2026' }]).map(a => a.tipo), ['termino60']);
+  }
+  for (const TIPO of ['Licencia aportada', 'Reconocimiento', 'Reconocimiento aportado']) {
+    assert.deepEqual(avisos([{ TIPO, FECHA: '14/12/2026' }]), []);
+  }
+  assert.equal(avisos([{ TIPO: 'Otra', DETALLE: 'Solicitud de reconocimiento', FECHA: '14/12/2026' }]).length, 2);
+  assert.deepEqual(avisos([{ TIPO: 'Otra', DETALLE: 'Reconocimiento otorgado · 234', FECHA: '14/12/2026' }]), []);
 });
 
 test('procAvisos: cobro coactivo = decisión + 116 días (vence hoy / vencido / faltan N) y no sale sin multa, pagada, en apelación o ya remitida', () => {
   const d = (cambios, acts) => L.procAvisos(vista(Object.assign({ DECISION: MULTA }, cambios), acts || []), HOY);
   const hoy = d({ FECHA_DECISION: '20/08/2026' });
   assert.equal(hoy.length, 1);
-  assert.deepEqual(hoy[0], { c: 'ambar', corto: 'Cobro coactivo · vence hoy', largo: 'Enviar a cobro coactivo: vence el lun 14/12/2026.', accion: 'Registrar', seccion: 'cobro' });
+  assert.deepEqual(hoy[0], { tipo: 'cobroCoactivo', fecha: '14/12/2026', c: 'rojo', corto: 'Cobro coactivo · vence hoy', largo: 'Enviar a cobro coactivo: vence el lun 14/12/2026.', accion: 'Registrar', seccion: 'cobro' });
+  assert.equal(d({ FECHA_DECISION: '04/09/2026' })[0].c, 'ambar', 'exactamente 15 días antes');
   const antes = d({ FECHA_DECISION: '11/08/2026' });
   assert.equal(antes[0].c, 'rojo');
   assert.equal(antes[0].corto, 'Cobro coactivo vencido');
@@ -377,6 +407,38 @@ test('procAvisos: cobro coactivo = decisión + 116 días (vence hoy / vencido / 
   assert.equal(L.procAvisos(vista({ DECISION: MULTA, ACTA_DECISION: 'A-8', FECHA_DECISION: '01/01/2026' }, [{ ID: 'A-8', PROCESO: 'P-1310', TIPO: 'Acta de audiencia', FECHA: '20/08/2026' }]), HOY)[0].corto, 'Cobro coactivo · vence hoy');
 });
 
+test('Segunda instancia: solo la notificación correspondiente habilita el cobro desde la decisión original', () => {
+  const p = { ...CON_MULTA, FECHA_DECISION: '20/08/2026', ESTADO: 'Cerrado' };
+  const actos = [{ TIPO: 'Apelación', FECHA: '21/08/2026' },
+    { TIPO: 'Notificación de segunda instancia', FECHA: '02/09/2026' },
+    { TIPO: 'Resolución de segunda instancia', FECHA: '11/12/2026', RESULTADO: 'Confirma la decisión' }];
+  const pendiente = vista(p, actos);
+  assert.deepEqual(L.procAvisos(pendiente, HOY).map(a => a.tipo), ['segundaSinNotificacion']);
+  assert.deepEqual(L.procPendientes(pendiente), []);
+  assert.deepEqual(L.procAvisos(vista(p, actos.slice(0, 1)), HOY).map(a => a.tipo), ['remitirApelacion']);
+  for (const n of [{ TIPO: 'Notificación de segunda instancia' }, { TIPO: 'Notificación', DETALLE: 'De qué acto: Segunda instancia' }]) {
+    const v = vista(p, actos.concat({ ...n, FECHA: '14/12/2026' }));
+    assert.deepEqual(L.procPendientes(v), ['cobro']);
+    assert.deepEqual(L.procAvisos(v, HOY).map(a => [a.tipo, a.fecha]), [['cobroCoactivo', '14/12/2026']]);
+  }
+});
+
+test('Pago parcial: saldo positivo, cubierto, pago total y cobro remitido', () => {
+  const p = { ...CON_MULTA, ESTADO: 'Cerrado', PAGO: 'PARCIAL', PAGO_VALOR: '$ 1.200.000', PAGO_FECHA: '10/12/2026' };
+  const v = vista(p, []);
+  const avisos = L.avisosSustanciador({ procesos: [v, v], hoy: HOY });
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0].tipo, 'pagoParcial');
+  assert.match(avisos[0].texto, /3\.800\.000/);
+  assert.equal(avisos[0].fecha, p.PAGO_FECHA);
+  for (const cambio of [{ PAGO: 'TOTAL' }, { PAGO_VALOR: '5000000' }, { PAGO_VALOR: '5100000' }, { DECISION: 'Archivo' }]) {
+    const pagado = vista({ ...p, ...cambio, FECHA_DECISION: '20/08/2026' }, []);
+    assert.deepEqual(L.procAvisos(pagado, HOY), []);
+    assert.deepEqual(L.procPendientes(pagado), []);
+  }
+  assert.deepEqual(L.procPendientes(vista(p, [{ TIPO: 'Remisión a cobro coactivo', FECHA: '11/12/2026' }])), []);
+});
+
 test('procPendientes: lo que queda pendiente en un proceso cerrado', () => {
   assert.deepEqual(L.procPendientes(vista()), [], 'abierto');
   assert.deepEqual(L.procPendientes(vista({ ESTADO: 'Cerrado', DECISION: MULTA })), ['cobro'], 'la multa no es una medida que cumplir');
@@ -390,6 +452,135 @@ test('procPendientes: lo que queda pendiente en un proceso cerrado', () => {
   assert.deepEqual(L.procPendientes(vista({ ESTADO: 'Cerrado', DECISION: 'Demolición de obra' }, noCumplio)), ['cumplimiento']);
   assert.deepEqual(L.procPendientes(vista({ ESTADO: 'Cerrado', DECISION: 'Archivo' })), []);
   assert.deepEqual(L.procPendientes({ tipo: 'Sin infracción', estado: 'Cerrado', decision: ['multa'] }), []);
+});
+
+test('Atención conserva cada orden sin verificar, incluso en un proceso cerrado y con verificaciones ambiguas', () => {
+  const p = { DECISION: 'Demolición / Construcción', FECHA_DECISION: '01/12/2026', ESTADO: 'Cerrado' };
+  const ver = { TIPO: 'Verificación de cumplimiento', FECHA: '04/12/2026', RESULTADO: 'Cumplió' };
+  const dem = { ...ver, DETALLE: 'Demolición de obra · Cumplió' };
+  const ordenes = (...actos) => L.avisosSustanciador({ procesos: [vista(p, actos)], hoy: HOY }).map(a => a.ref.medida);
+  assert.deepEqual(ordenes(ver), ['demolicion', 'construccion']);
+  assert.deepEqual(ordenes(dem, ver), ['construccion']);
+  assert.deepEqual(ordenes({ ...dem, RESULTADO: 'No cumplió' }), ['demolicion', 'construccion']);
+  assert.deepEqual(L.procPendientes(vista(p, [dem])), ['cumplimiento']);
+  const antigua = { ...ver, RESULTADO: '', DETALLE: L.procDEC.construccion + ' · Cumplió' };
+  assert.deepEqual(ordenes(dem, antigua), []);
+  assert.deepEqual(L.procPendientes(vista(p, [dem, antigua])), []);
+  assert.deepEqual(ordenes({ TIPO: 'Pérdida de fuerza ejecutoria', DETALLE: 'Demolición de obra' }), ['construccion']);
+  assert.deepEqual(ordenes({ TIPO: 'Resolución de segunda instancia', FECHA: '11/12/2026', RESULTADO: 'Revoca la demolición' },
+    { TIPO: 'Notificación de segunda instancia', FECHA: '11/12/2026' }), ['construccion']);
+});
+
+test('Revocación o pérdida de fuerza ejecutoria retiran las órdenes, el cobro y el saldo', () => {
+  const p = { ...CON_MULTA, DECISION: 'Multa / Demolición', ESTADO: 'Cerrado', FECHA_DECISION: '20/08/2026',
+    PAGO: 'PARCIAL', PAGO_VALOR: '1000000' };
+  for (const baja of [{ TIPO: 'Pérdida de fuerza ejecutoria' },
+    { TIPO: 'Resolución de segunda instancia', RESULTADO: 'Revoca la decisión' },
+    { TIPO: 'Resolución de segunda instancia', DETALLE: 'Resolución 123 · Revoca la decisión' }]) {
+    const v = vista(p, [{ ...baja, FECHA: '01/12/2026' }, { TIPO: 'Notificación de segunda instancia', FECHA: '02/12/2026' }]);
+    assert.deepEqual(L.procPendientes(v), []);
+    assert.deepEqual(L.avisosSustanciador({ procesos: [v], hoy: HOY }), []);
+  }
+});
+
+const CITA_AVISO = { idCupo: 'c1', estado: 'RESERVADO', fecha: '14/12/2026', sustanciador: 'Víctor Ruiz', radicado: 'R-1' };
+const VISITA_AVISO = { _idx: 5, ID_VISITA: 'v1', RADICADO: 'R-1' };
+
+test('Documentos desde cinco hábiles y urgentes a tres, con fin de semana y festivo del 8 de diciembre', () => {
+  const nivel = fecha => L.avisosSustanciador({ audiencias: [{ ...CITA_AVISO, fecha }], visitas: [VISITA_AVISO],
+    sustanciador: 'VICTOR HUGO RUIZ LOPEZ', hoy: '04/12/2026' }).map(a => a.nivel);
+  assert.deepEqual(nivel('03/12/2026'), []);
+  assert.deepEqual(nivel('04/12/2026'), ['urgente']);
+  assert.deepEqual(nivel('10/12/2026'), ['urgente'], '3 hábiles');
+  assert.deepEqual(nivel('11/12/2026'), ['porHacer'], '4 hábiles');
+  assert.deepEqual(nivel('14/12/2026'), ['porHacer'], '5 hábiles');
+  assert.deepEqual(nivel('15/12/2026'), [], '6 hábiles');
+});
+
+test('Documentos: prima ID_VISITA, luego radicado u orden. Basta cualquiera de los documentos', () => {
+  const avisos = (c, ...filas) => L.avisosSustanciador({ hoy: HOY, audiencias: [{ ...CITA_AVISO, ...c }], visitas: filas });
+  const otra = { ...VISITA_AVISO, _idx: 8, ID_VISITA: 'v2', LINK_XLSX_ACTA: 'archivo' };
+  assert.deepEqual(avisos({ idVisita: 'v1' }, VISITA_AVISO, otra)[0].ref, { idCupo: 'c1', idVisita: 'v1', fila: 5 });
+  assert.deepEqual(avisos({}, VISITA_AVISO, otra), [], 'la más reciente del radicado');
+  assert.deepEqual(avisos({ estado: 'LIBRE' }, VISITA_AVISO), []);
+  assert.deepEqual(avisos({ radicado: 'R-3' }, VISITA_AVISO), [], 'sin visita no se supone que falten documentos');
+  const orden = { ...VISITA_AVISO, 'N° ORDEN DE POLICIA': '2026-09-010' };
+  assert.equal(avisos({ radicado: '', ordenPolicia: '2026-9-10' }, orden)[0].tipo, 'faltaActaInforme');
+  for (const campo of ['LINK_XLSX_ACTA', 'LINK_PDF_ACTA', 'LINK_DOCX_INFORME']) {
+    assert.deepEqual(avisos({}, { ...orden, [campo]: 'archivo' }), [], 'aunque falte la orden escaneada');
+  }
+});
+
+test('Inspección decretada: una por caso, hasta programarla con fecha y hora', () => {
+  const f = { ...VISITA_AVISO, INSPECCION_DECRETADA: '11/12/2026 · VÍCTOR RUIZ' };
+  const agendada = { _idx: 8, RADICADO: 'R-1', DILIGENCIA: 'INSPECCIÓN AL LUGAR', 'ESTADO VISITA': 'ASIGNADO',
+    'FECHA ASIGNACION VISITA': '18/12/2026', HORA_PROGRAMADA: '9:00AM' };
+  const avisos = (sustanciador, adicional) => L.avisosSustanciador({ hoy: HOY, sustanciador, visitas: [f, { ...f, _idx: 7 }, adicional] });
+  assert.deepEqual(avisos('Víctor Ruiz', { ...agendada, HORA_PROGRAMADA: '' }).map(a => [a.tipo, a.fecha, a.ref.idVisita]),
+    [['inspeccionSinProgramar', '11/12/2026', 'v1']]);
+  assert.deepEqual(avisos('Víctor Ruiz', agendada), []);
+  assert.deepEqual(avisos('Ana Ruiz', {}), []);
+});
+
+test('Primera citación y reprogramación: se cruzan el recorrido y los cupos sin modificar los datos', () => {
+  const c = { ...CITA_AVISO, radicado: PROCESO.RADICADO, fecha: '16/12/2026' };
+  const previa = { TIPO: 'Audiencia', FECHA: '11/12/2026', RESULTADO: 'Reprogramada' };
+  const tipos = (actos, audiencias, cambios) => {
+    const datos = { procesos: [vista(cambios, actos)], audiencias, hoy: HOY };
+    const copia = structuredClone(datos);
+    const avisos = L.avisosSustanciador(datos);
+    assert.deepEqual(datos, copia);
+    return avisos.map(a => a.tipo);
+  };
+  assert.deepEqual(tipos([], [c]), ['comprobarCitacion']);
+  // La citación entregada en campo: el cupo trae al citado o la visita la fecha de citación.
+  assert.deepEqual(tipos([], [{ ...c, citado: 'Persona citada' }]), []);
+  assert.ok(!L.avisosSustanciador({ procesos: [vista(undefined, [])], audiencias: [c], hoy: HOY,
+    visitas: [{ RADICADO: PROCESO.RADICADO, 'FECHA CITACION': c.fecha }] }).some(a => a.tipo === 'comprobarCitacion'));
+  assert.deepEqual(tipos([ACTS[1]], [c]), []);
+  assert.deepEqual(tipos([previa], []), ['reprogramadaSinFecha']);
+  assert.deepEqual(tipos([previa], [], { ESTADO: 'Cerrado' }), []);
+  assert.deepEqual(tipos([previa], [{ ...c, estado: 'LIBRE' }]), ['reprogramadaSinFecha']);
+  assert.deepEqual(tipos([previa], [c]), []);
+  assert.deepEqual(tipos([ACTS[3], previa], []), []);
+  assert.deepEqual(tipos([ACTS[3]], []), ['comprobarCitacion']);
+  assert.deepEqual(tipos([], [{ ...c, fecha: '11/12/2026' }]), ['audienciaSinResultado']);
+  assert.deepEqual(tipos([previa], [{ ...c, radicado: 'R-2' }]), ['reprogramadaSinFecha']);
+});
+
+test('El cupo ya anotado no repite el aviso y el resultado de hoy retira el pendiente documental', () => {
+  const c = { ...CITA_AVISO, hora: '9:00AM' };
+  const proceso = { ...PROCESO, RADICADO: c.radicado };
+  const datos = { hoy: HOY, visitas: [VISITA_AVISO], audiencias: [c] };
+  const tipos = actuaciones => L.avisosSustanciador({ ...datos,
+    procesos: [L.procVista(proceso, actuaciones, [], HOY, [c])] }).map(a => a.tipo);
+  assert.deepEqual(tipos([]), ['faltaActaInforme', 'comprobarCitacion']);
+  assert.deepEqual(tipos([{ TIPO: 'Audiencia', FECHA: c.fecha, RESULTADO: 'Se realizó' }]), []);
+});
+
+test('El vencimiento marca en rojo el expediente y conserva los plazos en Por hacer', () => {
+  const v = vista({ ...CON_MULTA, FECHA_DECISION: '22/08/2026' }, concesion('17/09/2026'));
+  const datos = { hoy: '16/12/2026', procesos: [v] };
+  assert.deepEqual(L.procAvisos(v, datos.hoy).map(a => a.c), ['rojo', 'ambar', 'rojo']);
+  const avisos = L.avisosSustanciador(datos);
+  assert.deepEqual(avisos.map(a => a.tipo), ['termino60', 'revisarDuplicidad', 'cobroCoactivo']);
+  assert.ok(avisos.every(a => a.nivel === 'porHacer' && a.fecha === datos.hoy));
+});
+
+test('Atención: urgentes primero, luego fecha, un aviso por caso y motivo y filtro por responsable', () => {
+  const v = vista({ SUSTANCIADOR: 'Juanse Pinzón' }, [{ TIPO: 'Apelación', FECHA: '14/12/2026' }]);
+  const otro = vista({ ID: 'p2', SUSTANCIADOR: 'Víctor Ruiz', ESTADO: 'Cerrado', DECISION: 'Demolición', FECHA_DECISION: '01/12/2026' }, []);
+  const datos = { procesos: [otro, v], visitas: [VISITA_AVISO], hoy: HOY,
+    audiencias: [{ ...CITA_AVISO, fecha: '18/12/2026', idCupo: 'c2' }, CITA_AVISO] };
+  const avisos = sustanciador => L.avisosSustanciador({ ...datos, sustanciador });
+  assert.deepEqual(avisos('').map(a => [a.nivel, a.tipo, a.fecha]), [
+    ['urgente', 'faltaActaInforme', '14/12/2026'], ['urgente', 'remitirApelacion', '16/12/2026'],
+    ['porHacer', 'verificarCumplimiento', '01/12/2026']
+  ]);
+  assert.deepEqual(avisos('Juan Pinzon').map(a => a.ref), [{ idProceso: v.id }]);
+  assert.deepEqual(avisos('Víctor Ruiz').map(a => a.tipo), ['faltaActaInforme', 'verificarCumplimiento']);
+  assert.deepEqual(avisos('Otra Persona'), []);
+  assert.deepEqual(L.avisosSustanciador({ ...datos, hoy: '31/02/2026' }), []);
 });
 
 test('procFiltrar: por texto sin tildes ni mayúsculas (carpeta, radicado, radicado adicional, dirección, barrio, personas, números de acto) y por tipo, estado, aviso, sustanciador y carpeta', () => {

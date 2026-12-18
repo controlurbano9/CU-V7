@@ -6498,6 +6498,32 @@ function opcionesPedirCita(cupos, n) {
   return (cupos || []).slice(0, n || 5);
 }
 
+// «Otro día» en «Pedir cita» (2026-12-17, decisión del usuario: la app sugiere
+// los cupos, pero el sustanciador siempre puede elegir otro día que tenga cupo).
+// `todos` = todos los cupos libres que mandó el servidor (ya filtrados por sus
+// reglas: anticipación, novedades, bloqueos). `dia` = 'AAAA-MM-DD' (casilla de
+// fecha) o 'DD/MM/AAAA'.
+//   → { cupos: los de ese día, dias: fechas con cupo (DD/MM/AAAA, en orden),
+//       antes, despues: el día con cupo más cercano antes y después (o '') }
+function cuposOtroDiaPedirCita(todos, dia) {
+  var lista = todos || [];
+  var clave = function (f) { var d = parsearFecha(f); return d ? d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() : 0; };
+  var dias = [];
+  lista.forEach(function (c) { var f = formatearFecha(c.fecha); if (f && dias.indexOf(f) < 0) dias.push(f); });
+  dias.sort(function (a, b) { return clave(a) - clave(b); });
+  var d = /^\d{4}-\d{2}-\d{2}$/.test(String(dia || ''))
+    ? (function (p) { return p[2] + '/' + p[1] + '/' + p[0]; })(String(dia).split('-'))
+    : formatearFecha(dia);
+  var k = clave(d);
+  var cupos = k ? lista.filter(function (c) { return clave(c.fecha) === k; }) : [];
+  var antes = '', despues = '';
+  dias.forEach(function (f) {
+    if (clave(f) < k) antes = f;
+    else if (clave(f) > k && !despues) despues = f;
+  });
+  return { cupos: cupos, dias: dias, antes: antes, despues: despues };
+}
+
 // ¿El fallo de una lectura es «sin red de verdad»? Solo cuando el navegador
 // dice que no hay conexión o el fetch no llegó a ningún lado (el TypeError con
 // que rechaza fetch sin red). Lo que el servidor respondió —HTTP 5xx, su
@@ -9886,6 +9912,7 @@ var _cuUtilsExports = {
   normOrdenAudiencias: normOrdenAudiencias,
   mismoCasoAudiencias: mismoCasoAudiencias,
   opcionesPedirCita: opcionesPedirCita,
+  cuposOtroDiaPedirCita: cuposOtroDiaPedirCita,
   esErrorSinRed: esErrorSinRed,
   casosAgendaHoyAudiencias: casosAgendaHoyAudiencias,
   sugerirCasosAudiencias: sugerirCasosAudiencias,

@@ -752,3 +752,23 @@ test('D07: reserva con resultado, reintento, competencia y origen incorrecto', o
   assert.deepEqual(source,before);
   assert.equal(locked,false);
 });
+
+test('cuposOtroDiaPedirCita: cupos del día elegido y el día con cupo más cercano', () => {
+  const U = require('../utils.js');
+  const c = [
+    { idCupo: 'a', fecha: '05/04/2027', hora: '09:00' },
+    { idCupo: 'b', fecha: '06/04/2027', hora: '09:00' },
+    { idCupo: 'c', fecha: '20/04/2027', hora: '14:00' },
+    { idCupo: 'd', fecha: '20/04/2027', hora: '09:00' },
+  ];
+  const r = U.cuposOtroDiaPedirCita(c, '2027-04-20');
+  assert.deepEqual(r.cupos.map((x) => x.idCupo), ['c', 'd']);
+  assert.equal(r.antes, '06/04/2027');
+  assert.equal(r.despues, '');
+  const sin = U.cuposOtroDiaPedirCita(c, '2027-04-12');
+  assert.equal(sin.cupos.length, 0);
+  assert.equal(sin.antes, '06/04/2027');
+  assert.equal(sin.despues, '20/04/2027');
+  assert.deepEqual(U.cuposOtroDiaPedirCita(c, '06/04/2027').cupos.map((x) => x.idCupo), ['b']);
+  assert.equal(U.cuposOtroDiaPedirCita([], '2027-04-12').cupos.length, 0);
+});

@@ -209,6 +209,11 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   // hoy, no habría otra señal de cuál quedó elegido).
   const [texto, setTexto] = useStateAU(casoInicial ? (casoInicial.radicado || casoInicial.ordenPolicia || '') : '');
   const [cupos, setCupos] = useStateAU(originSlotId ? null : cuposIniciales || null);
+  // Todos los cupos libres que mandó el servidor y el día elegido en «Otro día»
+  // (2026-12-17, decisión del usuario: la app sugiere, pero siempre se puede
+  // elegir otro día que tenga cupo). Sin señal no hay «Otro día»: solo apartados.
+  const [todos, setTodos] = useStateAU(null);
+  const [otroDia, setOtroDia] = useStateAU('');
   const [sinSenal, setSinSenal] = useStateAU(!navigator.onLine);
   const [elegido, setElegido] = useStateAU(null);
   const [enviando, setEnviando] = useStateAU(false);
@@ -230,6 +235,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     try {
       const r = await listarCuposAudiencias(originSlotId ? casoInicial : null, originSlotId);
       setSinSenal(false);
+      setTodos(r.cupos || []);
       setCupos(opcionesPedirCita(r.cupos || [], 5));
     } catch (e) {
       // Sin red de verdad: sus cupos apartados, como siempre. Si el servidor
@@ -276,15 +282,27 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     });
     return _auCasoConVisita(casoInicial, f);
   }, [filas, casoInicial]);
+  // «Otro día»: los cupos de la fecha elegida y el día con cupo más cercano.
+  const otro = useMemoAU(function () {
+    return otroDia && todos ? cuposOtroDiaPedirCita(todos, otroDia) : null;
+  }, [todos, otroDia]);
+  const hayOtrosDias = !sinSenal && !!todos && todos.length > (cupos || []).length;
   // Los cupos por día: el día una vez, cada cupo con su hora y sustanciador.
+  // Con un día elegido en «Otro día», solo los de ese día.
   const cuposPorDia = useMemoAU(function () {
     const g = [];
-    (cupos || []).forEach(function (c) {
+    ((otro ? otro.cupos : cupos) || []).forEach(function (c) {
       const u = g[g.length - 1];
       if (u && u.fecha === c.fecha) u.cupos.push(c); else g.push({ fecha: c.fecha, cupos: [c] });
     });
     return g;
-  }, [cupos]);
+  }, [cupos, otro]);
+  // DD/MM/AAAA → AAAA-MM-DD para la casilla de fecha.
+  const isoAU = function (f) { const p = String(f || '').split('/'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : ''; };
+  function elegirOtroDia(v) {
+    setOtroDia(v);
+    if (elegido && v && formatearFecha(elegido.fecha) !== (function (p) { return p[2] + '/' + p[1] + '/' + p[0]; })(v.split('-'))) setElegido(null);
+  }
   const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, hoyTxt, originSlotId) : null;
   const noEnBase = !caso && texto.trim().length >= 5 && !sugerencias.length;
 
@@ -384,6 +402,13 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
             <div aria-busy="true"><Esqueleto tipo="renglon" n={3} /></div>
           ) : !cupos.length ? (
             <p className="au-vacio-hoy">{sinSenal ? 'Sin señal y sin cupos apartados' : 'Sin cupos libres'}</p>
+          ) : otro && !otro.cupos.length ? (
+            <p className="au-aviso-linea">Sin cupos libres el {_auDiaCorto(formatearFecha(otroDia.split('-').reverse().join('/')))}.
+              {(otro.antes || otro.despues) && ' Con cupo: '}
+              {[otro.antes, otro.despues].filter(Boolean).map(function (f) {
+                return <button type="button" key={f} className="btn-neutro au-otro-ir"
+                  onClick={function () { elegirOtroDia(isoAU(f)); }}>{_auDiaCorto(f)}</button>;
+              })}</p>
           ) : cuposPorDia.map(function (g) {
             return (
               <div className="au-pdia" key={g.fecha}>
@@ -401,6 +426,18 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
               </div>
             );
           })}
+          {hayOtrosDias && !yaTiene && (
+            <div className="au-otro-dia">
+              <label>Otro día
+                <input type="date" value={otroDia}
+                  min={isoAU(formatearFecha(todos[0].fecha))}
+                  max={isoAU(formatearFecha(todos[todos.length - 1].fecha))}
+                  onChange={function (e) { elegirOtroDia(e.target.value); }} />
+              </label>
+              {otroDia && <button type="button" className="au-otro-volver"
+                onClick={function () { elegirOtroDia(''); }}>Ver los sugeridos</button>}
+            </div>
+          )}
         </div>
         {error && <p className="au-perror">{error}</p>}
         <button type="button" className="btn-principal au-preservar"

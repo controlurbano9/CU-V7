@@ -21,8 +21,9 @@ var _DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
 // Festivos: en el navegador los pone utils.js en window; en Node, require('./utils.js').
 // _festivosColombia(anio) devuelve un arreglo de Date (no claves), uno por festivo.
-var _fest = null;
-try { _fest = (typeof window !== 'undefined' ? window : require('./utils.js'))._festivosColombia; } catch (e) { _fest = null; }
+var _utils;
+try { _utils = typeof window !== 'undefined' ? window : require('./utils.js'); } catch (e) { _utils = {}; }
+var _fest = _utils._festivosColombia;
 
 // Copia de la regla (por si utils.js no cargó): fijos, Emiliani al lunes y Pascua.
 function _procFestivosSinUtils(anio) {
@@ -493,44 +494,128 @@ function procOtrosQueAplican(v) {
   return g;
 }
 
-// La fecha de la decisión: la del acta donde consta, o la del proceso
-function _fechaDec(v) { return v.actaDecision ? v.actaDecision.fecha : (v.fechaDec || ''); }
+// Base del cobro pendiente de confirmación del despacho. La notificación habilita
+// el aviso, pero no vuelve a iniciar los 116 días calendario.
+function _fechaBaseCobro(v) { return v.actaDecision ? v.actaDecision.fecha : (v.fechaDec || ''); }
 function _plazoTxt(f) { return f < 0 ? 'vencido' : f === 0 ? 'vence hoy' : f === 1 ? 'falta 1 día' : 'faltan ' + f + ' días'; }
 
-// Avisos de plazo: [{ c: 'ambar'|'rojo', corto, largo (texto plano), accion, seccion }]
-//   audiencia sin resultado · remitir la apelación en 2 días hábiles (art. 223) ·
-//   término de 60 días hábiles para pedir el reconocimiento (art. 135, par. 2) ·
-//   reporte a cobro coactivo = decisión + 116 días (solo con multa, sin apelación, sin pagar todo)
+// procPlan guarda «Nombre de la medida · Cumplió». Se comparan nombres
+// completos y alias para no confundir «Demolición» con «Suspensión de
+// construcción o demolición».
+function _medidasDelActo(r) {
+  var texto = _str(r.detalle || r.resultado);
+  return _decisionClaves(texto.replace(/(^|·\s*)(?:Medida:\s*|Revoca (?:la )?)/gi, '$1')).claves;
+}
+
+function _medidasVigentes(v) {
+  var vigentes = v.decision || [];
+  (v.rec || []).forEach(function (r) {
+    var revoca = r.tipo === 'Resolución de segunda instancia' &&
+      /(^|·\s*)revoca\b/.test(_norm(r.resultado || r.detalle));
+    if (!revoca && r.tipo !== 'Pérdida de fuerza ejecutoria') return;
+    var bajas = _medidasDelActo(r);
+    // Sin medida individualizada, el acto afecta la decisión completa.
+    vigentes = bajas.length ? vigentes.filter(function (k) { return bajas.indexOf(k) < 0; }) : [];
+  });
+  return vigentes;
+}
+
+function _ordenesPendientes(v) {
+  var ordenes = (v.decision || []).filter(_porCumplir);
+  var pendientes = _medidasVigentes(v).filter(_porCumplir);
+  (v.rec || []).forEach(function (r) {
+    if (r.tipo !== 'Verificación de cumplimiento') return;
+    var detalle = _str(r.detalle).split('·').map(_str);
+    if (_norm(r.resultado || detalle[detalle.length - 1]) !== 'cumplio') return;
+    var claves = _medidasDelActo(r);
+    // Una verificación sin nombre solo es inequívoca si la decisión original
+    // tenía una única orden. Nunca inferir que se refiere a la última pendiente.
+    if (!claves.length && ordenes.length === 1 && (!detalle[0] || _norm(detalle[0]) === 'cumplio')) claves = ordenes;
+    if (claves.length === 1) pendientes = pendientes.filter(function (k) { return k !== claves[0]; });
+  });
+  return pendientes;
+}
+
+function _seguimientoMulta(v) {
+  var rec = v.rec || [], segunda = null;
+  rec.forEach(function (r) { if (r.tipo === 'Resolución de segunda instancia') segunda = r; });
+  var fechaResolucion = segunda && procPd(segunda.fecha);
+  var sinNotificar = segunda && !rec.some(function (r) {
+    if (!_esNotifSegundaInstancia(r)) return false;
+    var fecha = procPd(r.fecha);
+    return fecha && (!fechaResolucion || fecha >= fechaResolucion);
+  });
+  var multa = _medidasVigentes(v).indexOf('multa') >= 0;
+  var valor = _numeroDe(v.valorMulta), pagado = _numeroDe(v.pagoValor);
+  var parcial = v.pago === 'PARCIAL';
+  var debe = multa && v.pago !== 'TOTAL' && !(parcial && valor && pagado >= valor);
+  return {
+    multa: multa, sinNotificar: sinNotificar ? segunda : null,
+    saldo: debe && parcial && valor && pagado ? valor - pagado : 0,
+    cobro: debe && !sinNotificar && v.estado !== 'En apelación' && !procApelacionPendiente(v) &&
+      !_tiene(v, 'Remisión a cobro coactivo')
+  };
+}
+
+function _venceTermino(v) {
+  var rec = v.rec || [];
+  if (procListaNum(v.num).indexOf('A-4') < 0) return null;
+  var conc = rec.find(function (r) { return r.tipo === 'Concesión del término de 60 días'; });
+  var fecha = conc && procPd(conc.fecha);
+  if (!fecha || !rec.some(function (r) {
+    return r.tipo === 'Audiencia' && _norm(_resultadoAudiencia(r)) === 'se realizo';
+  })) return null;
+  // La solicitud por sí sola no acredita el reconocimiento.
+  if (rec.some(function (r) {
+    return r.tipo === 'Licencia aportada' || /^reconocimiento( (aportado|otorgado|concedido))?$/.test(_norm(r.tipo)) ||
+      (r.tipo === 'Otra' && /^reconocimiento (aportado|otorgado|concedido)\b/.test(_norm(r.detalle)));
+  })) return null;
+  return procMasHabiles(fecha, 60);
+}
+
+// El tipo y la fecha permiten ordenar «Atención» sin interpretar el texto de la pantalla.
 function procAvisos(v, hoy) {
   var out = [], H = procPd(hoy), rec = (v && v.rec) || [], i;
   if (!v || !H) return out;
-  var pendA = rec.filter(function (r) { return r.tipo === 'Audiencia' && r.pend; });
-  if (pendA.length) out.push({ c: 'ambar', corto: 'Audiencia sin resultado',
-    largo: 'Falta el resultado de la audiencia del ' + pendA[0].fecha + '.', accion: 'Anotar', seccion: 'agenda' });
+  var pendA = rec.find(function (r) {
+    var fecha = procPd(r.fecha);
+    return r.tipo === 'Audiencia' && !_resultadoAudiencia(r) && fecha && fecha < H;
+  });
+  if (pendA) out.push({ tipo: 'audienciaSinResultado', fecha: pendA.fecha, c: 'ambar', corto: 'Audiencia sin resultado',
+    largo: 'Falta el resultado de la audiencia del ' + pendA.fecha + '.', accion: 'Anotar', seccion: 'agenda' });
   // Remitir la apelación al superior: 2 días hábiles desde que se interpuso. Se apaga con una
   // «Remisión al superior» o una «Resolución de segunda instancia» posterior (si ya resolvió, ya llegó).
   var iA = -1;
   for (i = 0; i < rec.length; i++) if (rec[i].tipo === 'Apelación') iA = i;
   if (iA >= 0 && !rec.slice(iA + 1).some(function (r) { return r.tipo === 'Remisión al superior' || r.tipo === 'Resolución de segunda instancia'; })) {
     var vence = procMasHabiles(rec[iA].fecha, 2), f = procHabilesEntre(H, vence);
-    out.push({ c: f < 0 ? 'rojo' : 'ambar', corto: 'Remitir apelación · ' + _plazoTxt(f),
+    out.push({ tipo: 'remitirApelacion', fecha: procDmy(vence), c: 'rojo', corto: 'Remitir apelación · ' + _plazoTxt(f),
       largo: 'Remitir la apelación al superior ' + (f < 0 ? 'venció el ' : 'antes del ') + procCorta(vence) + '.',
       accion: 'Registrar', seccion: 'recursos' });
   }
-  var conc = null;
-  for (i = 0; i < rec.length; i++) if (/^Concesión del término/.test(rec[i].tipo)) { conc = rec[i]; break; }
-  if (conc && !(v.decision || []).length && v.estado !== 'Cerrado') {
-    var vence2 = procMasHabiles(conc.fecha, 60), f2 = procHabilesEntre(H, vence2);
-    if (f2 <= 10) out.push({ c: f2 < 0 ? 'rojo' : 'ambar', corto: 'Término de 60 días · ' + _plazoTxt(f2),
+  var seguimiento = _seguimientoMulta(v), vence2 = _venceTermino(v);
+  if (vence2) {
+    var f2 = procHabilesEntre(H, vence2);
+    if (v.estado !== 'Cerrado' && f2 <= 10) out.push({ tipo: 'termino60', fecha: procDmy(vence2), c: f2 <= 0 ? 'rojo' : 'ambar', corto: 'Término de 60 días · ' + _plazoTxt(f2),
       largo: 'Término de 60 días para pedir el reconocimiento: ' + (f2 < 0 ? 'venció el ' : 'vence el ') + procCorta(vence2) + '.',
       accion: '', seccion: 'decision' });
+    // La ejecutoria cierra el proceso, pero puede quedar la multa por revisar.
+    if (H >= vence2 && seguimiento.multa && !_tiene(v, 'Duplicidad de la multa')) {
+      out.push({ tipo: 'revisarDuplicidad', fecha: procDmy(vence2), c: 'ambar', corto: 'Revisar duplicidad',
+        largo: 'Revisar la procedencia de la duplicidad de la multa.', accion: 'Revisar', seccion: 'cobro' });
+    }
   }
-  var fd = _fechaDec(v), vence3 = procPd(fd);
-  if ((v.decision || []).indexOf('multa') >= 0 && vence3 && v.estado !== 'En apelación' && v.pago !== 'TOTAL' &&
-      !_tiene(v, 'Remisión a cobro coactivo')) {
+  if (seguimiento.sinNotificar) out.push({ tipo: 'segundaSinNotificacion', fecha: seguimiento.sinNotificar.fecha,
+    c: 'ambar', corto: 'Segunda instancia sin notificación', largo: 'Comprobar y registrar la notificación de segunda instancia.',
+    accion: 'Registrar', seccion: 'recursos' });
+  if (seguimiento.saldo) out.push({ tipo: 'pagoParcial', fecha: v.pagoFecha || v.fechaDec || '', c: 'ambar',
+    corto: 'Pago parcial con saldo', largo: 'Pago parcial con saldo de $' + seguimiento.saldo.toLocaleString('es-CO') + '.',
+    accion: 'Revisar', seccion: 'cobro' });
+  var vence3 = procPd(_fechaBaseCobro(v));
+  if (seguimiento.cobro && vence3) {
     vence3.setDate(vence3.getDate() + 116);
     var dias = Math.round((vence3 - H) / 864e5);
-    if (dias <= 15) out.push({ c: dias < 0 ? 'rojo' : 'ambar',
+    if (dias <= 15) out.push({ tipo: 'cobroCoactivo', fecha: procDmy(vence3), c: dias <= 0 ? 'rojo' : 'ambar',
       corto: dias < 0 ? 'Cobro coactivo vencido' : dias === 0 ? 'Cobro coactivo · vence hoy' : 'Cobro coactivo · faltan ' + dias + ' días',
       largo: 'Enviar a cobro coactivo: ' + (dias < 0 ? 'venció el ' + procCorta(vence3) + ', hace ' + (-dias) + ' días' : 'vence el ' + procCorta(vence3)) + '.',
       accion: 'Registrar', seccion: 'cobro' });
@@ -541,12 +626,144 @@ function procAvisos(v, hoy) {
 // Lo que queda pendiente en un proceso cerrado: ['cobro', 'cumplimiento']
 function procPendientes(v) {
   if (v.tipo !== 'Proceso' || v.estado !== 'Cerrado') return [];
-  var o = [], d = v.decision || [], rec = v.rec || [];
-  if (d.indexOf('multa') >= 0 && v.pago !== 'TOTAL' && !_tiene(v, 'Remisión a cobro coactivo')) o.push('cobro');
-  if (d.some(_porCumplir) && !rec.some(function (r) {
-    return r.tipo === 'Verificación de cumplimiento' && (r.resultado === 'Cumplió' || /· Cumplió$/.test(r.detalle));
-  })) o.push('cumplimiento');
+  var o = [];
+  if (_seguimientoMulta(v).cobro) o.push('cobro');
+  if (_ordenesPendientes(v).length) o.push('cumplimiento');
   return o;
+}
+
+// Relaciona los cupos de agenda con la vista del proceso, aun si la agenda
+// llegó después de listarProcesos. También admite los radicados adicionales.
+function _indiceProcesos(vistas) {
+  var cupos = new Map(), visitas = new Map(), radicados = new Map(), ordenes = new Map(), expedientes = new Map();
+  vistas.forEach(function (v) {
+    (v.rec || []).forEach(function (r) { if (r.idCupo) cupos.set(r.idCupo, v); });
+    if (v.idVisita) visitas.set(v.idVisita, v);
+    [v.rad].concat(v.radAd || []).forEach(function (rad) {
+      if (_utils.esRadicadoDeCaso(rad)) radicados.set(_utils.claveRadicado(rad), v);
+    });
+    var orden = _utils.normOrdenAudiencias(v.numOrden);
+    if (orden) ordenes.set(orden, v);
+    if (v.carpeta) expedientes.set(_str(v.carpeta), v);
+  });
+  return function (c) {
+    return cupos.get(c.idCupo) || visitas.get(c.idVisita) || radicados.get(_utils.claveRadicado(c.radicado)) ||
+      ordenes.get(_utils.normOrdenAudiencias(c.ordenPolicia)) || expedientes.get(_str(c.expediente));
+  };
+}
+
+function _actuacionDeCita(v, c) {
+  return (v.rec || []).find(function (r) {
+    if (r.tipo !== 'Audiencia') return false;
+    if (c.idCupo && r.idCupo) return r.idCupo === c.idCupo;
+    return r.fecha === c.fecha && (!r.hora || !c.hora || _utils.horaAudienciasMin(r.hora) === _utils.horaAudienciasMin(c.hora));
+  });
+}
+
+// La audiencia tiene citado (cupo con nombre) o la visita del caso trae fecha de citación.
+function _citadoConocido(aud, v, visitas) {
+  if (_str(aud.citado) || /(^|·\s*)citado\s/i.test(_str(aud.detalle))) return true;
+  var rads = [v.rad].concat(v.radAd || []).filter(_utils.esRadicadoDeCaso).map(_utils.claveRadicado);
+  return (visitas || []).some(function (f) {
+    var mismo = (v.idVisita && _str(f.ID_VISITA) === _str(v.idVisita)) ||
+      (_utils.esRadicadoDeCaso(f.RADICADO) && rads.indexOf(_utils.claveRadicado(f.RADICADO)) >= 0);
+    return mismo && !!_str(f['FECHA CITACION']);
+  });
+}
+
+// procesos = vistas de procVista, audiencias = cupos de agendaAudiencias,
+// visitas = filas de BD VISITAS. Las referencias conservan las claves de origen.
+function avisosSustanciador(datos) {
+  datos = datos || {};
+  var H = procPd(datos.hoy);
+  if (!H) return [];
+  var procesos = datos.procesos || [], visitas = datos.visitas || [], nombre = _str(datos.sustanciador);
+  var buscar = _indiceProcesos(procesos), nuevasCitas = new Map(), resultados = new Map();
+  var limite = procMasHabiles(H, 5);
+  function propio(sus) {
+    if (!nombre || procMismaPersona(nombre, sus)) return true;
+    // El directorio trae nombres completos y los históricos, la forma corta.
+    // No acortar a la vez dos nombres completos distintos.
+    return procMismaPersona(procNombreCorto(nombre), sus) || procMismaPersona(nombre, procNombreCorto(sus));
+  }
+  function agregar(caso, tipo, texto, fecha, ref, urgente) {
+    var clave = JSON.stringify([caso, tipo, ref.medida]);
+    var anterior = resultados.get(clave);
+    // De varias citas del mismo caso interesa primero la más cercana.
+    if (anterior && procPd(anterior.fecha) && (!procPd(fecha) || procPd(anterior.fecha) <= procPd(fecha))) return;
+    resultados.set(clave, { nivel: urgente ? 'urgente' : 'porHacer', tipo: tipo, texto: texto, fecha: procDmy(fecha), ref: ref });
+  }
+  function referenciaVisita(f) {
+    var ref = {};
+    if (f.ID_VISITA) ref.idVisita = _str(f.ID_VISITA);
+    if (f._idx != null) ref.fila = f._idx;
+    return ref;
+  }
+  (datos.audiencias || []).forEach(function (c) {
+    var fecha = procPd(c.fecha);
+    if (!fecha || (c.estado && c.estado !== 'RESERVADO')) return;
+    var v = buscar(c), anotada = v && _actuacionDeCita(v, c);
+    if (anotada && _resultadoAudiencia(anotada)) return;
+    if (v && !anotada) {
+      if (!nuevasCitas.has(v)) nuevasCitas.set(v, []);
+      nuevasCitas.get(v).push({ tipo: 'Audiencia', fecha: c.fecha, hora: c.hora, idCupo: c.idCupo, citado: _str(c.citado) });
+    }
+    if (!propio(c.sustanciador || (v && v.sus)) || fecha < H || fecha > limite) return;
+    var f = _utils.visitaDeCitaAudiencias(visitas, c);
+    if (!f || _utils.faltantesAudiencia(f).indexOf('acta o informe') < 0) return;
+    var ref = referenciaVisita(f);
+    if (c.idCupo) ref.idCupo = c.idCupo;
+    var caso = (v && v.id) || _utils.claveCasoInspeccion(f) || ref.idVisita || c.idCupo;
+    agregar(caso, 'faltaActaInforme', 'Falta el acta o el informe para la audiencia del ' + c.fecha + '.',
+      c.fecha, ref, procHabilesEntre(H, fecha) <= 3);
+  });
+
+  procesos.forEach(function (v) {
+    if (!propio(v.sus)) return;
+    var ref = { idProceso: v.id }, caso = v.id || v.rad || v.carpeta;
+    if (nuevasCitas.has(v)) {
+      var rec = (v.rec || []).concat(nuevasCitas.get(v));
+      rec.sort(function (a, b) { return procPd(a.fecha) - procPd(b.fecha); });
+      v = Object.assign({}, v, { rec: rec });
+    }
+    procAvisos(v, H).forEach(function (a) {
+      agregar(caso, a.tipo, a.largo, a.fecha, ref, a.tipo === 'remitirApelacion');
+    });
+    _ordenesPendientes(v).forEach(function (k) {
+      agregar(caso, 'verificarCumplimiento', 'Verificar el cumplimiento de la medida «' + procDEC[k] + '».',
+        v.fechaDec, { idProceso: v.id, medida: k });
+    });
+    if (v.estado === 'Cerrado') return;
+    var aud = (v.rec || []).filter(function (r) { return r.tipo === 'Audiencia' && procPd(r.fecha); });
+    if (!aud.length) return;
+    aud.sort(function (a, b) {
+      return procPd(a.fecha) - procPd(b.fecha) || _utils.horaAudienciasMin(a.hora) - _utils.horaAudienciasMin(b.hora);
+    });
+    var primera = aud[0], ultima = aud[aud.length - 1];
+    if (_norm(_resultadoAudiencia(ultima)) === 'reprogramada') {
+      agregar(caso, 'reprogramadaSinFecha', 'Audiencia reprogramada sin fecha nueva.', ultima.fecha, ref);
+    }
+    // En la app la citación no se registra como actuación: la entrega el inspector en campo al
+    // pedir la cita, y el cupo o la visita guardan al citado. Solo se avisa si no hay rastro de ella.
+    if (procPd(primera.fecha) >= H && !_resultadoAudiencia(primera) && !_tiene(v, 'Citación') &&
+        !_citadoConocido(primera, v, visitas)) {
+      agregar(caso, 'comprobarCitacion', 'Comprobar la citación para la primera audiencia.', primera.fecha, ref);
+    }
+  });
+
+  var programadas = _utils.inspeccionesProgramadasCaso(visitas);
+  _utils.bandejaInspecciones(visitas).forEach(function (item) {
+    var f = item.f, caso = _utils.claveCasoInspeccion(f);
+    if (programadas[caso] && programadas[caso].hora) return;
+    var v = buscar({ idVisita: f.ID_VISITA, radicado: f.RADICADO, ordenPolicia: _utils.ordenPoliciaDe(f) });
+    if (!propio((v && v.sus) || item.quien)) return;
+    agregar(caso, 'inspeccionSinProgramar', 'Programar la inspección al lugar decretada.', item.fecha, referenciaVisita(f));
+  });
+  return Array.from(resultados.values()).sort(function (a, b) {
+    if (a.nivel !== b.nivel) return a.nivel === 'urgente' ? -1 : 1;
+    var fa = procPd(a.fecha), fb = procPd(b.fecha);
+    return fa && fb ? fa - fb : Number(!!fb) - Number(!!fa);
+  });
 }
 
 // Sustanciadores: supervisores activos del directorio + los que ya aparecen en procesos.
@@ -1046,6 +1263,7 @@ var _procFront = {
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procPendientes: procPendientes, procFiltrar: procFiltrar,
+  avisosSustanciador: avisosSustanciador,
   // plan
   procPlan: procPlan
 };
