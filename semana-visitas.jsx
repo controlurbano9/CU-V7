@@ -874,11 +874,30 @@ function BloqueVisita({ f, n, motivo, inspectores, onReasignar, rows, rules, onA
   );
 }
 
-// Bloque de una audiencia (admin, selector «Audiencias»): hora, ante quién,
-// caso y dirección. Tocarlo abre la cita en Audiencias.
-function BloqueAudiencia({ cita, onAbrir, renglon }) {
+// Bloque de una audiencia. Para el sustanciador se destaca el citado y
+// se muestra ante quién solo en «Todas». Tocarlo abre la cita en Audiencias.
+function BloqueAudiencia({ cita, onAbrir, renglon, supervisorAgenda, showOwner }) {
   const r = resumenAudiencia(cita);
   const abrir = () => onAbrir(cita);
+  if (supervisorAgenda) {
+    const owner = showOwner && cita.sustanciador && titleCaseNombre(procNombreCorto(cita.sustanciador));
+    const record = cita.caso && cita.caso.radicado;
+    return (
+      <button type="button" className={'svi-bloque svi-audiencia svi-hearing' + (renglon ? ' svi-renglon' : '')} onClick={abrir}>
+        <span className="svi-hora">{r.hora || 'Sin hora'}</span>
+        <span className="svi-cuerpo">
+          {owner && <span className="svi-exp">Ante {owner}</span>}
+          <b>{cita.citado || 'Sin citado'}</b>
+          <span className="svi-dir">{r.direccion || 'Sin dirección'}</span>
+        </span>
+        <span className="svi-refs">
+          <span>{r.caso || 'Sin referencia'}</span>
+          {record && record !== r.caso && <small>Rad. {record}</small>}
+        </span>
+        {renglon && <span className="svi-flecha" aria-hidden="true">›</span>}
+      </button>
+    );
+  }
   const abrirParo = (ev) => { ev.stopPropagation(); abrir(); };
   if (renglon) {
     return (
@@ -911,7 +930,7 @@ function BloqueAudiencia({ cita, onAbrir, renglon }) {
 // del día de siempre, con el bloque nuevo.
 function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, onAbrir, onReasignar, inspector: inspectorExt, onInspector,
   offset: offsetExt, onOffset, enAtencion, cargando, onRecargar, onAbrirDia, onIrAtencion, nAtencion,
-  modo, audienciasPorDia, onAbrirAudiencia, cargandoAudiencias }) {
+  modo, audienciasPorDia, onAbrirAudiencia, cargandoAudiencias, supervisorAgenda, showOwner }) {
   const s = useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, inspector: inspectorExt, onInspector,
     offset: offsetExt, onOffset, enAtencion, cargando, onRecargar });
   const { dias, porDia, hoyIdx, conRuta, sel, movil, gridRef, listaRef } = s;
@@ -956,7 +975,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
         </div>
       )}
       {enSemana ? (
-        <strong className="svi-total">{total} esta semana</strong>
+        <strong className="svi-total">{supervisorAgenda && cargandoVer ? '—' : total} esta semana</strong>
       ) : movil ? (
         // En el celular la tira de abajo elige el día: aquí solo el conteo.
         <strong className="svi-total">{pluralEs(nSel, que[0], que[1])}</strong>
@@ -968,7 +987,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
         </div>
       )}
       <button type="button" className="svi-gestionar" onClick={onIrAtencion} disabled={!nAtencion}>
-        {nAtencion} por gestionar ›
+        {nAtencion == null ? '—' : nAtencion} por gestionar ›
       </button>
     </div>
   );
@@ -1033,7 +1052,8 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
             <p className="sv-orden-ayuda">Para cambiar el orden, mantén presionada una visita y arrástrala.</p>
           )}
           {aud ? lista.map((c, i) => (
-            <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || i} cita={c} onAbrir={onAbrirAudiencia} />
+            <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || i} cita={c} onAbrir={onAbrirAudiencia}
+              supervisorAgenda={supervisorAgenda} showOwner={showOwner} />
           )) : lista.map((f, i) => (
             <BloqueVisita key={f._idx || i} f={f} n={i + 1} motivo={motivoDe(f)} onAbrir={onAbrir}
               inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules}
@@ -1065,7 +1085,8 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
           {cargandoVer && i === 0 && <Esqueleto tipo="renglon" n={2} />}
           {!cargandoVer && porDiaVer[i].length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
           {aud ? porDiaVer[i].map((c, j) => (
-            <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || j} cita={c} onAbrir={onAbrirAudiencia} />
+            <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || j} cita={c} onAbrir={onAbrirAudiencia}
+              supervisorAgenda={supervisorAgenda} showOwner={showOwner} />
           )) : porDia[i].map((f, j) => (
             <BloqueVisita key={f._idx || j} f={f} motivo={motivoDe(f)} onAbrir={onAbrir}
               inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules} {...arrastrar(f, i)} />
@@ -1084,7 +1105,8 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
       {cargandoVer && <Esqueleto tipo="renglon" n={3} />}
       {!cargandoVer && listaDia.length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
       {aud ? listaDia.map((c, i) => (
-        <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || i} cita={c} onAbrir={onAbrirAudiencia} renglon />
+        <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || i} cita={c} onAbrir={onAbrirAudiencia}
+          supervisorAgenda={supervisorAgenda} showOwner={showOwner} renglon />
       )) : listaDia.map((f, i) => (
         <BloqueVisita key={f._idx || i} f={f} motivo={motivoDe(f)} onAbrir={onAbrir} renglon
           inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules} {...arrastrar(f, sel)} />

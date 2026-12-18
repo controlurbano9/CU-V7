@@ -91,12 +91,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
   }, []);
   useEffectPRC(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 3500); return () => clearTimeout(t); }, [aviso]);
 
-  const vistas = useMemoPRC(() => {
-    if (!datos || !datos.procesos) return [];
-    const A = datos.actuaciones || {}, G = datos.personas || {}, C = datos.citas || {};
-    // C: citas reservadas en AUDIENCIAS para cada proceso (entran al recorrido como audiencias)
-    return datos.procesos.map(p => procVista(p, A[p.ID] || [], G[p.ID] || [], hoy, C[p.ID] || []));
-  }, [datos, hoy]);
+  const vistas = useMemoPRC(() => procViews(datos, hoy), [datos, hoy]);
   // Números del libro sin expediente (las suspensiones, sobre todo): los da listarProcesos con clave ''.
   const sueltas = useMemoPRC(() => (datos && datos.actuaciones && datos.actuaciones['']) || [], [datos]);
   const sustanciadores = useMemoPRC(() => procSupervisorNames(team, vistas).map(_prcProp), [team, vistas]);

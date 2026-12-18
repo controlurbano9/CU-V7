@@ -13,6 +13,46 @@ const vm = require('node:vm');
 const L = require('../procesos-logica.js');
 const HOY = new Date(2026, 11, 14);   // lunes 14/12/2026
 
+test('Inicio compara históricos y directorio sin confundir dos nombres completos', () => {
+  assert.equal(L.procMatchesSupervisor('VICTOR HUGO QUIROZ PORTILLA', 'Víctor Quiroz'), true);
+  assert.equal(L.procMatchesSupervisor('Juanse Pinzón', 'JUAN SEBASTIAN PINZON GAONA'), true);
+  assert.equal(L.procMatchesSupervisor('Víctor Hugo Quiroz Díaz', 'Víctor José Quiroz Cano'), false);
+  assert.equal(L.procMatchesSupervisor('Víctor Quiroz', ''), false);
+});
+
+test('Inicio conserva orden, citado e id del cupo y deja las citas manuales sin responsable en Todas', () => {
+  const days = require('../utils.js').rangoSemana(HOY, 0).dias;
+  const slot = { fecha: '14/12/2026', estado: 'RESERVADO', hora: '11:00AM', citado: 'Ana',
+    idCupo: 'c1', sustanciador: 'Víctor Quiroz', radicado: '20261012345' };
+  const slots = [slot, { ...slot, hora: '8:00AM', idCupo: 'c2', sustanciador: 'VICTOR HUGO QUIROZ PORTILLA' },
+    { ...slot, idCupo: 'c3', sustanciador: 'Otro Nombre' }, { ...slot, idCupo: 'c4', estado: 'LIBRE' }];
+  const visits = [{ 'FECHA CITACION': slot.fecha, 'ESTADO VISITA': 'INICIADO', RADICADO: '20261056789' }];
+  const week = name => L.procSupervisorWeek(visits, slots, days, [], name);
+  const mine = week('Víctor Quiroz');
+  assert.deepEqual(mine.map(day => day.length), [2, 0, 0, 0, 0]);
+  assert.deepEqual(mine[0].map(c => c.cupo.idCupo), ['c2', 'c1']);
+  assert.equal(mine[0][1].citado, 'Ana');
+  assert.deepEqual(week('Otro Nombre')[0].map(c => c.cupo.idCupo), ['c3']);
+  assert.deepEqual(week('')[0].map(c => c.fuente), ['bloque', 'bloque', 'bloque', 'visita']);
+});
+
+test('Inicio y Procesos unen por ID las actuaciones, personas y citas, incluso sin nombre en el cupo', () => {
+  const days = require('../utils.js').rangoSemana(HOY, 0).dias;
+  const slot = { fecha: '15/12/2026', hora: '9:00AM', estado: 'RESERVADO', idCupo: 'c1' };
+  const data = { procesos: [{ ID: 'p1', SUSTANCIADOR: 'Juanse Pinzón' }, { ID: 'p2' }],
+    actuaciones: { p1: [{ TIPO: 'Radicado', FECHA: '13/12/2026' }] },
+    personas: { p1: [{ ROL: 'Quejoso', NOMBRE: 'Ana' }] }, citas: { p1: [slot] } };
+  const views = L.procViews(data, HOY);
+  assert.deepEqual(views[0], L.procVista(data.procesos[0], data.actuaciones.p1, data.personas.p1, HOY, [slot]));
+  assert.deepEqual(views[1].rec, []);
+  assert.deepEqual(L.procViews(null, HOY), []);
+  const owner = 'JUAN SEBASTIAN PINZON GAONA';
+  assert.equal(L.procSupervisorWeek([], [slot], days, views, owner)[1][0].cupo.idCupo, 'c1');
+  assert.equal(L.procSupervisorWeek([], [slot], days, views, 'Víctor Quiroz')[1].length, 0);
+  assert.deepEqual(L.avisosSustanciador({ procesos: views, audiencias: [slot], sustanciador: owner, hoy: HOY })
+    .map(a => [a.tipo, a.ref.idProceso]), [['comprobarCitacion', 'p1']]);
+});
+
 test('El primer proceso ofrece solo supervisores activos, sin duplicados', () => {
   const team = [
     { nombre: 'Víctor Ruiz', rol: 'SUPERVISOR' }, { nombre: 'VICTOR  RUIZ', rol: 'SUPERVISOR' },
@@ -396,6 +436,8 @@ test('procAvisos: cobro coactivo = decisión + 116 días (vence hoy / vencido / 
   assert.equal(antes[0].c, 'rojo');
   assert.equal(antes[0].corto, 'Cobro coactivo vencido');
   assert.equal(antes[0].largo, 'Enviar a cobro coactivo: venció el sáb 05/12/2026, hace 9 días.');
+  assert.match(d({ FECHA_DECISION: '19/08/2026' })[0].largo, /hace 1 día\.$/);
+  assert.equal(d({ FECHA_DECISION: '21/08/2026' })[0].corto, 'Cobro coactivo · falta 1 día');
   assert.equal(d({ FECHA_DECISION: '01/09/2026' })[0].corto, 'Cobro coactivo · faltan 12 días');
   assert.deepEqual(d({ FECHA_DECISION: '05/09/2026' }), [], 'todavía faltan más de 15 días (vence el 30/12)');
   assert.deepEqual(d({ FECHA_DECISION: '20/08/2026', PAGO: 'TOTAL' }), []);

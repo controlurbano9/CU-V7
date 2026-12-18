@@ -616,8 +616,9 @@ function procAvisos(v, hoy) {
     vence3.setDate(vence3.getDate() + 116);
     var dias = Math.round((vence3 - H) / 864e5);
     if (dias <= 15) out.push({ tipo: 'cobroCoactivo', fecha: procDmy(vence3), c: dias <= 0 ? 'rojo' : 'ambar',
-      corto: dias < 0 ? 'Cobro coactivo vencido' : dias === 0 ? 'Cobro coactivo · vence hoy' : 'Cobro coactivo · faltan ' + dias + ' días',
-      largo: 'Enviar a cobro coactivo: ' + (dias < 0 ? 'venció el ' + procCorta(vence3) + ', hace ' + (-dias) + ' días' : 'vence el ' + procCorta(vence3)) + '.',
+      corto: dias < 0 ? 'Cobro coactivo vencido' : dias === 0 ? 'Cobro coactivo · vence hoy' :
+        dias === 1 ? 'Cobro coactivo · falta 1 día' : 'Cobro coactivo · faltan ' + dias + ' días',
+      largo: 'Enviar a cobro coactivo: ' + (dias < 0 ? 'venció el ' + procCorta(vence3) + ', hace ' + (-dias) + (dias === -1 ? ' día' : ' días') : 'vence el ' + procCorta(vence3)) + '.',
       accion: 'Registrar', seccion: 'cobro' });
   }
   return out;
@@ -671,6 +672,43 @@ function _citadoConocido(aud, v, visitas) {
   });
 }
 
+// La misma lectura de listarProcesos alimenta Procesos e Inicio. Las citas
+// reservadas también forman parte del recorrido de cada expediente.
+function procViews(data, today) {
+  if (!data || !data.procesos) return [];
+  var actions = data.actuaciones || {}, people = data.personas || {}, slots = data.citas || {};
+  return data.procesos.map(function (p) {
+    return procVista(p, actions[p.ID] || [], people[p.ID] || [], today, slots[p.ID] || []);
+  });
+}
+
+// El directorio trae nombres completos y los históricos, la forma corta.
+// No acortar a la vez dos nombres completos distintos.
+function procMatchesSupervisor(name, owner) {
+  return procMismaPersona(name, owner) || procMismaPersona(procNombreCorto(name), owner) ||
+    procMismaPersona(name, procNombreCorto(owner));
+}
+
+// Se filtra después de unir y deduplicar las dos fuentes. Las citas manuales
+// sin responsable se ven en «Todas». En un cupo sin nombre manda el proceso,
+// igual que en los avisos.
+function procSupervisorWeek(visits, slots, days, views, owner) {
+  var week = _utils.audienciasSemana(visits, slots, days);
+  if (!owner) return week;
+  var lookup;
+  return week.map(function (day) {
+    return day.filter(function (entry) {
+      var name = entry.sustanciador;
+      if (!name && entry.cupo) {
+        if (!lookup) lookup = _indiceProcesos(views);
+        var view = lookup(entry.cupo);
+        name = view && view.sus;
+      }
+      return procMatchesSupervisor(owner, name);
+    });
+  });
+}
+
 // procesos = vistas de procVista, audiencias = cupos de agendaAudiencias,
 // visitas = filas de BD VISITAS. Las referencias conservan las claves de origen.
 function avisosSustanciador(datos) {
@@ -681,10 +719,7 @@ function avisosSustanciador(datos) {
   var buscar = _indiceProcesos(procesos), nuevasCitas = new Map(), resultados = new Map();
   var limite = procMasHabiles(H, 5);
   function propio(sus) {
-    if (!nombre || procMismaPersona(nombre, sus)) return true;
-    // El directorio trae nombres completos y los históricos, la forma corta.
-    // No acortar a la vez dos nombres completos distintos.
-    return procMismaPersona(procNombreCorto(nombre), sus) || procMismaPersona(nombre, procNombreCorto(sus));
+    return !nombre || procMatchesSupervisor(nombre, sus);
   }
   function agregar(caso, tipo, texto, fecha, ref, urgente) {
     var clave = JSON.stringify([caso, tipo, ref.medida]);
@@ -1259,7 +1294,8 @@ var _procFront = {
   procFechaOk: procFechaOk, procPd: procPd, procDmy: procDmy, procEsHabil: procEsHabil, procMasHabiles: procMasHabiles,
   procHabilesEntre: procHabilesEntre, procCorta: procCorta,
   // vista y caso
-  procVista: procVista,
+  procVista: procVista, procViews: procViews,
+  procMatchesSupervisor: procMatchesSupervisor, procSupervisorWeek: procSupervisorWeek,
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procPendientes: procPendientes, procFiltrar: procFiltrar,

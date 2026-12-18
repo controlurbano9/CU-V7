@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// v6/home.jsx — Pantalla Inicio (admin y supervisor), con el diseño de la
+// v6/home.jsx — Pantalla Inicio por rol, con el diseño de la
 // maqueta (2026-12-18, decisiones del 2026-12-17; ref/propuesta-inicio-roles.html).
 // Tres bloques (revisión de arquitectura 2026-10-27, decisión 2):
 //   - Indicadores, en franja delgada: el recorrido de una visita (por realizar
@@ -8,7 +8,9 @@
 //     gestionar ›»), con las visitas como bloques de texto que abren la ficha
 //     (SemanaInicio, semana-visitas.jsx). El admin cambia entre Visitas y
 //     Audiencias y filtra por inspector o sustanciador.
-//   - Atención en un carril a la derecha: audiencia en ≤3 días hábiles, +5
+//   - El sustanciador abre sus audiencias y los avisos de sus expedientes.
+//     En Visitas recupera los indicadores, la semana y Atención del equipo.
+//   - Atención de visitas en un carril a la derecha: audiencia en ≤3 días hábiles, +5
 //     días sin iniciar o completar. Una tarjeta por visita, texto nada más.
 // Salieron la franja «N urgentes» y «Audiencias de la semana»: repetían la
 // misma visita de Atención.
@@ -44,18 +46,42 @@ function _abrirProgramacionEnDia(fecha, onNavegar) {
   window.dispatchEvent(new Event('cu-prog-marca'));
 }
 
+// Los procesos se leen en paralelo con la agenda. Una excepción de permisos
+// no impide consultar las citas ni los avisos que proceden de visitas.
+function useHomeProcesses(enabled, today) {
+  const [data, setData] = useStateH(null);
+  const [error, setError] = useStateH('');
+  const [attempt, setAttempt] = useStateH(0);
+  useEffectH(() => {
+    if (!enabled) return;
+    let active = true;
+    setError('');
+    listarProcesos({}).then(result => {
+      if (!active) return;
+      if (!result || result.ok === false) throw new Error(result && result.error);
+      setData(result);
+    }).catch(e => {
+      if (active) setError(e.message || 'No se pudieron leer los procesos.');
+    });
+    return () => { active = false; };
+  }, [enabled, attempt]);
+  const views = useMemoH(() => enabled && data ? procViews(data, today) : [], [enabled, data, today]);
+  return { views, error, loading: enabled && !data && !error, retry: () => setAttempt(n => n + 1) };
+}
+
 function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const [datos, setDatos] = useStateH([]);
   const [cargando, setCargando] = useStateH(true);
   const [error, setError] = useStateH('');
 
-  // Admin y supervisor ven todo (stats, alertas y semana globales); el resto,
-  // la regla del diligenciador. Aquí no hay acciones de gestión que separar.
+  // En Visitas, admin y supervisor ven el equipo. El resto sigue la regla
+  // del diligenciador. El supervisor arranca en su propia agenda.
   const veTodo = veTodasLasVisitas(usuario);
   const miNombre = usuario.usuario.toUpperCase();
   // El selector «Visitas · Audiencias» (admin) solo si puede abrir Audiencias.
   const acceso = screenAccess(usuario);
   const puedeAudiencias = veTodo && !!acceso.audiencias;
+  const supervisor = usuario.rol === 'SUPERVISOR' && puedeAudiencias;
   const [movil, setMovil] = useStateH(() => {
     try { return window.matchMedia(HOME_MOVIL).matches; } catch (e) { return false; }
   });
@@ -65,14 +91,18 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // recordaba. La semana visible también vive aquí: su navegación va en esa
   // misma barra.
   const [inspector, setInspector] = useStateH(() => _svPrefs().inspector || '');
-  const [offsetSemana, setOffsetSemana] = useStateH(() => _svPrefs().offset || 0);
+  const [offsetSemana, setOffsetSemana] = useStateH(() => supervisor ? 0 : (_svPrefs().offset || 0));
   // Admin: «Visitas» (las del equipo) o «Audiencias» (las citas del bloque);
   // nunca mezcladas. Arranca en Visitas. Con Audiencias, el selector «Todo el
   // equipo» filtra por sustanciador.
-  const [modo, setModo] = useStateH('visitas');
-  const [sustanciador, setSustanciador] = useStateH('');
+  const [modo, setModo] = useStateH(supervisor ? 'audiencias' : 'visitas');
+  const [sustanciador, setSustanciador] = useStateH(supervisor ? miNombre : '');
+  const enAudiencias = modo === 'audiencias';
+  const supervisorAgenda = supervisor && enAudiencias;
+  const today = formatearFecha(new Date());
+  const processes = useHomeProcesses(supervisorAgenda && acceso.procesos, today);
   const [cupos, setCupos] = useStateH([]);
-  const [cargandoAud, setCargandoAud] = useStateH(false);
+  const [cargandoAud, setCargandoAud] = useStateH(supervisor);
   const [errorAud, setErrorAud] = useStateH('');
   const [reintAud, setReintAud] = useStateH(0);
   const audLeidaRef = useRefH(0);
@@ -118,8 +148,8 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     setCargando(false);
   }
 
-  // ── Audiencias del bloque (admin, selector «Audiencias») ──
-  // Se leen al entrar en «Audiencias» y al cambiar de semana si la copia ya
+  // ── Audiencias del bloque ──
+  // Se leen al entrar en «Audiencias» si la copia ya
   // tiene un minuto: lo mismo que lee la pestaña Audiencias (agendaAudiencias
   // con incluirPasadas), y el reparto por día lo hace audienciasSemana.
   useEffectH(() => {
@@ -130,7 +160,8 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     agendaAudiencias({ incluirPasadas: true })
       .then((r) => {
         if (!vivo) return;
-        setCupos((r && r.cupos) || []);
+        if (!r || r.ok === false) throw new Error(r && r.error);
+        setCupos(r.cupos || []);
         setErrorAud('');
         audLeidaRef.current = Date.now();
       })
@@ -198,8 +229,12 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // ── Atención ── La regla (qué entra, en qué orden, una tarjeta por visita)
   // vive en utils.js: atencionInicio, tests/atencion-inicio.test.js. La Semana
   // pone el motivo en una línea del bloque, sin repetir la visita.
-  const atencion = useMemoH(() => atencionInicio(datos, { veTodo, miNombre, inspector }),
-    [datos, veTodo, miNombre, inspector]);
+  const atencion = useMemoH(() => supervisorAgenda ? [] : atencionInicio(datos, { veTodo, miNombre, inspector }),
+    [supervisorAgenda, datos, veTodo, miNombre, inspector]);
+  const pending = supervisorAgenda && (cargando || cargandoAud || processes.loading);
+  const notices = useMemoH(() => supervisorAgenda && !pending ? avisosSustanciador({
+    procesos: processes.views, audiencias: cupos, visitas: datos, sustanciador, hoy: today
+  }) : [], [supervisorAgenda, pending, processes.views, cupos, datos, sustanciador, today]);
   // _idx → el aviso de Atención, para la línea del bloque (y para saber si está).
   const enAtencion = useMemoH(() => new Map(atencion.map(a => [a.f._idx, a])), [atencion]);
   const hayUrgentes = atencion.some(a => a.cat === 'urgente');
@@ -221,8 +256,20 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
 
   // La semana visible (para repartir las audiencias por día).
   const diasSemana = useMemoH(() => rangoSemana(new Date(), offsetSemana).dias, [offsetSemana]);
-  const audienciasPorDia = useMemoH(() => audienciasSemana(datos, cupos, diasSemana, sustanciador ? { sustanciador } : {}),
-    [datos, cupos, diasSemana, sustanciador]);
+  const audienciasPorDia = useMemoH(() => supervisorAgenda
+    ? procSupervisorWeek(datos, cupos, diasSemana, processes.views, sustanciador)
+    : audienciasSemana(datos, cupos, diasSemana, sustanciador ? { sustanciador } : {}),
+    [supervisorAgenda, datos, cupos, diasSemana, processes.views, sustanciador]);
+
+  // También cuenta quien tiene un expediente pero aún no tiene cita.
+  const otherOwners = useMemoH(() => {
+    if (!supervisorAgenda) return [];
+    const names = [];
+    for (const name of [...sustanciadores.map(s => s.nombre), ...processes.views.map(v => v.sus)]) {
+      if (name && !procMatchesSupervisor(miNombre, name) && !names.some(n => procMatchesSupervisor(n, name))) names.push(name);
+    }
+    return names.sort((a, b) => a.localeCompare(b, 'es'));
+  }, [supervisorAgenda, sustanciadores, processes.views, miNombre]);
 
   // Reasignar desde la etiqueta de quien la lleva (solo ADMIN; el supervisor
   // ve, no gestiona). Misma acción y confirmación que Buscar.
@@ -277,16 +324,33 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // Quien ve todo va a Buscar, que lista casos: se cuentan casos (F11). El
   // inspector va a Mis visitas, que lista visitas: se cuentan visitas.
   const porCompletar = veTodo ? stats.casosAbiertos : stats.asignadas + stats.iniciadas;
-  const enAudiencias = modo === 'audiencias';
   // El celular pliega Atención a un renglón cuando no hay urgentes (con un
   // inspector elegido y nada pendiente no hay nada que plegar: se dice).
   const plegada = movil && !hayUrgentes && !atencionAbierta && atencion.length > 0;
   const opcionesEquipo = enAudiencias ? sustanciadores.map(s => ({ v: s.norm, t: titleCaseNombre(s.nombre) }))
     : inspectores.map(n => ({ v: n, t: titleCaseNombre(n) }));
   const equipoElegido = enAudiencias ? sustanciador : inspector;
+  const modes = supervisor ? ['audiencias', 'visitas'] : ['visitas', 'audiencias'];
+  const attention = supervisorAgenda ? (
+    <SupervisorAttention key={sustanciador} notices={notices} slots={cupos}
+      visits={datos} loading={pending} incomplete={error || errorAud} processes={processes}
+      mobile={movil} showOwner={!sustanciador} expanded={atencionAbierta} onExpand={irAtencion}
+      onCollapse={() => setAtencionAbierta(false)} onVisit={abrirFicha} onNavigate={onNavegar} />
+  ) : !cargando && (atencion.length > 0 || (veTodo && inspector)) ? (
+    <div className="home-al">
+      {plegada ? (
+        <button type="button" className="home-al-plegada" aria-expanded={false} onClick={irAtencion}>
+          <b>Atención</b><span>{atencion.length} por gestionar</span><span aria-hidden="true">›</span>
+        </button>
+      ) : (
+        <AtencionCarril atencion={atencion} mostrarInspector={veTodo && !inspector} inspectores={inspectores}
+          abrirFicha={abrirFicha} inspector={inspector} movil={movil} plegar={() => setAtencionAbierta(false)} />
+      )}
+    </div>
+  ) : null;
 
   return (
-    <div className="pantalla activa pad-bottom home-pantalla">
+    <div className={'pantalla activa pad-bottom home-pantalla' + (supervisorAgenda ? ' home-supervisor' : supervisor ? ' home-supervisor-visits' : '')}>
       {/* ── Título y fecha en un renglón (el «Actualizar» global vive en la
           barra superior de app.jsx desde E3) ── */}
       <div className="titulo-fijo home-cab" ref={cabRef}>
@@ -298,7 +362,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           no tiene inspector, así que solo lo ve quien ve todas las visitas.
           Sin «Mes anterior/actual»: el rótulo ya nombra el mes. Los que abren
           Buscar muestran una flecha al pasar el ratón. ── */}
-      <div className={'ind-fila' + (veTodo ? '' : ' ind-3')}>
+      {!supervisorAgenda && <div className={'ind-fila' + (veTodo ? '' : ' ind-3')}>
         {veTodo && (
           <button type="button" className="ind ind-realizar" title="Visitas sin inspector asignado. Abre Buscar"
             onClick={() => _irBuscarConEstados(['PENDIENTE'], onNavegar)}>
@@ -317,7 +381,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         <div className="ind ind-hecho">
           <span className="ind-num">{num(stats.mesActual)}</span><span className="ind-rot">Completadas en {mesActualTxt}</span>
         </div>
-      </div>
+      </div>}
 
       {error && <ErrorCarga titulo="No se pudieron cargar las visitas." detalle={error} onReintentar={() => cargar(true)} />}
 
@@ -339,11 +403,30 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           <div className="home-selectores">
             {puedeAudiencias && (
               <div className="ag-seg ph-seg home-modo" role="group" aria-label="Visitas o audiencias">
-                <button type="button" aria-pressed={!enAudiencias} onClick={() => setModo('visitas')}>Visitas</button>
-                <button type="button" aria-pressed={enAudiencias} onClick={() => setModo('audiencias')}>Audiencias</button>
+                {modes.map(mode => (
+                  <button key={mode} type="button" aria-pressed={modo === mode}
+                    onClick={() => { setModo(mode); if (supervisor) setAtencionAbierta(false); }}>
+                    {mode === 'visitas' ? 'Visitas' : 'Audiencias'}
+                  </button>
+                ))}
               </div>
             )}
-            {(!enAudiencias ? inspectores.length > 0 : true) && (
+            {supervisorAgenda ? (
+              <div className="home-scope" role="group" aria-label="Filtrar audiencias y avisos">
+                <div className="ag-seg ph-seg">
+                  <button type="button" aria-pressed={sustanciador === miNombre}
+                    onClick={() => { setSustanciador(miNombre); setAtencionAbierta(false); }}>Mis audiencias</button>
+                  <button type="button" aria-pressed={!sustanciador}
+                    onClick={() => { setSustanciador(''); setAtencionAbierta(false); }}>Todas</button>
+                </div>
+                <select className="home-select" aria-label="Otro sustanciador"
+                  value={sustanciador === miNombre ? '' : sustanciador}
+                  onChange={e => { setSustanciador(e.target.value); setAtencionAbierta(false); }}>
+                  <option value="" disabled>Otro sustanciador</option>
+                  {otherOwners.map(name => <option key={name} value={name}>{titleCaseNombre(procNombreCorto(name))}</option>)}
+                </select>
+              </div>
+            ) : (enAudiencias || inspectores.length > 0) && (
               <select className="home-select" aria-label={enAudiencias ? 'Filtrar por sustanciador' : 'Filtrar por inspector'}
                 value={equipoElegido} onChange={(e) => (enAudiencias ? setSustanciador(e.target.value) : setInspector(e.target.value))}>
                 <option value="">Todo el equipo</option>
@@ -360,18 +443,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       <div className="home-2col">
       {/* En el celular, Atención va arriba: se pinta antes para que el orden
           del documento sea el mismo que el de la pantalla. */}
-      {movil && !cargando && (atencion.length > 0 || (veTodo && inspector)) && (
-        <div className="home-al">
-          {plegada ? (
-            <button type="button" className="home-al-plegada" aria-expanded={false} onClick={irAtencion}>
-              <b>Atención</b><span>{atencion.length} por gestionar</span><span aria-hidden="true">›</span>
-            </button>
-          ) : (
-            <AtencionCarril atencion={atencion} mostrarInspector={veTodo && !inspector} inspectores={inspectores}
-              abrirFicha={abrirFicha} inspector={inspector} movil plegar={() => setAtencionAbierta(false)} />
-          )}
-        </div>
-      )}
+      {movil && attention}
 
       {/* ── La tarjeta grande de la semana: cada visita se queda en SU día —
           registrar no es visitar, el inspector puede registrar al día
@@ -401,7 +473,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           onAbrirDia={veTodo ? (f) => _abrirProgramacionEnDia(f, onNavegar) : undefined}
           enAtencion={enAtencion}
           onIrAtencion={irAtencion}
-          nAtencion={atencion.length}
+          nAtencion={supervisorAgenda ? (pending ? null : notices.length) : atencion.length}
+          supervisorAgenda={supervisorAgenda}
+          showOwner={!sustanciador}
           modo={enAudiencias ? 'audiencias' : 'visitas'}
           audienciasPorDia={audienciasPorDia}
           onAbrirAudiencia={abrirAudiencia}
@@ -409,20 +483,86 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         />
       </div>
 
-      {/* ── Atención (decisión 2 de la revisión de arquitectura): una sola
-          lista, una tarjeta por visita — audiencias a ≤3 días hábiles primero,
-          luego lo que lleva ≥5 días sin iniciar o sin completar. La tarjeta
-          dice el motivo; en rojo lo urgente y la demora, lo demás en tinta.
-          Con un inspector elegido la columna se queda aunque esté vacía: si
-          desapareciera, la rejilla saltaría de ancho al cambiar el filtro. */}
-      {!movil && !cargando && (atencion.length > 0 || (veTodo && inspector)) && (
-        <div className="home-al">
-          <AtencionCarril atencion={atencion} mostrarInspector={veTodo && !inspector} inspectores={inspectores}
-            abrirFicha={abrirFicha} inspector={inspector} />
-        </div>
-      )}
+      {!movil && attention}
       </div>{/* .home-2col */}
     </div>
+  );
+}
+
+// La prioridad y el orden vienen de avisosSustanciador. Se resuelve la
+// referencia de origen para mostrar el caso y abrir la ficha correspondiente.
+function SupervisorAttention({ notices, slots, visits, loading, incomplete, processes,
+  mobile, showOwner, expanded, onExpand, onCollapse, onVisit, onNavigate }) {
+  const { views } = processes;
+  const index = useMemoH(() => ({
+    process: new Map(views.map(v => [v.id, v])),
+    slot: new Map(slots.map(c => [c.idCupo, c])),
+    visit: new Map(visits.filter(f => f.ID_VISITA).map(f => [String(f.ID_VISITA).trim(), f])),
+    row: new Map(visits.map(f => [f._idx, f]))
+  }), [views, slots, visits]);
+  const urgentCount = notices.filter(a => a.nivel === 'urgente').length;
+  const partial = incomplete || processes.error;
+  const folded = mobile && !expanded && !urgentCount && !loading && !partial;
+  const limit = mobile && !expanded ? 2 : notices.length;
+
+  if (folded) return (
+    <div className="home-al">
+      <button type="button" className="home-al-plegada" aria-expanded={false} onClick={onExpand} disabled={!notices.length}>
+        <b>Atención</b><span>{notices.length ? notices.length + ' por gestionar' : 'Sin pendientes'}</span>
+        {!!notices.length && <span aria-hidden="true">›</span>}
+      </button>
+    </div>
+  );
+
+  return (
+    <aside className="home-al" aria-label="Atención" aria-busy={loading}>
+      <div className="al-head">
+        <h2 className="home-al-tit">Atención <span className="home-al-n">{loading ? '—' : notices.length}</span></h2>
+        {mobile && expanded && (
+          <button type="button" className="home-al-plegar" aria-label="Plegar Atención" onClick={onCollapse}>‹</button>
+        )}
+      </div>
+      {processes.error && <ErrorCarga compacto titulo="No se pudieron leer los procesos."
+        detalle={processes.error} onReintentar={processes.retry} />}
+      {loading ? <div className="sv-vacio">Cargando avisos…</div> : (
+        <React.Fragment>
+          {!notices.length && <div className="sv-vacio">{partial ? 'Faltan datos para revisar los avisos.' : 'Sin pendientes'}</div>}
+          {notices.slice(0, limit).map(notice => {
+            const { ref } = notice;
+            const view = ref.idProceso && index.process.get(ref.idProceso);
+            const slot = ref.idCupo && index.slot.get(ref.idCupo);
+            const visit = index.visit.get(ref.idVisita) || (ref.fila != null && index.row.get(ref.fila));
+            const owner = view ? view.sus : slot ? slot.sustanciador : visit && String(visit.INSPECCION_DECRETADA || '').split(' · ')[1];
+            const parts = view ? [view.carpeta && procTitulo(view), view.rad || view.dir || view.numOrden] : [
+              slot && slot.hora && horaBonitaAudiencias(slot.hora),
+              slot && slot.expediente && slot.expediente !== 'NUEVO' && 'Exp. ' + slot.expediente,
+              (slot && (slot.radicado || slot.ordenPolicia)) || (visit && (visit.RADICADO || visit['DIRECCION INFRACCION']))
+            ];
+            const label = parts.filter(Boolean).join(' · ');
+            const open = () => {
+              if (ref.idProceso) onNavigate('procesos', ref.idProceso);
+              else if (ref.idCupo) onNavigate('audiencias', String(ref.idCupo));
+              else if (visit) onVisit(visit);
+            };
+            return (
+              <div className="home-notice" key={notice.tipo + JSON.stringify(ref)}>
+                <button type="button" className="home-notice-main" onClick={open}>
+                  {notice.nivel === 'urgente' && <b className="home-urgent">Urgente</b>}
+                  <strong>{notice.texto}</strong>
+                  <span>{label}</span>
+                  {showOwner && owner && <span>{titleCaseNombre(procNombreCorto(owner))}</span>}
+                </button>
+                {ref.idCupo && visit && <button type="button" className="home-notice-link"
+                  aria-label={'Ver visita de ' + label} onClick={() => onVisit(visit)}>Ver visita ›</button>}
+              </div>
+            );
+          })}
+          {limit < notices.length && <button type="button" className="home-notice-link" onClick={onExpand}>
+            Ver {notices.length - limit} más{urgentCount > limit ? ' · ' + pluralEs(urgentCount - limit, 'urgente', 'urgentes') : ''}
+          </button>}
+        </React.Fragment>
+      )}
+    </aside>
   );
 }
 
