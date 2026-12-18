@@ -1702,6 +1702,124 @@ function offsetSemanaDe(fecha, hoy) {
   return Math.round((lunesObj.getTime() - lunesRef.getTime()) / 604800000);
 }
 
+// ── Inicio con el diseño de la maqueta (2026-12-18, decisiones del
+//    2026-12-17) ──────────────────────────────────────────────────
+// Reglas puras de la tarjeta grande de Inicio (semana-visitas.jsx, SemanaInicio
+// y home.jsx): el rango de la semana, los rótulos de día, la etiqueta de color
+// del responsable, la hora del bloque, las audiencias de la semana y las
+// flechas ‹ › entre días. Pruebas: tests/inicio-maqueta.test.js.
+var _DIAS_LARGOS_ES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+// Rótulos de la cabecera de días: «Lun 14 · 3 visitas».
+var DIAS_ROTULO_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
+
+// «14 – 18 de diciembre»; «29 de diciembre – 2 de enero» cuando la semana
+// cruza de mes; con el año si la semana no es de la de `hoy` («4 – 8 de enero
+// de 2027»). Así lo escribe la maqueta, en vez del «14 – 18 dic» de antes.
+function textoRangoSemana(dias, hoy) {
+  if (!dias || !dias.length) return '';
+  var a = dias[0], b = dias[dias.length - 1];
+  var ref = hoy instanceof Date ? hoy : new Date();
+  var anio = function (d) { return d.getFullYear() !== ref.getFullYear() ? ' de ' + d.getFullYear() : ''; };
+  var diaMes = function (d) { return d.getDate() + ' de ' + _MESES_ES[d.getMonth()]; };
+  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) {
+    return a.getDate() + ' – ' + diaMes(b) + anio(b);
+  }
+  return diaMes(a) + ' – ' + diaMes(b) + anio(b);
+}
+
+// «Jueves 17 de diciembre»: el título del día en la vista «Día».
+function tituloDiaSemana(d) {
+  if (!d) return '';
+  var w = _DIAS_LARGOS_ES[d.getDay()];
+  return w.charAt(0).toUpperCase() + w.slice(1) + ' ' + d.getDate() + ' de ' + _MESES_ES[d.getMonth()];
+}
+
+// «3 visitas», «1 visita»: el conteo con su palabra.
+function pluralEs(n, singular, plural) {
+  return n + ' ' + (n === 1 ? singular : plural);
+}
+
+// Color del responsable en la etiqueta de las visitas del equipo (admin).
+// Tres tintes que ya usa la app —ciruela, verde azulado, pizarra— y que no son
+// de estado ni de acción (rojo, verde, azul, ocre y café quedan para esos). Por
+// orden en la lista de inspectores activos y, si el nombre no está en ella
+// (quien ya no trabaja aquí), por el nombre mismo: el mismo nombre tiene
+// siempre el mismo color. Sin nombre devuelve -1 («Por asignar», neutro).
+var COLORES_RESPONSABLE = ['#7A4B6E', '#2F6F6A', '#55606B'];
+function colorResponsable(nombre, inspectores) {
+  var n = String(nombre || '').toUpperCase().trim();
+  if (!n) return -1;
+  var lista = (inspectores || []).map(function (x) { return String(x || '').toUpperCase().trim(); });
+  var i = lista.indexOf(n);
+  if (i >= 0) return i % COLORES_RESPONSABLE.length;
+  var h = 0;
+  for (var k = 0; k < n.length; k++) h = (h * 31 + n.charCodeAt(k)) >>> 0;
+  return h % COLORES_RESPONSABLE.length;
+}
+
+// La hora del bloque de la semana: solo las inspecciones al lugar la tienen
+// (HORA_PROGRAMADA, cita fija con las partes). Las demás visitas no llevan hora.
+function horaSemanaVisita(f) {
+  if (!esInspeccionLugar(f)) return '';
+  var h = horaProgramadaDe(f);
+  return h ? horaCortaInspeccion(h) : '';
+}
+
+// Lo que dice el bloque de una audiencia en Inicio: hora, ante quién (el
+// sustanciador del bloque; las citas anotadas a mano en la visita no lo
+// traen), el caso («Exp. N», el radicado o la orden) y la dirección.
+// `idCupo` es lo que abre la cita en Audiencias (navegar('audiencias', id)).
+function resumenAudiencia(cita) {
+  var c = (cita && cita.caso) || {};
+  var exp = String(c.expediente || '').trim();
+  var caso = exp && exp !== 'NUEVO' ? 'Exp. ' + exp
+    : (c.radicado || (c.ordenPolicia ? 'Orden ' + c.ordenPolicia : ''));
+  var cupo = cita && cita.cupo;
+  return {
+    hora: cita && cita.hora ? horaBonitaAudiencias(cita.hora) : '',
+    ante: cita && cita.sustanciador ? titleCaseNombre(cita.sustanciador) : '',
+    caso: caso,
+    direccion: String((cita && cita.direccion) || '').trim(),
+    idCupo: cupo ? (cupo.idCupo || '') : '',
+    fuente: (cita && cita.fuente) || ''
+  };
+}
+
+// Las audiencias de cada día de la semana para Inicio (admin, selector
+// «Audiencias»): un arreglo por día con las citas de audienciasDelDia (las del
+// bloque y las anotadas en la visita, sin repetir), con los filtros de la
+// Agenda (sustanciador).
+function audienciasSemana(filas, cupos, dias, opts) {
+  return (dias || []).map(function (d) {
+    return audienciasDelDia(filas, cupos, formatearFecha(d), opts);
+  });
+}
+
+// Sustanciadores con cita en el bloque, sin repetir: las opciones del selector
+// «Todo el equipo» cuando Inicio muestra Audiencias (mismo criterio que
+// AudienciasScreen).
+function sustanciadoresDeCupos(cupos) {
+  var vistos = {}, out = [];
+  (cupos || []).forEach(function (c) {
+    var s = String((c && c.sustanciador) || '').trim();
+    var n = normNombreAudiencias(s);
+    if (!s || vistos[n]) return;
+    vistos[n] = 1;
+    out.push({ nombre: s, norm: n });
+  });
+  return out;
+}
+
+// Las flechas ‹ › de la vista «Día»: el día a `delta` pasos de `dia` (0–4).
+// Al salir de la semana cambia de semana: el lunes anterior o el siguiente.
+//   → { semana: -1|0|1, dia: 0–4 }
+function saltarDiaSemana(dia, delta) {
+  var d = (dia || 0) + (delta || 0);
+  if (d < 0) return { semana: -1, dia: 5 + d };
+  if (d > 4) return { semana: 1, dia: d - 5 };
+  return { semana: 0, dia: d };
+}
+
 // ── Agenda: jornada agrupada por barrio (2026-10-02) ───────────
 // Clave para comparar barrios: en BD el mismo barrio aparece como «LA
 // GABRIELA» y «La Gabriela», «Vda. La Union» y «VDA. LA UNIÓN». Medido el
@@ -9972,6 +10090,13 @@ var _cuUtilsExports = {
   asignacionFutura: asignacionFutura,
   diasSinCompletar: diasSinCompletar,
   offsetSemanaDe: offsetSemanaDe,
+  // Inicio con el diseño de la maqueta (2026-12-18)
+  textoRangoSemana: textoRangoSemana, tituloDiaSemana: tituloDiaSemana, pluralEs: pluralEs,
+  DIAS_ROTULO_SEMANA: DIAS_ROTULO_SEMANA,
+  colorResponsable: colorResponsable, COLORES_RESPONSABLE: COLORES_RESPONSABLE,
+  horaSemanaVisita: horaSemanaVisita, resumenAudiencia: resumenAudiencia,
+  audienciasSemana: audienciasSemana, sustanciadoresDeCupos: sustanciadoresDeCupos,
+  saltarDiaSemana: saltarDiaSemana,
   parsearFechaHora: parsearFechaHora,
   DIAS_DEMORA_ADMIN: DIAS_DEMORA_ADMIN,
   cargaUsuario: cargaUsuario,

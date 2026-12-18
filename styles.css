@@ -7991,3 +7991,297 @@ button.ph-agd-b:hover { background: var(--line); }
 .adm-filtro-persona { margin-bottom: 8px; }
 .adm-log-tec { margin-top: 2px; font-size: 12px; color: var(--texto-suave, #6B675E); }
 .adm-log-tec summary { cursor: pointer; font-size: 12px; list-style-position: inside; }
+
+/* ╔════════════════════════════════════════════════════════════╗
+   ║ INICIO CON EL DISEÑO DE LA MAQUETA (2026-12-18)                 ║
+   ║ home.jsx · semana-visitas.jsx (SemanaInicio)                    ║
+   ╚══════════════════════════════════════════════════════════════╝
+   Maqueta aprobada: ref/propuesta-inicio-roles.html. Pisa el reparto
+   «Inicio v2» (2026-10-13) y la pieza 03 de la Valla en lo que cambia:
+   la franja de indicadores más delgada; la tarjeta grande de la semana
+   (resumen «Semana · Día» · cabecera de cinco días · carriles o renglones);
+   Atención como carril de texto, fijo al bajar a la derecha. Las clases
+   nuevas van con svi- para no arrastrar las reglas de la semana vieja
+   (.sv-*), que Mis visitas sigue usando. El amarillo fuerte no aparece:
+   «hoy» va con --valla-bg; un solo botón lleno por pantalla y aquí no hay
+   ninguno (Iniciar/Continuar vive en la ficha). --home-cab-h la mide
+   home.jsx (alto real del título «Inicio · fecha», que es sticky). */
+
+/* Indicadores: la misma franja, más delgada (número en 22, menos aire). */
+.home-pantalla .ind { padding: 8px 16px; gap: 0; }
+.home-pantalla .ind + .ind::before { top: 8px; bottom: 8px; }
+.home-pantalla .ind-num { font-size: var(--fs-4); }
+
+/* Barra: la semana a la izquierda; a la derecha, «Visitas · Audiencias» y
+   «Todo el equipo ▾» (admin). */
+.home-barra { justify-content: space-between; }
+.home-selectores { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.home-select {
+  min-height: 36px; max-width: 220px; padding: 0 8px;
+  border: 1px solid var(--line-2); border-radius: var(--r-ctl);
+  background: var(--surface); color: var(--ink);
+  font: 600 var(--fs-1) var(--font-sans); cursor: pointer;
+}
+.home-select:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+
+/* Reparto: la tarjeta de la semana y, a la derecha, Atención (21 %, entre
+   220 y 300 px), fija al bajar. Desde 1250 px; más angosto, Atención va
+   encima, compacta. Sin la columna de alto fijo de antes: la página desplaza
+   (el scroller es #content-desktop) y lo fijo son la cabecera de días y
+   Atención. */
+.home-2col {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 21%, 300px);
+  align-items: start; gap: 15px;
+}
+.home-2col > :only-child { grid-column: 1 / -1; }
+.home-pantalla .home-sem {
+  display: block; min-width: 0; margin: 0; overflow: visible; min-height: 0;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-panel);
+}
+.home-pantalla .home-al {
+  display: block;
+  position: sticky; top: calc(var(--home-cab-h, 46px) - var(--content-pad-top));
+  margin: 0; padding: 0; min-height: 0;
+  max-height: calc(100vh - var(--home-cab-h, 46px) - var(--content-pad-top) - 24px);
+  max-height: calc(100dvh - var(--home-cab-h, 46px) - var(--content-pad-top) - 24px);
+  overflow: auto; overscroll-behavior: contain;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-panel);
+  scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
+}
+.home-pantalla .al-head {
+  position: sticky; top: 0; z-index: 2; margin: 0; padding: 12px 14px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.home-pantalla .home-al-tit { margin: 0; font: 700 var(--fs-3)/1.2 var(--font-cond); color: var(--ink); }
+.home-pantalla .home-al-n { background: var(--surface); color: var(--ink); font-size: var(--fs-2); font-weight: 700; min-width: 0; height: auto; padding: 0; border-radius: 0; }
+.home-pantalla .home-al-n.urg { background: var(--surface); color: var(--red); }
+.home-al-plegar {
+  margin-left: auto; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-3);
+  font: 600 var(--fs-3)/1 var(--font-sans); cursor: pointer;
+}
+.home-al-plegar:hover { background: var(--surface-2); color: var(--ink); }
+.home-pantalla .home-al > .sv-vacio { border: 0; padding: 12px 14px; font-size: var(--fs-1); color: var(--ink-3); text-align: left; }
+
+/* 900–1249: Atención encima de la semana, compacta (un renglón por visita:
+   el motivo y quién la lleva; sin la dirección), con desplazamiento propio a
+   partir de cuatro. Sigue habiendo una sola lista, no se esconde nada. */
+@media (min-width: 900px) and (max-width: 1249px) {
+  .home-2col { display: flex; flex-direction: column; gap: 10px; }
+  .home-pantalla .home-al { position: static; max-height: 172px; order: -1; width: 100%; }
+  .home-pantalla .al-head { padding: 8px 14px; }
+  .home-pantalla .home-al-tit { font-size: var(--fs-2); }
+  .svi-al { padding: 7px 14px; }
+  .svi-al .svi-al-2 { display: none; }
+  .svi-al .svi-al-motivo { font-size: var(--fs-1); }
+}
+/* ≥1600: Inicio ocupa todo el ancho (como antes), pero sin la columna de alto
+   fijo: la página desplaza entera. Misma especificidad que las reglas de
+   «Inicio v2» que pisa (columna de 340–480 px y rejilla de alto fijo). */
+@media (min-width: 1600px) {
+  .pantalla.home-pantalla { display: block; height: auto; min-height: calc(100vh - var(--header-h)); max-width: none; }
+  .pantalla.home-pantalla .home-2col {
+    flex: none; display: grid; grid-template-rows: auto;
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 21%, 300px); column-gap: 15px;
+  }
+}
+
+/* ── La tarjeta grande: resumen, cabecera de días, carriles, renglones ── */
+.svi { display: flex; flex-direction: column; min-width: 0; }
+.svi-resumen { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 10px 16px; }
+.svi-modos { flex: none; }
+.svi-total { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.svi-total strong {
+  font: 700 var(--fs-4)/1.2 var(--font-cond); color: var(--ink); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.svi-salto {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 28px; height: 28px; border: 0; border-radius: var(--r-ctl);
+  background: transparent; color: var(--ink-3); cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) { .svi-salto:hover { background: var(--surface-2); color: var(--ink); } }
+.svi-salto:focus-visible, .svi-fecha:focus-visible, .svi-gestionar:focus-visible, .svi-al-plegada:focus-visible,
+.svi-al-motivo:focus-visible, .svi-dueno button:focus-visible, .svi-dir:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: var(--r-ctl); }
+.svi-gestionar {
+  min-height: 36px; padding: 6px 0; border: 0; background: none; cursor: pointer;
+  font: 600 var(--fs-1) var(--font-sans); color: var(--ink); white-space: nowrap;
+}
+.svi-gestionar:disabled { color: var(--ink-4); cursor: default; }
+@media (hover: hover) and (pointer: fine) { .svi-gestionar:not(:disabled):hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* Cabecera de días: «Lun 14 · 3 visitas». Hoy en amarillo pálido; el día
+   elegido (vista Día) con filete de tinta. Fija al bajar, debajo del título. */
+.svi-fechas {
+  position: sticky; top: calc(var(--home-cab-h, 46px) - var(--content-pad-top)); z-index: 3;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: var(--paper); border-block: 1px solid var(--line-2);
+  border-radius: calc(var(--r-panel) - 1px) calc(var(--r-panel) - 1px) 0 0;
+}
+.svi-fecha {
+  display: flex; align-items: center; justify-content: center; gap: 2px 10px; flex-wrap: wrap;
+  min-height: 44px; padding: 8px 6px; border: 0; border-left: 1px solid var(--line);
+  background: none; color: var(--ink); cursor: pointer; text-align: center;
+  font: 500 var(--fs-2)/1.3 var(--font-sans);
+}
+.svi-fecha:first-child { border-left: 0; }
+.svi-fecha-rot, .svi-fecha-rot b { font-weight: 700; }
+.svi-fecha-n { font-size: var(--fs-1); color: var(--ink-3); }
+.svi-fecha-n.vacio { color: var(--ink-4); }
+@media (hover: hover) and (pointer: fine) { .svi-fecha:hover { background: var(--surface-2); } }
+.svi-fecha.hoy, .svi-fecha.hoy:hover { background: var(--valla-bg); }
+.svi-fecha[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); border-radius: 6px; }
+
+/* Vista «Semana»: cinco carriles separados por filetes; el de hoy, en amarillo
+   pálido. Los bloques son texto: hora, etiqueta de quien la lleva, barrio,
+   dirección, expediente y el aviso de Atención en una línea. */
+.svi-carriles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.svi-carril { display: flex; flex-direction: column; min-width: 0; padding: 0 0 8px; border-left: 1px solid var(--line-2); }
+.svi-carril:first-child { border-left: 0; }
+.svi-carril.hoy { background: var(--valla-bg); }
+.svi-carril .sv-ruta { width: auto; height: 28px; margin: 4px 8px 0; padding: 0 8px; background: transparent; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .svi-carril .sv-ruta:hover { background: var(--surface-2); color: var(--ink); } }
+.svi-carril .sv-vacio { padding: 8px; }
+.svi-carril .sv-optimizar { padding: 0 8px 4px; text-align: left; }
+.svi-carril .esq-tv, .svi-carril .esq-renglon { margin: 6px 8px; }
+
+.svi-bloque {
+  position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 9px 8px; border-bottom: 1px solid var(--line);
+  font-size: var(--fs-1); line-height: 1.35; color: var(--ink); cursor: pointer; overflow-wrap: anywhere;
+}
+.svi-bloque:last-child { border-bottom: 0; }
+@media (hover: hover) and (pointer: fine) { .svi-bloque:hover { background: rgba(21,20,15,.045); } }
+.svi-bloque[draggable="true"] { cursor: grab; }
+.svi-bloque.abriendo { opacity: .6; }
+body.abriendo-visita .svi-bloque:not(.abriendo), body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: opacity .15s; }
+.svi-cuerpo { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.svi-hora { font: 700 var(--fs-2)/1.3 var(--font-cond); color: var(--ink); font-variant-numeric: tabular-nums; }
+.svi-barrio { font-weight: 700; color: var(--ink); }
+.svi-dir {
+  display: block; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font: 500 var(--fs-1)/1.35 var(--font-sans); color: var(--ink-3); overflow-wrap: anywhere;
+}
+.svi-exp { color: var(--ink-3); }
+.svi-exp.exp-tag { align-self: flex-start; color: var(--ink); }
+.svi-aviso { display: block; margin-top: 2px; font-weight: 600; color: var(--red); }
+.svi-n {
+  position: absolute; top: 4px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--surface-2); color: var(--ink-2);
+  font: 600 var(--fs-1)/18px var(--font-sans); text-align: center;
+}
+/* Lo completado se atenúa en el texto, sin bajar el contraste (auditoría F16). */
+.svi-hecha .svi-dir, .svi-hecha .svi-barrio { color: var(--ink-3); font-weight: 500; }
+.svi-hecha .svi-exp { color: var(--ink-4); }
+/* Reordenar en el celular: la raya de dónde cae (useArrastreDiaSV). */
+.svi-bloque.sv-cae-antes { box-shadow: 0 -3px 0 var(--ink); }
+.svi-bloque.sv-cae-despues { box-shadow: 0 3px 0 var(--ink); }
+.sv-lista .svi-bloque[data-sv-orden] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sv-lista .svi-bloque.sv-fantasma { position: fixed; top: 0; left: 0; z-index: 400; margin: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--ink); box-shadow: var(--shadow-md); }
+
+/* Etiqueta de quien la lleva (visitas del equipo): ciruela, verde azulado o
+   pizarra según el inspector (colorResponsable); neutra si no hay nadie. Con
+   permiso de reasignar es un botón (subrayado punteado). */
+.svi-dueno {
+  display: inline-block; align-self: flex-start; max-width: 100%; margin: 1px 0 2px; padding: 1px 6px;
+  border-radius: 4px; background: var(--surface-2); color: var(--ink-2);
+  font-size: var(--fs-1); font-weight: 700; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.svi-carril.hoy .svi-dueno, .svi-fecha.hoy .svi-dueno { background: var(--surface); }
+.svi-dueno-0 { background: #F1E8EF; color: #5A3450; }
+.svi-dueno-1 { background: #E2EEEC; color: #1F4F4B; }
+.svi-dueno-2 { background: #E9EBEE; color: #3A434C; }
+.svi-dueno button { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+/* Con el dedo la etiqueta gana aire (el botón de reasignar mide lo que ella). */
+@media (pointer: coarse) { .svi-dueno { padding: 6px; margin: 0 0 2px; } }
+.svi-pie { margin-top: 6px; }
+
+/* Vista «Día»: renglones anchos — hora · dirección y barrio · expediente y
+   radicado · estado · › — con ‹ › entre días en el resumen. */
+.svi-dia { display: flex; flex-direction: column; }
+.svi-dia .sv-dia-acc { padding: 8px 16px 0; }
+.svi-dia .sv-dia-acc .sv-ruta, .svi-dia .sv-dia-acc .sv-agendar { flex: 0 1 auto; width: auto; padding: 0 12px; }
+.svi-dia .sv-dia-acc .sv-ruta { background: transparent; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+.svi-dia .sv-dia-acc .sv-ruta:hover { background: var(--surface-2); color: var(--ink); }
+.svi-renglon {
+  display: grid; grid-template-columns: 86px 1.15fr 1fr 1.2fr 10px; align-items: center; gap: 9px;
+  padding: 12px 16px; font-size: var(--fs-2);
+}
+/* Cada pieza en su columna dicha: la fila de una audiencia no lleva estado y
+   la flecha no se corre. */
+.svi-renglon .svi-hora { grid-column: 1; }
+.svi-renglon .svi-lugar { grid-column: 2; }
+.svi-renglon .svi-refs { grid-column: 3; }
+.svi-renglon .svi-estado { grid-column: 4; }
+.svi-renglon .svi-flecha { grid-column: 5; }
+.svi-lugar { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.svi-dir-b { font: 700 var(--fs-2)/1.3 var(--font-cond); color: var(--ink); }
+.svi-lugar small { font-size: var(--fs-1); color: var(--ink-3); }
+.svi-refs { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.svi-refs small { font-size: var(--fs-1); color: var(--ink-3); }
+.svi-refs .exp-tag { max-width: 100%; }
+.svi-estado { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--fs-1); font-weight: 600; color: var(--ink-2); }
+.svi-flecha { font-size: var(--fs-3); color: var(--ink-3); text-align: center; }
+.svi-renglon .svi-pie { grid-column: 1 / -1; }
+.svi-renglon.sv-cae-antes { box-shadow: 0 -3px 0 var(--ink); }
+.svi-renglon.sv-cae-despues { box-shadow: 0 3px 0 var(--ink); }
+@media (max-width: 1250px) and (min-width: 900px) {
+  .svi-renglon { grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr) 12px; gap: 4px 8px; padding: 10px 12px; }
+  .svi-renglon .svi-hora { grid-row: 1 / 3; }
+  .svi-renglon .svi-estado { grid-column: 2 / 4; grid-row: 2; }
+  .svi-renglon .svi-flecha { grid-column: 4; grid-row: 1; }
+}
+
+/* ── Atención: un renglón de texto por visita ──
+   El motivo (en rojo: lo urgente y la demora) es el control de teclado; debajo,
+   quién la lleva (equipo) y la dirección con el expediente. Lo demás en tinta. */
+.svi-al { display: block; width: 100%; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: var(--fs-1); line-height: 1.35; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.svi-al:last-child { border-bottom: 0; }
+@media (hover: hover) and (pointer: fine) { .svi-al:hover { background: var(--valla-bg); } }
+.svi-al-1 { display: flex; align-items: center; gap: 4px 6px; flex-wrap: wrap; }
+.svi-al-motivo { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; font: 700 var(--fs-2)/1.3 var(--font-sans); color: var(--red); overflow-wrap: anywhere; }
+.svi-al-2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.svi-al-dir { display: block; min-width: 0; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svi-al .tv-enlace { min-height: 28px; flex: none; font-size: var(--fs-1); }
+.home-al-plegada {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 8px 12px;
+  border: 0; background: none; color: var(--ink); cursor: pointer; text-align: left;
+  font: 500 var(--fs-2)/1.3 var(--font-sans);
+}
+.home-al-plegada b { font: 700 var(--fs-2)/1.3 var(--font-cond); color: var(--ink); }
+.home-al-plegada span { color: var(--ink-3); font-size: var(--fs-1); }
+.home-al-plegada span:last-child { margin-left: auto; font-size: var(--fs-3); color: var(--ink-3); }
+
+/* ── Celular (<900): la tira de días y la lista del día de siempre, con el
+   bloque nuevo; Atención arriba, plegada a un renglón si no hay urgentes. ── */
+@media (max-width: 899px) {
+  .home-pantalla .ind { padding: 8px 12px; }
+  .home-selectores { width: 100%; justify-content: space-between; gap: 4px; margin-left: 0; }
+  .home-modo.ag-seg button, .home-select { min-height: var(--tap); }
+  .home-select { flex: 1; min-width: 0; max-width: none; }
+  .home-2col { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .home-pantalla .home-al { position: static; max-height: none; order: -1; overflow: visible; width: 100%; }
+  /* Título y botón de plegar en un mismo renglón */
+  .home-pantalla .al-head { position: static; padding: 4px 4px 4px 12px; display: flex; align-items: center; gap: 8px; }
+  .home-al-plegar { width: var(--tap); height: var(--tap); }
+  .svi-al { padding: 8px 12px; }
+  .svi-al .tv-enlace { min-height: var(--tap); }
+  .home-pantalla .home-sem { border: 0; border-radius: 0; background: none; }
+  .svi-resumen { padding: 6px 10px; gap: 4px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-panel); margin-bottom: 8px; }
+  .svi-total strong { font-size: var(--fs-2); }
+  .svi-salto { width: var(--tap); height: var(--tap); }
+  .svi-gestionar { min-height: var(--tap); }
+  .svi .sv-tira { gap: 4px; margin-bottom: 8px; }
+  .svi .sv-lista { gap: 0; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-panel); overflow: hidden; }
+  .svi .sv-lista .sv-dia-acc { padding: 8px 8px 0; }
+  .svi-bloque { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 2px 8px; padding: 10px 10px; min-height: var(--tap); font-size: var(--fs-2); }
+  .svi-bloque .svi-hora { grid-column: 1; grid-row: 1 / 6; font-size: var(--fs-3); }
+  .svi-bloque .svi-cuerpo { grid-column: 2; }
+  .svi-bloque .svi-dir { font-size: var(--fs-2); }
+  .svi-bloque .svi-pie { grid-column: 1 / -1; }
+  .svi-bloque .svi-n { top: 4px; right: 6px; }
+  .svi .sv-orden-ayuda { padding: 0 10px; }
+  .svi .sv-vacio { padding: 12px 10px; }
+  .svi .sv-optimizar { padding: 0 10px 8px; }
+}
+

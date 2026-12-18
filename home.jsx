@@ -1,19 +1,29 @@
 // ═══════════════════════════════════════════════════════════════
-// v6/home.jsx — Pantalla Inicio (admin y supervisor), tres bloques
-// (revisión de arquitectura 2026-10-27, decisión 2):
-//   - Indicadores: el recorrido de una visita (por realizar → por completar
-//     → completadas del mes anterior y del actual)
-//   - Semana de visitas, con un punto en las que están en Atención
-//   - Atención: audiencia en ≤3 días hábiles, +5 días sin iniciar o completar
+// v6/home.jsx — Pantalla Inicio (admin y supervisor), con el diseño de la
+// maqueta (2026-12-18, decisiones del 2026-12-17; ref/propuesta-inicio-roles.html).
+// Tres bloques (revisión de arquitectura 2026-10-27, decisión 2):
+//   - Indicadores, en franja delgada: el recorrido de una visita (por realizar
+//     → por completar → completadas del mes anterior y del actual)
+//   - La tarjeta grande de la semana («Semana · Día», el total, «N por
+//     gestionar ›»), con las visitas como bloques de texto que abren la ficha
+//     (SemanaInicio, semana-visitas.jsx). El admin cambia entre Visitas y
+//     Audiencias y filtra por inspector o sustanciador.
+//   - Atención en un carril a la derecha: audiencia en ≤3 días hábiles, +5
+//     días sin iniciar o completar. Una tarjeta por visita, texto nada más.
 // Salieron la franja «N urgentes» y «Audiencias de la semana»: repetían la
 // misma visita de Atención.
 // ═══════════════════════════════════════════════════════════════
-const { useState: useStateH, useEffect: useEffectH, useMemo: useMemoH } = React;
+const { useState: useStateH, useEffect: useEffectH, useMemo: useMemoH, useRef: useRefH } = React;
 
 // Días hábiles que una asignada puede estar sin iniciarse, o una iniciada sin
 // completarse, antes de alertar. Un solo umbral para las dos. En pantalla se
 // lee «días» a secas (decisión del usuario 2026-10-02): la cuenta sigue hábil.
 const DIAS_ALERTA_DEMORA = 5;
+// El celular (<900) conserva la tira de días y la lista del día de siempre.
+const HOME_MOVIL = '(max-width: 899px)';
+// La agenda de audiencias se vuelve a leer al volver a «Audiencias» si la
+// copia tiene más de este tiempo (ms).
+const HOME_AUD_TTL = 60000;
 
 // Abre Buscar con un filtro de estado ya puesto. Buscar restaura sus filtros
 // de sessionStorage al montar, así que se le deja escrito lo que debe traer.
@@ -43,6 +53,12 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // la regla del diligenciador. Aquí no hay acciones de gestión que separar.
   const veTodo = veTodasLasVisitas(usuario);
   const miNombre = usuario.usuario.toUpperCase();
+  // El selector «Visitas · Audiencias» (admin) solo si puede abrir Audiencias.
+  const acceso = screenAccess(usuario);
+  const puedeAudiencias = veTodo && !!acceso.audiencias;
+  const [movil, setMovil] = useStateH(() => {
+    try { return window.matchMedia(HOME_MOVIL).matches; } catch (e) { return false; }
+  });
 
   // Filtro de inspector: uno solo para la Semana y para Atención, en la barra
   // común a las dos (no toca los indicadores). Arranca del que la Semana
@@ -50,11 +66,48 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // misma barra.
   const [inspector, setInspector] = useStateH(() => _svPrefs().inspector || '');
   const [offsetSemana, setOffsetSemana] = useStateH(() => _svPrefs().offset || 0);
+  // Admin: «Visitas» (las del equipo) o «Audiencias» (las citas del bloque);
+  // nunca mezcladas. Arranca en Visitas. Con Audiencias, el selector «Todo el
+  // equipo» filtra por sustanciador.
+  const [modo, setModo] = useStateH('visitas');
+  const [sustanciador, setSustanciador] = useStateH('');
+  const [cupos, setCupos] = useStateH([]);
+  const [cargandoAud, setCargandoAud] = useStateH(false);
+  const [errorAud, setErrorAud] = useStateH('');
+  const [reintAud, setReintAud] = useStateH(0);
+  const audLeidaRef = useRefH(0);
+  // En el celular Atención va arriba, plegada a un renglón si no hay urgentes;
+  // se abre desde «N por gestionar ›» o desde el renglón.
+  const [atencionAbierta, setAtencionAbierta] = useStateH(false);
 
   useEffectH(() => { cargar(); }, []);
   // La lista sale de la copia local al instante; si la red trae cambios se
   // re-pinta sin spinner.
   useEffectH(() => suscribirVisitas(() => cargar(false, true)), []);
+  useEffectH(() => {
+    let mq;
+    try { mq = window.matchMedia(HOME_MOVIL); } catch (e) { return undefined; }
+    const on = (ev) => setMovil(ev.matches);
+    if (mq.addEventListener) mq.addEventListener('change', on); else mq.addListener(on);
+    return () => { if (mq.removeEventListener) mq.removeEventListener('change', on); else mq.removeListener(on); };
+  }, []);
+  // El título «Inicio · fecha» es sticky y su alto cambia con el ancho: lo
+  // fijo que va debajo (la cabecera de días, Atención) lo lee de --home-cab-h.
+  // Mismo gesto que --header-h en app.jsx.
+  const cabRef = useRefH(null);
+  useEffectH(() => {
+    const el = cabRef.current;
+    if (!el) return undefined;
+    const medir = () => {
+      const alto = Math.round(el.getBoundingClientRect().height);
+      if (alto > 0) document.documentElement.style.setProperty('--home-cab-h', alto + 'px');
+    };
+    medir();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   async function cargar(forzar, silencioso) {
     if (!silencioso) { setCargando(true); setError(''); }
@@ -64,6 +117,27 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     } catch (e) { if (!silencioso) setError(e.message); }
     setCargando(false);
   }
+
+  // ── Audiencias del bloque (admin, selector «Audiencias») ──
+  // Se leen al entrar en «Audiencias» y al cambiar de semana si la copia ya
+  // tiene un minuto: lo mismo que lee la pestaña Audiencias (agendaAudiencias
+  // con incluirPasadas), y el reparto por día lo hace audienciasSemana.
+  useEffectH(() => {
+    if (!puedeAudiencias || modo !== 'audiencias') return undefined;
+    if (Date.now() - audLeidaRef.current < HOME_AUD_TTL) return undefined;
+    let vivo = true;
+    setCargandoAud(true);
+    agendaAudiencias({ incluirPasadas: true })
+      .then((r) => {
+        if (!vivo) return;
+        setCupos((r && r.cupos) || []);
+        setErrorAud('');
+        audLeidaRef.current = Date.now();
+      })
+      .catch((e) => { if (vivo) setErrorAud(e.message || 'No se pudo cargar la agenda de audiencias.'); })
+      .then(() => { if (vivo) setCargandoAud(false); });
+    return () => { vivo = false; };
+  }, [puedeAudiencias, modo, reintAud]);
 
   // ── Estadísticas ──
   // Para inspector se aplica la regla diligenciador (igual que mis-visitas.jsx):
@@ -123,25 +197,35 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
 
   // ── Atención ── La regla (qué entra, en qué orden, una tarjeta por visita)
   // vive en utils.js: atencionInicio, tests/atencion-inicio.test.js. La Semana
-  // marca con un punto las visitas que están aquí, sin repetirlas.
+  // pone el motivo en una línea del bloque, sin repetir la visita.
   const atencion = useMemoH(() => atencionInicio(datos, { veTodo, miNombre, inspector }),
     [datos, veTodo, miNombre, inspector]);
-  const enAtencion = useMemoH(() => new Set(atencion.map(a => a.f._idx)), [atencion]);
+  // _idx → el aviso de Atención, para la línea del bloque (y para saber si está).
+  const enAtencion = useMemoH(() => new Map(atencion.map(a => [a.f._idx, a])), [atencion]);
+  const hayUrgentes = atencion.some(a => a.cat === 'urgente');
 
-  // Inspectores activos para los chips de filtro de la semana. Misma fuente
+  // Inspectores activos para el selector «Todo el equipo». Misma fuente
   // que Buscar (USUARIOS vía listarInspectoresActivos, cacheado 60 s): sacar
   // los nombres de las filas mostraría gente que ya no trabaja aquí.
   const [inspectores, setInspectores] = useStateH([]);
   useEffectH(() => {
     if (!veTodo) return;
     listarInspectoresActivos()
-      // Sin nombre (fila de USUARIOS incompleta) no hay chip: salía en blanco.
+      // Sin nombre (fila de USUARIOS incompleta) no hay opción: salía en blanco.
       .then(l => setInspectores((l || []).map(u => u.nombre).filter(n => String(n || '').trim())))
       .catch(() => {});
   }, [veTodo]);
+  // Con Audiencias, el selector filtra por sustanciador: los que tienen cita
+  // en el bloque (mismo criterio que la pestaña Audiencias).
+  const sustanciadores = useMemoH(() => sustanciadoresDeCupos(cupos), [cupos]);
 
-  // Reasignar desde la tarjeta de la Semana (solo ADMIN; el supervisor ve,
-  // no gestiona). Misma acción y confirmación que Buscar.
+  // La semana visible (para repartir las audiencias por día).
+  const diasSemana = useMemoH(() => rangoSemana(new Date(), offsetSemana).dias, [offsetSemana]);
+  const audienciasPorDia = useMemoH(() => audienciasSemana(datos, cupos, diasSemana, sustanciador ? { sustanciador } : {}),
+    [datos, cupos, diasSemana, sustanciador]);
+
+  // Reasignar desde la etiqueta de quien la lleva (solo ADMIN; el supervisor
+  // ve, no gestiona). Misma acción y confirmación que Buscar.
   async function reasignarDesdeSemana(fila, nombre, f, fecha, rows, rules) {
     try {
       if (!(await asignarVisitaAdmin(fila, nombre, f, fecha, '', rows, rules))) return false;
@@ -151,6 +235,31 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       await avisarErrorAsignacion(e, () => cargar(true, true));
       return false;
     }
+  }
+
+  // Tocar un bloque abre la ficha: allí están Iniciar/Continuar y Cómo llegar
+  // (decisión del 2026-12-17: sin botones en la tarjeta). Sin la ficha a la
+  // mano (bancos de QA sin el host montado), la ruta de siempre.
+  function abrirFicha(f) {
+    if (typeof window.abrirVisitaDetail === 'function') return window.abrirVisitaDetail(f);
+    onContinuar(f._idx, f);
+  }
+  // Una audiencia del bloque abre su cita en Audiencias (por idCupo). Las
+  // anotadas a mano en una visita no tienen cupo: se abre la visita.
+  function abrirAudiencia(cita) {
+    const r = resumenAudiencia(cita);
+    if (r.idCupo) return onNavegar('audiencias', r.idCupo);
+    if (cita && cita.fila) return abrirFicha(cita.fila);
+    onNavegar('audiencias');
+  }
+  // «N por gestionar ›» lleva a Atención: en el celular lo abre si estaba
+  // plegado y en todas las medidas lo trae a la vista.
+  function irAtencion() {
+    setAtencionAbierta(true);
+    try {
+      const al = document.querySelector('.home-al');
+      if (al && al.scrollIntoView) al.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } catch (e) {}
   }
 
   // ── Render ──
@@ -168,12 +277,19 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // Quien ve todo va a Buscar, que lista casos: se cuentan casos (F11). El
   // inspector va a Mis visitas, que lista visitas: se cuentan visitas.
   const porCompletar = veTodo ? stats.casosAbiertos : stats.asignadas + stats.iniciadas;
+  const enAudiencias = modo === 'audiencias';
+  // El celular pliega Atención a un renglón cuando no hay urgentes (con un
+  // inspector elegido y nada pendiente no hay nada que plegar: se dice).
+  const plegada = movil && !hayUrgentes && !atencionAbierta && atencion.length > 0;
+  const opcionesEquipo = enAudiencias ? sustanciadores.map(s => ({ v: s.norm, t: titleCaseNombre(s.nombre) }))
+    : inspectores.map(n => ({ v: n, t: titleCaseNombre(n) }));
+  const equipoElegido = enAudiencias ? sustanciador : inspector;
 
   return (
     <div className="pantalla activa pad-bottom home-pantalla">
       {/* ── Título y fecha en un renglón (el «Actualizar» global vive en la
           barra superior de app.jsx desde E3) ── */}
-      <div className="titulo-fijo home-cab">
+      <div className="titulo-fijo home-cab" ref={cabRef}>
         <div className="page-title">Inicio</div>
         <span className="home-fecha">{fechaHoy.charAt(0).toUpperCase() + fechaHoy.slice(1)}</span>
       </div>
@@ -205,40 +321,70 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
 
       {error && <ErrorCarga titulo="No se pudieron cargar las visitas." detalle={error} onReintentar={() => cargar(true)} />}
 
-      {/* ── Barra del área de trabajo: semana visible a la izquierda y filtro
-          de inspector a la derecha. Va encima de la Semana y de Atención
-          porque el filtro afecta a las dos (y a los indicadores no). ── */}
+      {/* ── Barra del área de trabajo: la semana a la izquierda («‹ 14 – 18 de
+          diciembre ›», como la maqueta) y, a la derecha, los selectores del
+          admin: «Visitas · Audiencias» (nunca mezcladas) y «Todo el equipo ▾»,
+          que filtra por inspector o, en Audiencias, por sustanciador. El filtro
+          alcanza a la semana y a Atención; a los indicadores no. ── */}
       <div className="home-barra">
         <div className="sv-nav">
           <button className="sv-nav-btn" aria-label="Semana anterior" onClick={() => setOffsetSemana(offsetSemana - 1)}><Icon.ChevronLeft size={16} /></button>
-          <span className="sv-rango">{_svRango(rangoSemana(new Date(), offsetSemana).dias)}</span>
+          <span className="sv-rango">{textoRangoSemana(diasSemana, hoyR)}</span>
           <button className="sv-nav-btn" aria-label="Semana siguiente" onClick={() => setOffsetSemana(offsetSemana + 1)}><Icon.ChevronRight size={16} /></button>
           {offsetSemana !== 0 && (
             <button className="sv-hoy" onClick={() => setOffsetSemana(0)}>Hoy</button>
           )}
         </div>
-        {veTodo && inspectores.length > 0 && (
-          <div className="sv-chips home-insp">
-            <button className={'sv-chip' + (inspector === '' ? ' activo' : '')} aria-pressed={inspector === ''}
-              onClick={() => setInspector('')}>Todos</button>
-            {inspectores.map(n => (
-              <button key={n} className={'sv-chip' + (inspector === n ? ' activo' : '')} aria-pressed={inspector === n}
-                onClick={() => setInspector(n)}>{titleCaseNombre(n).split(/\s+/)[0]}</button>
-            ))}
+        {veTodo && (
+          <div className="home-selectores">
+            {puedeAudiencias && (
+              <div className="ag-seg ph-seg home-modo" role="group" aria-label="Visitas o audiencias">
+                <button type="button" aria-pressed={!enAudiencias} onClick={() => setModo('visitas')}>Visitas</button>
+                <button type="button" aria-pressed={enAudiencias} onClick={() => setModo('audiencias')}>Audiencias</button>
+              </div>
+            )}
+            {(!enAudiencias ? inspectores.length > 0 : true) && (
+              <select className="home-select" aria-label={enAudiencias ? 'Filtrar por sustanciador' : 'Filtrar por inspector'}
+                value={equipoElegido} onChange={(e) => (enAudiencias ? setSustanciador(e.target.value) : setInspector(e.target.value))}>
+                <option value="">Todo el equipo</option>
+                {opcionesEquipo.map(o => <option key={o.v} value={o.v}>{o.t}</option>)}
+              </select>
+            )}
           </div>
         )}
       </div>
 
-      {/* ── Semana + Atención: carriles del mismo alto ≥1440 (ver .home-2col
-          en styles.css); por debajo, Atención va debajo de la semana ── */}
+      {/* ── Semana + Atención: la tarjeta de la semana y, a la derecha, el
+          carril de Atención (fijo al bajar); por debajo de 1250 px Atención va
+          encima, compacta, y en el celular, plegada si no hay urgentes ── */}
       <div className="home-2col">
-      {/* ── Semana de visitas: sustituye a «Asignadas por hacer», que era
-          exactamente su columna de hoy. Cada visita se queda en SU día —
+      {/* En el celular, Atención va arriba: se pinta antes para que el orden
+          del documento sea el mismo que el de la pantalla. */}
+      {movil && !cargando && (atencion.length > 0 || (veTodo && inspector)) && (
+        <div className="home-al">
+          {plegada ? (
+            <button type="button" className="home-al-plegada" aria-expanded={false} onClick={irAtencion}>
+              <b>Atención</b><span>{atencion.length} por gestionar</span><span aria-hidden="true">›</span>
+            </button>
+          ) : (
+            <AtencionCarril atencion={atencion} mostrarInspector={veTodo && !inspector} inspectores={inspectores}
+              abrirFicha={abrirFicha} inspector={inspector} movil plegar={() => setAtencionAbierta(false)} />
+          )}
+        </div>
+      )}
+
+      {/* ── La tarjeta grande de la semana: cada visita se queda en SU día —
           registrar no es visitar, el inspector puede registrar al día
-          siguiente, y reubicarla en hoy sería reagendarla. ── */}
+          siguiente, y reubicarla en hoy sería reagendarla. Tocar un bloque
+          abre la ficha; lo demás (arrastrar, reordenar, reasignar, Ruta,
+          inspecciones con su hora) se conserva. ── */}
       <div className="home-sem">
         <AvisoEspera escalon={escalon} que="las visitas" />
-        <SemanaVisitas
+        {enAudiencias && errorAud && (
+          <ErrorCarga titulo="No se pudo cargar la agenda de audiencias." detalle={errorAud}
+            onReintentar={() => { audLeidaRef.current = 0; setErrorAud(''); setReintAud(reintAud + 1); }} />
+        )}
+        <SemanaInicio
           cargando={cargando}
           datos={datos}
           esAdmin={veTodo}
@@ -246,7 +392,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           puedeGestionar={puede('asignar', usuario)}
           miNombre={miNombre}
           inspectores={inspectores}
-          onAbrir={onContinuar}
+          onAbrir={abrirFicha}
           onReasignar={puede('asignar', usuario) ? reasignarDesdeSemana : undefined}
           inspector={inspector}
           onInspector={setInspector}
@@ -254,31 +400,25 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           onOffset={setOffsetSemana}
           onAbrirDia={veTodo ? (f) => _abrirProgramacionEnDia(f, onNavegar) : undefined}
           enAtencion={enAtencion}
+          onIrAtencion={irAtencion}
+          nAtencion={atencion.length}
+          modo={enAudiencias ? 'audiencias' : 'visitas'}
+          audienciasPorDia={audienciasPorDia}
+          onAbrirAudiencia={abrirAudiencia}
+          cargandoAudiencias={cargandoAud}
         />
       </div>
 
       {/* ── Atención (decisión 2 de la revisión de arquitectura): una sola
           lista, una tarjeta por visita — audiencias a ≤3 días hábiles primero,
-          luego lo que lleva ≥5 días sin iniciar o sin completar. Sin chips: la
-          tarjeta dice el motivo. Con un inspector elegido la columna se queda
-          aunque esté vacía: si desapareciera, la rejilla saltaría de ancho al
-          cambiar de chip. Es un carril como los días: la cabecera queda fija y
-          la lista desplaza dentro. */}
-      {!cargando && (atencion.length > 0 || (veTodo && inspector)) && (
+          luego lo que lleva ≥5 días sin iniciar o sin completar. La tarjeta
+          dice el motivo; en rojo lo urgente y la demora, lo demás en tinta.
+          Con un inspector elegido la columna se queda aunque esté vacía: si
+          desapareciera, la rejilla saltaría de ancho al cambiar el filtro. */}
+      {!movil && !cargando && (atencion.length > 0 || (veTodo && inspector)) && (
         <div className="home-al">
-          <div className="al-head">
-            <h2 className="home-al-tit">
-              Atención
-              <span className={'home-al-n' + (atencion.some(a => a.cat === 'urgente') ? ' urg' : '')}>{atencion.length}</span>
-            </h2>
-          </div>
-          {atencion.length === 0 && (
-            <div className="sv-vacio">Nada pendiente de {titleCaseNombre(inspector).split(/\s+/)[0]}</div>
-          )}
-          {atencion.map((a, i) => (
-            <AlertaCard key={a.cat + (a.f._idx || i)} alerta={a}
-              mostrarInspector={veTodo && !inspector} onContinuar={onContinuar} />
-          ))}
+          <AtencionCarril atencion={atencion} mostrarInspector={veTodo && !inspector} inspectores={inspectores}
+            abrirFicha={abrirFicha} inspector={inspector} />
         </div>
       )}
       </div>{/* .home-2col */}
@@ -287,32 +427,74 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
 }
 
 // Lleva la rejilla de la semana a la fecha indicada. Va por evento y no por
-// prop porque el offset es estado interno de SemanaVisitas: subirlo hasta
+// prop porque el offset es estado interno de la semana: subirlo hasta
 // HomeScreen solo para esto obligaría a pasarlo por dos componentes que no lo
 // usan para nada más.
 function irASemana(fecha) {
   const off = offsetSemanaDe(fecha);
   if (off === null) return;
   window.dispatchEvent(new CustomEvent('cu-ir-semana', { detail: { offset: off, fecha: fecha } }));
-  const rejilla = document.querySelector('.sv');
+  const rejilla = document.querySelector('.svi, .sv');
   if (rejilla && rejilla.scrollIntoView) rejilla.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
-// Tarjeta de Atención = tarjeta única en renglón (visita-card.jsx). El tiempo
-// es el motivo (atencionInicio), en rojo en los dos casos: «Audiencia mañana ·
-// 9:00 a. m.» por urgente, «132 días sin iniciar» por la demora de la tarjeta
-// (t.demora, la misma clasificación que en Buscar). Una visita ajena
-// (supervisor) no ofrece acción: tocarla abre la ficha.
-function AlertaCard({ alerta, mostrarInspector, onContinuar }) {
-  const urgente = alerta.cat === 'urgente';
+// El carril de Atención: título con el conteo (en rojo solo si hay urgentes) y
+// un renglón de texto por visita —el motivo, quién la lleva (equipo) y la
+// dirección con el expediente—. Tocar el motivo abre la ficha; una visita
+// ajena (supervisor) tampoco ofrece acción aquí: lo que hay que hacer está en
+// la ficha. «Ver semana» lleva la semana a su día sin moverla de sitio.
+function AtencionCarril({ atencion, mostrarInspector, inspectores, abrirFicha, inspector, movil, plegar }) {
+  const hayUrg = atencion.some(a => a.cat === 'urgente');
   return (
-    <TarjetaVisita f={alerta.f} densidad="renglon" opts={{ veTodo: !!mostrarInspector }}
-      onAccion={onContinuar} urgente={urgente} tiempo={alerta.motivo}
-      mapa={false}
-      extra={alerta.irSemana ? (
-        <button type="button" className="tv-enlace" title="Ver en su semana"
-          onClick={() => irASemana(alerta.irSemana)}>Ver semana</button>
-      ) : null} />
+    <React.Fragment>
+      <div className="al-head">
+        <h2 className="home-al-tit">
+          Atención
+          <span className={'home-al-n' + (hayUrg ? ' urg' : '')}>{atencion.length}</span>
+        </h2>
+        {movil && plegar && (
+          <button type="button" className="home-al-plegar" aria-label="Plegar Atención" onClick={plegar}>‹</button>
+        )}
+      </div>
+      {atencion.length === 0 && (
+        <div className="sv-vacio">Nada pendiente de {titleCaseNombre(inspector).split(/\s+/)[0]}</div>
+      )}
+      {atencion.map((a, i) => (
+        <AlertaFila key={a.cat + (a.f._idx || i)} alerta={a} mostrarInspector={mostrarInspector}
+          inspectores={inspectores} abrirFicha={abrirFicha} />
+      ))}
+    </React.Fragment>
+  );
+}
+
+// Un renglón de Atención. El motivo es el control de teclado (abre la ficha);
+// el resto es texto. La etiqueta de quien la lleva usa el color del
+// responsable de la semana (colorResponsable).
+function AlertaFila({ alerta, mostrarInspector, inspectores, abrirFicha }) {
+  const f = alerta.f;
+  const t = tarjetaVisita(f, { veTodo: !!mostrarInspector, puede: false });
+  const abrir = () => abrirFicha(f);
+  const abrirParo = (e) => { e.stopPropagation(); abrir(); };
+  const quien = primerVisitador(visitadoresBD(f));
+  const color = colorResponsable(quien, inspectores);
+  return (
+    <article className={'svi-al' + (alerta.cat === 'urgente' ? ' urg' : '')} onClick={abrir}>
+      <div className="svi-al-1">
+        <button type="button" className="svi-al-motivo" onClick={abrirParo} title="Abrir la ficha">{alerta.motivo}</button>
+        {mostrarInspector && (
+          <span className={'svi-dueno' + (color < 0 ? '' : ' svi-dueno-' + color)}>
+            {quien ? nombreCortoVisita(f) : 'Por asignar'}
+          </span>
+        )}
+      </div>
+      <div className="svi-al-2">
+        <small className="svi-al-dir">{[t.ubic ? nombrePropio(t.ubic) : '', t.ident.principal].filter(Boolean).join(' · ')}</small>
+        {alerta.irSemana && (
+          <button type="button" className="tv-enlace" title="Ver en su semana"
+            onClick={(e) => { e.stopPropagation(); irASemana(alerta.irSemana); }}>Ver semana</button>
+        )}
+      </div>
+    </article>
   );
 }
 
