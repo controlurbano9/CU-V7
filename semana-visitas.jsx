@@ -782,11 +782,10 @@ const SVI_PARAR = (e) => e.stopPropagation();
 
 // Bloque de una visita (carril de la semana o renglón del día). Tocarlo abre
 // la ficha (`onAbrir`); la dirección es el control de teclado. En las visitas
-// del equipo (admin) lleva la etiqueta de color de quien la tiene; con
+// del equipo (admin) lleva el punto de color de quien la tiene; con
 // permiso de reasignar, la etiqueta es un botón que abre la lista de
-// inspectores (PanelSeleccionInspector, debajo del bloque). `motivo` es el
-// aviso de Atención ({motivo}) cuando la visita está allí; en rojo, que es el
-// color de lo urgente y de la demora.
+// inspectores (PanelSeleccionInspector, debajo del bloque). El motivo de
+// Atención conserva la misma marca de urgencia o demora que en la lista.
 function BloqueVisita({ f, n, motivo, inspectores, onReasignar, rows, rules, onAbrir, arrastrable, ordenable,
   onDragStart, onDragOver, onDrop, renglon }) {
   const [reasignando, setReasignando] = useStateSV(false);
@@ -813,7 +812,7 @@ function BloqueVisita({ f, n, motivo, inspectores, onReasignar, rows, rules, onA
   const arr = !!arrastrable;
   const attrs = {
     className: 'svi-bloque' + (renglon ? ' svi-renglon' : '') + (t.estado === 'COMPLETADO' ? ' svi-hecha' : '') + (abriendo ? ' abriendo' : ''),
-    onClick: abrir, 'aria-busy': abriendo || undefined, 'data-sv-idx': f._idx,
+    onClick: abrir, 'aria-busy': abriendo || undefined, 'data-sv-idx': f._idx, 'data-state': t.estado,
     'data-sv-orden': ordenable ? '1' : undefined,
     draggable: arr, onDragStart: arr ? onDragStart : undefined, onDragOver, onDrop,
   };
@@ -827,10 +826,10 @@ function BloqueVisita({ f, n, motivo, inspectores, onReasignar, rows, rules, onA
       ) : (quien ? nombreCortoVisita(f) : 'Por asignar')}
     </span>
   );
-  const aviso = motivo && <span className="svi-aviso">{motivo.motivo}</span>;
+  const aviso = motivo && <span className={'svi-aviso' + (motivo.cat === 'urgente' ? ' urg' : '')}>{motivo.motivo}</span>;
   // La lista de inspectores solo ocupa sitio cuando está abierta.
   const pie = puedeReasignar && reasignando && (
-    <div className="svi-pie" onClick={SVI_PARO}>
+    <div className="svi-pie" onClick={SVI_PARAR}>
       <PanelSeleccionInspector rows={rows} rules={rules} f={f} busy={ocupada} abierto={reasignando}
         inspectores={inspectores.map(x => ({ nombre: x }))} accion="asignar" conFecha onAsignar={reasignar} />
     </div>
@@ -891,7 +890,7 @@ function BloqueAudiencia({ cita, onAbrir, renglon, supervisorAgenda, showOwner }
           <span className="svi-dir">{r.direccion || 'Sin dirección'}</span>
         </span>
         <span className="svi-refs">
-          <span>{r.caso || 'Sin referencia'}</span>
+          <span className={/^Exp\./.test(r.caso) ? 'exp-tag' : ''}>{r.caso || 'Sin referencia'}</span>
           {record && record !== r.caso && <small>Rad. {record}</small>}
         </span>
         {renglon && <span className="svi-flecha" aria-hidden="true">›</span>}
@@ -1001,7 +1000,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
             aria-pressed={!enSemana && i === sel}
             aria-label={tituloDiaSemana(d) + ', ' + (cargandoVer ? 'cargando' : pluralEs(n, que[0], que[1]))}
             onClick={() => verDia(i)}>
-            <span className="svi-fecha-rot">{(!enSemana && i === hoyIdx) ? 'Hoy' : DIAS_ROTULO_SEMANA[i]} <b>{d.getDate()}</b></span>
+            <span className="svi-fecha-rot">{i === hoyIdx ? 'Hoy' : DIAS_ROTULO_SEMANA[i]} <b>{d.getDate()}</b></span>
             <span className={'svi-fecha-n' + (n && !cargandoVer ? '' : ' vacio')}>{cargandoVer ? '—' : pluralEs(n, que[0], que[1])}</span>
           </button>
         );
@@ -1037,7 +1036,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
             <button key={i} type="button" className={'sv-dia' + (i === sel ? ' activo' : '') + (i === hoyIdx ? ' hoy' : '')}
               onClick={() => s.setDiaSel(i)} aria-pressed={i === sel}
               aria-label={tituloDiaSemana(d) + ', ' + (cargandoVer ? 'cargando' : pluralEs(porDiaVer[i].length, que[0], que[1]))}>
-              <span className="sv-dia-rot">{DIAS_ROTULO_SEMANA[i]} {d.getDate()}</span>
+              <span className="sv-dia-rot">{i === hoyIdx ? 'Hoy' : DIAS_ROTULO_SEMANA[i]} {d.getDate()}</span>
               <span className={'sv-dia-num' + (porDiaVer[i].length === 0 ? ' vacio' : '')}>
                 {cargandoVer ? '—' : (porDiaVer[i].length || '—')}
               </span>
