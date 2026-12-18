@@ -135,6 +135,8 @@ const TODO = ['ADMIN', 'SUPERVISOR', 'INSPECTOR', ''];
 const HOY = [
   // _soloAdmin(auth) en el router
   ['asignarRadicado', 'asignar', A], ['desasignarRadicado', 'asignar', A], ['crearNuevaVisitaAsignada', 'asignar', A],
+  // Acción nueva (2026-12-17): solo el admin, con el permiso de asignar.
+  ['anularRadicado', 'asignar', A],
   ['completarRegistro', 'completar', A], ['reabrirVisita', 'completar', A], ['generarPdfActa', 'completar', A],
   ['generarSolicitudVigilancia', 'completar', A],
   ['bloquearDiaAgenda', 'reglasAgenda', A], ['quitarBloqueoAgenda', 'reglasAgenda', A],

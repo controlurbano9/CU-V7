@@ -240,7 +240,66 @@ function useGestionVisita({ datos, recargar }) {
     setBusyFila(null);
   }
 
-  return { datos, busyFila, asignandoFila, setAsignandoFila, asignar, asignarNuevaVisita, desasignar, completar, reabrir };
+  // Anular un radicado registrado por error (2026-12-17, decisión del
+  // usuario): todas sus visitas pasan a ANULADO y salen de la app; la fila
+  // queda en el Sheet con el motivo. Sin «deshacer» en la app.
+  async function anular(f, motivo) {
+    const rad = String((f && f['RADICADO']) || '').trim();
+    const ok = await appConfirm(
+      '¿Anular el radicado ' + rad + '?\n\n' +
+      'Sale de la app con todas sus visitas. Queda en el Sheet con el motivo («' + motivo + '»); ' +
+      'para volver a usarlo hay que corregir esa fila.',
+      { titulo: 'Anular radicado', btnOk: 'Anular', peligro: true }
+    );
+    if (!ok) return false;
+    setBusyFila(f._idx);
+    try {
+      const r = await anularRadicado(rad, motivo);
+      if (r && r.ok === false) throw new Error(r.error || 'Error desconocido');
+      setAsignandoFila(null);
+      await recargarRef.current();
+      await appAlert('Radicado ' + rad + ' anulado.', { tono: 'exito', titulo: 'Anulado' });
+      return true;
+    } catch (e) { await avisarError(e); return false; }
+    finally { setBusyFila(null); }
+  }
+
+  return { datos, busyFila, asignandoFila, setAsignandoFila, asignar, asignarNuevaVisita, desasignar, completar, reabrir, anular };
+}
+
+// Motivo de la anulación: uno de los frecuentes u otro escrito. Obligatorio.
+function PanelAnularRadicado({ f, busy, onAnular, onCancelar }) {
+  const [opcion, setOpcion] = useStateGV('');
+  const [otro, setOtro] = useStateGV('');
+  const [intentado, setIntentado] = useStateGV(false);
+  const motivo = opcion === 'otro' ? otro.trim() : opcion;
+  const falta = !motivo || motivo.length < 4;
+  const id = 'anu-' + f._idx;
+  return (
+    <fieldset className="anu-panel" aria-describedby={intentado && falta ? id + '-err' : undefined}>
+      <legend>¿Por qué se anula {String(f['RADICADO'] || '').trim()}?</legend>
+      {MOTIVOS_ANULAR_RADICADO.concat(['otro']).map(m => (
+        <label key={m} className="anu-op">
+          <input type="radio" name={id} value={m} checked={opcion === m} disabled={busy}
+            onChange={() => setOpcion(m)} />
+          <span>{m === 'otro' ? 'Otro motivo' : m}</span>
+        </label>
+      ))}
+      {opcion === 'otro' && (
+        <input type="text" className="input-campo anu-otro" aria-label="Otro motivo" maxLength={300}
+          value={otro} disabled={busy} autoFocus onChange={e => setOtro(e.target.value)} />
+      )}
+      {intentado && falta && <span className="rr-ayuda rr-err" id={id + '-err'}>Elige o escribe el motivo.</span>}
+      <p className="anu-nota">Sale de la app con todas sus visitas; la fila queda en el Sheet.</p>
+      <div className="anu-botones">
+        <button type="button" className="vc-btn" disabled={busy} onClick={onCancelar}>Cancelar</button>
+        <button type="button" className="vc-btn anu-btn" disabled={busy}
+          onClick={() => { setIntentado(true); if (!falta) onAnular(motivo); }}>
+          Anular radicado
+        </button>
+      </div>
+    </fieldset>
+  );
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -298,6 +357,9 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   const avisoAbierta = decision.accion === 'verAbierta';
   const enCurso = puedeNueva && !!abierta && est !== 'COMPLETADO';
   const canSchedule = canAssign && ['PENDIENTE', 'ASIGNADO', 'INICIADO'].includes(est);
+  // Anular: el caso entero sin ninguna visita empezada (puedeAnularCaso).
+  const casoAnulable = canAssign && puedeAnularCaso(todas);
+  const anulando = asignandoFila === ('anular:' + f._idx);
   // Sin acciones (p. ej. una cerrada sin visita) no hay barra.
   if (!canSchedule && !(canComplete && est === 'INICIADO') && !conNueva && !puedeReabrir
     && !avisoAbierta && !enCurso) return null;
@@ -356,6 +418,12 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
             Visita {(ordenadas.find(x => x.f === abierta) || {}).n || ''} en curso
           </span>
         )}
+        {casoAnulable && (
+          <button type="button" className="vc-btn anu-abrir" disabled={busy} aria-expanded={anulando}
+            onClick={() => abrirPanel('anular:' + f._idx)}>
+            Anular radicado
+          </button>
+        )}
         {conNueva && (
           <>
             {/* Dos botones, un trabajo cada uno: «+ Nueva visita» abre el
@@ -377,6 +445,10 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
         <PanelSeleccionInspector rows={acciones.datos}
           f={f} busy={busy} abierto={abierto} inspectores={inspectores}
           accion="asignar" conFecha conExpediente onAsignar={acciones.asignar} />
+      )}
+      {anulando && (
+        <PanelAnularRadicado f={f} busy={busy} onCancelar={() => setAsignandoFila(null)}
+          onAnular={motivo => acciones.anular(f, motivo)} />
       )}
       {conNueva && (
         <PanelSeleccionInspector rows={acciones.datos}

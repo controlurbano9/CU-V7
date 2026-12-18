@@ -3938,6 +3938,18 @@ button.sv-col-head {
 .fv-gestion-pie:empty { display: none; }
 .bq-gestion .bq-seg { align-items: center; }
 .bq-gestion-tit { font-size: var(--fs-1); font-weight: 600; color: var(--ink-2); margin-right: 4px; }
+.bq-gestion .anu-abrir { color: var(--red); }
+/* Anular radicado (2026-12-17): motivo obligatorio antes de anular. */
+.anu-panel { margin: 10px 0 0; padding: 10px 12px; border: 0; border-radius: var(--r-card);
+  background: var(--red-bg); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.anu-panel legend { float: left; width: 100%; padding: 0; margin: 0 0 4px; font-size: var(--fs-2); font-weight: 600; color: var(--ink); }
+.anu-op { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: var(--fs-2); color: var(--ink); cursor: pointer; }
+.anu-op input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.anu-otro { margin: 2px 0 4px; }
+.anu-nota { margin: 6px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
+.anu-botones { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.bq-gestion .vc-btn.anu-btn:not(.vc-btn-cta) { background: var(--red); color: #fff; border-color: var(--red); }
+@media (pointer: coarse) { .anu-op { min-height: 44px; } }
 /* Gestión: la acción de cierre (vc-btn-cta, solo cuando está lista) en café
    lleno; reasignar y desasignar, neutros sin borde. Antes las tres pesaban
    igual (40 px con borde). */

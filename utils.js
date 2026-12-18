@@ -658,6 +658,25 @@ function opcionesReiteradoRegistro(casos, fechaIso) {
   });
 }
 
+// «Anular radicado» (2026-12-17, decisión del usuario): ¿lo ofrece la gestión
+// del admin? Mismo criterio que _decisionAnularRadicado del backend: un caso
+// con número de radicado cuyas visitas están todas sin empezar (pendiente o
+// asignada), sin inspección al lugar y sin reiterados anotados. `visitas`: las
+// del caso, como llegan a la app (sin REITERADO, CANCELADO ni ANULADO).
+var MOTIVOS_ANULAR_RADICADO = ['Radicado mal escrito', 'Registrado dos veces', 'No es de Control Urbano'];
+function puedeAnularCaso(visitas) {
+  var lista = (visitas || []).filter(Boolean);
+  if (!lista.length) return false;
+  if (!esRadicadoDeCaso(claveRadicado(lista[0]['RADICADO']))) return false;
+  return lista.every(function (f) {
+    var e = estadoBuscarDe(f);
+    if (e !== 'PENDIENTE' && e !== 'ASIGNADO') return false;
+    var crudo = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
+    if (crudo === 'INICIADO' || crudo === 'INICIADA') return false;
+    return !esInspeccionLugar(f) && !radicadosReiterados(f).length;
+  });
+}
+
 // Buscar sin resultados con una dirección (2026-12-01, decisión del usuario):
 // se ofrece abrir un caso de oficio en esa dirección. Solo si lo tecleado es
 // una dirección con placa completa (vía, número y placa) y ningún caso de la
@@ -10086,6 +10105,7 @@ var _cuUtilsExports = {
   buscarCasos: buscarCasos,
   casosRelacionados: casosRelacionados,
   opcionesReiteradoRegistro: opcionesReiteradoRegistro,
+  puedeAnularCaso: puedeAnularCaso, MOTIVOS_ANULAR_RADICADO: MOTIVOS_ANULAR_RADICADO,
   oficioDesdeBuscar: oficioDesdeBuscar,
   PERMISOS_POR_ROL_FRONT: PERMISOS_POR_ROL_FRONT,
   puede: puede,
