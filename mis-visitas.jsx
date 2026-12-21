@@ -40,11 +40,6 @@ function useAnchoPanelMV() {
   return ancho;
 }
 
-const _plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
-// ¿Pasó el umbral de demora? Mismo umbral de las alertas de Inicio
-// (DIAS_ALERTA_DEMORA, home.jsx). Lo usa la ficha (ficha-visita.jsx).
-const _demoradaMV = (dias) => dias != null && dias >= DIAS_ALERTA_DEMORA;
-
 function MisVisitasScreen({ usuario, onContinuar }) {
   const [datos, setDatos]       = useStateMV([]);
   const [cargando, setCargando] = useStateMV(true);
@@ -60,8 +55,14 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   const [limiteCompletadas, setLimiteCompletadas] = useStateMV(COMPLETADAS_INICIAL);
 
   const conPanel = useAnchoPanelMV();
-  // La prioridad de la PQR la ven solo admin y supervisores (decisión del
-  // usuario 2026-10-02), igual que el «N de prioridad alta» de Inicio.
+  const self = usuario.usuario.toUpperCase();
+  const [offset, setOffset] = useStateMV(() => _svPrefs().offset || 0);
+  const today = new Date();
+  const openVisit = f => {
+    if (typeof window.abrirVisitaDetail === 'function') return window.abrirVisitaDetail(f);
+    onContinuar(f._idx, f);
+  };
+  // La prioridad se consulta solo en la ficha.
   const verPrioridad = veTodasLasVisitas(usuario);
 
   // ── Carga de datos ──
@@ -106,8 +107,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   const escalon = useEscalera(cargando);
   const fila = (x, tipo) => (
     <FilaMV key={x.f._idx} x={x} tipo={tipo} conPanel={conPanel} elegida={sel === x.f}
-      fechaCompleta={tipo === 'hecha' && nHechas === 1}
-      verPrioridad={verPrioridad} onElegir={elegir} onContinuar={onContinuar} />
+      self={self} onElegir={elegir} onContinuar={onContinuar} />
   );
 
   // ── Render ──
@@ -133,23 +133,30 @@ function MisVisitasScreen({ usuario, onContinuar }) {
         </div>
       )}
 
-      {cargando && (
+      {cargando && vista !== 'semana' && (
         <div className="mv-2col" aria-busy="true">
           <div className="mv-lista">
             <AvisoEspera escalon={escalon} que="tus visitas" />
-            {vista === 'semana'
-              ? <SemanaVisitas cargando datos={[]} esAdmin={false} miNombre={usuario.usuario.toUpperCase()} inspectores={[]} onAbrir={onContinuar} />
-              : <><Esqueleto tipo={vista === 'pend' ? 'placa' : 'tarjeta'} /><Esqueleto tipo="tarjeta" n={3} /></>}
+            <Esqueleto tipo={vista === 'pend' ? 'placa' : 'tarjeta'} />
+            <Esqueleto tipo="tarjeta" n={3} />
           </div>
         </div>
       )}
 
-      {/* Semana: cada visita en su día (la regla del diligenciador ya la aplica
-          agruparSemana). Sin chips de inspector: es solo lo propio. */}
-      {listo && vista === 'semana' && (
-        <SemanaVisitas datos={datos} esAdmin={false} miNombre={usuario.usuario.toUpperCase()}
-          inspectores={[]} onAbrir={onContinuar} />
-      )}
+      {/* Como en Inicio, la navegación entre semanas vive fuera del calendario.
+          agruparSemana filtra las visitas del inspector. */}
+      {!error && vista === 'semana' && (<>
+        <div className="sv-nav">
+          <button type="button" className="sv-nav-btn" aria-label="Semana anterior" onClick={() => setOffset(offset - 1)}><Icon.ChevronLeft size={16} /></button>
+          <span className="sv-rango">{textoRangoSemana(rangoSemana(today, offset).dias, today)}</span>
+          <button type="button" className="sv-nav-btn" aria-label="Semana siguiente" onClick={() => setOffset(offset + 1)}><Icon.ChevronRight size={16} /></button>
+          {offset !== 0 && <button type="button" className="sv-hoy" onClick={() => setOffset(0)}>Hoy</button>}
+        </div>
+        {cargando && <AvisoEspera escalon={escalon} que="tus visitas" />}
+        <SemanaInicio cargando={cargando} datos={datos} esAdmin={false} puedeGestionar={false}
+          miNombre={self} inspectores={[]} offset={offset} onOffset={setOffset}
+          onRecargar={() => cargar(true, true)} onAbrir={openVisit} />
+      </>)}
 
       {listo && vista !== 'semana' && (
         <div className="mv-2col">
@@ -209,18 +216,15 @@ function MisVisitasScreen({ usuario, onContinuar }) {
 function SiguienteVisitaMV({ s, conPanel, elegida, onElegir, onContinuar }) {
   const f = s.x.f;
   const t = tarjetaVisita(f, { puede: puedeDiligenciar(f) });
-  const cita = citaVisitaTexto(f);
-  const dil = inspeccionVisitaTexto(f);
+  const line = caseCardLines(f);
   const abrir = () => conPanel ? onElegir(f) : (window.abrirVisitaDetail && window.abrirVisitaDetail(f));
   const abriendo = useAbriendoVisita() === f._idx;
   return (
     <article className={'mv-sig' + (conPanel ? ' con-panel' : '') + (conPanel && elegida ? ' sel' : '') + (abriendo ? ' abriendo' : '')}
-      aria-busy={abriendo || undefined} onClick={abrir}>
+      aria-current={(conPanel && elegida) || undefined} aria-busy={abriendo || undefined} onClick={abrir}>
       <button type="button" className="mv-sig-dir" title={t.dir}
         onClick={(e) => { e.stopPropagation(); abrir(); }}>{t.dirVisible}</button>
-      <div className="tv-meta">{[t.ident.principal, t.ubic].filter(Boolean).join(' · ')}</div>
-      {cita && <div className={'tv-meta' + (cita.urgente ? ' tv-demora' : '')}>{cita.texto}</div>}
-      {dil && <div className="tv-meta"><b>{dil.texto}</b></div>}
+      <div className="tv-meta">{[line.time, line.inspection && 'Inspección', line.place, line.reference].filter(Boolean).join(' · ')}</div>
       <div className="mv-sig-acc" onClick={(e) => e.stopPropagation()}>
         {t.accion && (abriendo
           ? <button type="button" className="tv-btn" aria-busy="true" disabled><span className="spinner-btn" aria-hidden="true" />Abriendo</button>
@@ -232,43 +236,28 @@ function SiguienteVisitaMV({ s, conPanel, elegida, onElegir, onContinuar }) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Fila de la lista = tarjeta única (visita-card.jsx). Tarjeta en el celular;
-// con panel (≥1200) es renglón y tocarla elige la visita en vez de abrir la
-// ficha aparte. «Ver datos», el chip PQR y los enlaces de acta e informe se
-// fueron a la ficha (arquitectura 2026-10-27, decisión 1).
-// Lo propio de Mis visitas va en `aviso`: la cita (en rojo a ≤3 días hábiles),
-// «Inspector: X» si la diligencia otro y, para admin y supervisor, la prioridad
-// alta. `tipo` 'acompana' = la diligencia otro: sin acción (ni para el admin).
-// ═══════════════════════════════════════════════════════════════
-function FilaMV({ x, tipo, conPanel, elegida, fechaCompleta, verPrioridad, onElegir, onContinuar }) {
+// Con panel el toque selecciona la visita. Al acompañar a otro inspector
+// se puede consultar su ficha, pero no iniciar ni continuar su visita.
+function FilaMV({ x, tipo, conPanel, elegida, self, onElegir, onContinuar }) {
   const f = x.f;
-  const ajena = tipo === 'acompana';
-  const alta = tipo === 'hacer' && verPrioridad && /CR[IÍ]TICO|ALTO/i.test(String(f['PRIORIDAD'] || ''));
-  const cita = tipo !== 'hecha' ? citaVisitaTexto(f) : null;
-  const aviso = (cita || ajena || alta) ? (<>
-    {cita && <div className={'tv-meta tv-cita' + (cita.urgente ? ' tv-demora' : '')}>{cita.texto}</div>}
-    {(ajena || alta) && (
-      <div className="tv-meta">
-        {ajena && <>Inspector: {titleCaseNombre(primerVisitador(visitadoresBD(f)))}</>}
-        {ajena && alta && ' · '}
-        {alta && <b>Prioridad alta</b>}
-      </div>
-    )}
-  </>) : null;
+  const selected = conPanel && elegida;
+  const busy = useAbriendoVisita() === f._idx;
+  const action = tipo !== 'acompana' && tarjetaVisita(f, { puede: puedeDiligenciar(f) }).accion;
   return (
-    <TarjetaVisita f={f} densidad={conPanel || ajena ? 'renglon' : 'tarjeta'}
-      opts={{ fechaCompleta }}
-      sel={conPanel ? elegida : undefined}
-      onAbrir={conPanel ? () => onElegir(f) : undefined}
-      accion={ajena ? null : undefined}
-      onAccion={onContinuar} aviso={aviso} />
+    <CaseCard item={f} density="bloque" options={{ self }}
+      className={'mv-card' + (selected ? ' sel' : '')}
+      aria-current={selected || undefined} aria-busy={busy || undefined}
+      onOpen={() => conPanel ? onElegir(f) : window.abrirVisitaDetail?.(f)}
+      action={action && (
+        <button type="button" className="case-move" disabled={busy}
+          onClick={e => { e.stopPropagation(); onContinuar(f._idx, f); }}>
+          {busy ? 'Abriendo' : action}
+        </button>
+      )} />
   );
 }
 
-
-// ═══════════════════════════════════════════════════════════════
-// Piezas del panel que FichaVisita (ficha-visita.jsx) reutiliza. El panel
-// en sí se fue con PanelVisitaMV: la ficha única lo sustituye desde E2b.
+// Estados usados en Nueva visita y piezas compartidas con FichaVisita.
 // ═══════════════════════════════════════════════════════════════
 const _ESTADO_PANEL_MV = {
   PENDIENTE:  { cls: '',          label: 'Pendiente' },
@@ -293,20 +282,6 @@ function _entregablesMV(f) {
   if (orden) items.push({ n: 'Orden de policía ' + orden, link: f['LINK_ORDEN_POLICIA'] });
   if (f['LINK_SOLICITUD_VIGILANCIA']) items.push({ n: 'Solicitud de vigilancia', link: f['LINK_SOLICITUD_VIGILANCIA'] });
   return items;
-}
-
-// Pares [rótulo, valor, ancho?] como lista de definición.
-function _DatosMV({ pares }) {
-  return (
-    <dl className="mv-datos">
-      {pares.map(p => (
-        <div key={p[0]} className={p[2] ? 'ancho' : undefined}>
-          <dt>{p[0]}</dt>
-          <dd>{String(p[1])}</dd>
-        </div>
-      ))}
-    </dl>
-  );
 }
 
 // ── Mapa del panel ─────────────────────────────────────────────

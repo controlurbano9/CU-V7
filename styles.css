@@ -8529,3 +8529,19 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .case-card.bq-card { margin-bottom: 6px; }
 .case-card.bq-card.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .bq-motivo { color: var(--ink-2); }
+
+/* Mis visitas comparte la tarjeta y el calendario de Inicio. */
+.case-card.mv-card { margin-bottom: 6px; }
+.case-card.mv-card.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.mv-pantalla > .sv-nav { margin-bottom: var(--s-3); }
+.mv-pantalla > .svi { background: var(--surface); border-radius: var(--r-panel); }
+@media (min-width: 1200px) {
+  .pantalla.mv-pantalla > .svi { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+}
+@media (max-width: 899px), (pointer: coarse) {
+  .mv-pantalla .case-title, .mv-pantalla .case-move, .mv-pantalla .mv-mas,
+  .mv-pantalla .mv-seg button, .mv-pantalla .mv-sig-dir, .mv-pantalla .sv-ruta,
+  .mv-pantalla .sv-nav button { min-height: 44px; }
+  .mv-pantalla .sv-nav button { min-width: 44px; flex: none; }
+  .mv-pantalla .sv-rango { min-width: 0; white-space: normal; }
+}
