@@ -294,32 +294,51 @@ acción va en tinte; llena solo en la placa de la siguiente visita. En el formul
 Píldoras de 36 px (`--tap-min`; 44 en el celular) con filete `line-2`. Seleccionado: `valla-bg` con
 borde de tinta, o tinta llena en los filtros de estado; el estado va en `aria-pressed`.
 
-### Tarjeta de visita (`.tv-*`)
+### Tarjeta única (`CaseCard`, `.case-*`) — 2026-12-21
 
-Una sola tarjeta para Semana, Alertas, Mis visitas y Buscar (`visita-card.jsx`). Placa blanca,
-filete 1 px `line-2`, radio 8, padding 12. El estado se comunica **duplicado**: un **anillo**
-(`EstadoAnillo`) más la palabra.
+**Una sola tarjeta para visitas y audiencias** en Inicio (semana y día), la Agenda de visitas (Lista,
+Semana, «Por agendar»), Audiencias (Semana y Mes) y Buscar (`CaseCard`, `visita-card.jsx`; el texto
+sale de `caseCardLines` / `caseReference` en `utils.js`, no se arma en cada pantalla). Dice, en este
+orden y nada más:
 
-| Estado | Forma del anillo | Color | Clase |
-|---|---|---|---|
-| Pendiente | aro vacío | `ink-4` | `.anillo-pendiente` |
-| Asignada | aro con un cuarto lleno | `amber` | `.anillo-asignado` |
-| Iniciada | aro con la mitad llena | `info` | `.anillo-iniciado` |
-| Completada | círculo lleno con ✓ | `green` | `.anillo-completado` |
-| Cerrada | aro con una raya | `ink-4` | `.anillo-cerrado` |
+1. hora y tipo, si aplica (`.case-when`: «9:00 · Inspección al lugar», «Audiencia»);
+2. **dirección** en condensada 700 (`.case-title`, botón que abre la ficha);
+3. barrio · comuna (`.case-place`);
+4. **una** referencia (`.case-ref`): el expediente o, si no hay, el radicado (u orden);
+5. persona (punto de su color + nombre; «Tú» para quien mira) y el estado con su anillo y palabra.
 
-El anillo se llena con el recorrido del caso (decisión del usuario, 2026-10-30; reemplazó la barra
-lateral de 3 px, que no se distinguía sin color). La dirección va en condensada 700 (`.tv-dir`; 17
-en tarjeta, 15 en renglón). La acción va a la derecha del texto, todos los botones de 96 px; debajo,
-con palabras, «Cómo llegar» o, en Atención, «Ver semana» (`.tv-enlace`). En celular (<600) baja a
-su renglón: botón de 112 × 44 px y «Cómo llegar» como botón. En la Semana de escritorio, botón de 80
-px con el pin. La selección es un filete interior de 2 px amarillo (`.tv.sel`). La tarjeta no dice lo
-que falta (decisión del usuario, 2026-10-30): eso va en la ficha y el formulario.
+**Sin faltantes ni información adicional** (decisión del usuario): ni demoras («N días sin…»),
+ni «Falta: …», ni prioridad, ni «Lista para cerrar», ni fecha de radicado. Eso vive en la ficha y el
+formulario. La única línea extra permitida es la que explica por qué salió un resultado de Buscar
+(«coincide en orden de policía: …»).
 
-Lo completado **se atenúa, no desaparece**: anillo verde + «Completada» y la tarjeta al 62 %
-(`.tv-e-completado`); elegida, enfocada o bajo el puntero vuelve a color pleno. En Buscar no se
-atenúa: ahí las completadas se consultan.
+Densidades: `bloque` (listas), `renglon` (filas de tabla ≥900; flex debajo) y `chip` (celdas del Mes).
+La acción, si la hay, va al pie a la derecha en tinte (`.case-move`: «Iniciar», «Asignar», «Mover»).
+Elegida: filete de tinta (`.case-card.sel`) con `aria-current`. Con más de 3 por día, «Ver N más»
+(`.case-more`). La tarjeta vieja `TarjetaVisita` (`.tv-*`) queda solo donde no se ha migrado.
 
+**Color por persona** (`colorResponsable`): ciruela `#7A4B6E`, verde azulado `#2F6F6A`, pizarra
+`#55606B`, asignados por **orden alfabético** del nombre, igual en todas las pantallas. Nunca café,
+ocre, azul, verde ni rojo (son acción o estado).
+
+### Filtros de persona (`PersonFilter`)
+
+Inspectores y sustanciadores se filtran con **botones visibles**, no con una lista desplegable:
+«Todos» y un botón por persona con su punto de color, 38 px (44 en el celular), seleccionado en
+`valla-bg` con `aria-pressed`. «Inspecciones al lugar» va aparte (`.inspection-toggle`).
+
+### Ficha de la visita (`ficha-visita.jsx`, `.fv-*`) — 2026-12-21
+
+La misma en Buscar, «Ver datos», Mis visitas y el Tablero. Arriba, fijo: anillo + estado (con varias
+visitas, el selector «Visita N ▾» y, si esta está cerrada, el enlace a la que sigue viva), dirección
+a 30 condensada, barrio · comuna y, si es inspección al lugar, «Inspección al lugar · día · hora».
+Una sola acción llena. El caso en **dos renglones** (`.fv-caso-l`): expediente, radicado, visita N,
+fecha de visita y prioridad; luego inspector y denunciante. **Sin demoras ni pendientes**: ni
+«Para cerrar la visita», ni «Falta», ni «Aún sin diligenciar», ni «Sin iniciar / Sin completar» en el
+recorrido; solo «Programada para el …» cuando la fecha es futura. Cada bloque sale solo con lo
+diligenciado. Las coordenadas no se muestran: «Punto GPS» y «Copiar ubicación» bajo el mapa. La
+gestión del admin son botones de acción y un «Más» (Desasignar, Agregar reiterado, Anular radicado,
+este en rojo) en la misma barra.
 ### Placa de la siguiente visita (`.mv-sig*`) — componente de firma
 
 Vive en **Mis visitas** (Inicio es de admin y supervisor). Es el único elemento con fondo amarillo
@@ -375,7 +394,7 @@ Un molde de error (`ErrorCarga`): frase clara, qué hacer, «Reintentar» en tin
 - **Do** dejar un solo botón lleno por pantalla; lo demás en tinte o neutro.
 - **Do** llevar los toques a 44 px en el celular (36 px en chips de filtro, 52 en la placa).
 - **Do** poner direcciones, horas y títulos en Barlow Semi Condensed, y el texto para leer en Barlow.
-- **Do** contar el tiempo con un solo reloj, desde la asignación: «N días sin iniciar / sin completar».
+- **Do** contar el tiempo con un solo reloj, desde la asignación: «N días sin iniciar / sin completar», solo en Alertas y el Tablero; nunca en la tarjeta ni la ficha.
 - **Do** hacer que un control apagado diga por qué, en un solo aviso.
 - **Do** dejar que una tabla angosta suelte columnas antes que desplazarse de lado.
 
@@ -390,6 +409,8 @@ Un molde de error (`ErrorCarga`): frase clara, qué hacer, «Reintentar» en tin
 - **Don't** repetir avisos que el contexto ya dice («Cita confirmada» en una cita existente,
   «sin asignar», conteos «N de M»).
 - **Don't** tocar la hoja del informe F-GGO-43: sigue el Word de la Alcaldía.
+- **Don't** armar una tarjeta propia en una pantalla nueva: usa `CaseCard`, y si le falta algo, se agrega ahí.
+- **Don't** poner conteos de resumen sobre las vistas («N esta semana», «N por gestionar»): la lista ya los dice.
 
 ## Movimiento
 

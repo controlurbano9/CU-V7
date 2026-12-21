@@ -139,20 +139,23 @@ Don't:
 - Don't poner sombras en las placas: llevan filete de 1 px.
 - Don't repetir avisos que el contexto ya dice («Cita confirmada» en una cita existente,
 - Don't tocar la hoja del informe F-GGO-43: sigue el Word de la Alcaldía.
+- Don't armar una tarjeta propia: `CaseCard` (dirección, lugar, una referencia, persona y estado; sin faltantes ni demoras).
+- Don't poner conteos de resumen sobre las vistas («N esta semana»).
 Do:
 - Do duplicar cada estado con forma y palabra (anillo o punto de 10 px + texto).
 - Do dejar un solo botón lleno por pantalla; lo demás en tinte o neutro.
 - Do llevar los toques a 44 px en el celular (36 px en chips de filtro, 52 en la placa).
 - Do poner direcciones, horas y títulos en Barlow Semi Condensed, y el texto para leer en Barlow.
-- Do contar el tiempo con un solo reloj, desde la asignación: «N días sin iniciar / sin completar».
+- Do contar el tiempo con un solo reloj, desde la asignación, solo en Alertas y el Tablero; nunca en la tarjeta ni la ficha.
 - Do hacer que un control apagado diga por qué, en un solo aviso.
 - Do dejar que una tabla angosta suelte columnas antes que desplazarse de lado.
-Components (5): Botones, Chips, Puntos de estado, Cabecera y navegación, Esperas
+Components (8): Botones, Chips, Tarjeta única, Filtros de persona, Ficha de la visita, Puntos de estado, Cabecera y navegación, Esperas
 Map: styles.css
 Map: index.html
 Map: .impeccable/surfaces/index-html.md
 Map: PRODUCT.md
 Map: visita-card.jsx
+Map: ficha-visita.jsx
 Map: utils.js
 Map: nueva-visita.jsx
 Map: app.jsx
