@@ -8579,6 +8579,8 @@ function remainingVisits(limit, used) {
 
 // Una reserva que permanece en la misma persona y día no necesita cupo
 // adicional, aunque se haya reducido el máximo desde que se creó.
+// El máximo no bloquea (2026-12-21, decisión del usuario): `reason` es solo el
+// día bloqueado; pasar el máximo va en `aviso` y se puede asignar igual.
 function agendaCapacity(rows, date, inspector, except, config) {
   var limit = Number(config && config.visitasPorInspector) || 3;
   var day = formatearFecha(parsearFecha(date));
@@ -8586,11 +8588,11 @@ function agendaCapacity(rows, date, inspector, except, config) {
   var free = remainingVisits(limit, used);
   var block = day && bloqueoDelDia(config && config.bloqueos, day, inspector);
   var keepsSlot = except && used && cargaDiaInspector(rows, day, inspector, except) < used;
-  var reason = '';
+  var reason = '', aviso = '';
   if (!keepsSlot && block) reason = textoBloqueoDia(block);
-  else if (!keepsSlot && !free) reason = titleCaseNombre(inspector.split(/\s+/)[0]) +
+  else if (!keepsSlot && !free) aviso = titleCaseNombre(inspector.split(/\s+/)[0]) +
     ' ya tiene ' + used + ' de ' + limit + ' visitas el ' + day + '.';
-  return { used: used, limit: limit, free: block ? 0 : free, reason: reason };
+  return { used: used, limit: limit, free: block ? 0 : free, reason: reason, aviso: aviso };
 }
 
 // La reasignación de una iniciada conserva su día efectivo. Al crear un

@@ -3523,9 +3523,11 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     _extraerAnioOrden((datosIniciales || {})['N° ORDEN DE POLICIA'] || (datosIniciales || {})['N ORDEN DE POLICIA'] || '')
   );
   // N° de orden pedido desde la visita (2026-12-16): el visitador lo pide en campo, con señal, para la
-  // suspensión en campo (en oficio, siempre). Desde el 2026-12-17 solo la app reparte números: el campo
-  // no se escribe a mano (decisión del usuario).
+  // suspensión en campo (en oficio, siempre). Hasta terminar la migración de procesos el campo también
+  // se escribe a mano: hay consecutivos que dio el sistema viejo (decisión del usuario, 2026-12-21).
+  // Pedido a la app, queda fijo: el número ya es suyo.
   const [pidiendoOrden, setPidiendoOrden] = React.useState(false);
+  const [ordenPedida, setOrdenPedida] = React.useState(false);
   // Referencia estable al recognition de voz (debe estar ANTES del early return de fase=modal,
   // de lo contrario React lanza error #310 al cambiar de modal a formulario).
   const recognitionRef = React.useRef(null);
@@ -4330,6 +4332,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       }
       setOrdenAnio(_extraerAnioOrden(res.numero));
       setOrdenConsecutivo(_extraerConsecutivoOrden(res.numero));
+      setOrdenPedida(true);
       const aviso = avisoOrdenVisita(res);
       if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: 'Este caso ya tiene número' });
     } catch (e) {
@@ -4351,10 +4354,12 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           type="text"
           className="input-campo mono"
           style={{ borderRadius: '0 8px 8px 0', flex: 1, minWidth: 0 }}
+          inputMode="numeric"
           value={ordenConsecutivo}
-          readOnly
-          aria-label="N° de orden de policía (lo da la app)"
-          placeholder="—"
+          readOnly={ordenPedida}
+          aria-label="N° de orden de policía"
+          onChange={e => setOrdenConsecutivo(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          placeholder="001"
         />
       </div>
       {!ordenConsecutivo && !_oficioSeguimiento(d) && (
