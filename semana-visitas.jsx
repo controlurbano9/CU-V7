@@ -872,21 +872,15 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
           <button type="button" aria-pressed={!enSemana} onClick={() => setVista('dia')}>Día</button>
         </div>
       )}
-      {enSemana ? (
-        <strong className="svi-total">{supervisorAgenda && cargandoVer ? '—' : total} esta semana</strong>
-      ) : movil ? (
-        // En el celular la tira de abajo elige el día: aquí solo el conteo.
-        <strong className="svi-total">{pluralEs(nSel, que[0], que[1])}</strong>
-      ) : (
+      {/* Sin «N esta semana» ni «N por gestionar» (decisión del usuario
+          2026-12-21: sobraban; el conteo va en cada día y en Atención). */}
+      {enSemana || movil ? null : (
         <div className="svi-total">
           <button type="button" className="svi-salto" aria-label="Día anterior" onClick={() => saltar(-1)}><Icon.ChevronLeft size={16} /></button>
           <strong>{tituloDiaSemana(dias[sel]) + ' · ' + pluralEs(nSel, que[0], que[1])}</strong>
           <button type="button" className="svi-salto" aria-label="Día siguiente" onClick={() => saltar(1)}><Icon.ChevronRight size={16} /></button>
         </div>
       )}
-      <button type="button" className="svi-gestionar" onClick={onIrAtencion} disabled={!nAtencion}>
-        {nAtencion == null ? '—' : nAtencion} por gestionar ›
-      </button>
     </div>
   );
 
