@@ -179,37 +179,38 @@ test('el encabezado de Semana abre la Agenda en la fecha elegida, incluso sin vi
   }
 });
 
-test('Semana de Inicio impide el arrastre a un día completo antes de escribir', async () => {
-  const messages = [];
+// El máximo de visitas por día no frena (2026-12-21, decisión del usuario).
+test('Semana de Inicio mueve a un día que ya pasa el máximo sin frenar', async () => {
+  const pedidos = [];
   const destination = { ...fila, _idx: 8, 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': cambio.fecha };
   const ctx = vm.createContext({ ...ui, datosEf: [fila, destination], rules: { visitasPorInspector: 1 },
-    appAlert: async message => messages.push(message), gasPost: () => assert.fail('No debe escribir') });
+    setAjustes() {}, setAviso() {}, invalidarCache() {}, mostrarAviso() {},
+    appAlert: async message => assert.fail('No debe avisar: ' + message),
+    gasPost: async p => { pedidos.push(p); return { ok: true }; } });
   vm.runInContext(envio + '\n' + semana, ctx);
   await ctx.moverDeDia(fila, cambio.fecha);
-  assert.deepEqual(messages, ['Luis ya tiene 1 de 1 visitas el 08/04/2027.']);
+  assert.equal(pedidos.length, 1);
+  assert.equal(pedidos[0].fechaAsignacion, cambio.fecha);
 });
 
-test('Agenda revisa la celda de fecha, el cambio y la propuesta con la carga diaria vigente', () => {
+test('Agenda muestra «Completo» en la celda de fecha pero no frena el cambio ni la propuesta', () => {
   const assigned = { ...fila, 'ESTADO VISITA': 'ASIGNADO' };
   const destination = { ...assigned, _idx: 8, 'FECHA ASIGNACION VISITA': cambio.fecha };
-  const notices = [];
   const ctx = vm.createContext({ ...ui, cfg: { visitasPorInspector: 1 }, meta: 1, ov: {}, bloqueos: [],
     rowsByDay: { [cambio.fecha]: [destination], [antes.fecha]: [assigned] },
     opcionesFechaHoja: () => [{ fecha: cambio.fecha }, { fecha: antes.fecha }], canInspect: false,
-    canAssign: true, nombrePila: name => name, setAviso: value => notices.push(value.texto),
-    guardarFila: () => assert.fail('No debe guardar una cuarta visita') });
+    canAssign: true, nombrePila: name => name });
   vm.runInContext(funciones('programacion.jsx', ['slotFor', 'capacityLabel', 'valoresDe', 'opcionesDe',
-    'ponerCambio', 'batchReason']), ctx);
+    'batchReason']), ctx);
   const menu = ctx.opcionesDe({ f: assigned, campo: 'fecha' });
-  assert.equal(menu[0].disabled, true);
+  assert.equal(menu[0].disabled, false);
   assert.match(menu[0].nota, /Completo/);
   assert.equal(menu[1].disabled, false);
-  ctx.ponerCambio(assigned, { fecha: cambio.fecha });
-  assert.match(notices[0], /Luis ya tiene/);
-  ctx.cfg.visitasPorInspector = 2;
   const change = { fecha: cambio.fecha, inspector: 'LUIS' };
-  assert.equal(ctx.batchReason([change, cambio]), '');
-  assert.match(ctx.batchReason([change, change]), /queda 1 cupo/);
+  assert.equal(ctx.batchReason([change, change, change]), '');
+  // Un día bloqueado sí frena.
+  ctx.cfg.bloqueos = [{ desde: cambio.fecha, hasta: cambio.fecha, inspector: '', motivo: 'Capacitación' }];
+  assert.match(ctx.batchReason([change]), /Capacitación/);
 });
 
 test('Agenda y Semana vuelven a leer y muestran el motivo exacto del tope del servidor', async () => {

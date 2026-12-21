@@ -219,81 +219,74 @@ test('tope compartido entre visitas e inspecciones, misma carga en pantalla y se
     assert.equal(count(rows, day, 'LUIS', { ...inspection }), 2);
     assert.equal(count(rows, day, 'LUIS', 3), 2);
   }
-  assert.equal(ctx._decisionTopeAgenda(rows, day, 'Luis', null).tope, true);
-  assert.equal(ctx._decisionTopeAgenda(rows, day, 'Luis', null, 4).ok, true);
-  assert.equal(ctx._decisionTopeAgenda(rows, day, 'Luis', 2, 2).ok, true);
+  // Pasar el máximo no rechaza (2026-12-21): solo avisa, igual en pantalla y servidor.
+  const over = ctx._decisionTopeAgenda(rows, day, 'Luis', null);
+  assert.equal(over.ok, true);
+  assert.match(over.aviso, /Luis ya tiene 3 de 3/);
+  const slot = ui.agendaCapacity(rows, day, 'Luis', null, { visitasPorInspector: 3 });
+  assert.equal(slot.reason, '');
+  assert.equal(slot.aviso, over.aviso);
+  assert.equal(ctx._decisionTopeAgenda(rows, day, 'Luis', null, 4).aviso, undefined);
   assert.equal(ui.agendaCapacity(rows, day, 'Luis', 2, { visitasPorInspector: 2 }).reason, '');
   assert.deepEqual(rows, before);
 });
 
-test('asignarRadicado frena al sumar, permite trasladar y respeta el día de una iniciada', options, () => {
-  const rows = [visit(2), visit(3), pending(4),
-    { ...visit(5, 'INICIADO', 'ANA', nextDay), 'FECHA DE VISITA': day }];
-  const { ctx, writes } = setup(rows);
+test('asignarRadicado asigna aunque el día pase el máximo', options, () => {
+  const rows = [visit(2), visit(3), pending(4)];
+  const { ctx } = setup(rows);
   ctx.leerConfigAgenda = () => ({ visitasPorInspector: 2 });
-  const message = 'Luis ya tiene 2 de 2 visitas el ' + day + '.';
-  for (const [id, date] of [[4, day], [5, nextDay]]) {
-    const result = ctx.asignarRadicado(id, 'LUIS', date, auth);
-    assert.deepEqual({ ...result }, { ok: false, tope: true, error: message });
-    assert.equal(ui.assignmentCapacity(rows, rows[id - 2], date, 'LUIS', ctx.leerConfigAgenda()).reason, message);
-  }
-  assert.deepEqual(writes, []);
-  assert.equal(ctx.asignarRadicado(2, 'LUIS', nextDay, auth).ok, true);
-  assert.equal(ctx.asignarRadicado(4, 'LUIS', day, auth).ok, true);
-  assert.equal(ctx.asignarRadicado(5, 'LUIS', nextDay, auth).tope, true);
+  const slot = ui.assignmentCapacity(rows, rows[2], day, 'LUIS', ctx.leerConfigAgenda());
+  assert.equal(slot.reason, '');
+  assert.equal(slot.aviso, 'Luis ya tiene 2 de 2 visitas el ' + day + '.');
+  const result = ctx.asignarRadicado(4, 'LUIS', day, auth);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(ui.cargaDiaInspector(rows, day, 'LUIS'), 3);
 });
 
-test('confirmarAgendaVisitas acepta solo lo que cabe, aunque el inspector aparezca en dos grupos', options, () => {
+test('confirmarAgendaVisitas asigna todo aunque se pase el máximo', options, () => {
   const rows = [visit(2), visit(3), pending(4), pending(5), pending(6)];
   const { ctx } = setup(rows);
   const result = ctx.confirmarAgendaVisitas(rows.slice(2).map(row => ({
     inspector: row._idx === 6 ? 'ANA' : 'LUIS', fechaAsignacion: day,
     visitas: [{ fila: row._idx, radicado: row.RADICADO }],
   })), auth.usuario);
-  assert.equal(result.actualizados, 2, result.error);
-  assert.equal(result.omitidas.length, 1);
-  assert.equal(result.omitidas[0].motivo, 'Luis ya tiene 3 de 3 visitas el ' + day + '.');
-  assert.deepEqual(rows[3], pending(5));
+  assert.equal(result.actualizados, 3, result.error);
+  assert.equal(result.omitidas.length, 0);
+  assert.equal(rows[3]['VISITADOR(ES)'], 'LUIS');
   assert.equal(rows[4]['VISITADOR(ES)'], 'ANA');
 });
 
-test('seguimiento y nueva inspección cuentan la completada original, sin crear filas al rechazar', options, () => {
+test('el seguimiento se crea aunque el día pase el máximo', options, () => {
   const rows = [visit(2, 'COMPLETADO'), visit(3), visit(4)];
   const { ctx } = setup(rows);
-  assert.equal(ctx.crearNuevaVisitaAsignada(2, 'LUIS', day).tope, true);
-  const result = ctx.programarInspecciones(ctx.ss, { items: [item(rows[0], '9:00AM', day, 'nueva')] }, auth);
-  assert.equal(result.ok, false);
-  assert.equal(result.tope, true);
-  assert.equal(result.resultados[0].tope, true);
-  assert.equal(rows.length, 3);
-  const created = ctx.crearNuevaVisitaAsignada(2, 'ANA', day);
+  const created = ctx.crearNuevaVisitaAsignada(2, 'LUIS', day);
   assert.equal(created.ok, true, created.error);
   assert.equal(rows.length, 4);
 });
 
-test('inspecciones del mismo lote consumen cupo en orden y cambiar solo de hora no duplica', options, () => {
+test('inspecciones del mismo lote no se frenan por el máximo y cambiar solo de hora no duplica', options, () => {
   const rows = [{ ...inspection }, visit(3), pending(4), pending(5)];
   const { ctx, locks } = setup(rows);
   const result = ctx.programarInspecciones(ctx.ss, { items: [
     item(rows[2], '10:00AM'), item(rows[3], '11:00AM'),
     item(rows[0], '2:00PM', day, 'reprogramar'),
-    item(rows[0], '2:00PM', nextDay, 'reprogramar'), item(rows[3], '11:00AM'),
+    item(rows[0], '2:00PM', nextDay, 'reprogramar'),
   ] }, auth);
-  assert.deepEqual(Array.from(result.resultados, x => x.ok), [true, false, true, true, true]);
-  assert.equal(result.resultados[1].tope, true);
+  assert.deepEqual(Array.from(result.resultados, x => x.ok), [true, true, true, true]);
+  assert.ok(Array.from(result.resultados).every(x => !x.tope));
   assert.equal(ui.cargaDiaInspector(rows, day, 'LUIS'), 3);
   assert.equal(ui.cargaDiaInspector(rows, nextDay, 'LUIS'), 1);
   assert.deepEqual(locks, [20000, 'liberado']);
 });
 
-test('reprogramar a un día lleno conserva el origen y una cancelación libera hora y cupo', options, () => {
+test('reprogramar a un día que pasa el máximo se permite', options, () => {
   const rows = [{ ...inspection }, visit(3, 'ASIGNADO', 'LUIS', nextDay)];
   const { ctx } = setup(rows);
   ctx.leerConfigAgenda = () => ({ visitasPorInspector: 1 });
   const change = item(rows[0], '9:00AM', nextDay, 'reprogramar');
-  assert.equal(ctx.programarInspecciones(ctx.ss, { items: [change] }, auth).tope, true);
-  assert.deepEqual(rows[0], inspection);
-  Object.assign(rows[1], { 'ESTADO VISITA': 'CANCELADO', DILIGENCIA: inspection.DILIGENCIA, HORA_PROGRAMADA: '9:00AM' });
-  assert.equal(ctx.programarInspecciones(ctx.ss, { items: [change] }, auth).resultados[0].ok, true);
+  const result = ctx.programarInspecciones(ctx.ss, { items: [change] }, auth);
+  assert.equal(result.resultados[0].ok, true, result.resultados[0].error);
   assert.equal(ui.cargaDiaInspector(rows, day, 'LUIS'), 0);
+  assert.equal(ui.cargaDiaInspector(rows, nextDay, 'LUIS'), 2);
 });
+

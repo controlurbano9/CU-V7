@@ -1709,8 +1709,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     return agendaCapacity(rowsByDay[date], date, inspector, except, cfg);
   }
   function capacityLabel(slot) {
-    return slot.reason ? (slot.used >= meta ? 'Completo · ' + slot.used + '/' + meta : slot.reason)
-      : slot.used + ' de ' + meta;
+    return slot.reason ? slot.reason
+      : slot.used >= meta ? 'Completo · ' + slot.used + '/' + meta : slot.used + ' de ' + meta;
   }
   function valoresDe(f) {
     return valoresEdicionHoja(f, ov[f._idx]);
@@ -2014,7 +2014,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               return (
                 <button type="button" key={n} aria-pressed={on ? 'true' : 'false'} disabled={!!slot.reason || (!!bqI && !on)}
                   title={slot.reason || titleCaseNombre(n)}
-                  className={'ph-mov-op' + (on ? ' on' : '') + (bqI ? ' bloq' : slot.reason ? ' full' : '')} onClick={function () { set('inspector', n); }}>
+                  className={'ph-mov-op' + (on ? ' on' : '') + (bqI ? ' bloq' : '')} onClick={function () { set('inspector', n); }}>
                   <b>{nombrePila(n)}</b>
                   {bqI ? <small>bloqueado · {bqI.motivo}</small>
                     : (prev || carga) && <small>{[prev ? 'primera visita' : '', carga].filter(Boolean).join(' · ')}</small>}
@@ -2166,7 +2166,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         if (i > 0 && ops[i - 1].suZona && !o.suZona) out.push({ rotulo: 'Otros días hábiles' });
         const slot = slotFor(o.fecha, v.inspector, f);
         out.push({ valor: o.fecha, texto: o.dia, disabled: !!slot.reason,
-          nota: slot.reason ? capacityLabel(slot) : o.zona + (o.fecha === v.fecha ? ' · actual' : '') });
+          nota: slot.reason || slot.aviso ? capacityLabel(slot) : o.zona + (o.fecha === v.fecha ? ' · actual' : '') });
       });
       // Una fecha más lejana se elige en el calendario del panel (2026-12-15).
       out.push({ accion: 'otro', texto: 'Otro día…', nota: 'calendario' });
@@ -2287,10 +2287,8 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       const key = fecha + '|' + inspector;
       const slot = slotFor(fecha, inspector);
       if (slot.reason) return slot.reason;
+      // Pasar el máximo no frena (2026-12-21): solo el día bloqueado.
       reserved[key] = (reserved[key] || 0) + 1;
-      if (reserved[key] > slot.free) {
-        return 'A ' + nombrePila(inspector) + ' le ' + (slot.free === 1 ? 'queda 1 cupo' : 'quedan ' + slot.free + ' cupos') + ' el ' + fecha + '.';
-      }
     }
     return '';
   }
@@ -3198,7 +3196,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                     const slot = slotFor(dSem.fecha, f.inspector);
                     const puedeSoltar = function () {
                       const a = arrastreRef.current;
-                      if (!a || !recibe(dSem) || bqC || !slot.free) return false;
+                      if (!a || !recibe(dSem) || bqC) return false;
                       return esInspeccionHoja(a) || visitadores.indexOf(f.inspector) !== -1;
                     };
                     return (

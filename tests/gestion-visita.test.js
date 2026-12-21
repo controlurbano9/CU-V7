@@ -98,17 +98,21 @@ test('con otra visita viva no se reabre y la ficha enlaza esa visita, aunque Bus
   assert.match(ficha, /const otraViva = /);
 });
 
-test('Buscar y ficha frenan una asignación y un seguimiento cuando el destino está completo', async () => {
+// El máximo de visitas por día no frena (2026-12-21, decisión del usuario).
+test('Buscar y ficha asignan y crean el seguimiento aunque el destino pase el máximo', async () => {
   const messages = [];
+  const pedidos = [];
   const day = '07/04/2027';
   const rows = [visit, { ...visit, _idx: 3, 'ESTADO VISITA': 'PENDIENTE', 'VISITADOR(ES)': '' }];
   const ctx = vm.createContext({ ...ui, useRefGV: current => ({ current }), useStateGV: value => [value, () => {}],
-    appAlert: async message => messages.push(message), gasPost: () => assert.fail('No debe guardar') });
+    invalidarCache() {}, appAlert: async message => messages.push(message),
+    gasPost: async p => { pedidos.push(p.accion); return { ok: true, nVisita: 2 }; } });
   vm.runInContext(actionsSource, ctx);
   const actions = ctx.useGestionVisita({ datos: rows, recargar() {} });
   const rules = { visitasPorInspector: 1 };
   await actions.asignar(3, 'LUIS', rows[1], day, '', rules);
   await actions.asignarNuevaVisita(2, 'LUIS', day, '', rules);
-  assert.equal(messages.length, 2);
-  assert.ok(messages.every(message => message.includes('Luis ya tiene 1 de 1')));
+  assert.deepEqual(pedidos, ['asignarRadicado', 'crearNuevaVisitaAsignada']);
+  assert.ok(!messages.some(message => message.includes('ya tiene')));
 });
+

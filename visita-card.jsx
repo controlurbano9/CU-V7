@@ -330,8 +330,8 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
           {i.cargo && <span style={{ color: 'var(--texto-suave)', fontSize: 13 }}> · {i.cargo}</span>}
           <small style={{ display: 'block', color: 'var(--texto-suave)' }}>
             {!config ? 'Consultando cupos…' : slot.reason
-              ? (slot.used >= slot.limit ? 'Completo · ' : '') + slot.reason
-              : slot.used + ' de ' + slot.limit}
+              ? slot.reason
+              : (slot.used >= slot.limit ? 'Completo · ' : '') + slot.used + ' de ' + slot.limit}
           </small>
         </button>
         );

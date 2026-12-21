@@ -302,7 +302,9 @@ test('un reintento con el mismo requestId devuelve el resultado guardado sin ree
   assert.equal(m.val(5, 'INSPECCION_DECRETADA'), marca);
 });
 
-test('el router lee el máximo editable bajo lock y el último cupo no se puede tomar dos veces', opts, () => {
+// El máximo de visitas por día no frena (2026-12-21, decisión del usuario):
+// pasarlo deja asignar, programar y crear el seguimiento.
+test('el router lee el máximo editable bajo lock y pasarlo no frena', opts, () => {
   const { ctx, post, ses, hojas, val, programar } = mundo();
   const events = [];
   let locked = false;
@@ -321,20 +323,14 @@ test('el router lee el máximo editable bajo lock y el último cupo no se puede 
     idVisita: 'V-10', radicadoConocido: '20271110010' });
   assert.equal(result.ok, true, result.error);
   assert.deepEqual(events, ['reglas bajo lock', 'escrito', 'liberado']);
-  const reason = 'Mauricio ya tiene 2 de 2 visitas el 07/04/2027.';
-  const conflict = programar({ modo: 'montar', fila: 7, radicadoConocido: '20271110013',
+  const montada = programar({ modo: 'montar', fila: 7, radicadoConocido: '20271110013',
     inspector: target.inspector, fecha: target.fechaAsignacion, hora: '11:00AM' });
-  assert.equal(conflict.tope, true, conflict.error);
-  assert.equal(conflict.error, reason);
-  assert.equal(val(7, 'ESTADO VISITA'), 'PENDIENTE');
-  const batch = post({ ...ses, accion: 'confirmarAgenda', asignaciones: [
-    { ...target, visitas: [{ fila: 7, radicado: '20271110013' }] },
-  ] });
-  assert.equal(batch.omitidas[0].motivo, reason);
+  assert.notEqual(montada.tope, true, montada.error);
+  assert.equal(val(7, 'ESTADO VISITA'), 'ASIGNADO');
   hojas['BD VISITAS']._v[8][BD.indexOf('ESTADO VISITA')] = 'COMPLETADO';
   const created = post({ ...ses, ...target, accion: 'crearNuevaVisitaAsignada', fila: 9,
     idVisita: 'V-17', radicadoConocido: '20271110014' });
-  assert.equal(created.tope, true, created.error);
-  assert.equal(hojas['BD VISITAS'].getLastRow(), 9);
-  assert.deepEqual(events.slice(3), Array(3).fill(['reglas bajo lock', 'liberado']).flat());
+  assert.equal(created.ok, true, created.error);
+  assert.equal(hojas['BD VISITAS'].getLastRow(), 10);
 });
+
