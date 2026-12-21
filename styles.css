@@ -8489,3 +8489,39 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
   .person-filter button, .inspection-toggle { min-height: var(--tap); }
 }.ph-sem-hr > .case-dot { margin-right: 6px; vertical-align: 1px; }
 .case-chip .case-ref { display: inline; font-size: inherit; color: var(--ink-2); }
+
+/* Ficha con el lenguaje de la tarjeta única (2026-12-18): el caso en dos
+   renglones, el selector de visitas en el lugar del estado, la gestión con
+   «Más». */
+.fv-caso { display: flex; flex-direction: column; gap: 6px; }
+.fv-caso-l { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: var(--fs-2); color: var(--ink-3); line-height: 1.4; }
+.fv-caso-l b { font-weight: 600; color: var(--ink); }
+.fv-caso-l b.alta { color: var(--red); }
+.fv-caso-l .fv-reits b { margin-left: 6px; }
+.fv-prog { margin-top: 4px; font-size: var(--fs-2); font-weight: 600; color: var(--ink); }
+.fv-gps { margin: 8px 0 4px; }
+.fv-vsel { display: inline-flex; align-items: center; gap: 8px; }
+.fv-vsel-caja { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px;
+  border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); font-weight: 700; color: var(--ink); }
+.fv-vsel-caja select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
+.fv-vsel-caja:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
+.fv-vsel-caja:hover { border-color: var(--ink-4); }
+.fv-otra { margin-left: 4px; }
+.bq-mas-gestion { position: relative; }
+.bq-mas-gestion > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.bq-mas-gestion > summary::-webkit-details-marker { display: none; }
+.bq-mas-menu { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 30; min-width: 200px; display: flex; flex-direction: column;
+  padding: 4px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-card);
+  box-shadow: 0 8px 24px rgba(21, 20, 15, .14); }
+.bq-mas-menu button { min-height: var(--tap); padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: transparent;
+  text-align: left; font: 500 var(--fs-2)/1 var(--font-sans); color: var(--ink); cursor: pointer; }
+.bq-mas-menu button:hover, .bq-mas-menu button:focus-visible { background: var(--surface-2); }
+.bq-mas-menu button.peligro { color: var(--red); }
+/* «Más» despliega sus acciones en la misma barra: la barra del pie recorta
+   cualquier menú flotante. */
+.bq-mas-gestion { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bq-mas-gestion[open] > summary { background: var(--surface-2); }
+.bq-mas-gestion[open] > summary svg { transform: rotate(180deg); }
+.bq-mas-menu { position: static; min-width: 0; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 0; border: 0; box-shadow: none; background: transparent; }
+.bq-mas-menu button { min-height: 36px; border: 1px solid var(--line-2); background: var(--surface); font-size: var(--fs-1); }
+@media (max-width: 899px) { .bq-mas-menu button { min-height: var(--tap); } }

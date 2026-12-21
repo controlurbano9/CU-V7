@@ -54,22 +54,34 @@ function _npnAgrupadoFV(cod) {
   return _TRAMOS_NPN_FV.map(n => { const t = d.slice(i, i + n); i += n; return t; }).join(' ');
 }
 
-// El predio: código, ficha y coordenadas; solo los que tengan dato. El código
-// y las coordenadas se copian (se pegan en el Sheet, en Maps o en catastro).
+// El predio: código y ficha; solo los que tengan dato. El código se copia (se
+// pega en el Sheet o en catastro). Las coordenadas ya no se muestran (tarjeta
+// única, 2026-12-18): el mapa las dice y, en un «Punto GPS» sin dirección,
+// «Copiar ubicación» va bajo el mapa (_coordsFV).
 function _predioFV(f) {
-  const lat = normalizarCoord(f['LATITUD'], 'lat');
-  const lon = normalizarCoord(f['LONGITUD'], 'lon');
   const cod = String(f['CODIGO CATASTRAL'] || f['CATASTRAL'] || '').trim();
-  const coords = (lat != null && lon != null) ? lat.toFixed(6) + ', ' + lon.toFixed(6) : '';
   return [
     cod && { l: 'Código catastral', v: _npnAgrupadoFV(cod), copia: cod.replace(/\s/g, ''), ancho: true, npn: true },
     { l: 'Ficha predial', v: String(f['N° FICHA PREDIAL'] || f['N FICHA PREDIAL'] || '').trim(), fuerte: true },
-    coords && { l: 'Coordenadas', v: coords, copia: coords },
   ].filter(p => p && p.v);
 }
 
+function _coordsFV(f) {
+  const lat = normalizarCoord(f['LATITUD'], 'lat');
+  const lon = normalizarCoord(f['LONGITUD'], 'lon');
+  return (lat != null && lon != null) ? lat.toFixed(6) + ', ' + lon.toFixed(6) : '';
+}
+
+// «lun 14/12/2026» desde «14/12/2026».
+const _DIAS_FV = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function _diaFechaFV(txt) {
+  const m = String(txt || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return String(txt || '');
+  return _DIAS_FV[new Date(+m[3], +m[2] - 1, +m[1]).getDay()] + ' ' + txt;
+}
+
 // «Copiar» junto a un dato: dice «Copiado» dos segundos (y lo anuncia).
-function CopiarFV({ texto }) {
+function CopiarFV({ texto, etiqueta = 'Copiar' }) {
   const [hecho, setHecho] = useStateFV(false);
   useEffectFV(() => {
     if (!hecho) return;
@@ -84,7 +96,7 @@ function CopiarFV({ texto }) {
   };
   return (
     <button type="button" className={'fv-copiar' + (hecho ? ' hecho' : '')} onClick={copiar}
-      aria-live="polite">{hecho ? 'Copiado' : 'Copiar'}</button>
+      aria-live="polite">{hecho ? 'Copiado' : etiqueta}</button>
   );
 }
 
@@ -108,23 +120,6 @@ function _PredioFV({ pares, sinTitulo }) {
       </dl>
     </section>
   );
-}
-
-// «Para cerrar la visita» de una INICIADA. Lo exigido sale de la misma regla
-// de entregablesFaltantes (acta o informe, con uno basta; la orden si tiene
-// N° real; el registro si se documenta con acta), así que la lista y el
-// «Completar» de la gestión dicen lo mismo.
-function _cierreFV(f) {
-  const orden = ordenPoliciaDe(f);
-  const faltan = entregablesFaltantes(f);
-  const NOMBRE = {
-    'Acta': ['Acta o informe', 'Falta generar'],
-    'Informe': ['Informe técnico', 'Falta generar'],
-    'Orden escaneada': ['Orden de policía ' + orden, 'Falta escanear'],
-    'Registro fotográfico': ['Registro fotográfico', 'Falta generar'],
-  };
-  const pendientes = faltan.map(x => ({ n: NOMBRE[x][0], falta: NOMBRE[x][1] }));
-  return { pendientes, listo: faltan.length === 0 };
 }
 
 // Lo que ya existe, con su enlace; la carpeta de la visita al final.
@@ -166,6 +161,15 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   const [pidiendoCita, setPidiendoCita] = useStateFV(false);
   const { reits, links: linksReits } = useReiteradosFV(f);
   const linkMapa = useLinkMapaVisita(f);
+  // «Agregar reiterado» vive en «Más» de la gestión (gestion-visita.jsx), que
+  // avisa con un evento; sin reiterados la sección no se pinta hasta entonces.
+  const [agregandoReit, setAgregandoReit] = useStateFV(false);
+  useEffectFV(() => {
+    setAgregandoReit(false);
+    const alPedir = e => { if (e.detail && e.detail.fila === f._idx) setAgregandoReit(true); };
+    window.addEventListener('cu-agregar-reiterado', alPedir);
+    return () => window.removeEventListener('cu-agregar-reiterado', alPedir);
+  }, [f._idx]);
 
   // Estado como lo agrupa Buscar (estadoBuscarDe, utils.js): las variantes de
   // V2 se pliegan a las de la app y lo cerrado por otra vía o NO COMPETENCIA
@@ -241,34 +245,23 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
     return () => ro.disconnect();
   }, [f._idx]);
 
-  // Reloj del estado (mismo de la tarjeta, decisión del usuario 2026-10-28):
-  // «N días sin iniciar / sin completar» desde la asignación; rojo desde el
-  // umbral de demora. Completada: nada. Cerrada: el motivo. Pendiente sin
-  // asignar: nada («Pendiente» ya lo dice). Asignada para un día que todavía
-  // no llegó (misma regla de la tarjeta): dice cuál, sin demora — antes decía
-  // «hoy», porque diasSinIniciar da 0 para lo futuro.
-  let reloj = '', relojCls = '';
+  // Junto al estado: solo el motivo de una cerrada o el día de una asignada
+  // para más adelante. Sin demoras (tarjeta única, decisión del usuario
+  // 2026-12-18: la ficha no lleva faltantes ni avisos; la demora vive en
+  // Atención de Inicio).
+  let reloj = '';
   if (cerrada) {
     reloj = motivoCierreBuscar(f);
-  } else if (!completa) {
-    const futura = (est === 'ASIGNADO' || (est === 'PENDIENTE' && quienes.length > 0))
-      ? asignacionFutura(f) : null;
-    if (futura) {
-      reloj = 'Programada para el ' + fechaCortaDia(futura);
-    } else {
-      const dias = est === 'INICIADO' ? diasSinCompletar(f) : diasSinIniciar(f);
-      if (dias != null) {
-        reloj = dias > 0
-          ? _plural(dias, 'día', 'días') + (est === 'INICIADO' ? ' sin completar' : ' sin iniciar')
-          : 'hoy';
-        relojCls = _demoradaMV(dias) ? ' demora' : '';
-      }
-    }
+  } else if (est === 'ASIGNADO' || (est === 'PENDIENTE' && quienes.length > 0)) {
+    const futura = asignacionFutura(f);
+    if (futura) reloj = 'Programada para el ' + fechaCortaDia(futura);
   }
 
   const linkPqr = linkPdfRadicado(f);
-  const bloques = bloquesFicha(f, usuario);
+  // Cada bloque solo con lo diligenciado; sin dato, el bloque no sale.
+  const bloques = bloquesFicha(f, usuario).filter(b => b.campos.length > 0);
   const predio = _predioFV(f);
+  const coordsGps = puntoDesdeTextoCoord(dir) ? _coordsFV(f) : '';
 
   // Datos del caso: cada uno solo si tiene algo que decir.
   const exp = expedienteDe(f);
@@ -276,6 +269,11 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   const deOficio = /^OFICIO/i.test(rad);
   const nVisita = String(f['N° VISITA'] || f['N VISITA'] || '').trim();
   const conVisitasCaso = !!(visitas && visitas.length > 1 && onElegirVisita);
+  // Consultando una visita cerrada del caso con otra abierta: un enlace a esa
+  // (antes, un mensaje de dos renglones en la gestión).
+  const otraViva = conVisitasCaso && terminada
+    ? numerarVisitasRadicado(visitas).find(x => x.f._idx !== f._idx && ['ASIGNADO', 'INICIADO'].includes(estadoBuscarDe(x.f)))
+    : null;
   const fRadicado = deOficio ? '' : formatearFecha(f['FECHA RADICADO'] || '');
   const inspLugar = esInspeccionLugar(f);
   // Asignada solo mientras está asignada (en pendiente tampoco).
@@ -318,7 +316,8 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
       ? <span className="fv-lleva">Inspector: <b>{inspectorTxt}</b></span>
       : decision.motivo ? <span className="fv-lleva">{decision.motivo}</span> : null;
 
-  const cierre = est === 'INICIADO' ? _cierreFV(f) : null;
+  // «Documentos»: lo que ya existe, con «Abrir». Lo que falta no se lista
+  // (decisión del usuario 2026-12-18); «Completar» de la gestión lo dice.
   const docs = empezada ? _documentosFV(f) : [];
 
   // «Recorrido» (maqueta v5): los hitos del caso en orden, solo los que
@@ -338,14 +337,11 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
           { detail: { fecha: fechaInsp, fila: f._idx, radicado: rad } }))}>Ver en la Agenda de visitas</button>
       )}</>,
   });
-  // («Sin iniciar»: anillo si está asignada — donde está detenida; hueco si
-  // aún está pendiente — es solo lo que falta.)
-  if (fVisita || !empezada) pasosRec.push({
-    q: 'Visita', d: fVisita || 'Sin iniciar',
-    st: fVisita ? '' : (est === 'ASIGNADO' ? 'ahora' : 'luego'),
-  });
-  if (est === 'INICIADO') pasosRec.push({ q: 'Completada', d: 'Sin completar', st: 'ahora' });
-  else if (completa) pasosRec.push({ q: 'Completada', d: formatearFecha(f['FECHA DEVOLUCION'] || '') });
+  // Solo hitos que ya pasaron o están programados: nada de «Sin iniciar» ni
+  // «Sin completar». El anillo marca el último paso de una visita viva.
+  if (fVisita) pasosRec.push({ q: 'Visita', d: fVisita, st: est === 'INICIADO' ? 'ahora' : '' });
+  if (completa) pasosRec.push({ q: 'Completada', d: formatearFecha(f['FECHA DEVOLUCION'] || '') });
+  if (viva && inspLugar && !fVisita && pasosRec.length) pasosRec[pasosRec.length - 1].st = 'ahora';
   if (citaTxt) pasosRec.push({ q: 'Audiencia', d: citaTxt, st: 'luego', rojo: !!(cita && cita.urgente) });
 
   return (
@@ -364,9 +360,6 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
         </div>
       )}
 
-      {/* Visitas del caso: decide de qué visita es todo lo que sigue. */}
-      {conVisitasCaso && <_VisitasCasoFV visitas={visitas} actual={f} onElegir={onElegirVisita} />}
-
       {/* ── Dos columnas desde arriba (≥820 px): a la izquierda la cabecera,
           el caso y la lectura; a la derecha el panel de propiedades, que arranca
           a la altura de la dirección. Angosto: una sola columna con order. El
@@ -377,11 +370,20 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
       {/* ── Lo fijo: estado · dirección · acción principal ── */}
       <div className={'fv-fija' + (onCerrar ? ' con-cerrar' : '')} ref={fijaRef}>
         <div className="fv-fija-id">
+          {/* Con varias visitas el estado es el selector («Visita 2 ▾ ◑
+              Iniciada»): queda fijo al bajar y dice de qué visita es todo. */}
           <div className="fv-estado">
-            <EstadoAnillo estado={est} />
-            <span className={'fv-e fv-e-' + String(est || '').toLowerCase()}>{_PALABRA_FV[est] || est || '—'}</span>
+            {conVisitasCaso
+              ? <_VisitasCasoFV visitas={visitas} actual={f} onElegir={onElegirVisita} est={est} />
+              : <><EstadoAnillo estado={est} />
+                  <span className={'fv-e fv-e-' + String(est || '').toLowerCase()}>{_PALABRA_FV[est] || est || '—'}</span></>}
             {reloj && <><span className="fv-sep" aria-hidden="true">·</span>
-              <span className={'fv-reloj' + relojCls}>{reloj}</span></>}
+              <span className="fv-reloj">{reloj}</span></>}
+            {otraViva && (
+              <button type="button" className="fv-lnk fv-otra" onClick={() => onElegirVisita(otraViva.f)}>
+                Ver {otraViva.n != null ? 'visita ' + otraViva.n : 'la visita'} · {_PALABRA_FV[estadoBuscarDe(otraViva.f)]}
+              </button>
+            )}
           </div>
           <h2 className="fv-dir" title={dir}>{dirTxt}</h2>
         </div>
@@ -397,6 +399,10 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
           {f['REFERENCIA_DIRECCION'] && <><b>{f['REFERENCIA_DIRECCION']}</b> · </>}
           {[barrio, f['COMUNA'] ? 'Comuna ' + f['COMUNA'] : ''].filter(Boolean).join(' · ')}
         </div>
+        {inspLugar && viva && !fVisita && fechaInsp && (
+          <div className="fv-prog">Inspección al lugar · {_diaFechaFV(fechaInsp)}
+            {horaProgramadaDe(f) ? ' · ' + horaCortaInspeccion(horaProgramadaDe(f)) : ''}</div>
+        )}
         {(linkPqr || (viva && linkMapa) || puedePedirCita) && (
           <div className="fv-acc2">
             {/* La PQR se abre en el visor de la app (visor-pqr.jsx): el PDF ya
@@ -416,39 +422,43 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
         )}
       </div>
 
-      {/* ── Banda «El caso»: identificación a todo el ancho ── */}
+      {/* ── El caso en dos renglones (tarjeta única, 2026-12-18): la
+          referencia y las personas. Expediente y radicado del mismo tamaño. ── */}
       <section className="fv-caso" aria-label="El caso">
-        <dl>
-          {exp && <div><dt>Expediente</dt><dd>{exp}</dd></div>}
-          <div>
-            <dt>Radicado</dt>
-            <dd>{rad || '—'}</dd>
-          </div>
-          {nVisita && !conVisitasCaso && <div><dt>Visita N°</dt><dd>{nVisita}</dd></div>}
-          {denunciante && <div><dt>Denunciante</dt><dd>{denunciante}</dd></div>}
-          {inspectorTxt && !diligenciaOtro && <div><dt>Inspector</dt><dd>{inspectorTxt}</dd></div>}
+        <div className="fv-caso-l">
+          {exp && <span><b>Exp. {exp}</b></span>}
+          <span>Radicado <b>{rad || '—'}</b></span>
+          {nVisita && !conVisitasCaso && <span>Visita <b>{nVisita}</b></span>}
+          {fVisita && <span>Visitada <b>{fVisita}</b></span>}
           {prioTxt && (
             // «7 - Alto» como viene de la BD; rojo desde 8.
-            <div><dt>Prioridad</dt>
-              <dd className={parseInt(prioTxt, 10) >= 8 ? 'alta' : undefined}>{prioTxt.replace(/\s*-\s*/, ' · ')}</dd></div>
+            <span>Prioridad <b className={parseInt(prioTxt, 10) >= 8 ? 'alta' : undefined}>{prioTxt.replace(/\s*-\s*/, ' · ')}</b></span>
           )}
-          {reits.length > 0 && (
-            <div><dt>Reiterados</dt>
-              <dd className="fv-reits">{reits.map(r => (
-                <span key={r}>{r}{linksReits[r] && (
-                  <button type="button" className="fv-lnk" onClick={() => abrirPqr(r)}
-                    title="Abrir el PDF de la PQR reiterada">Ver</button>
-                )}</span>
-              ))}</dd></div>
+          {/* Quien gestiona los ve con «Quitar» en su sección, más abajo. */}
+          {reits.length > 0 && !canRepeat && (
+            <span className="fv-reits">Reiterados {reits.map(r => (
+              <b key={r}>{r}{linksReits[r] && (
+                <button type="button" className="fv-lnk" onClick={() => abrirPqr(r)}
+                  title="Abrir el PDF de la PQR reiterada">Ver</button>
+              )}</b>
+            ))}</span>
           )}
-        </dl>
+        </div>
+        {((inspectorTxt && !diligenciaOtro) || denunciante) && (
+          <div className="fv-caso-l">
+            {inspectorTxt && !diligenciaOtro && <span><b>{inspectorTxt}</b></span>}
+            {denunciante && <span>Denunciante <b>{denunciante}</b></span>}
+          </div>
+        )}
       </section>
 
-        {(empezada || canRepeat) && (
+        {((empezada && bloques.length > 0) || (canRepeat && (reits.length > 0 || agregandoReit))) && (
           <div className="fv-datos">
             {empezada && bloques.map(b => <_BloqueFV key={b.clave} b={b} />)}
-            {/* Gestión de reiterados (agregar/quitar). */}
-            {canRepeat && <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} />}
+            {/* Gestión de reiterados: solo si hay, o si se pidió desde «Más». */}
+            {canRepeat && (reits.length > 0 || agregandoReit) && (
+              <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} abrir={agregandoReit} />
+            )}
           </div>
         )}
       </div>
@@ -456,34 +466,11 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
           {/* El envoltorio es el que se queda fijo al bajar cuando cabe; el
               fondo gris del aside sigue llegando hasta abajo. */}
           <div className="fv-lado-in" ref={ladoRef} style={ladoFijo ? { '--fv-lado-top': ladoTop + 'px' } : undefined}>
-          {/* Para cerrar (iniciada) · Documentos (completada / cerrada con
-              documentos): lo que el inspector necesita en 5 s. */}
-          {cierre && (
-            <section className="fv-lat fv-lat-cierre" aria-label="Para cerrar la visita">
-              <h2 className="fv-lat-h">Para cerrar la visita</h2>
-              {cierre.listo && (
-                <div className="fv-completo"><EstadoAnillo estado="COMPLETADO" />
-                  Entregables completos
-                </div>
-              )}
-              <ul className="fv-ents">
-                {cierre.pendientes.map(e => (
-                  <li className="fv-ent" key={e.n}>
-                    <span className="fv-dot pend" aria-hidden="true" />
-                    <span className="fv-ent-txt"><span className="fv-ent-n">{e.n}</span>
-                      <span className="fv-ent-e">{e.falta}</span></span>
-                  </li>
-                ))}
-                {docs.map(d => <_DocFV key={d.n} d={d} />)}
-              </ul>
-            </section>
-          )}
-          {(completa || (cerrada && docs.length > 0)) && (
+          {/* Documentos: lo que existe, con «Abrir»; sin nada, no sale. */}
+          {docs.length > 0 && (
             <section className="fv-lat fv-lat-cierre" aria-label="Documentos">
               <h2 className="fv-lat-h">Documentos</h2>
-              {docs.length > 0
-                ? <ul className="fv-ents">{docs.map(d => <_DocFV key={d.n} d={d} />)}</ul>
-                : <p className="fv-vacio-doc">No tiene documentos en la app.</p>}
+              <ul className="fv-ents">{docs.map(d => <_DocFV key={d.n} d={d} />)}</ul>
             </section>
           )}
           {pasosRec.length > 0 && (
@@ -495,6 +482,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
           <section className="fv-lat fv-lat-lugar" aria-label="El lugar">
             <h2 className="fv-lat-h">El lugar</h2>
             <MapaPanelMV f={f} />
+            {coordsGps && <div className="fv-gps"><CopiarFV texto={coordsGps} etiqueta="Copiar ubicación" /></div>}
             <_PredioFV pares={predio} sinTitulo />
           </section>
           </div>
@@ -548,15 +536,11 @@ function _RecorridoFV({ pasos }) {
 }
 
 // Un bloque de bloquesFicha (utils.js): título, el texto largo primero (es lo
-// que se lee) y los datos. Lo que falta, sin tapar lo diligenciado: hasta dos
-// campos en una línea; más, plegados.
+// que se lee) y los datos. Solo lo diligenciado: sin «Falta» ni «Aún sin
+// diligenciar» (tarjeta única, decisión del usuario 2026-12-18).
 function _BloqueFV({ b }) {
   const textos = b.campos.filter(c => c.largo);
   const pares = b.campos.filter(c => !c.largo);
-  const n = b.sinDato.length;
-  // Dentro de la frase van en minúscula («Falta: se aportó licencia»), salvo
-  // siglas (POT, N°…), que conservan la mayúscula.
-  const faltan = b.sinDato.map(s => /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
   return (
     <section className="fv-bloque">
       <h2 className="fv-bt">{b.titulo}</h2>
@@ -574,39 +558,37 @@ function _BloqueFV({ b }) {
           </dl>
         )}
       </div>
-      {n > 0 && n <= 2 && <p className="fv-vacios">Falta: {faltan.join(', ')}.</p>}
-      {n > 2 && (
-        <details className="fv-sindato">
-          <summary>Aún sin diligenciar: {n} campos · Ver cuáles</summary>
-          <p>{faltan.join(', ')}.</p>
-        </details>
-      )}
     </section>
   );
 }
 
 // «Visitas del caso»: un radicado con seguimiento tiene varias filas y la
-// lista muestra una sola (la viva). Primero en la ficha porque decide de qué
-// visita es todo lo que sigue. Cada opción: anillo + número, estado en texto
-// y la fecha que importa.
-function _VisitasCasoFV({ visitas, actual, onElegir }) {
+// lista muestra una sola (la viva). Va en el lugar del estado, en la cabecera
+// fija, porque decide de qué visita es todo lo que sigue: «Visita 2 ▾» y,
+// al lado, el estado de la elegida. Un <select> nativo: en el celular abre
+// el selector del sistema.
+function _VisitasCasoFV({ visitas, actual, onElegir, est }) {
   const ord = numerarVisitasRadicado(visitas);
+  const etiqueta = n => n != null ? 'Visita ' + n : 'Por hacer';
   return (
-    <div className="fv-vcaso" role="group" aria-label="Visitas del caso">
-      {ord.map(({ f: v, n }) => {
-        const est = estadoBuscarDe(v);
-        const fecha = (est === 'INICIADO' || est === 'COMPLETADO')
-          ? formatearFecha(v['FECHA DE VISITA'] || '') : '';
-        const on = v._idx === actual._idx;
-        return (
-          <button key={v._idx} type="button" className="fv-vcaso-op"
-            aria-pressed={on} onClick={() => { if (!on) onElegir(v); }}>
-            <b><EstadoAnillo estado={est} />{n != null ? 'Visita ' + n : 'Por hacer'}</b>
-            <span>{_PALABRA_FV[est] || est || '—'}{fecha && ' · ' + fecha}</span>
-          </button>
-        );
-      })}
-    </div>
+    <span className="fv-vsel">
+      <span className="fv-vsel-caja">
+        <select aria-label="Visita del caso" value={String(actual._idx)}
+          onChange={e => {
+            const v = ord.find(x => String(x.f._idx) === e.target.value);
+            if (v && v.f._idx !== actual._idx) onElegir(v.f);
+          }}>
+          {ord.map(({ f: v, n }) => {
+            const ev = estadoBuscarDe(v);
+            return <option key={v._idx} value={String(v._idx)}>{etiqueta(n)} · {_PALABRA_FV[ev] || ev || '—'}</option>;
+          })}
+        </select>
+        <span aria-hidden="true">{etiqueta((ord.find(x => x.f._idx === actual._idx) || {}).n)}</span>
+        <Icon.Chevron size={14} />
+      </span>
+      <EstadoAnillo estado={est} />
+      <span className={'fv-e fv-e-' + String(est || '').toLowerCase()}>{_PALABRA_FV[est] || est || '—'}</span>
+    </span>
   );
 }
 

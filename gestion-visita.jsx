@@ -343,9 +343,6 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // Al devolverla ya no hay DILIGENCIA, pero el decreto sigue en la fila.
   const inspection = est === 'PENDIENTE' ? esInspeccionHoja(f) : esInspeccionLugar(f);
   const inspSinIniciar = inspection && est !== 'INICIADO';
-  const irAgendaInsp = () => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion',
-    { detail: { fecha: formatearFecha(f['FECHA ASIGNACION VISITA'] || ''), fila: f._idx,
-      radicado: String(f['RADICADO'] || '').trim() } }));
   // Reabrir: solo una completada y solo si el caso no tiene otra visita en
   // curso (dos iniciadas del mismo radicado no se distinguen en las listas).
   // Las filas V2 «COMPLETADA» también entran (estadoBuscarDe las pliega).
@@ -354,41 +351,40 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // Seguimiento: completada y sin otra visita viva del caso (una PENDIENTE
   // también cuenta: sobre ella va «Asignar»).
   const conNueva = puedeNueva && est === 'COMPLETADO' && !abierta;
-  const avisoAbierta = decision.accion === 'verAbierta';
-  const enCurso = puedeNueva && !!abierta && est !== 'COMPLETADO';
   const canSchedule = canAssign && ['PENDIENTE', 'ASIGNADO', 'INICIADO'].includes(est);
   // Anular: el caso entero sin ninguna visita empezada (puedeAnularCaso).
   const casoAnulable = canAssign && puedeAnularCaso(todas);
   const anulando = asignandoFila === ('anular:' + f._idx);
-  // Sin acciones (p. ej. una cerrada sin visita) no hay barra.
-  if (!canSchedule && !(canComplete && est === 'INICIADO') && !conNueva && !puedeReabrir
-    && !avisoAbierta && !enCurso) return null;
+  // «Más» (tarjeta única, 2026-12-18): lo poco usado — desasignar, anular,
+  // agregar reiterado. «Cambiar en la Agenda» ya no va: el recorrido de la
+  // ficha trae «Ver en la Agenda de visitas». Tampoco los avisos («ya tiene
+  // una visita abierta», «Visita N en curso»): la ficha enlaza la otra visita.
+  const conDesasignar = canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspection;
+  const conReiterado = puede('reiterados') && radicadoReal && est !== 'CERRADO';
+  const hayMas = conDesasignar || casoAnulable || conReiterado;
+  const conPrincipal = (canAssign && est === 'PENDIENTE' && !inspSinIniciar)
+    || (canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspSinIniciar)
+    || (canComplete && est === 'INICIADO') || puedeReabrir || conNueva;
+  // Sin acciones propias no hay barra (p. ej. una inspección asignada).
+  if (!conPrincipal && !hayMas) return null;
+  // Con solo «Agregar reiterado» tampoco: la barra no se abre para eso en una
+  // visita que no tiene nada más que gestionar.
+  if (!conPrincipal && !conDesasignar && !casoAnulable) return null;
+  const cerrarMas = e => { const d = e.currentTarget.closest('details'); if (d) d.open = false; };
 
   return (
     <section className="bq-gestion" aria-label="Gestión">
       <div className="bq-seg">
         <span className="bq-gestion-tit" aria-hidden="true">Gestión</span>
-        {canAssign && puede('inspecciones') && inspSinIniciar && (est === 'PENDIENTE' || est === 'ASIGNADO') && (
-          <button type="button" className="vc-btn" onClick={irAgendaInsp}>Cambiar en la Agenda de visitas</button>
-        )}
         {canAssign && est === 'PENDIENTE' && !inspSinIniciar && (
           <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
             {abierto ? 'Cancelar' : 'Asignar'}
           </button>
         )}
-        {canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && (
-          <>
-            {!inspSinIniciar && (
-              <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
-                {abierto ? 'Cancelar' : 'Reasignar'}
-              </button>
-            )}
-            {!inspection && (
-              <button type="button" className="vc-btn" disabled={busy} onClick={() => acciones.desasignar(f)}>
-                <Icon.Undo size={14} /> Desasignar
-              </button>
-            )}
-          </>
+        {canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspSinIniciar && (
+          <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
+            {abierto ? 'Cancelar' : 'Reasignar'}
+          </button>
         )}
         {/* Lleno solo con la visita lista para cerrar; si falta algo es un
             botón normal y el aviso dice qué (completar). Así no compite
@@ -406,24 +402,6 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
             <Icon.Edit size={14} /> Reabrir
           </button>
         )}
-        {avisoAbierta && (
-          <>
-            <span className="vc-dilig">Este radicado ya tiene una visita abierta. Consulta esa visita antes de reabrir la anterior.</span>
-            <button type="button" className="vc-btn" onClick={() => window.abrirVisitaDetail(abierta)}>Ver visita abierta</button>
-          </>
-        )}
-        {enCurso && (
-          // `abierta` es la fila cruda: el número sale de la numeración del caso.
-          <span className="vc-dilig" title="Completa la visita en curso antes de abrir otra">
-            Visita {(ordenadas.find(x => x.f === abierta) || {}).n || ''} en curso
-          </span>
-        )}
-        {casoAnulable && (
-          <button type="button" className="vc-btn anu-abrir" disabled={busy} aria-expanded={anulando}
-            onClick={() => abrirPanel('anular:' + f._idx)}>
-            Anular radicado
-          </button>
-        )}
         {conNueva && (
           <>
             {/* Dos botones, un trabajo cada uno: «+ Nueva visita» abre el
@@ -438,6 +416,27 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
               {panelNuevaAbierto ? 'Cancelar' : 'Asignar'}
             </button>
           </>
+        )}
+        {hayMas && (
+          <details className="bq-mas-gestion">
+            <summary className="vc-btn">Más <Icon.Chevron size={14} /></summary>
+            <div className="bq-mas-menu" role="menu">
+              {conDesasignar && (
+                <button type="button" role="menuitem" disabled={busy}
+                  onClick={e => { cerrarMas(e); acciones.desasignar(f); }}>Desasignar</button>
+              )}
+              {conReiterado && (
+                <button type="button" role="menuitem"
+                  onClick={e => { cerrarMas(e); window.dispatchEvent(new CustomEvent('cu-agregar-reiterado', { detail: { fila: f._idx } })); }}>
+                  Agregar reiterado
+                </button>
+              )}
+              {casoAnulable && (
+                <button type="button" role="menuitem" className="peligro" disabled={busy}
+                  onClick={e => { cerrarMas(e); abrirPanel('anular:' + f._idx); }}>Anular radicado</button>
+              )}
+            </div>
+          </details>
         )}
       </div>
       {/* Panel de inspectores: debajo de los botones, como en la fila vieja. */}

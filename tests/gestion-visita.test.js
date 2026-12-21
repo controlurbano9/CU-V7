@@ -85,13 +85,17 @@ test('la Agenda solo devuelve o cancela inspecciones sin iniciar y nunca las des
   }
 });
 
-test('la gestión explica el bloqueo de reapertura aunque Buscar separe el radicado por espacios', () => {
+test('con otra visita viva no se reabre y la ficha enlaza esa visita, aunque Buscar separe el radicado por espacios', () => {
   const row = { ...visit, 'ESTADO VISITA': 'COMPLETADO' };
   const other = { ...visit, _idx: 3, ID_VISITA: 'V3', RADICADO: '2026 1234567', 'ESTADO VISITA': 'PENDIENTE' };
   assert.equal(ui.findOtherLiveVisit(row, [row, other]), other);
   assert.equal(ui.findOtherLiveVisit(row, [row, { ...other, RADICADO: 'OPERATIVO' }]), null);
   assert.match(source, /findOtherLiveVisit\(f, acciones\.datos \|\| todas\)/);
-  assert.match(source, /Este radicado ya tiene una visita abierta\. Consulta esa visita antes de reabrir la anterior\./);
+  // Tarjeta única (2026-12-18): sin el aviso de dos renglones en la gestión;
+  // la ficha muestra «Ver visita N · Iniciada» junto al selector.
+  assert.doesNotMatch(source, /Este radicado ya tiene una visita abierta/);
+  const ficha = require('fs').readFileSync(require('path').join(__dirname, '..', 'ficha-visita.jsx'), 'utf8');
+  assert.match(ficha, /const otraViva = /);
 });
 
 test('Buscar y ficha frenan una asignación y un seguimiento cuando el destino está completo', async () => {

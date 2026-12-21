@@ -143,7 +143,7 @@ function VisitaDetailUI({ f, onCerrar, onContinuar, gestion, visitas, onElegirVi
 // rechaza el que se radicó más de 3 meses después del principal: ese es un
 // caso nuevo, con su propia fila. La sección no aparece si no hay reiterados
 // y quien mira no es admin.
-function ReiteradosVD({ f }) {
+function ReiteradosVD({ f, abrir }) {
   const principal = String(_g(f, 'RADICADO') || '').trim();
   const [lista, setLista] = useStateVD(() => radicadosReiterados(f).filter(r => r !== claveRadicado(principal)));
   const [links, setLinks] = useStateVD({});
@@ -218,7 +218,7 @@ function ReiteradosVD({ f }) {
 
   return (
     <_SeccionVD titulo={'Radicados reiterados' + (lista.length ? ' (' + lista.length + ')' : '')}
-      abierta={lista.length > 0}>
+      abierta={lista.length > 0 || !!abrir}>
       <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {!lista.length && (
           <div style={{ color: 'var(--ink-3)' }}>Este caso no tiene radicados reiterados.</div>
