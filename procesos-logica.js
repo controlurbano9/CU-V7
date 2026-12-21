@@ -1233,6 +1233,8 @@ function procPlan(v, b, hoy) {
         extras.push({ TIPO: 'Concesión del término de 60 días', FECHA: r.fecha, DETALLE: 'Para solicitar el reconocimiento (art. 135, par. 2)' });
       }
     }
+    // Motivo opcional de una audiencia reprogramada o cancelada (2026-12-21).
+    if ((res === 'Reprogramada' || res === 'Cancelada') && F(k('mot'))) partes.push('motivo: ' + F(k('mot')));
     // Con una falta en esta audiencia no se anota nada de ella (iría incompleto)
     if (faltas.length > nF) return;
     if (extras.some(function (a) { return a.TIPO === 'Apelación'; })) apelEnLote = true;

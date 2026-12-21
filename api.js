@@ -1211,9 +1211,14 @@ if (typeof offlineOnItemSynced === 'function') {
 
 // Reserva un cupo para el caso. Sin señal, un cupo apartado se encola (es del
 // inspector: no choca con nadie) y sale del equipo; uno libre no se puede.
-async function reservarCupoAudiencias(caso, cupo, originSlotId) {
+// `opts` (2026-12-21, «Programar nueva audiencia»): { liberarOrigen, motivo } de la cita de origen.
+async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
   const body = { accion: 'reservarCupo', idCupo: cupo.idCupo, requestId: _nuevoRequestId() };
   if (originSlotId) body.originSlotId = originSlotId;
+  if (originSlotId && opts) {
+    if (opts.liberarOrigen) body.liberarOrigen = true;
+    if (opts.motivo) body.motivo = String(opts.motivo);
+  }
   if (caso.radicado) body.radicado = caso.radicado;
   if (caso.ordenPolicia) body.ordenPolicia = caso.ordenPolicia;
   try {

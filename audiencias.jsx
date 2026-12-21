@@ -202,8 +202,15 @@ function _auCasoConVisita(base, f) {
 // próximos; sin señal, sus cupos apartados. Al reservar, la fecha, la hora y
 // el sustanciador en grande para copiarlos a la citación de papel.
 // `casoInicial` (opcional): el caso ya puesto, cuando se pide desde la visita.
-function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar, onReservada, originSlotId }) {
+// `origen` (2026-12-21, «Programar nueva audiencia»): la cita de la que viene. La hoja pide primero qué
+// pasó con ella (con expediente, el resultado de Procesos) y, si aún no llega, si se libera su cupo.
+function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar, onReservada, originSlotId, origen }) {
   const [filas, setFilas] = useStateAU([]);
+  const hoyTxtO = formatearFecha(_auHoy());
+  const R = useResultadoCitaAU(origen || {}, hoyTxtO, !!origen && puede('procesosVer', usuario));
+  const [quePaso, setQuePaso] = useStateAU('');     // sin expediente o cita que aún no llega
+  const [motivoO, setMotivoO] = useStateAU('');
+  const [liberar, setLiberar] = useStateAU('');     // 'si' | 'no'
   const [caso, setCaso] = useStateAU(casoInicial || null);
   // Con el caso de la visita, la casilla lo muestra (si no está en la agenda de
   // hoy, no habría otra señal de cuál quedó elegido).
@@ -306,11 +313,30 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, hoyTxt, originSlotId) : null;
   const noEnBase = !caso && texto.trim().length >= 5 && !sugerencias.length;
 
+  // La cita de origen: qué pasó (obligatorio) y, si aún no llega, si se libera su cupo.
+  const fO = origen ? parsearFecha(origen.fecha) : null;
+  const origenNoLlega = !!(origen && fO && fO >= new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate()));
+  const conProc = !!origen && (R.estado === 'pendiente' || R.estado === 'anotado');
+  const opsOrigen = origenNoLlega ? ['Reprogramada', 'Cancelada'] : AU_RESULTADOS;
+  const faltaOrigen = !origen ? '' :
+    R.estado === 'cargando' ? 'Cargando el proceso…' :
+    R.estado === 'pendiente' ? (R.val('res') ? '' : 'Elige qué pasó con la audiencia anterior') :
+    R.estado === 'anotado' ? '' : (quePaso ? '' : 'Elige qué pasó con la audiencia anterior');
+  const faltaLiberar = origenNoLlega && !liberar ? 'Di si se libera el cupo anterior' : '';
+
   async function reservar() {
-    if (!casoFinal || !elegido || enviando) return;
+    if (!casoFinal || !elegido || enviando || faltaOrigen || faltaLiberar) return;
     setEnviando(true); setError('');
     try {
-      const r = await reservarCupoAudiencias(casoFinal, elegido, originSlotId);
+      // Con expediente, el resultado va primero a Procesos (si falla, no se reserva nada).
+      if (origen && R.estado === 'pendiente') {
+        const e = await R.guardar();
+        if (e) { setError(e); setEnviando(false); return; }
+      }
+      const resO = origen && R.estado === 'pendiente' ? R.val('res') : quePaso;
+      const motO = origen && R.estado === 'pendiente' ? R.val('mot') : motivoO;
+      const opts = origen ? { liberarOrigen: liberar === 'si', motivo: [resO, motO.trim()].filter(Boolean).join(': ') } : null;
+      const r = await reservarCupoAudiencias(casoFinal, elegido, originSlotId, opts);
       setHecha({ cupo: r.cupo || elegido, caso: casoFinal, encolado: !!r.encolado });
       onReservada();
     } catch (e) {
@@ -331,7 +357,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   };
 
   return (
-    <HojaAU titulo="Pedir cita" clase="au-pedir" onCerrar={onCerrar}>
+    <HojaAU titulo={origen ? 'Programar nueva audiencia' : 'Pedir cita'} clase="au-pedir" onCerrar={onCerrar}>
       {hecha ? (<>
         <div className={'au-pconf ' + (hecha.encolado ? 'cola' : 'ok')}>
           <p className="est">{hecha.encolado ? '⇡ En cola · se confirma al volver la señal' : '✓ Cita confirmada'}</p>
@@ -385,6 +411,38 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
         </fieldset>
         )}
 
+        {origen && (
+          <div className="au-pgrupo">
+            <b className="au-pleg">La audiencia del {_auDiaCorto(origen.fecha)} · {horaBonitaAudiencias(origen.hora)}</b>
+            {R.estado === 'cargando' ? <div aria-busy="true"><Esqueleto tipo="renglon" n={2} /></div>
+              : R.estado === 'anotado' ? <ResultadoAnotadoAU rec={R.rec} />
+              : R.estado === 'pendiente' ? <FormResultadoAU R={R} nombre="au-res-origen" />
+              : (<>
+                <div className="au-res-ops" role="radiogroup" aria-label="Qué pasó con la audiencia anterior">
+                  {opsOrigen.map(function (o) {
+                    return <label key={o} className={'au-res-op' + (quePaso === o ? ' on' : '')}>
+                      <input type="radio" name="au-quepaso" checked={quePaso === o} onChange={function () { setQuePaso(o); }} />{o}</label>;
+                  })}
+                </div>
+                {(quePaso === 'Reprogramada' || quePaso === 'Cancelada') && (
+                  <label className="au-res-campo">Motivo (opcional)
+                    <input type="text" value={motivoO} onChange={function (e) { setMotivoO(e.target.value); }} /></label>
+                )}
+                {!conProc && R.estado === 'sinExpediente' && <p className="au-res-nota">Sin expediente: la cita solo cambia de cupo.</p>}
+              </>)}
+            {origenNoLlega && (
+              <div className="au-res-lib">
+                <p>Esa cita aún no llega. ¿Se libera su cupo?</p>
+                <div className="au-res-ops" role="radiogroup" aria-label="Liberar el cupo anterior">
+                  <label className={'au-res-op' + (liberar === 'si' ? ' on' : '')}><input type="radio" name="au-liberar" checked={liberar === 'si'}
+                    onChange={function () { setLiberar('si'); }} />Sí, liberarlo</label>
+                  <label className={'au-res-op' + (liberar === 'no' ? ' on' : '')}><input type="radio" name="au-liberar" checked={liberar === 'no'}
+                    onChange={function () { setLiberar('no'); }} />No, queda con las dos</label>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <div className="au-pgrupo">
           <b className="au-pleg">Cupo</b>
           {sinSenal && !originSlotId && <p className="au-aviso-linea">Sin señal · tus cupos apartados</p>}
@@ -440,9 +498,10 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
           )}
         </div>
         {error && <p className="au-perror">{error}</p>}
+        {origen && (faltaOrigen || faltaLiberar) && <p className="au-res-nota">{faltaOrigen || faltaLiberar}</p>}
         <button type="button" className="btn-principal au-preservar"
-          disabled={!casoFinal || !elegido || !!yaTiene || enviando}
-          onClick={reservar}>{enviando ? 'Reservando…' : 'Reservar'}</button>
+          disabled={!casoFinal || !elegido || !!yaTiene || enviando || !!faltaOrigen || !!faltaLiberar}
+          onClick={reservar}>{enviando ? (origen ? 'Programando…' : 'Reservando…') : (origen ? 'Programar' : 'Reservar')}</button>
       </>)}
     </HojaAU>
   );
@@ -767,11 +826,136 @@ function _auProcesosAsociables() {
   return p;
 }
 
+// ── Resultado de la audiencia desde la cita (2026-12-21, decisión del usuario) ──
+// El mismo resultado de Procesos (procPlan → guardarActuaciones), sobre la audiencia que anota esta
+// cita (rec con su idCupo). `activo` = cargar el proceso (solo con permiso de verlo).
+// estado: 'cargando' | 'error' | 'sinExpediente' | 'varios' | 'futura' | 'anotado' | 'pendiente'.
+const AU_RESULTADOS = ['Se realizó', 'No compareció el citado', 'Cancelada', 'Reprogramada'];
+const AU_RES_REPO = ['Confirma la decisión', 'Revoca la decisión', 'Modifica la decisión'];
+function useResultadoCitaAU(c, hoyTxt, activo) {
+  const [datos, setDatos] = useStateAU(null);       // respuesta de listarProcesos, o {error}
+  const [b, setB] = useStateAU({});
+  const [vuelta, setVuelta] = useStateAU(0);
+  useEffectAU(function () {
+    let vivo = true;
+    setDatos(null); setB({});
+    if (!activo) return undefined;
+    _auProcesosAsociables().then(function (r) { if (vivo) setDatos(r || {}); })
+      .catch(function (e) { if (vivo) setDatos({ error: e.message || 'No se pudo leer Procesos.' }); });
+    return function () { vivo = false; };
+  }, [c.idCupo, activo, vuelta]);
+  const hoyD = parsearFecha(hoyTxt);
+  const info = useMemoAU(function () {
+    if (!activo) return { estado: 'sinExpediente' };
+    if (!datos) return { estado: 'cargando' };
+    if (datos.error) return { estado: 'error', error: datos.error };
+    const procs = relatedProcesses(c, datos.procesos || []);
+    if (!procs.length) return { estado: 'sinExpediente' };
+    if (procs.length > 1) return { estado: 'varios', procs };
+    const vistas = procViews(datos, hoyD) || [];
+    const vista = vistas.find(function (v) { return v.id === procs[0].ID; });
+    if (!vista) return { estado: 'sinExpediente' };
+    const rec = (vista.rec || []).find(function (r) { return r.tipo === 'Audiencia' && r.idCupo === c.idCupo; });
+    const fC = parsearFecha(c.fecha);
+    const futura = !!(fC && hoyD && fC > hoyD);
+    // Quien preside o sustanció: el del proceso primero y luego los de los demás procesos.
+    const sus = procSupervisorNames([], [vista].concat(vistas)).concat(c.sustanciador ? [titleCaseNombre(c.sustanciador)] : [])
+      .filter(function (n, i, a) { return n && a.findIndex(function (x) { return procMismaPersona(x, n); }) === i; });
+    // Por defecto, el sustanciador de la cita (o el del proceso).
+    const quien = titleCaseNombre(c.sustanciador || '') || vista.sus || '';
+    const defSus = sus.find(function (n) { return procMismaPersona(n, quien); }) || sus[0] || '';
+    const base = { vista, rec, sus, defSus, conA4: String(vista.num || '').indexOf('A-4') >= 0 };
+    if (rec && rec.resultado) return Object.assign(base, { estado: 'anotado' });
+    if (futura || !rec) return Object.assign(base, { estado: 'futura' });
+    return Object.assign(base, { estado: 'pendiente' });
+  }, [datos, activo, c.idCupo, hoyTxt]);
+  const k = function (s) { return 'a_' + (info.rec ? info.rec.id : '') + '_' + s; };
+  const poner = function (s, v) { setB(function (p) { return Object.assign({}, p, { [k(s)]: v }); }); };
+  const val = function (s) { return b[k(s)] || ''; };
+  // El plan de Procesos con solo este resultado. → { faltas, nuevas, datos } o null.
+  const plan = function () {
+    if (info.estado !== 'pendiente' || !val('res')) return null;
+    const f = Object.assign({}, b);
+    if (val('res') === 'Se realizó') {
+      if (!f[k('pre')]) f[k('pre')] = info.defSus;
+      if (!f[k('sus')]) f[k('sus')] = info.defSus;
+    }
+    return procPlan(info.vista, f, hoyD);
+  };
+  // Guarda el resultado. → '' si quedó, o el error en palabras.
+  async function guardar() {
+    const p = plan();
+    if (!p) return 'Elige qué pasó en la audiencia.';
+    if (p.faltas && p.faltas.length) return p.faltas[0].t;
+    try {
+      const r = await guardarActuaciones({ procesoId: info.vista.id, conocido: info.vista.conocido, nuevas: p.nuevas, datos: p.datos });
+      _auProcesosCache = null;
+      if (r && r.conflicto) { setVuelta(function (n) { return n + 1; }); return r.error || 'Otra persona cambió este proceso. Revisa y vuelve a guardar.'; }
+      if (!r || r.ok === false) return (r && r.error) || 'No se pudo guardar el resultado.';
+      setVuelta(function (n) { return n + 1; });
+      return '';
+    } catch (e) {
+      return esErrorSinRed(e) ? 'Sin señal: el resultado no se guardó. Inténtalo con señal.' : (e.message || 'No se pudo guardar el resultado.');
+    }
+  }
+  return Object.assign({}, info, { val, poner, plan, guardar, recargar: function () { _auProcesosCache = null; setVuelta(function (n) { return n + 1; }); } });
+}
+
+// El formulario del resultado (las mismas opciones de Procesos). `opciones` limita las de arriba.
+function FormResultadoAU({ R, opciones, nombre }) {
+  const res = R.val('res');
+  const ops = opciones || AU_RESULTADOS;
+  return (
+    <div className="au-res">
+      <div className="au-res-ops" role="radiogroup" aria-label="Qué pasó en la audiencia">
+        {ops.map(function (o) {
+          return <label key={o} className={'au-res-op' + (res === o ? ' on' : '')}>
+            <input type="radio" name={nombre || 'au-res'} checked={res === o} onChange={function () { R.poner('res', o); }} />{o}</label>;
+        })}
+      </div>
+      {res === 'Se realizó' && R.sus && (
+        <div className="au-res-mas">
+          <div className="au-res-dos">
+            <label className="au-res-campo">Preside
+              <select value={R.val('pre') || R.defSus} onChange={function (e) { R.poner('pre', e.target.value); }}>
+                {R.sus.map(function (s) { return <option key={s}>{s}</option>; })}</select></label>
+            <label className="au-res-campo">Sustanció
+              <select value={R.val('sus') || R.defSus} onChange={function (e) { R.poner('sus', e.target.value); }}>
+                {R.sus.map(function (s) { return <option key={s}>{s}</option>; })}</select></label>
+          </div>
+          <label className="au-res-chk"><input type="checkbox" checked={R.val('repo') === 'SI'}
+            onChange={function (e) { R.poner('repo', e.target.checked ? 'SI' : ''); }} />Se interpuso reposición</label>
+          {R.val('repo') === 'SI' && <>
+            <label className="au-res-campo">Se resolvió
+              <select value={R.val('repoRes')} onChange={function (e) { R.poner('repoRes', e.target.value); }}>
+                <option value="">Elegir…</option>{AU_RES_REPO.map(function (s) { return <option key={s}>{s}</option>; })}</select></label>
+            <label className="au-res-chk"><input type="checkbox" checked={R.val('subs') === 'SI'}
+              onChange={function (e) { R.poner('subs', e.target.checked ? 'SI' : ''); }} />Apeló en subsidio</label>
+          </>}
+          {R.conA4 && R.rec && <label className="au-res-chk"><input type="checkbox" checked={R.val('conc') === 'SI'}
+            onChange={function (e) { R.poner('conc', e.target.checked ? 'SI' : ''); }} />
+            <span>Se concedió el término de 60 días<small>Vencería el {procCorta(procMasHabiles(procPd(R.rec.fecha), 60))}</small></span></label>}
+        </div>
+      )}
+      {(res === 'Reprogramada' || res === 'Cancelada') && (
+        <label className="au-res-campo">Motivo (opcional)
+          <input type="text" value={R.val('mot')} onChange={function (e) { R.poner('mot', e.target.value); }} /></label>
+      )}
+      {res === 'No compareció el citado' && <p className="au-res-nota">Si es la primera citación, el citado tiene 3 días hábiles para justificar su ausencia.</p>}
+    </div>
+  );
+}
+
+// El resultado ya anotado, en un renglón.
+function ResultadoAnotadoAU({ rec }) {
+  return <div className="au-res-hecho"><span className="pt" aria-hidden="true"></span>
+    <div><b>{rec.resultado}</b>{rec.detalle && <small>{String(rec.detalle).replace(/^.*?Resultado: [^·]*·?\s*/i, '')}</small>}</div></div>;
+}
+
 function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
   // Inspección al lugar (2026-12-02): «Decretar» abre la hoja que la programa
   // en el mismo paso (DecretarHoja). `inspeccion` = { programada } | { decretada } | null.
   const [decreto, setDecreto] = useStateAU('');   // '' | 'enviando' | mensaje de error
-  const [reprogramando, setReprogramando] = useStateAU(false);
   const c = cita;
   // La asociación se consulta sin modificar el proceso.
   const [matches, setMatches] = useStateAU([]);
@@ -802,6 +986,28 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
     expediente: c.expediente }, fila);
   const hayDocs = docs.pqr || docs.acta || docs.informe || docs.orden || !c.sinVisita;
   const prog = onDecretar && !c.sinVisita && inspeccion && inspeccion.programada;
+  // Proceso y resultado en la cita (2026-12-21): el resumen del expediente y el resultado de la
+  // audiencia se anotan aquí mismo (el mismo registro de Procesos).
+  const verProc = !!onNavegar && puede('procesosVer', usuario);
+  const anota = verProc && puede('procesosGestionar', usuario);
+  const R = useResultadoCitaAU(c, hoyTxt, verProc && !c.manual && !!c.idCupo);
+  const [resError, setResError] = useStateAU('');
+  const [resGuardando, setResGuardando] = useStateAU(false);
+  async function guardarResultado() {
+    setResGuardando(true); setResError('');
+    const e = await R.guardar();
+    setResGuardando(false);
+    if (e) setResError(e);
+  }
+  const aviso = R.vista ? (procSortedAlerts(R.vista, dH) || [])[0] : null;
+  const anotado = R.estado === 'anotado' && R.rec;
+  const realizada = anotado && R.rec.resultado === 'Se realizó';
+  const puedeNueva = !!onNuevaAudiencia && !c.manual && !!c.idCupo && !!(c.radicado || c.ordenPolicia);
+  const btnNueva = puedeNueva && <button type="button" className="btn-neutro" onClick={function () { onNuevaAudiencia(c); }}>Programar nueva audiencia</button>;
+  const btnDecretar = onDecretar && !c.sinVisita && !prog && (
+    <button type="button" className="btn-neutro" disabled={decreto === 'enviando'} onClick={decretar}>
+      {decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección decretada' : 'Decretar inspección al lugar'}
+    </button>);
   return (
     <Marco titulo="Cita" clase="au-cita" onCerrar={onCerrar}>
       {/* Sin «Cita confirmada»: una cita que existe ya está confirmada. */}
@@ -815,6 +1021,44 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
         {c.citado && <span className="au-ficha-cit">Citado: {c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}
       </FichaCasoAU>
       {c.nota && <p className="au-cnota">{c.nota}</p>}
+
+      {R.vista && (
+        <section className="au-cbloque" aria-label="Proceso">
+          <p className="au-clbl">Proceso</p>
+          <dl className="au-cproc">
+            {R.vista.carpeta && <><dt>Carpeta</dt><dd>{R.vista.carpeta}</dd></>}
+            {R.vista.numOrden && <><dt>N° de orden</dt><dd>{R.vista.numOrden}</dd></>}
+          </dl>
+          {aviso && <p className={'au-caviso' + (aviso.c === 'rojo' ? ' urg' : '')}>{aviso.largo}</p>}
+        </section>
+      )}
+      {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && (
+        <p className="au-cnota">Sin expediente: el resultado se anota cuando se abra en Procesos.</p>
+      )}
+
+      {R.estado === 'pendiente' && anota && (
+        <section className="au-cbloque" aria-label="Resultado de la audiencia">
+          <p className="au-clbl">Resultado de la audiencia</p>
+          <FormResultadoAU R={R} nombre={'au-res-' + c.idCupo} />
+          {resError && <p className="au-perror" role="alert">{resError}</p>}
+          <button type="button" className="btn-principal au-res-guardar" disabled={!R.val('res') || resGuardando}
+            onClick={guardarResultado}>{resGuardando ? 'Guardando…' : 'Guardar resultado'}</button>
+        </section>
+      )}
+      {anotado && (
+        <section className="au-cbloque" aria-label="Resultado de la audiencia">
+          <p className="au-clbl">Resultado</p>
+          <ResultadoAnotadoAU rec={R.rec} />
+          {(btnNueva || realizada) && <p className="au-clbl au-csig">Lo que sigue</p>}
+          <div className="au-cacc">
+            {realizada && verProc && <button type="button" className="btn-neutro"
+              onClick={function () { onNavegar('procesos', R.vista.id); }}>Anotar la decisión</button>}
+            {btnNueva}
+            {realizada && btnDecretar}
+          </div>
+        </section>
+      )}
+
       {(hayDocs || matches.length > 0) && (
         <div className="au-cita-acc" aria-label="Documentos del caso">
           {docs.pqr && typeof abrirPqr === 'function' && <button type="button" className="btn-neutro" onClick={function () { abrirPqr(docs.pqr); }}>PQR</button>}
@@ -830,31 +1074,17 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
         </div>
       )}
       {prog && <p className="au-decreto ok">{_auInspTxt(inspeccion.programada)}</p>}
-      <div className="au-cacc">
-        {/* Otra audiencia para el mismo caso (2026-12-03, admin y supervisores). */}
-        {onNuevaAudiencia && !c.manual && c.idCupo && c.fecha === hoyTxt && (c.radicado || c.ordenPolicia) && (
-          <button type="button" className="btn-neutro" onClick={function () { onNuevaAudiencia(c); }}>Programar nueva audiencia</button>
-        )}
-        {onDecretar && !c.sinVisita && !prog && (
-          <button type="button" className="btn-neutro" disabled={decreto === 'enviando'} onClick={decretar}>
-            {decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección decretada' : 'Decretar inspección al lugar'}
-          </button>
-        )}
-        {canManageSlots && !pasada && !c.manual && (
-          <button type="button" className="btn-neutro" disabled={ocupado}
-            onClick={function () { setReprogramando(true); }}>Reprogramar</button>
-        )}
-      </div>
+      {/* «Programar nueva audiencia» reemplaza a «Reprogramar» (2026-12-21): una sola forma de dar la
+          siguiente audiencia, en cualquier momento. Ya ofrecida en «Lo que sigue», no se repite. */}
+      {!anotado && (btnNueva || btnDecretar) && <div className="au-cacc">{btnNueva}{btnDecretar}</div>}
+      {anotado && !realizada && btnDecretar && <div className="au-cacc">{btnDecretar}</div>}
       {decreto && decreto !== 'enviando' && <p className="au-decreto error" role="alert">{decreto}</p>}
       {(!c.manual || (canManageSlots && !pasada)) && (
         <div className="au-cpie">
           {!c.manual && <span>Pedida por {titleCaseNombre(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</span>}
-          {canManageSlots && !pasada && !c.manual && <button type="button" className="au-cita-liberar" disabled={ocupado} onClick={onLiberar}>Liberar cita</button>}
+          {canManageSlots && !pasada && !c.manual && <button type="button" className="au-cita-liberar" disabled={ocupado} onClick={onLiberar}
+            title="Borra la cita sin dejar rastro">Liberar: se pidió por error</button>}
         </div>
-      )}
-      {reprogramando && (
-        <ReprogramarHoja cita={c} onCerrar={function () { setReprogramando(false); }}
-          onListo={function (r) { setReprogramando(false); onReprogramada(r); }} />
       )}
     </Marco>
   );
@@ -2281,7 +2511,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
       )}
       {canBook && hoja && hoja.t === 'pedir' && (
         <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir} casoInicial={hoja.caso || null}
-          originSlotId={hoja.originSlotId}
+          originSlotId={hoja.originSlotId} origen={hoja.origen || null}
           onCerrar={function () { setHoja(null); }}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
       )}
@@ -2296,7 +2526,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, hoja.cita), hoja.cita.idCupo)}
           onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
           onNuevaAudiencia={canBook && modo === 'hoja' ? function (c) {
-            setHoja({ t: 'pedir', originSlotId: c.idCupo, caso: { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
+            setHoja({ t: 'pedir', originSlotId: c.idCupo, origen: c, caso: { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
           } : null} />
       )}
       {canInspect && hoja && hoja.t === 'decretar' && (

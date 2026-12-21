@@ -48,7 +48,7 @@ function cargarBackend(stubs = {}) {
     '_hasHearingResult', '_checkHearingOrigin', '_procFecha', '_procEsDate', '_procClaveDia',
     '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', 'reservarCupo', 'listarCupos',
     // 2026-12-21: emparejar por el cupo guardado y por la hora en cualquier forma.
-    '_procStr', '_procMinutosHoraAud'
+    '_procStr', '_procMinutosHoraAud', '_procesosDeCita'
   ];
   let codigo = '';
   const mEstado = /var ESTADO_CUPO_RESERVADO = 'RESERVADO';/.exec(src);
@@ -692,7 +692,7 @@ test('backend: _estadoCupoAgenda — POR_APARTAR sale tal cual; BLOQUEADO trae n
   assert.equal(B._estadoCupoAgenda(cupo(), []).novedadId, undefined);
 });
 
-test('D07: solo se omite el origen de hoy, nunca una segunda reserva', () => {
+test('D07: se omite la cita de origen (de cualquier día), nunca una segunda reserva', () => {
   const { citaVigenteDelCaso } = require('../utils.js');
   const source = { radicado: '20261094702', idCupo: 'A', estado: 'RESERVADO', fecha: '19/10/2026' };
   const next = { ...source, idCupo: 'B', fecha: '27/10/2026' };
@@ -700,7 +700,8 @@ test('D07: solo se omite el origen de hoy, nunca una segunda reserva', () => {
   assert.equal(check([source]), source);
   assert.equal(check([source], 'A'), null);
   assert.equal(check([source, next], 'A'), next);
-  assert.equal(check([next], 'B'), next);
+  assert.equal(check([next], 'B'), null, 'el origen futuro tampoco cuenta (2026-12-21)');
+  assert.equal(check([source, next], 'B'), source);
   assert.equal(check([source, {...source, idCupo:'C'}], 'A').idCupo, 'C');
 });
 
@@ -730,8 +731,8 @@ test('D07: reserva con resultado, reintento, competencia y origen incorrecto', o
   const auth = {usuario:{nombre:'ANA', permisos:['verTodo','pedirCita']}};
   const data = {idCupo:'B', radicado, originSlotId:'A'};
   const reserve = (patch={}, actor=auth) => B.reservarCupo({}, {...data,...patch}, actor);
-  assert.match(B.listarCupos({},data,auth).error, /resultado/);
-  assert.match(reserve().error, /resultado/);
+  assert.equal(B.listarCupos({},data,auth).ok, true, 'ver los cupos no exige el resultado: se anota en la misma hoja');
+  assert.match(reserve().error, /qué pasó/);
   records[0].RESULTADO = 'Se realizó';
   assert.equal(B.listarCupos({},data,auth).ok,true);
   assert.equal(reserve({originSlotId:''}).motivo,'yaCitado');
@@ -740,7 +741,8 @@ test('D07: reserva con resultado, reintento, competencia y origen incorrecto', o
   assert.equal(reserve({idCupo:'A'}).ok,false);
   assert.equal(reserve({}, {usuario:{permisos:['pedirCita']}}).ok,false);
   assert.equal(reserve({}, {usuario:{permisos:['verTodo']}}).ok,false);
-  assert.equal(B._checkHearingOrigin(slots,'A',radicado,'',next.fecha,auth).ok,false);
+  // 2026-12-21: la cita de origen ya no tiene que ser de hoy.
+  assert.equal(B._checkHearingOrigin(slots,'A',radicado,'',next.fecha,auth).ok,true);
   assert.equal(B._hasHearingResult(source,processes,[{...records[0],HORA:'2:00PM'}]),false);
   assert.equal(B._hasHearingResult(source,processes,[{...records[0],PROCESO:'OTRO'}]),false);
   assert.equal(B._hasHearingResult(source,processes,[{...records[0],RESULTADO:'',DETALLE:'Cancelada · registro anterior'}]),true);
@@ -758,6 +760,52 @@ test('D07: reserva con resultado, reintento, competencia y origen incorrecto', o
   assert.equal(writes,1);
   assert.deepEqual(source,before);
   assert.equal(locked,false);
+});
+
+test('Programar nueva audiencia (2026-12-21): de cualquier día, sin expediente, liberando la de origen y con reintento', opts, () => {
+  const radicado = '20261094702';
+  const MANANA = new Date(2026, 9, 20);
+  // Cita de origen futura (se aplaza), pedida por otra persona, con citado.
+  const source = cupo({ idCupo:'A', fecha:new Date(2026, 9, 26), fechaTexto:'26/10/2026', radicado, estado:'RESERVADO',
+    idVisita:'V', fila:2, reservadoPor:'OTRA PERSONA', citado:'Luis Peña', documentoCitado:'123', expediente:'0412-2026' });
+  const next = cupo({ idCupo:'B', fecha:MANANA, fechaTexto:'20/10/2026', fila:3 });   // mañana: sin anticipación
+  const slots = [source, next];
+  let processes = [];
+  const records = [];
+  const escritos = {};
+  const B = cargarBackend({
+    LockService:{getScriptLock:()=>({tryLock:()=>true, releaseLock:()=>{}})},
+    _leerCupos:()=>({cupos:slots}), _leerNovedades:()=>[], _hoyBogota:()=>HOY,
+    _liberarApartadosVencidos:()=>false, _visitaParaCupo:()=>null,
+    _procSs:()=>({getSheetByName:x=>x}), PROC_HOJA_PROCESOS:'P', PROC_HOJA_ACTUACIONES:'A',
+    _procLeer:key=>({filas:key==='P'?processes:records}),
+    _escribirCamposCupo:(_,headers,row,fields)=>{
+      escritos[row] = fields;
+      const s = slots.find(x=>x.fila===row);
+      Object.assign(s, {estado:fields.ESTADO, radicado:fields.RADICADO, cupoAnterior:fields.CUPO_ANTERIOR});
+    },
+    _cupoACliente:c=>c, _invalidarAgendaAudiencias:()=>{}, registrarLog:()=>{},
+    Utilities:{formatDate:()=>'19/10/2026 10:00'}
+  });
+  const auth = {usuario:{nombre:'ANA', permisos:['verTodo','pedirCita']}};
+  const data = {idCupo:'B', radicado, originSlotId:'A', liberarOrigen:true, motivo:'Lo pidió el citado'};
+  // Sin expediente: no se pide resultado; mañana sirve (sin días de anticipación).
+  const r = B.reservarCupo({}, data, auth);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.liberada, true);
+  assert.equal(escritos[3].CUPO_ANTERIOR, 'A');
+  assert.equal(escritos[3].CITADO, 'Luis Peña');
+  assert.match(escritos[3].MOTIVO, /Lo pidió el citado/);
+  assert.equal(escritos[2].ESTADO, '', 'la cita de origen queda libre');
+  // Reintento: la nueva ya viene de A → idempotente aunque A ya no esté reservada.
+  assert.equal(B.reservarCupo({}, data, auth).yaReservado, true);
+  // Con expediente y sin resultado anotado: lo pide.
+  Object.assign(source, {estado:'RESERVADO', radicado}); Object.assign(next, {estado:'LIBRE', radicado:'', cupoAnterior:''});
+  processes = [{ ID:'P', ID_VISITA:'V', RADICADO:radicado }];
+  assert.equal(B.reservarCupo({}, data, auth).motivo, 'sinResultado');
+  records.push({ PROCESO:'P', TIPO:'Audiencia', FECHA:'26/10/2026', HORA:'', ID_CUPO:'A', RESULTADO:'Reprogramada' });
+  assert.equal(B.reservarCupo({}, {...data, liberarOrigen:false}, auth).ok, true);
+  assert.equal(source.estado, 'RESERVADO', 'sin liberarOrigen el caso queda con las dos');
 });
 
 test('cuposOtroDiaPedirCita: cupos del día elegido y el día con cupo más cercano', () => {

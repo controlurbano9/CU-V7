@@ -6577,7 +6577,8 @@ function citaVigenteDelCaso(cupos, caso, hoyTxt, originSlotId) {
   var h = parsearFecha(hoyTxt);
   var vig = (cupos || []).filter(function (c) {
     var f = parsearFecha(c.fecha);
-    if (originSlotId && c.idCupo === originSlotId && f && h && +f === +h) return false;
+    // La cita de la que sale la nueva audiencia no cuenta, sea del día que sea (2026-12-21).
+    if (originSlotId && c.idCupo === originSlotId) return false;
     return c.estado === 'RESERVADO' && f && (!h || f >= h) && mismoCasoAudiencias(c, caso);
   }).sort(function (a, b) { return parsearFecha(a.fecha) - parsearFecha(b.fecha); });
   return vig[0] || null;

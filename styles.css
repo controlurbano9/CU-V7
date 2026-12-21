@@ -7752,3 +7752,32 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
   .mv-pantalla .sv-nav button { min-width: 44px; flex: none; }
   .mv-pantalla .sv-rango { min-width: 0; white-space: normal; }
 }
+
+/* ── Cita: proceso, resultado y «lo que sigue» (2026-12-21) ── */
+.au-cbloque { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.au-clbl { margin: 0 0 6px; font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
+.au-csig { margin-top: 12px; }
+.au-cproc { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: var(--fs-1); }
+.au-cproc dt { color: var(--ink-4); }
+.au-cproc dd { margin: 0; font-weight: 600; }
+.au-caviso { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--r-card); background: var(--amber-bg); color: #6B3600; font-size: var(--fs-1); }
+.au-caviso.urg { background: var(--red-bg); color: #8A1A14; }
+.au-res-ops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.au-res-op { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border-radius: var(--r-ctl); background: var(--surface-2); font-weight: 600; cursor: pointer; }
+.au-res-op input { accent-color: var(--ink); width: 18px; height: 18px; flex: none; }
+.au-res-op.on { background: var(--ink); color: #fff; }
+.au-res-mas { display: grid; gap: 8px; margin-top: 10px; }
+.au-res-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.au-res-campo { display: grid; gap: 4px; margin-top: 8px; font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
+.au-res-campo select, .au-res-campo input { min-height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); padding: 0 8px; font-size: var(--fs-2); color: var(--ink); font-weight: 400; }
+.au-res-chk { display: flex; gap: 8px; align-items: flex-start; min-height: 44px; padding-top: 10px; font-weight: 600; }
+.au-res-chk input { accent-color: var(--ink); width: 18px; height: 18px; margin-top: 1px; flex: none; }
+.au-res-chk small { display: block; font-weight: 400; color: var(--ink-4); }
+.au-res-nota { margin: 8px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
+.au-res-lib { margin-top: 12px; }
+.au-res-lib p { margin: 0 0 6px; font-size: var(--fs-1); color: var(--ink-3); }
+.au-res-guardar { margin-top: 12px; }
+.au-res-hecho { display: flex; gap: 10px; align-items: flex-start; }
+.au-res-hecho .pt { width: 10px; height: 10px; border-radius: 50%; background: var(--green); margin-top: 6px; flex: none; }
+.au-res-hecho small { display: block; color: var(--ink-4); font-size: var(--fs-1); margin-top: 2px; }
+@media (max-width: 420px) { .au-res-ops, .au-res-dos { grid-template-columns: 1fr; } }
