@@ -119,19 +119,21 @@ test('prepararCasoBuscar: rural Vda. X → rural, vereda y comuna vacía', () =>
   assert.equal(u.comuna, '2');
 });
 
-test('prepararCasoBuscar: faltas solo en INICIADO/COMPLETADO desde 2026', () => {
-  // Completada de 2025 sin acta: no falta nada (antes no había entregables).
+test('prepararCasoBuscar usa los entregables de cierre y omite el filtro antiguo', () => {
+  assert.equal('falta' in U.filtrosBuscarVacios(), false);
+  assert.equal(U.BUSCAR_GRUPOS.includes('falta'), false);
+  // Las visitas ya completadas no se vuelven a evaluar.
   const vieja = U.prepararCasoBuscar(fila({
     'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': '10/06/2025',
   }), null, HOY);
-  assert.deepEqual(vieja.faltas, []);
+  assert.deepEqual(vieja.faltanCierre, []);
 
   // Iniciada de 2026 sin acta ni registro: faltan los dos. El informe no
   // cuenta como faltante (decisión 2026-10-13: la mayoría no lo lleva).
   const iniciada = U.prepararCasoBuscar(fila({
     'ESTADO VISITA': 'INICIADO', 'FECHA DE VISITA': '05/03/2026', UBICACION_CONFIRMADA: 'GPS',
   }), null, HOY);
-  assert.deepEqual(iniciada.faltas, ['acta', 'rf']);
+  assert.deepEqual(iniciada.faltanCierre, ['Acta', 'Registro fotográfico']);
   assert.equal(iniciada.lista, false);
 
   // La orden solo falta con N° real, no con N/A.
@@ -139,12 +141,23 @@ test('prepararCasoBuscar: faltas solo en INICIADO/COMPLETADO desde 2026', () => 
     'ESTADO VISITA': 'INICIADO', 'FECHA DE VISITA': '05/03/2026', UBICACION_CONFIRMADA: 'GPS',
     'N° ORDEN DE POLICIA': 'N/A',
   }), null, HOY);
-  assert.equal(sinOrden.faltas.includes('orden'), false);
+  assert.equal(sinOrden.faltanCierre.includes('Orden escaneada'), false);
   const conOrden = U.prepararCasoBuscar(fila({
     'ESTADO VISITA': 'INICIADO', 'FECHA DE VISITA': '05/03/2026', UBICACION_CONFIRMADA: 'GPS',
     'N° ORDEN DE POLICIA': '2026-09-015',
   }), null, HOY);
-  assert.equal(conOrden.faltas.includes('orden'), true);
+  assert.equal(conOrden.faltanCierre.includes('Orden escaneada'), true);
+});
+
+test('INICIADA e INICIADO exigen los mismos entregables que Completar', () => {
+  for (const status of ['INICIADA', 'INICIADO', ' iniciada ']) {
+    const row = fila({ 'ESTADO VISITA': status });
+    assert.deepEqual(U.entregablesFaltantes(row), ['Acta', 'Registro fotográfico']);
+    assert.equal(U.prepararCasoBuscar(row, null, HOY).lista, false);
+    const report = { ...row, DOCUMENTO_VISITA: 'INFORME', LINK_DOCX_INFORME: 'informe' };
+    assert.deepEqual(U.entregablesFaltantes(report), []);
+    assert.equal(U.prepararCasoBuscar(report, null, HOY).lista, true);
+  }
 });
 
 test('prepararCasoBuscar: «lista para cerrar» = acta + registro + orden si hay, sin informe', () => {
@@ -207,6 +220,23 @@ test('prepararCasoBuscar con idxBarrios real: el punto manda sobre «PARIS»', (
   }), IDX, HOY);
   assert.equal(c.barrio, 'Los Sauces');
   assert.equal(c.comuna, c.pot.comuna);
+  assert.equal(c.f['BARRIO/VEREDA'], 'PARIS');
+  assert.equal(c.f.COMUNA, '2');
+  assert.equal(U.coincideBuscar(c, 'parís'), 'barrio');
+  assert.equal(U.coincideBuscar(c, 'los sauces'), 'barrio');
+  for (const district of [c.f.COMUNA, c.comuna]) {
+    assert.equal(U.coincideBuscar(c, 'Comuna ' + district), 'comuna');
+  }
+  assert.equal(U.caseCardLines(c.f, { location: c.location }).place, 'Los Sauces · C' + b.c);
+  const filters = U.filtrosBuscarVacios();
+  assert.ok(U.pasaBuscar(c, { ...filters, barrios: [b.n] }));
+  assert.ok(U.pasaBuscar(c, { ...filters, comunas: [b.c] }));
+  assert.ok(!U.pasaBuscar(c, { ...filters, barrios: ['PARIS'] }));
+  const rural = U.prepararCasoBuscar({ ...c.f, 'BARRIO/VEREDA': 'Vda. La Paz', COMUNA: 'Rural' }, IDX, HOY);
+  assert.deepEqual(rural.location, c.location);
+  const offline = U.prepararCasoBuscar(c.f, null, HOY);
+  assert.equal(offline.location.barrio, 'PARIS');
+  assert.equal(offline.location.comuna, '2');
 });
 
 test('una completada pasa con los filtros de fábrica y con texto; sin su chip, solo por radicado completo', () => {
@@ -327,6 +357,8 @@ test('lugar: rural por vereda', () => {
   S = U.filtrosBuscarVacios();
   S.rural = true;
   assert.deepEqual(U.filtrarBuscar([r1, r2, urbano], S).map(c => c.id), [1, 2]);
+  S.veredas = ['La Paz'];
+  assert.deepEqual(U.filtrarBuscar([r1, r2, urbano], S).map(c => c.id), [1]);
 });
 
 test('universoBuscar: inspector ve lo suyo + pendientes + completadas; admin ve todo', () => {

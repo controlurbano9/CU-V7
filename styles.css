@@ -928,7 +928,7 @@ textarea.input-campo { resize: vertical; min-height: 80px; line-height: 1.5; }
   cursor: pointer; min-height: 26px;
 }
 @media (hover: hover) and (pointer: fine) {
-.chip-filtro-activo:hover { border-color: var(--red); color: var(--red); }
+.chip-filtro-activo:hover { text-decoration: underline; }
 }
 
 /* badge-suave legacy → idéntico al badge unificado */
@@ -2555,19 +2555,6 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
 .mv-grupo:first-child { margin-top: 0; }
 .mv-grupo span { font-weight: 400; color: var(--ink-4); }
 
-/* Fila: la tarjeta de visita común (.sv-card): 8 px, sombra, sin borde y
-   barra de estado separada del borde. Ocre = por hacer, azul = en curso,
-   olivo = completada. */
-/* Escala de las listas (Buscar y Mis visitas, 2026-10-13): dirección 15,
-   identidad 12, nota 12 — antes 11, se leía con esfuerzo. */
-/* «Lista para cerrar»: pastilla con ✓, no solo color — el olivo y el ocre
-   de «Falta» se confundían a simple vista. */
-.bq-lista-cerrar {
-  display: inline-block; padding: 0 6px; border-radius: 3px;
-  background: var(--green-bg); color: var(--green-ink); box-shadow: inset 0 0 0 1px rgba(86,94,46,.35);
-}
-/* La acción de la fila en tinte, como en Inicio: con un café lleno por fila
-   había seis a la vez y ninguno destacaba. El lleno queda para el panel. */   /* mismo ancho de .ent-btn */
 .mv-mas { display: flex; margin: 10px auto 0; }
 .mv-mas span { font-weight: 400; color: var(--ink-3); }
 
@@ -3322,8 +3309,9 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
 .bq-sug-i .vc-rad { font-size: var(--fs-1); }
 
 /* Estados: lo vivo viene marcado; las completadas se piden. */
+.bq-caso .fv-lleva { max-width: 26ch; overflow-wrap: anywhere; }
 .bq-estados { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-/* Chips de estado: el chip común (sin borde ni fondo; activo en tinta). */
+/* Estados en tantas filas como haga falta. */
 .bq-est {
   display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px;
   /* Con borde y fondo, como los chips de Mis visitas: sin ellos, al sol no se veía que se pueden tocar. */
@@ -3334,36 +3322,31 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
   .bq-est:not(.on):hover { background: var(--surface-2); color: var(--ink); }
 }
 .bq-est i { font: normal 400 var(--fs-1) var(--font-mono); color: var(--ink-4); font-style: normal; }
-/* Marcado = relleno, como .bq-op.on (antes solo cambiaba el borde y no se
-   distinguía del apagado). */
-/* Activo como el chip común (relleno de tinta); el punto conserva el color
-   del estado, que es lo que dice. */
-.bq-est.on { background: var(--ink-2); border-color: var(--ink-2); color: var(--surface); box-shadow: none; }
-.bq-est.on i { color: inherit; opacity: .75; }
-.bq-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ink-4); display: inline-block; }
-.bq-dot.pend { background: var(--ink-4); } .bq-dot.asig { background: var(--amber); }
-.bq-dot.curso { background: var(--info); } .bq-dot.hecha { background: var(--green); }
-.bq-dot.cerr { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-4); }
-.bq-btn-filtros { margin-left: auto; display: none; }
+.bq-est .anillo { margin: 0; }
 
-/* ── Panel de filtros ── */
-/* Filtros sin caja (sobre el fondo): se tocan al empezar y luego no, y
-   como caja blanca pesaban igual que la ficha (auditoría 2026-10-13). En el
-   cajón de <1600 recuperan la superficie (regla de más abajo). */
-.bq-filtros { background: transparent; border: 0; border-radius: 0;
-  min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
-.bq-filtros-cab { display: none; align-items: center; justify-content: space-between; padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-  font: 600 var(--fs-3) var(--font-sans); position: sticky; top: 0; background: var(--surface); z-index: 2; }
-.bq-filtros-x { min-width: 44px; min-height: 44px; }
-.bq-sec { padding: 12px 8px 14px 4px; border-bottom: 1px solid var(--line); }
+/* El diálogo nativo está sobre la barra general. Solo se desplaza el centro. */
+html:has(.bq-filtros[open]) { overflow: hidden; }
+.bq-filtros {
+  position: fixed; inset: 0 auto 0 0; margin: 0; padding: 0; border: 0;
+  width: min(360px, 100vw); max-width: none; height: 100%; max-height: 100dvh;
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-md); overflow: hidden;
+}
+.bq-filtros::backdrop { background: rgba(21,20,15,.4); }
+.bq-filtros[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.bq-filtros-cab { display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 16px; border-bottom: 1px solid var(--line); font: 600 var(--fs-3) var(--font-sans); }
+.bq-filtros-x { width: var(--tap); height: var(--tap); padding: 0; }
+.bq-filtros-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; scrollbar-width: thin; }
+.bq-filtros-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
+.bq-filtros-foot .bq-nota { margin: 0 0 8px; }
+.bq-filtros-foot .vc-btn { min-height: var(--tap); width: 100%; }
+.bq-sec { padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
 .bq-sec:last-of-type { border-bottom: 0; }
 .bq-sec-tit { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; text-align: left;
   font: 600 var(--fs-2) var(--font-sans); color: var(--ink); min-height: 32px; cursor: pointer; }
 /* Conteo de filtros activos de la sección: dato, no acción. */
 .bq-sec-n { font: 600 var(--fs-1) var(--font-sans); color: var(--ink-3); background: var(--surface-2); border-radius: var(--r-full); padding: 0 6px; }
 .bq-chev { margin-left: auto; display: inline-flex; color: var(--ink-4); font-size: var(--fs-1); transition: transform .15s; }
-.bq-lista-cerrar svg { vertical-align: -2px; }
 .sv-nav-btn { display: inline-flex; align-items: center; justify-content: center; }
 .bq-plegada .bq-chev { transform: rotate(-90deg); }
 .bq-plegada .bq-sec-cuerpo { display: none; }
@@ -3378,9 +3361,6 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
 .bq-op span { overflow: hidden; text-overflow: ellipsis; }
 .bq-op i { font: normal 400 var(--fs-1) var(--font-mono); color: var(--ink-4); font-style: normal; }
 .bq-op:hover { background: var(--surface-2); }
-/* Opción marcada como el chip común: relleno de tinta, no café. */
-.bq-op.on { background: var(--ink-2); border-color: var(--ink-2); color: var(--surface); }
-.bq-op.on i { color: inherit; opacity: .75; }
 .bq-op.cero { opacity: .45; }
 .bq-nota { font-size: var(--fs-1); line-height: 1.45; color: var(--ink-3); margin: 8px 0 0; }
 .bq-nota b { color: var(--ink-2); }
@@ -3388,16 +3368,16 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
 /* Vistas guardadas */
 .bq-vistas { display: grid; gap: 1px; margin-top: 6px; }
 .bq-vista-fila { display: flex; align-items: center; gap: 2px; }
-.bq-vista { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; min-height: 34px; padding: 0 10px; border: 0; border-radius: var(--r-sm);
-  background: none; text-align: left; font: 500 var(--fs-1) var(--font-sans); color: var(--ink-2); cursor: pointer; }
+.bq-vista { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; min-height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-sm);
+  overflow-wrap: anywhere; background: none; text-align: left; font: 500 var(--fs-1) var(--font-sans); color: var(--ink-2); cursor: pointer; }
 .bq-vista i { margin-left: auto; font: normal 400 var(--fs-1) var(--font-mono); color: var(--ink-4); font-style: normal; }
 .bq-vista:hover { background: var(--surface-2); }
-.bq-vista.on { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+.bq-vista.on { font-weight: 600; }
 .bq-vista .bq-mia { font-size: var(--fs-1); color: var(--ink-4); font-weight: 400; }
 .bq-vista-nueva { color: var(--brand-ink); font-weight: 600; }
 .bq-vista-x { flex: none; width: 32px; height: 32px; border: 0; background: none; border-radius: var(--r-sm);
   color: var(--ink-3); font-size: var(--fs-3); cursor: pointer; }
-.bq-vista-x:hover { background: var(--red-bg); color: var(--red); }
+.bq-vista-x:hover { background: var(--surface-2); color: var(--ink); }
 /* En el cajón del celular, vistas y secciones son blancos de toque. */
 @media (max-width: 1199px), (pointer: coarse) {
   .bq-vista, .bq-sec-tit { min-height: var(--tap); }
@@ -3418,13 +3398,13 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
 .bq-ico { width: 32px; height: 32px; padding: 0; }
 .bq-mas { position: relative; }
 .bq-mas > .vc-btn[aria-expanded="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.bq-mas-menu { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; min-width: 240px;
+.bq-results-menu { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; min-width: 240px;
   background: var(--surface); border-radius: var(--r-ctl); padding: 4px;
   box-shadow: var(--shadow-md), 0 0 0 1px var(--line-2); display: flex; flex-direction: column; }
-.bq-mas-menu button { border: 0; background: none; text-align: left; padding: 0 12px; min-height: 40px;
+.bq-results-menu button { border: 0; background: none; text-align: left; padding: 0 12px; min-height: 40px;
   border-radius: var(--r-sm); font: 500 var(--fs-2) var(--font-sans); color: var(--ink); cursor: pointer; white-space: nowrap; }
-.bq-mas-menu button:hover:not(:disabled) { background: var(--surface-2); }
-.bq-mas-menu button:disabled { color: var(--ink-4); cursor: default; }
+.bq-results-menu button:hover:not(:disabled) { background: var(--surface-2); }
+.bq-results-menu button:disabled { color: var(--ink-4); cursor: default; }
 .bq-activos { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; order: 3; }
 .bq-activos:empty { display: none; }
 
@@ -3437,16 +3417,7 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
 .bq-div { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 6px;
   font-size: var(--fs-2); font-weight: 600; letter-spacing: 0; color: var(--ink-3); }
 .bq-div span { font: 400 var(--fs-1) var(--font-mono); letter-spacing: 0; text-transform: none; color: var(--ink-4); }
-/* Pendiente en gris, como en el formulario: el café es acción, no estado. */
-/* Cerrada sin visita (V2 cerrada por otra vía o NO COMPETENCIA): barra
-   punteada para no confundirla con la pendiente, que también es gris; el
-   motivo va escrito en la nota. */
-.bq-cerr .mv-dir { font-size: var(--fs-1); }
-.bq-fila .mv-dir { cursor: inherit; }
-.bq-fila mark, .bq-sug mark { background: rgba(141,104,45,.22); color: var(--ink); border-radius: 2px; padding: 0 1px; }
-.bq-tag { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 3px; background: var(--surface-2);
-  font: 600 var(--fs-1) var(--font-mono); letter-spacing: .03em; color: var(--ink-3); text-transform: uppercase; white-space: nowrap; }
-.bq-v2 { font-weight: 600; color: var(--ink-2); }
+.bq-card mark, .bq-sug mark { background: var(--valla-bg); color: var(--ink); border-radius: 2px; padding: 0 1px; }
 .bq-vacio { text-align: center; padding: 40px 16px; color: var(--ink-3); font-size: var(--fs-1);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
 .bq-vacio b { display: block; font: 600 var(--fs-3) var(--font-serif); color: var(--ink); margin-bottom: 6px; }
@@ -3537,13 +3508,7 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
   background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: var(--r); font-size: var(--fs-1); box-shadow: var(--shadow-md); }
 .bq-toast[hidden] { display: none; }
 
-/* Velo del cajón de filtros. */
-.bq-velo { position: fixed; inset: 0; z-index: 45; background: rgba(31,27,22,.32); }
-
-/* ── Anchos (nota 11 de la maqueta) ──
-   ≥1600: filtros · lista · ficha (los monitores de la oficina rondan 2300).
-   1200–1599: filtros en cajón, lista + ficha. <1200: lista sola y la ficha
-   abre como «Ver datos»; la pantalla scrollea normal. */
+/* Desde 1200 px la lista y la ficha tienen desplazamiento independiente. */
 @media (min-width: 1200px) {
   .pantalla.buscar-pantalla {
     display: flex; flex-direction: column;
@@ -3564,23 +3529,7 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
     min-height: 0; overflow-y: auto; padding: 8px; background: var(--carril); border-radius: var(--r-panel);
     scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
   }
-  .bq-fila { cursor: pointer; }
 }
-@media (min-width: 1200px) and (hover: hover) and (pointer: fine) {
-  /* Con panel y mouse, el botón lleno solo en la fila elegida o bajo el
-     cursor: 271 pendientes seguidas eran una columna de «Asignar» terracota. */
-  .bq-fila:not(.sel):not(:hover):not(:focus-within) .mv-acc .vc-btn-cta { visibility: hidden; }
-}
-/* Filtros plegados en cajón a todo ancho (2026-10-30, decisión del usuario):
-   como tercera columna le quitaban 300 px a la lista y a la ficha. */
-.bq-filtros {
-  position: fixed; z-index: 50; top: 0; left: 0; bottom: 0; width: min(360px, 100vw);
-  border-radius: 0; border: 0; box-shadow: var(--shadow-md); background: var(--surface);
-  transform: translateX(-104%); transition: transform .2s ease; visibility: hidden;
-}
-.bq-filtros.abierto { transform: none; visibility: visible; }
-.bq-filtros-cab { display: flex; }
-.bq-btn-filtros { display: inline-flex; }
 @media (max-width: 1199px) {
   .bq-cuerpo { display: block; }
   .bq-est { height: var(--tap-min); }
@@ -3623,7 +3572,7 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
 .bq-hist-ejes { position: relative; height: 14px; font: var(--fs-1) var(--font-mono); color: var(--ink-4); }
 .bq-hist-ejes span { position: absolute; top: 2px; }
 .bq-hist-ejes span::before { content: ''; position: absolute; left: 0; top: -4px; height: 4px; border-left: 1px solid var(--line-2); }
-.bq-rango-in { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.bq-rango-in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .bq-rango-in label { font: 600 var(--fs-1) var(--font-sans); color: var(--ink-3); }
 .bq-rango-in input { display: block; width: 100%; box-sizing: border-box; height: 36px; margin-top: 3px; padding: 0 8px;
   border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); font: var(--fs-1) var(--font-sans); color: var(--ink); }
@@ -3704,25 +3653,25 @@ button.ind { cursor: pointer; display: flex; flex-direction: column; justify-con
   /* Táctil: 44 px los botones sueltos, 36 (--tap-min) los chips en fila. */
   .sv-nav-btn { width: var(--tap); height: var(--tap); }
   .sv-hoy, .sv-chip { min-height: var(--tap-min); height: auto; }
-  .bq-orden { height: var(--tap); }
   .bq-quitar-filtros { min-height: var(--tap); }
-  .bq-mas-menu button { min-height: var(--tap); }
   .bq-gestion .vc-btn { min-height: var(--tap); }
-  .bq-ico { width: var(--tap); height: var(--tap); }
   .header .btn-logout { min-height: var(--tap-min); }
   .adm-tab, .adm-enlace { min-height: var(--tap-min); height: auto; }
   .adm-btn-estado, .adm-ver-visitas { min-height: var(--tap); }
   /* Letra mínima de 12 px en lo que es información. */
   .input-label { font-size: var(--fs-1); }
 }
+@media (max-width: 899px), (pointer: coarse) {
+  .bq-est, .bq-op, .bq-sug-i, .bq-filtros-body input, .bq-filtros-body button,
+  .bq-volver, .bq-activos .chip-filtro-activo, .bq-campo .adm-tab, .bq-results-menu button,
+  .bq-colg label, .bq-colg h3 button, .bq-tambien button, .bq-orden { min-height: var(--tap); }
+  .bq-q-x, .bq-ico, .bq-vista-x { width: var(--tap); height: var(--tap); }
+  .bq-est { padding: 0 9px; gap: 5px; }
+}
 @media (max-width: 599px) {
-  /* Buscar: los chips de estado en una fila que se desliza, no en dos filas
-     desparejas (la cabecera fija ocupaba el 25 % de la pantalla). */
-  .bq-estados { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .bq-estados::-webkit-scrollbar { display: none; }
-  .bq-estados > * { flex-shrink: 0; }
-  /* Primero: con cinco estados, al final de la fila quedaba fuera de la pantalla. */
-  .bq-estados .bq-btn-filtros { order: -1; margin-left: 0; }
+  .bq-estados { gap: 4px; margin-bottom: 8px; }
+  .bq-res-cab { gap: 4px 6px; }
+  .bq-conteo { margin-right: 0; }
 }
 
 /* ── Ruta del día (semana-visitas.jsx, 2026-10-14) ──
@@ -4746,12 +4695,12 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
    ╚════════════════════════════════════════════════════════════╝ */
 .bq-omni input { height: 48px; border-radius: var(--r-ctl); }
 .bq-omni input:focus { border-color: var(--ink); }
-.bq-est.on, .bq-op.on { background: var(--ink); border-color: var(--ink); }
+.bq-est.on, .bq-op.on, .bq-vista.on, .bq-activos .chip-filtro-activo, .bq-campo .adm-tab.activo {
+  background: var(--valla-bg); border: 1px solid var(--ink); color: var(--ink);
+}
+.bq-est.on i, .bq-op.on i, .bq-vista.on i { color: inherit; }
 .bq-sec-tit { font-family: var(--font-cond); font-weight: 700; }
 .bq-com.on { stroke: var(--ink); }
-/* La etiqueta de POT dice «Barrio sin identificar en POT» (auditoría de diseño,
-   F14): es una frase, no un rótulo de dos palabras, así que va en minúscula. */
-.bq-tag { background: transparent; border: 1px solid var(--line-2); border-radius: var(--r-ctl); font-family: var(--font-sans); text-transform: none; }
 /* Ficha v4 (2026-12-04): sus estilos viven en el bloque «Ficha de la visita v4». */
 @media (pointer: coarse) {
   .pqr-chip::after { inset: -14px -8px; }
@@ -4953,8 +4902,6 @@ select.login-input {
   .mv-sig-dir { min-height: 44px; }
   .cab-perfil { width: 44px; height: 44px; margin: 0; }
   .input-campo { min-height: 44px; }
-  /* Chips de estado y «Filtros» de Buscar: los 36 de --tap-min son para el mouse. */
-  .bq-est { height: 44px; }
 }
 
 /* Formulario: renglones sin huecos a la derecha (2026-10-29, decisión del usuario).
@@ -6768,7 +6715,7 @@ button.au-ped-r { cursor: pointer; }
 .bqt-rad { font-weight: 700; color: var(--ink); }
 .bqt-num { text-align: right; }
 .bqt-largo { max-width: 320px; }
-.bqt-est .bq-dot { margin-right: 6px; vertical-align: 1px; }
+.bqt-est .anillo { margin-right: 6px; }
 .bqt-vacio { color: var(--ink-4); }
 .bqt-tabla td a { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
 .bqt-pie { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px;
@@ -7648,6 +7595,9 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .case-move { margin-left: auto; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-ctl);
   background: var(--surface-2); color: var(--ink); font: 600 var(--fs-1)/1 var(--font-sans); cursor: pointer; }
 .case-move:hover { background: var(--surface-3, #E0DED7); }
+@media (max-width: 899px), (pointer: coarse) {
+  .case-move { min-width: var(--tap); min-height: var(--tap); }
+}
 .case-more { display: block; width: 100%; min-height: var(--tap); border: 1px dashed var(--line-2); border-radius: var(--r-card);
   background: transparent; color: var(--ink-2); font: 600 var(--fs-1)/1.3 var(--font-sans); text-align: left; padding: 8px 10px; cursor: pointer; }
 .case-more:hover { background: var(--surface); }
@@ -7751,7 +7701,7 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
   .pantalla.mv-pantalla > .svi { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 }
 @media (max-width: 899px), (pointer: coarse) {
-  .mv-pantalla .case-title, .mv-pantalla .case-move, .mv-pantalla .mv-mas,
+  .mv-pantalla .case-title, .mv-pantalla .mv-mas,
   .mv-pantalla .mv-seg button, .mv-pantalla .mv-sig-dir, .mv-pantalla .sv-ruta,
   .mv-pantalla .sv-nav button { min-height: 44px; }
   .mv-pantalla .sv-nav button { min-width: 44px; flex: none; }

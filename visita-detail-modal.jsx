@@ -102,7 +102,7 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
       onNuevaVisita={onNuevaVisita ? (base, n) => { cerrar(); onNuevaVisita(base, n); } : null} />
   ) : null;
   return <VisitaDetailUI f={fila} onCerrar={cerrar} gestion={gestion || gestionPropia}
-    visitas={extra && extra.visitas} onElegirVisita={extra && extra.onElegirVisita}
+    searchDetails={extra && extra.searchDetails} visitas={extra && extra.visitas} onElegirVisita={extra && extra.onElegirVisita}
     onContinuar={onContinuar ? (idx, f) => { cerrar(); onContinuar(idx, f); } : null} />;
 }
 
@@ -114,7 +114,7 @@ function _g(f, ...keys) {
   return '';
 }
 
-function VisitaDetailUI({ f, onCerrar, onContinuar, gestion, visitas, onElegirVisita }) {
+function VisitaDetailUI({ f, searchDetails, onCerrar, onContinuar, gestion, visitas, onElegirVisita }) {
   const hojaRef = useRefVD(null);
   // La sesión da el rol (regla de quién ve qué y el panel de campos crudos).
   const usuario = (typeof SESSION_V6 !== 'undefined' && SESSION_V6.leer()) || {};
@@ -128,7 +128,7 @@ function VisitaDetailUI({ f, onCerrar, onContinuar, gestion, visitas, onElegirVi
     <div className="fv-velo" onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}>
       <div className="fv-hoja" ref={hojaRef} tabIndex={-1} role="dialog" aria-modal="true"
         aria-label={'Datos de la visita ' + dir}>
-        <FichaVisita f={f} usuario={usuario} verPrioridad={verPrioridad}
+        <FichaVisita f={f} searchDetails={searchDetails} usuario={usuario} verPrioridad={verPrioridad}
           onContinuar={onContinuar} onCerrar={onCerrar} gestion={gestion}
           visitas={visitas} onElegirVisita={onElegirVisita} />
       </div>

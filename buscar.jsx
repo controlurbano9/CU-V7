@@ -1,24 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
-// v6/buscar.jsx — Pantalla Buscar (E5c1, 2026-10-08)
-//
-// Un caso = una fila. La lógica (caso preparado, filtros facetados, orden
-// «Más urgente») vive en utils.js (E5b) y se prueba en tests/buscar-e5.test.js;
-// aquí solo se pinta y se maneja el estado de la pantalla.
-//   - Casilla que filtra en vivo y sugiere convertir el texto en filtro
-//     (barrio del POT, comuna, fecha, visitador o el caso mismo).
-//   - Todos los estados marcados por defecto, completadas incluidas
-//     (2026-10-15; antes había que pedirlas con su chip y al buscar parecía
-//     que no existían). Si se desmarcan, el aviso «también coinciden N
-//     completadas» lo dice. Un radicado completo sale siempre y sube con
-//     «Coincidencia exacta».
-//   - Vistas fijas + propias (localStorage) + enlace con los filtros (hash).
-//   - ≥1200: lista · ficha, con los filtros en cajón.
-//     <1200: lista sola y la ficha abre como «Ver datos».
-//   - La gestión del admin (asignar / reasignar / desasignar / completar /
-//     seguimiento) vive en la ficha (prop `gestion` de FichaVisita), no en
-//     cada fila: la fila lleva un solo botón lleno.
-// Fuera de E5c1 (van en E5c2/E5d): mapa «Dónde», «Cuándo» con histograma,
-// resumen de lo filtrado y exportar.
+// Buscar agrupa las visitas por radicado después de aplicar los filtros.
+// En escritorio se puede pasar de la lista con ficha a la tabla. En móvil
+// la misma ficha se abre en «Ver datos».
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStateB, useEffect: useEffectB, useMemo: useMemoB, useCallback: useCallbackB, useRef: useRefB } = React;
 
@@ -29,13 +12,9 @@ const BQ_EST_L = {
   // Estados de V2 cerrados por otra vía y NO COMPETENCIA (estadoBuscarDe, utils.js).
   CERRADO: 'Cerradas sin visita',
 };
-const BQ_EST_DOT = { PENDIENTE: 'pend', ASIGNADO: 'asig', INICIADO: 'curso', COMPLETADO: 'hecha', CERRADO: 'cerr' };
 const BQ_TIPO_L = { PQR: 'PQR', OFICIO: 'De oficio', V2: 'Sin radicado' };
-// Por radicado y por dirección ya lo resuelve la casilla de búsqueda (revisión
-// de arquitectura 2026-10-27, punto 4). ordenarCasosBuscar sigue aceptando
-// 'rad' y 'dir' (enlaces copiados con #f=… viejos).
 const BQ_ORDENES = [
-  ['urg', 'Más urgente'], ['rec', 'Más reciente'], ['mod', 'Última edición'],
+  ['rec', 'Más reciente'], ['urg', 'Más urgente'], ['mod', 'Última edición'],
 ];
 
 // Vistas propias y preferencia de Inicio («Ver en Buscar» con estados).
@@ -196,25 +175,82 @@ function _nGruposBQ(universo, pred) {
   return n;
 }
 
+// Cada chip dice cuántos casos hay de ese estado con los demás filtros: lo
+// que se ve con solo ese chip marcado (marcado o no, el número es el mismo).
+// Se cuenta con el mismo predicado de la lista, así un caso con una visita
+// iniciada y otra completada cuenta en los dos chips, como al tocarlos.
+function toggleStateBQ(states, state) {
+  return normEstadosBuscar(states.includes(state) ? states.filter(x => x !== state) : [...states, state]);
+}
+function stateCountsBQ(base, filters) {
+  const counts = {};
+  for (const state of BUSCAR_ESTADOS) {
+    const next = { ...filters, estados: [state] };
+    counts[state] = _nGruposBQ(base, c => matchesSearchState(c, next));
+  }
+  return counts;
+}
+
 // ── Vistas ────────────────────────────────────────────────────
-// Las de fábrica son solo las que un chip no resuelve (revisión de
-// arquitectura 2026-10-27, punto 4): «Todos los casos» es no marcar chips
-// (o «Limpiar todo»), «Lo vivo» y «Por asignar» son chips de estado y «Mías en
-// curso» es Mis visitas. Quedan las dos que cruzan estado con otra condición.
 function _vistasBaseBQ(usuario, hoy) {
   const pm = _iniMesBQ(hoy.getFullYear(), hoy.getMonth() - 1);
   return [
-    // Ocupa el lugar de «Completadas sin informe» (2026-10-13): el informe ya
-    // no es un faltante. Iniciadas con acta, registro y orden escaneada.
     { id: 'cerrar', n: 'Listas para cerrar', s: { estados: ['INICIADO'], listas: true } },
     { id: 'mes', n: 'Completadas en ' + _MESES_ES[pm.getMonth()], s: { estados: ['COMPLETADO'], campo: 'cierre', desde: _isoBQ(pm), hasta: _isoBQ(_finMesBQ(pm.getFullYear(), pm.getMonth())) } },
   ].filter(v => v.id !== 'cerrar' || puede('completar', usuario));
 }
-function _leerVistasPropiasBQ() {
-  try { return JSON.parse(localStorage.getItem(BQ_VISTAS_KEY)) || []; } catch (e) { return []; }
+// Solo se aceptan campos vigentes del tipo previsto. La identidad y los
+// permisos siempre proceden de la sesión, también para vistas antiguas.
+function searchFiltersBQ(user, source = {}) {
+  const filters = filtrosBuscarVacios();
+  for (const key of Object.keys(filters)) {
+    const value = source?.[key];
+    if (key === 'yo' || value == null) continue;
+    if (Array.isArray(filters[key])) {
+      if (Array.isArray(value)) filters[key] = [...new Set(value.filter(v => typeof v === 'string' && v.trim()))];
+    } else if (typeof value === typeof filters[key]) filters[key] = value;
+  }
+  filters.estados = normEstadosBuscar(filters.estados);
+  return applyPermissionsBQ(user, filters);
 }
-function _guardarVistasPropiasBQ(lista) {
-  try { localStorage.setItem(BQ_VISTAS_KEY, JSON.stringify(lista)); } catch (e) { /* sin almacenamiento */ }
+
+// Los permisos también pueden cambiar con la pantalla abierta.
+function applyPermissionsBQ(user, source) {
+  const filters = { ...source, yo: String(user.usuario || '').trim().toUpperCase() };
+  if (!veTodasLasVisitas(user)) {
+    filters.visitador = [];
+    filters.prio = [];
+  }
+  if (!filters.yo || esRadicador(user.rol)) filters.mias = false;
+  if (!puede('completar', user)) filters.listas = false;
+  return filters;
+}
+
+function viewKeyBQ(user) {
+  return BQ_VISTAS_KEY + ':' + String(user.usuario || '').trim().toUpperCase();
+}
+function _leerVistasPropiasBQ(user) {
+  try {
+    const key = viewKeyBQ(user);
+    const saved = JSON.parse(localStorage.getItem(key));
+    // Las vistas compartidas sin autor no se adjudican al primero que entre.
+    const legacy = saved == null ? JSON.parse(localStorage.getItem(BQ_VISTAS_KEY)) : null;
+    const views = Array.isArray(legacy) ? legacy.filter(v => {
+      const owner = v && (v.usuario || v.s?.yo);
+      return owner && viewKeyBQ({ usuario: owner }) === key;
+    }) : saved;
+    if (!Array.isArray(views)) return [];
+    return views.filter(v => v && v.n && v.s).map(v => {
+      const t = v.t && { ...v.t };
+      if (t && Array.isArray(t.cols)) {
+        t.cols = columnasTablaBuscar(BQ_EXP_COLS, t.cols, { veTodo: veTodasLasVisitas(user) }).map(col => col[1]);
+      }
+      return { id: v.id, n: v.n, s: _diffBQ(searchFiltersBQ(user, v.s)), t };
+    });
+  } catch (e) { return []; }
+}
+function _guardarVistasPropiasBQ(user, views) {
+  try { localStorage.setItem(viewKeyBQ(user), JSON.stringify(views)); } catch (e) { /* sin almacenamiento */ }
 }
 // Lo que cambia respecto de los filtros vacíos (sin `yo`, que es de sesión):
 // la firma de una vista y lo que viaja en el enlace.
@@ -229,34 +265,43 @@ function _diffBQ(S) {
 }
 
 // ── Estado inicial ────────────────────────────────────────────
-// Orden: enlace (#f=) > preferencia de Inicio o Equipo (BUSCAR_PREFS_KEY:
-// estados o visitador).
-function _initSBQ(usuario) {
-  const S = filtrosBuscarVacios();
-  S.yo = String(usuario && usuario.usuario || '').toUpperCase().trim();
-  try {
-    const prefs = JSON.parse(sessionStorage.getItem(BUSCAR_PREFS_KEY));
-    if (prefs && Array.isArray(prefs.filtrosEstado)) {
-      S.estados = normEstadosBuscar(prefs.filtrosEstado);
-    }
-    // Administración › Equipo lo escribía y nadie lo leía: Buscar abría sin
-    // el filtro de esa persona.
-    if (prefs && Array.isArray(prefs.filtrosVisitador)) {
-      S.visitador = prefs.filtrosVisitador.filter(Boolean);
-    }
-  } catch (e) { /* modo privado */ }
-  const m = (location.hash || '').match(/(?:^|[#&])f=([^&]+)/);
-  if (m) {
+// Un enlace válido define toda la búsqueda. La sesión solo se consulta sin enlace.
+function _initSBQ(user) {
+  const match = (location.hash || '').match(/(?:^|[#&])f=([^&]*)/);
+  if (match) {
     try {
-      const diff = JSON.parse(decodeURIComponent(m[1]));
-      if (diff && typeof diff === 'object') {
-        Object.keys(filtrosBuscarVacios()).forEach(k => {
-          if (k !== 'yo' && diff[k] !== undefined) S[k] = diff[k];
-        });
-      }
-    } catch (e) { /* enlace roto: se ignora */ }
+      const source = JSON.parse(decodeURIComponent(match[1]));
+      return searchFiltersBQ(user, source);
+    } catch (e) { return searchFiltersBQ(user); }
   }
-  return S;
+  try {
+    const prefs = JSON.parse(sessionStorage.getItem(BUSCAR_PREFS_KEY)) || {};
+    return searchFiltersBQ(user, { estados: prefs.filtrosEstado, visitador: prefs.filtrosVisitador });
+  } catch (e) { return searchFiltersBQ(user); }
+}
+
+async function copyLinkBQ(filters, notify) {
+  try {
+    history.replaceState(null, '', '#f=' + encodeURIComponent(JSON.stringify(_diffBQ(filters))));
+  } catch (e) {
+    notify('No se pudo crear el enlace');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(location.href);
+    notify('Enlace copiado. Abre Buscar con estos mismos filtros');
+  } catch (e) {
+    notify('No se pudo copiar. La dirección quedó en la barra');
+  }
+}
+
+function prepareViewBQ(view, user, cases) {
+  const filters = searchFiltersBQ(user, view.s);
+  return {
+    ...view, filters,
+    signature: JSON.stringify(_diffBQ(filters)),
+    count: _nGruposBQ(cases, c => pasaBuscar(c, filters))
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -268,20 +313,21 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const [error, setError]       = useStateB('');
 
   const veTodo = veTodasLasVisitas(usuario);
-  const [filters, setS]               = useStateB(() => _initSBQ(usuario));
-  // Un enlace o una vista guardada puede traer filtros que ya no se ofrecen.
-  const S = useMemoB(() => veTodo ? filters : { ...filters, visitador: [], prio: [] }, [filters, veTodo]);
+  const [filters, setS] = useStateB(() => _initSBQ(usuario));
+  const S = useMemoB(() => applyPermissionsBQ(usuario, filters), [usuario, filters]);
   const [qInput, setQInput]     = useStateB(S.q);
-  const [orden, setOrden]       = useStateB('urg');
+  const [orden, setOrden]       = useStateB('rec');
   const [selClave, setSelClave] = useStateB(null);
   // Visita del caso que muestra la ficha ({ clave, idx }); null = la que
   // representa al caso en la lista (la viva).
   const [visitaSel, setVisitaSel] = useStateB(null);
   const [limite, setLimite]     = useStateB(BQ_LIMITE_INICIAL);
   const [idxBarrios, setIdxBarrios] = useStateB(null);
-  const [vistasPropias, setVistasPropias] = useStateB(_leerVistasPropiasBQ);
+  const [vistasPropias, setVistasPropias] = useStateB(() => _leerVistasPropiasBQ(usuario));
   const [guardandoVista, setGuardandoVista] = useStateB(false);
   const [filtrosAbiertos, setFiltrosAbiertos] = useStateB(false);
+  const drawerRef = useRefB(null);
+  const scrollSelection = useRefB(false);
   const [toastBQ, setToastBQ]   = useStateB('');
   const [exportando, setExportando] = useStateB(false);
   const [modalIdx, setModalIdx] = useStateB(null);   // visita abierta en «Ver datos»
@@ -336,6 +382,8 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const activos = activosBuscar(S);
   const nQuien = S.visitador.length + (S.mias ? 1 : 0);   // el resto de «quien» va en «Más filtros»
   const nActivos = activos.total;
+  const showVisitors = veTodo && inspectores.length > 0;
+  const showMine = !!S.yo && !radicador;
 
   // ── Carga de datos ──
   useEffectB(() => { cargar(); }, []);
@@ -419,30 +467,13 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
     return ordenarCasosBuscar(reps, orden, S.q);
   }, [universo, S, orden]);
 
-  // Conteos por estado SIN la selección de estado (facetas): cuentan casos,
-  // sobre los grupos del universo base.
   const conteosEstado = useMemoB(() => {
     const base = filtrarBuscar(universo, S, 'estado');
-    const contados = new Map();
-    const c = { PENDIENTE: 0, ASIGNADO: 0, INICIADO: 0, COMPLETADO: 0, CERRADO: 0 };
-    // El caso cuenta en el estado de la fila que lo representa en la lista
-    // (_repDeBQ): antes contaba la primera que aparecía, y un caso con la
-    // visita 1 completada y la 2 iniciada salía como «Completadas 1».
-    base.forEach(x => {
-      if (!contados.has(x.clave)) contados.set(x.clave, []);
-      contados.get(x.clave).push(x);
-    });
-    contados.forEach(filas => {
-      const rep = _repDeBQ(filas);
-      if (rep && c[rep.estado] != null) c[rep.estado]++;
-    });
-    return c;
+    return stateCountsBQ(base, S);
   }, [universo, S]);
   // Bases de «Dónde» y «Cuándo»: todo menos su propio filtro (E5c2).
   const baseLugar = useMemoB(() => filtrarBuscar(universo, S, 'lugar'), [universo, S]);
   const baseFecha = useMemoB(() => filtrarBuscar(universo, S, 'fecha'), [universo, S]);
-  const totalGrupos = useMemoB(() => new Set(universo.map(c => c.clave)).size, [universo]);
-
   // «También coinciden N completadas»: no se esconden en silencio. Cuenta los
   // casos que ya no están en la lista (ni por estado ni por coincidencia exacta).
   const completadasOcultas = useMemoB(() => {
@@ -509,7 +540,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const toggleEnArr = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
   function limpiarTodo() {
     setQInput(''); setSug([]); setSugAct(-1);
-    setS(() => { const base = filtrosBuscarVacios(); base.yo = String(usuario.usuario || '').toUpperCase(); return base; });
+    setS(searchFiltersBQ(usuario));
   }
 
   // Debounce: cada tecla filtra la lista (barato) pero no reordena 2000 filas
@@ -563,46 +594,39 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   // "/" enfoca la casilla; Esc la limpia. ↑/↓ recorren la lista con panel.
   useEffectB(() => {
     function onKey(e) {
+      if (!['/', 'Escape', 'ArrowUp', 'ArrowDown'].includes(e.key) || e.defaultPrevented) return;
+      if (filtrosAbiertos || masAbierto || (enTabla && colsAbierto) || exportando ||
+          document.querySelector('.bq-mas-gestion[open], [aria-modal="true"], .cab-menu, .fab-menu')) return;
       const t = e.target;
       const escribiendo = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if (e.key === '/' && !escribiendo) {
         e.preventDefault();
         inputBuscarRef.current && inputBuscarRef.current.focus();
-      } else if (e.key === 'Escape' && filtrosAbiertos) {
-        setFiltrosAbiertos(false);
       } else if (e.key === 'Escape' && t === inputBuscarRef.current && !sug.length) {
         // Con sugerencias abiertas, el primer Escape solo las cierra
         // (lo hace el onKeyDown del input).
         setQInput(''); parcharS({ q: '' });
-      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && conPanel && !escribiendo && lista.length) {
+      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && conPanel && !escribiendo && !sug.length && lista.length) {
         e.preventDefault();
         const i = lista.findIndex(c => c.clave === (sel ? sel.clave : ''));
         const j = Math.max(0, Math.min(lista.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
         if (lista[j] && j !== i) {
-          setSelClave(lista[j].clave);
-          const f = document.querySelector('.tv.sel');
-          f && f.scrollIntoView({ block: 'nearest' });
+          scrollSelection.current = true;
+          setLimite(current => Math.max(current, j + 1));
+          elegir(lista[j]);
         }
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [filtrosAbiertos, conPanel, lista, sel, sug]);
+  }, [filtrosAbiertos, masAbierto, enTabla, colsAbierto, exportando, conPanel, lista, sel, sug]);
 
-  // Al abrir el cajón de filtros con la lista recorrida, subirlo a la vista
-  // (queda oculto tras el bloque fijo). <900 scrollea el documento;
-  // desde 900 scrollea #content-desktop.
+  // React ya marcó la tarjeta nueva y, si hacía falta, amplió la lista.
   useEffectB(() => {
-    if (!filtrosAbiertos) return;
-    const panel = document.getElementById('buscar-filtros');
-    const fijo = document.querySelector('.buscar-fijo');
-    if (!panel || !fijo) return;
-    const delta = panel.getBoundingClientRect().top - fijo.getBoundingClientRect().bottom;
-    if (delta >= 0) return;
-    const cont = panel.closest('#content-desktop');
-    if (cont && cont.scrollHeight > cont.clientHeight) cont.scrollBy(0, delta);
-    else window.scrollBy(0, delta);
-  }, [filtrosAbiertos]);
+    if (!scrollSelection.current) return;
+    scrollSelection.current = false;
+    document.querySelector('.case-card.bq-card.sel')?.scrollIntoView({ block: 'nearest' });
+  }, [selClave]);
 
   function toast(msg) {
     setToastBQ(msg);
@@ -682,13 +706,13 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   };
 
   // ── Vistas ──
-  const firmaVista = v => { const n = Object.assign(filtrosBuscarVacios(), v.s); n.estados = normEstadosBuscar(n.estados); return JSON.stringify(_diffBQ(n)); };
   const firmaActual = JSON.stringify(_diffBQ(S));
-  const vistasTodas = _vistasBaseBQ(usuario, hoy).concat(vistasPropias.map(v => Object.assign({ propia: true }, v)));
-  const contarVista = (v) => _nGruposBQ(universo, c => pasaBuscar(c, Object.assign(filtrosBuscarVacios(), v.s)));
+  const vistasTodas = useMemoB(() => _vistasBaseBQ(usuario, hoy)
+    .concat(vistasPropias.map(v => ({ ...v, propia: true })))
+    .map(v => prepareViewBQ(v, usuario, universo)), [usuario, hoy, vistasPropias, universo]);
   function aplicarVista(v) {
-    setQInput(v.s.q || '');
-    setS(prev => { const n = Object.assign(filtrosBuscarVacios(), { yo: prev.yo }, v.s); n.estados = normEstadosBuscar(n.estados); return n; });
+    setQInput(v.filters.q);
+    setS(v.filters);
     // Una vista propia recuerda también la forma, las columnas y la casilla
     // (2026-12-04, decisión del usuario). Las de fábrica y las viejas no traen `t`.
     if (v.t) {
@@ -700,29 +724,20 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   function guardarVista(nombre) {
     nombre = (nombre || '').trim();
     if (!nombre) return false;
-    const t = { forma: enTabla ? 'tabla' : 'lista', porVisita: !!tablaPref.porVisita, cols: colsTabla };
+    const cols = columnasTablaBuscar(BQ_EXP_COLS, colsTabla, { veTodo }).map(col => col[1]);
+    const t = { forma: enTabla ? 'tabla' : 'lista', porVisita: !!tablaPref.porVisita, cols };
     const nuevas = vistasPropias.concat([{ id: 'p' + Date.now(), n: nombre, s: _diffBQ(S), t }]);
     setVistasPropias(nuevas);
-    _guardarVistasPropiasBQ(nuevas);
+    _guardarVistasPropiasBQ(usuario, nuevas);
     toast('Vista «' + nombre + '» guardada en este equipo');
     return true;
   }
   function quitarVistaPropia(id) {
     const nuevas = vistasPropias.filter(v => v.id !== id);
     setVistasPropias(nuevas);
-    _guardarVistasPropiasBQ(nuevas);
+    _guardarVistasPropiasBQ(usuario, nuevas);
   }
-  function copiarEnlace() {
-    const diff = _diffBQ(S);
-    let ok = false;
-    try {
-      history.replaceState(null, '', '#f=' + encodeURIComponent(JSON.stringify(diff)));
-      navigator.clipboard.writeText(location.href);
-      ok = true;
-    } catch (e) { /* sin portapapeles */ }
-    toast(ok ? 'Enlace copiado: abre Buscar con estos mismos filtros'
-             : 'No se pudo copiar; la dirección quedó en la barra');
-  }
+  const copiarEnlace = () => copyLinkBQ(S, toast);
 
   // ── Ver datos (<1200) con la gestión del admin dentro ──
   const gestionDe = (rep) => !canAssign && !canComplete ? null : (
@@ -731,13 +746,14 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   );
   // Con varias visitas en el caso, la hoja trae «Visitas del caso» para
   // pasar de una a otra (mismo selector que el panel).
-  const extraVD = (todas) => todas.length < 2 ? null : {
+  const extraVD = (f, todas) => ({
+    searchDetails: detailsBQ(todas.find(c => c.f._idx === f._idx)),
     visitas: todas.map(c => c.f),
     onElegirVisita: fv => verDatosFila(fv, todas),
-  };
+  });
   const verDatosFila = (f, todas) => {
     setModalIdx(f._idx);
-    window.abrirVisitaDetail && window.abrirVisitaDetail(f, gestionDe({ f, todas }), extraVD(todas));
+    window.abrirVisitaDetail && window.abrirVisitaDetail(f, gestionDe({ f, todas }), extraVD(f, todas));
   };
   const verDatos = (rep) => verDatosFila(rep.f, rep.todas);
   // Un caso de la misma placa (avisos de «Registrar radicado» y del oficio):
@@ -745,7 +761,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const verCasoFila = (f) => {
     const c = universo.find(x => x.f._idx === f._idx);
     if (c) verDatosFila(c.f, universo.filter(x => x.clave === c.clave));
-    else if (window.abrirVisitaDetail) window.abrirVisitaDetail(f);   // de otro inspector: solo lectura
+    else if (window.abrirVisitaDetail) window.abrirVisitaDetail(f, null, { searchDetails: detailsBQ(prepararCasoBuscar(f, idxBarrios, hoy)) });
   };
   // «Ver datos» guarda una copia de la fila y de la gestión: sin esto, tras
   // completar o asignar desde ahí seguía mostrando el estado de antes, y el
@@ -755,7 +771,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
     const c = universo.find(x => x.f._idx === modalIdx);
     if (!c) return;
     const todas = universo.filter(x => x.clave === c.clave);
-    window.refrescarVisitaDetail(c.f, gestionDe({ f: c.f, todas }), extraVD(todas));
+    window.refrescarVisitaDetail(c.f, gestionDe({ f: c.f, todas }), extraVD(c.f, todas));
   }, [universo, modalIdx, gestionAdmin.busyFila, gestionAdmin.asignandoFila, inspectores, usuario]);
   // «Asignar» en la fila: elige el caso y deja el panel de inspectores abierto.
   const asignarDesdeFila = (rep) => {
@@ -765,9 +781,8 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   };
 
   // ── Chips activos de la cabecera de resultados ──
-  const chipsActivos = useMemoB(() => {
+  const chipsPanel = useMemoB(() => {
     const ch = [];
-    if (S.q) ch.push({ k: 'q', l: '«' + S.q + '»', quitar: () => { setQInput(''); parcharS({ q: '' }); } });
     S.comunas.forEach(k => ch.push({ k: 'com' + k, l: 'Comuna ' + k, quitar: () => parcharS({ comunas: S.comunas.filter(x => x !== k), barrios: S.barrios.filter(b => _comunaDeBarrioBuscar(b) !== k) }) }));
     S.barrios.forEach(b => ch.push({ k: 'bar' + b, l: b, quitar: () => parcharS({ barrios: S.barrios.filter(x => x !== b) }) }));
     if (S.rural) ch.push({ k: 'rural', l: 'Rural', quitar: () => parcharS({ rural: false, veredas: [] }) });
@@ -789,14 +804,9 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
     if (S.orden) ch.push({ k: 'orden', l: 'Con orden', quitar: () => parcharS({ orden: false }) });
     S.lic.forEach(v => ch.push({ k: 'lic' + v, l: 'Licencia ' + (v === 'SI' ? 'sí' : 'no'), quitar: () => parcharS({ lic: S.lic.filter(x => x !== v) }) }));
     S.obra.forEach(v => ch.push({ k: 'obra' + v, l: v === 'Terminada' ? 'Obra terminada' : 'Obra en proceso', quitar: () => parcharS({ obra: S.obra.filter(x => x !== v) }) }));
-    S.falta.forEach(v => {
-      const f = BUSCAR_FALTAS.find(x => x[0] === v);
-      ch.push({ k: 'falta' + v, l: f ? f[1] : v, quitar: () => parcharS({ falta: S.falta.filter(x => x !== v) }) });
-    });
     if (S.listas) ch.push({ k: 'listas', l: 'Listas para cerrar', quitar: () => parcharS({ listas: false }) });
     return ch;
   }, [S]);
-  const chipsPanel = chipsActivos.filter(c => c.k !== 'q');
   // «Quitar filtros» solo cuando hay algo que quitar: texto, estados o panel.
   const hayFiltros = !!S.q || !!qInput.trim() || S.estados.length > 0 || chipsPanel.length > 0;
 
@@ -812,8 +822,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   // ── Render ──
   return (
     <div className="pantalla activa pad-bottom buscar-pantalla">
-      {/* Título + casilla + estados en un bloque fijo (.titulo-fijo): en
-          móvil la casilla queda a mano mientras se recorre la lista. */}
+      {/* Solo la cabecera queda fija. Los estados pueden ocupar varias filas. */}
       <div className="titulo-fijo buscar-fijo bq-cab-fija">
         <div className="bq-cab">
           <div className="page-title">Buscar</div>
@@ -854,214 +863,205 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
             )}
           </div>
         </div>
-
-        {/* Estados: ninguno marcado de fábrica = todos (2026-10-25). El conteo es facetado
-            (respeta los demás filtros, ignora la selección) y solo sale si hay
-            casos: «Pendientes 0» era ruido (2026-12-09). */}
-        <div className="bq-estados">
-          {BUSCAR_ESTADOS.map(est => (
-            <button key={est} type="button" className={'bq-est' + (S.estados.includes(est) ? ' on' : '')}
-              aria-pressed={S.estados.includes(est)}
-              onClick={() => parcharS({ estados: normEstadosBuscar(toggleEnArr(S.estados, est)) })}>
-              <span className={'bq-dot ' + BQ_EST_DOT[est]} aria-hidden="true" />
-              {BQ_EST_L[est]}{!cargando && conteosEstado[est] > 0 && <i>{_n0BQ(conteosEstado[est])}</i>}
-            </button>
-          ))}
-          {/* Solo <1600: abre el cajón de filtros. El número dice cuántos hay
-              activos aunque esté cerrado. */}
-          <button type="button" className="bq-est bq-btn-filtros"
-            aria-expanded={filtrosAbiertos} aria-controls="buscar-filtros"
-            onClick={() => setFiltrosAbiertos(!filtrosAbiertos)}>
-            Filtros{nActivos > 0 && <i> · {nActivos}</i>}
-          </button>
-        </div>
       </div>{/* .bq-cab-fija */}
 
+      {/* Sin selección se ven todos. Cada número anticipa el siguiente toque. */}
+      <div className="bq-estados">
+        {BUSCAR_ESTADOS.map(est => (
+          <button key={est} type="button" className={'bq-est' + (S.estados.includes(est) ? ' on' : '')}
+            aria-pressed={S.estados.includes(est)}
+            onClick={() => parcharS({ estados: toggleStateBQ(S.estados, est) })}>
+            <EstadoAnillo estado={est} />
+            {BQ_EST_L[est]}{!cargando && <i>{_n0BQ(conteosEstado[est])}</i>}
+          </button>
+        ))}
+      </div>
+
       <div className={'bq-cuerpo' + (enTabla ? ' bq-cuerpo-tabla' : '')}>
-        {/* ── Columna / cajón de filtros ── */}
-        <aside id="buscar-filtros" className={'bq-filtros' + (filtrosAbiertos ? ' abierto' : '')} aria-label="Filtros">
+        {/* El diálogo modal queda sobre la barra y devuelve el foco al cerrar. */}
+        <dialog id="buscar-filtros" className="bq-filtros" aria-label="Filtros" ref={drawerRef}
+          onClose={() => setFiltrosAbiertos(false)}
+          onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
           <div className="bq-filtros-cab">
             <span>Filtros</span>
             <button type="button" className="vc-btn bq-filtros-x" aria-label="Cerrar filtros"
-              onClick={() => setFiltrosAbiertos(false)}><Icon.Close size={16} /></button>
+              onClick={() => drawerRef.current.close()}><Icon.Close size={18} /></button>
           </div>
 
-          {/* Vistas: las de uso diario + las propias de este equipo. */}
-          <div className="bq-sec">
-            <div className="bq-sec-tit">Vistas</div>
-            <div className="bq-vistas">
-              {/* Las de uso diario en 0 no salen (como los chips del resto de
-                  la app); la activa y las propias se quedan siempre. */}
-              {vistasTodas.filter(v => v.propia || firmaVista(v) === firmaActual || contarVista(v) > 0).map(v => (
-                <div key={v.id} className="bq-vista-fila">
-                  <button type="button" className={'bq-vista' + (firmaVista(v) === firmaActual ? ' on' : '')}
-                    onClick={() => aplicarVista(v)}>
-                    {v.n}{v.propia && <span className="bq-mia"> · tuya</span>}
-                    <i>{_n0BQ(contarVista(v))}</i>
-                  </button>
-                  {v.propia && (
-                    <button type="button" className="bq-vista-x" aria-label={'Quitar vista ' + v.n}
-                      title={'Quitar vista ' + v.n} onClick={() => quitarVistaPropia(v.id)}>×</button>
-                  )}
-                </div>
-              ))}
-              {guardandoVista ? (
-                <VistaNuevaBQ onGuardar={guardarVista} onCancelar={() => setGuardandoVista(false)} />
-              ) : (
-                <button type="button" className="bq-vista bq-vista-nueva"
-                  onClick={() => setGuardandoVista(true)}>＋ Guardar esta vista</button>
+          <div className="bq-filtros-body">
+            <div className="bq-sec">
+              <div className="bq-sec-tit">Vistas</div>
+              <div className="bq-vistas">
+                {/* Las de uso diario en 0 no salen (como los chips del resto de
+                    la app); la activa y las propias se quedan siempre. */}
+                {vistasTodas.filter(v => v.propia || v.signature === firmaActual || v.count > 0).map(v => (
+                  <div key={v.id} className="bq-vista-fila">
+                    <button type="button" className={'bq-vista' + (v.signature === firmaActual ? ' on' : '')}
+                      onClick={() => aplicarVista(v)}>
+                      {v.n}{v.propia && <span className="bq-mia"> · tuya</span>}
+                      <i>{_n0BQ(v.count)}</i>
+                    </button>
+                    {v.propia && (
+                      <button type="button" className="bq-vista-x" aria-label={'Quitar vista ' + v.n}
+                        title={'Quitar vista ' + v.n} onClick={() => quitarVistaPropia(v.id)}>×</button>
+                    )}
+                  </div>
+                ))}
+                {guardandoVista ? (
+                  <VistaNuevaBQ onGuardar={guardarVista} onCancelar={() => setGuardandoVista(false)} />
+                ) : (
+                  <button type="button" className="bq-vista bq-vista-nueva"
+                    onClick={() => setGuardandoVista(true)}>＋ Guardar esta vista</button>
+                )}
+              </div>
+            </div>
+
+            {idxBarrios?.mapas && <BQSeccion titulo="Dónde" n={activos.donde}>
+              <DondeBQ S={S} parcharS={parcharS} base={baseLugar} veredas={veredasU}
+                mapas={idxBarrios.mapas} />
+            </BQSeccion>}
+            <BQSeccion titulo="Cuándo" n={activos.cuando}>
+              <CuandoBQ S={S} parcharS={parcharS} base={baseFecha} hoy={hoy} />
+            </BQSeccion>
+
+            {(showVisitors || showMine) && <BQSeccion titulo="Quién" n={nQuien}>
+              {showVisitors && (
+                <>
+                  <div className="bq-lbl">Visitador</div>
+                  <div className="bq-opts">
+                    {inspectores.map(u => {
+                      const v = String(u.nombre || '').toUpperCase();
+                      const n = conteoGrupo(v, 'visitador', (c, x) => c.vis.indexOf(x) !== -1);
+                      return (
+                        <button key={v} type="button" className={'bq-op' + (S.visitador.includes(v) ? ' on' : '') + (n === 0 && !S.visitador.includes(v) ? ' cero' : '')}
+                          aria-pressed={S.visitador.includes(v)}
+                          onClick={() => parcharS({ visitador: toggleEnArr(S.visitador, v) })}>
+                          <span>{titleCaseNombre(v)}</span><i>{_n0BQ(n)}</i>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
               )}
-            </div>
-          </div>
+              {showMine && (
+                <>
+                  <div className="bq-lbl">Mías</div>
+                  <div className="bq-opts">
+                    <button type="button" className={'bq-op' + (S.mias ? ' on' : '')} aria-pressed={S.mias}
+                      onClick={() => parcharS({ mias: !S.mias })}>
+                      <span>Visitas que me llevan</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'mias') && c.vis.indexOf(S.yo) !== -1))}</i>
+                    </button>
+                  </div>
+                </>
+              )}
+            </BQSeccion>}
 
-          <BQSeccion titulo="Dónde" n={activos.donde}>
-            <DondeBQ S={S} parcharS={parcharS} base={baseLugar} veredas={veredasU}
-              mapas={idxBarrios && idxBarrios.mapas} />
-          </BQSeccion>
-          <BQSeccion titulo="Cuándo" n={activos.cuando}>
-            <CuandoBQ S={S} parcharS={parcharS} base={baseFecha} hoy={hoy} />
-          </BQSeccion>
-
-          <BQSeccion titulo="Quién" n={nQuien}>
-            {veTodo && (
-              <>
-                <div className="bq-lbl">Visitador</div>
-                <div className="bq-opts">
-                  {inspectores.map(u => {
-                    const v = String(u.nombre || '').toUpperCase();
-                    const n = conteoGrupo(v, 'visitador', (c, x) => c.vis.indexOf(x) !== -1);
-                    return (
-                      <button key={v} type="button" className={'bq-op' + (S.visitador.includes(v) ? ' on' : '') + (n === 0 && !S.visitador.includes(v) ? ' cero' : '')}
-                        aria-pressed={S.visitador.includes(v)}
-                        onClick={() => parcharS({ visitador: toggleEnArr(S.visitador, v) })}>
-                        <span>{titleCaseNombre(v)}</span><i>{_n0BQ(n)}</i>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-            {!!S.yo && !radicador && (
-              <>
-                <div className="bq-lbl">Mías</div>
-                <div className="bq-opts">
-                  <button type="button" className={'bq-op' + (S.mias ? ' on' : '')} aria-pressed={S.mias}
-                    onClick={() => parcharS({ mias: !S.mias })}>
-                    <span>Visitas que me llevan</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'mias') && c.vis.indexOf(S.yo) !== -1))}</i>
+            {/* «Más filtros» (2026-10-12, decisión del usuario): lo de uso
+                ocasional, plegado. Arriba quedan Vistas, Dónde, Cuándo y Quién. */}
+            <BQSeccion titulo="Más filtros" n={activos.total - activos.donde - activos.cuando - activos.listas - nQuien}>
+              <div className="bq-lbl">Tipo de caso</div>
+              <div className="bq-opts">
+                {['PQR', 'OFICIO', 'V2'].map(v => (
+                  <button key={v} type="button" className={'bq-op' + (S.tipo.includes(v) ? ' on' : '')} aria-pressed={S.tipo.includes(v)}
+                    onClick={() => parcharS({ tipo: toggleEnArr(S.tipo, v) })}>
+                    <span>{BQ_TIPO_L[v]}</span><i>{_n0BQ(conteoGrupo(v, 'tipo', (c, x) => c.tipo === x))}</i>
                   </button>
-                </div>
-              </>
-            )}
-          </BQSeccion>
-
-          {/* «Más filtros» (2026-10-12, decisión del usuario): lo de uso
-              ocasional, plegado. Arriba quedan Vistas, Dónde, Cuándo y Quién. */}
-          <BQSeccion titulo="Más filtros" n={activos.total - activos.donde - activos.cuando - nQuien}>
-            <div className="bq-lbl">Tipo de caso</div>
-            <div className="bq-opts">
-              {['PQR', 'OFICIO', 'V2'].map(v => (
-                <button key={v} type="button" className={'bq-op' + (S.tipo.includes(v) ? ' on' : '')} aria-pressed={S.tipo.includes(v)}
-                  onClick={() => parcharS({ tipo: toggleEnArr(S.tipo, v) })}>
-                  <span>{BQ_TIPO_L[v]}</span><i>{_n0BQ(conteoGrupo(v, 'tipo', (c, x) => c.tipo === x))}</i>
+                ))}
+              </div>
+              <div className="bq-lbl">Visita</div>
+              <div className="bq-opts">
+                {[['pri', 'Primera visita'], ['seg', 'Seguimiento']].map(par => (
+                  <button key={par[0]} type="button" className={'bq-op' + (S.nvis.includes(par[0]) ? ' on' : '')} aria-pressed={S.nvis.includes(par[0])}
+                    onClick={() => parcharS({ nvis: toggleEnArr(S.nvis, par[0]) })}>
+                    <span>{par[1]}</span><i>{_n0BQ(conteoGrupo(par[0], 'nvis', (c, x) => (c.nvis > 1 ? 'seg' : 'pri') === x))}</i>
+                  </button>
+                ))}
+                <button type="button" className={'bq-op' + (S.reit ? ' on' : '')} aria-pressed={S.reit}
+                  onClick={() => parcharS({ reit: !S.reit })}>
+                  <span>Con reiterados</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'reit') && c.reit.length > 0))}</i>
                 </button>
-              ))}
-            </div>
-            <div className="bq-lbl">Visita</div>
-            <div className="bq-opts">
-              {[['pri', 'Primera visita'], ['seg', 'Seguimiento']].map(par => (
-                <button key={par[0]} type="button" className={'bq-op' + (S.nvis.includes(par[0]) ? ' on' : '')} aria-pressed={S.nvis.includes(par[0])}
-                  onClick={() => parcharS({ nvis: toggleEnArr(S.nvis, par[0]) })}>
-                  <span>{par[1]}</span><i>{_n0BQ(conteoGrupo(par[0], 'nvis', (c, x) => (c.nvis > 1 ? 'seg' : 'pri') === x))}</i>
+              </div>
+              {veTodo && (
+                <>
+                  <div className="bq-lbl">Prioridad de la PQR</div>
+                  <div className="bq-opts">
+                    {['Crítica', 'Alta', 'Media', 'Baja', 'Sin análisis'].map(v => (
+                      <button key={v} type="button" className={'bq-op' + (S.prio.includes(v) ? ' on' : '')} aria-pressed={S.prio.includes(v)}
+                        onClick={() => parcharS({ prio: toggleEnArr(S.prio, v) })}>
+                        <span>{v === 'Sin análisis' ? 'Sin prioridad' : v}</span><i>{_n0BQ(conteoGrupo(v, 'prio', (c, x) => c.prio === x))}</i>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {valoresInfr.length > 0 && (
+                <>
+                  <div className="bq-lbl">Infracción</div>
+                  <div className="bq-opts">
+                    {valoresInfr.map(v => (
+                      <button key={v} type="button" title={v}
+                        className={'bq-op' + (S.infr.includes(v) ? ' on' : '')} aria-pressed={S.infr.includes(v)}
+                        onClick={() => parcharS({ infr: toggleEnArr(S.infr, v) })}>
+                        <span>{(v.split(':')[0] || v).trim()}</span><i>{_n0BQ(conteoGrupo(v, 'infr', (c, x) => c.infr.indexOf(x) !== -1))}</i>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="bq-lbl">Obra</div>
+              <div className="bq-opts">
+                <button type="button" className={'bq-op' + (S.susp ? ' on' : '')} aria-pressed={S.susp}
+                  onClick={() => parcharS({ susp: !S.susp })}>
+                  <span>Con suspensión</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'susp') && c.susp))}</i>
                 </button>
-              ))}
-              <button type="button" className={'bq-op' + (S.reit ? ' on' : '')} aria-pressed={S.reit}
-                onClick={() => parcharS({ reit: !S.reit })}>
-                <span>Con reiterados</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'reit') && c.reit.length > 0))}</i>
-              </button>
-            </div>
-            {veTodo && (
-              <>
-                <div className="bq-lbl">Prioridad de la PQR</div>
-                <div className="bq-opts">
-                  {['Crítica', 'Alta', 'Media', 'Baja', 'Sin análisis'].map(v => (
-                    <button key={v} type="button" className={'bq-op' + (S.prio.includes(v) ? ' on' : '')} aria-pressed={S.prio.includes(v)}
-                      onClick={() => parcharS({ prio: toggleEnArr(S.prio, v) })}>
-                      <span>{v === 'Sin análisis' ? 'Sin prioridad' : v}</span><i>{_n0BQ(conteoGrupo(v, 'prio', (c, x) => c.prio === x))}</i>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            {valoresInfr.length > 0 && (
-              <>
-                <div className="bq-lbl">Infracción</div>
-                <div className="bq-opts">
-                  {valoresInfr.map(v => (
-                    <button key={v} type="button" title={v}
-                      className={'bq-op' + (S.infr.includes(v) ? ' on' : '')} aria-pressed={S.infr.includes(v)}
-                      onClick={() => parcharS({ infr: toggleEnArr(S.infr, v) })}>
-                      <span>{(v.split(':')[0] || v).trim()}</span><i>{_n0BQ(conteoGrupo(v, 'infr', (c, x) => c.infr.indexOf(x) !== -1))}</i>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            <div className="bq-lbl">Obra</div>
-            <div className="bq-opts">
-              <button type="button" className={'bq-op' + (S.susp ? ' on' : '')} aria-pressed={S.susp}
-                onClick={() => parcharS({ susp: !S.susp })}>
-                <span>Con suspensión</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'susp') && c.susp))}</i>
-              </button>
-              <button type="button" className={'bq-op' + (S.orden ? ' on' : '')} aria-pressed={S.orden}
-                onClick={() => parcharS({ orden: !S.orden })}>
-                <span>Con orden de policía</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'orden') && !!c.orden))}</i>
-              </button>
-              {['SI', 'NO'].map(v => (
-                <button key={v} type="button" className={'bq-op' + (S.lic.includes(v) ? ' on' : '')} aria-pressed={S.lic.includes(v)}
-                  onClick={() => parcharS({ lic: toggleEnArr(S.lic, v) })}>
-                  <span>Licencia {v === 'SI' ? 'sí' : 'no'}</span><i>{_n0BQ(conteoGrupo(v, 'lic', (c, x) => c.lic === x))}</i>
+                <button type="button" className={'bq-op' + (S.orden ? ' on' : '')} aria-pressed={S.orden}
+                  onClick={() => parcharS({ orden: !S.orden })}>
+                  <span>Con orden de policía</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'orden') && !!c.orden))}</i>
                 </button>
-              ))}
-              {valoresObra.map(v => (
-                <button key={v} type="button" className={'bq-op' + (S.obra.includes(v) ? ' on' : '')} aria-pressed={S.obra.includes(v)}
-                  onClick={() => parcharS({ obra: toggleEnArr(S.obra, v) })}>
-                  <span>{v === 'Terminada' ? 'Obra terminada' : 'Obra en proceso'}</span><i>{_n0BQ(conteoGrupo(v, 'obra', (c, x) => c.obra === x))}</i>
-                </button>
-              ))}
-            </div>
-            <div className="bq-lbl">Qué falta</div>
-            <div className="bq-opts">
-              {BUSCAR_FALTAS.map(par => (
-                <button key={par[0]} type="button" className={'bq-op' + (S.falta.includes(par[0]) ? ' on' : '')} aria-pressed={S.falta.includes(par[0])}
-                  onClick={() => parcharS({ falta: toggleEnArr(S.falta, par[0]) })}>
-                  <span>{par[1]}</span><i>{_n0BQ(conteoGrupo(par[0], 'falta', (c, x) => c.faltas.indexOf(x) !== -1))}</i>
-                </button>
-              ))}
-            </div>
-            <p className="bq-nota">Solo visitas de <b>{BUSCAR_FALTAS_DESDE_ANIO}</b> en adelante: antes la app no generaba entregables.</p>
-          </BQSeccion>
-        </aside>
-
-        {filtrosAbiertos && <div className="bq-velo" onClick={() => setFiltrosAbiertos(false)} aria-hidden="true" />}
+                {['SI', 'NO'].map(v => (
+                  <button key={v} type="button" className={'bq-op' + (S.lic.includes(v) ? ' on' : '')} aria-pressed={S.lic.includes(v)}
+                    onClick={() => parcharS({ lic: toggleEnArr(S.lic, v) })}>
+                    <span>Licencia {v === 'SI' ? 'sí' : 'no'}</span><i>{_n0BQ(conteoGrupo(v, 'lic', (c, x) => c.lic === x))}</i>
+                  </button>
+                ))}
+                {valoresObra.map(v => (
+                  <button key={v} type="button" className={'bq-op' + (S.obra.includes(v) ? ' on' : '')} aria-pressed={S.obra.includes(v)}
+                    onClick={() => parcharS({ obra: toggleEnArr(S.obra, v) })}>
+                    <span>{v === 'Terminada' ? 'Obra terminada' : 'Obra en proceso'}</span><i>{_n0BQ(conteoGrupo(v, 'obra', (c, x) => c.obra === x))}</i>
+                  </button>
+                ))}
+              </div>
+            </BQSeccion>
+          </div>
+          <div className="bq-filtros-foot">
+            {toastBQ && <div className="bq-nota" role="status">{toastBQ}</div>}
+            <button type="button" className="vc-btn vc-btn-cta" onClick={() => drawerRef.current.close()}>
+              Ver {_n0BQ(lista.length)} {lista.length === 1 ? 'caso' : 'casos'}
+            </button>
+          </div>
+        </dialog>
 
         {exportando && canExport && (
           <ExportarBQ veTodo={veTodo} casos={enTabla ? filasTabla : lista} porVisita={porVisita} toast={toast} onCerrar={() => setExportando(false)}
             colsIniciales={colsTabla} onColumnas={cambiarColsTabla}
-            resumenFiltros={[S.estados.join('+')].concat(chipsActivos.map(c => c.l), S.q ? ['texto: ' + S.q] : []).join(' · ')} />
+            resumenFiltros={[S.estados.join('+')].concat(chipsPanel.map(c => c.l), S.q ? ['texto: ' + S.q] : []).filter(Boolean).join(' · ')} />
         )}
 
         {/* ── Lista ── */}
         <div className="bq-lista">
           {listo && (
             <div className="bq-res-cab">
-              {/* Solo el número y una forma de volver a empezar (2026-12-09): los
-                  chips ya dicen qué estados se ven y la casilla, qué se buscó. */}
               <span className="bq-conteo">
                 <b>{_n0BQ(lista.length)}</b> {lista.length === 1 ? 'caso' : 'casos'}
-                {hayFiltros && (
-                  <button type="button" className="bq-quitar-filtros" onClick={limpiarTodo}>Quitar filtros</button>
-                )}
               </span>
+              <button type="button" className={'bq-est bq-btn-filtros' + (nActivos ? ' on' : '')}
+                aria-expanded={filtrosAbiertos} aria-controls="buscar-filtros" aria-haspopup="dialog"
+                onClick={() => { drawerRef.current.showModal(); setFiltrosAbiertos(true); }}>
+                Filtros{nActivos > 0 && <i>· {nActivos}</i>}
+              </button>
+              {hayFiltros && (
+                <button type="button" className="bq-quitar-filtros" onClick={limpiarTodo}>Quitar filtros</button>
+              )}
               <div className="bq-res-acc">
                 {anchoTabla && (
                   <div className="bqt-seg" role="group" aria-label="Forma de ver los casos">
@@ -1088,26 +1088,34 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                     Una fila por visita
                   </label>
                 )}
-                <select className="bq-orden" value={orden} onChange={e => { setOrden(e.target.value); setOrdenT(null); }} aria-label="Ordenar resultados">
+                <select className="bq-orden" value={enTabla && colOrdenT ? 'column' : orden} onChange={e => { setOrden(e.target.value); setOrdenT(null); }} aria-label="Ordenar resultados">
+                  {enTabla && colOrdenT && <option value="column" disabled>{colOrdenT[2]} {ordenT.dir === 1 ? '↑' : '↓'}</option>}
                   {BQ_ORDENES.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}
                 </select>
-                {/* Exportar y Copiar enlace se usan poco: van en «⋯» (2026-12-09). */}
-                <div className="bq-mas" ref={masRef}>
-                  <button type="button" className="vc-btn bq-ico" aria-label="Más acciones" title="Más acciones"
-                    aria-haspopup="menu" aria-expanded={masAbierto} onClick={() => setMasAbierto(!masAbierto)}>
-                    <Icon.More size={16} />
-                  </button>
-                  {masAbierto && (
-                    <div className="bq-mas-menu" role="menu">
-                      {canExport && (
+                {canExport ? (
+                  <div className="bq-mas" ref={masRef}>
+                    <button type="button" className="vc-btn bq-ico" aria-label="Más acciones" title="Más acciones"
+                      aria-haspopup="menu" aria-expanded={masAbierto} onClick={() => setMasAbierto(!masAbierto)}>
+                      <Icon.More size={16} />
+                    </button>
+                    {masAbierto && (
+                      <div className="bq-results-menu" role="menu">
                         <button type="button" role="menuitem" disabled={!lista.length}
                           onClick={() => { setMasAbierto(false); setExportando(true); }}>Exportar a Excel</button>
-                      )}
-                      <button type="button" role="menuitem"
-                        onClick={() => { setMasAbierto(false); copiarEnlace(); }}>Copiar enlace con estos filtros</button>
-                    </div>
-                  )}
-                </div>
+                        <button type="button" role="menuitem"
+                          onClick={() => { setMasAbierto(false); copiarEnlace(); }}>Copiar enlace con estos filtros</button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <button type="button" className="vc-btn bq-ico" aria-label="Copiar enlace con estos filtros"
+                    title="Copiar enlace con estos filtros" onClick={copiarEnlace}>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                      <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8" />
+                    </svg>
+                  </button>
+                )}
               </div>
               {/* Solo los filtros del panel: el texto buscado ya está en la casilla. */}
               {chipsPanel.length > 0 && (
@@ -1195,7 +1203,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
             <div className="bq-tambien">
               También coinciden <b>{_n0BQ(completadasOcultas)}</b> completadas
               <button type="button" className="vc-btn"
-                onClick={() => parcharS({ estados: S.estados.concat(['COMPLETADO']) })}>Ver</button>
+                onClick={() => parcharS({ estados: toggleStateBQ(S.estados, 'COMPLETADO') })}>Ver</button>
             </div>
           )}
           {listo && lista.length > 0 && enTabla && (
@@ -1213,7 +1221,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
                 {divisor === 'COMPLETADO' && <div className="bq-div">Completadas <span>la más reciente primero</span></div>}
                 {divisor === 'CERRADO' && <div className="bq-div">Cerradas sin visita <span>la radicada más reciente primero</span></div>}
                 <FilaBQ key={c.clave} c={c} q={S.q} exacta={esExacta}
-                  porVisitador={S.visitador.length > 0 || S.mias}
+                  visitors={S.visitador} mine={S.mias}
                   sel={sel && sel.clave === c.clave} conPanel={conPanel}
                   canAssign={canAssign} yo={S.yo} veTodo={veTodo} soloLectura={!onContinuar}
                   onElegir={elegir} onContinuar={onContinuar} onVerDatos={verDatos}
@@ -1233,7 +1241,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
             panel de Mis visitas). La gestión del admin va dentro. */}
         {conPanel && sel && (
           <section className="mv-panel bq-caso" aria-label={'Ficha de ' + (sel.dir || 'la visita')}>
-            <FichaVisita f={selVisita.f} usuario={usuario} verPrioridad={veTodo}
+            <FichaVisita f={selVisita.f} searchDetails={detailsBQ(selVisita)} usuario={usuario} verPrioridad={veTodo}
               onContinuar={onContinuar} gestion={gestionDe({ f: selVisita.f, todas: sel.todas })}
               visitas={sel.todas.map(c => c.f)}
               onElegirVisita={fv => setVisitaSel({ clave: sel.clave, idx: fv._idx })} />
@@ -1241,7 +1249,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
         )}
       </div>{/* .bq-cuerpo */}
 
-      <div className="bq-toast" role="status" hidden={!toastBQ}>{toastBQ}</div>
+      <div className="bq-toast" role="status" hidden={filtrosAbiertos || !toastBQ}>{toastBQ}</div>
     </div>
   );
 }
@@ -1271,52 +1279,43 @@ function VistaNuevaBQ({ onGuardar, onCancelar }) {
       <input ref={ref} value={nombre} placeholder="Nombre de la vista" maxLength={40}
         onChange={e => setNombre(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (onGuardar(nombre)) onCancelar(); } }} />
-      <button type="button" className="vc-btn vc-btn-cta"
+      <button type="button" className="vc-btn"
         onClick={() => { if (onGuardar(nombre)) onCancelar(); }}>Guardar</button>
     </div>
   );
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Fila de la lista = tarjeta única en renglón (visita-card.jsx), un caso por
-// fila. Lo propio de Buscar entra por las props de la tarjeta:
-//   ident / ubic  con lo buscado resaltado (MarcarBQ), V2, expediente y
-//                 «Barrio sin identificar en POT»
-//   radicada      la fecha de radicado (en Buscar sí ordena)
-//   accion        «Asignar» para el admin en pendientes; con panel,
-//                 Iniciar/Continuar viven solo en la ficha (decisión del
-//                 usuario 2026-10-13: salía dos veces)
-//   aviso         prioridad de la pendiente, «Lista para cerrar» y en qué
-//                 campo no evidente calzó lo buscado
-// En las completadas el responsable solo aparece al filtrar por visitador.
-// ═══════════════════════════════════════════════════════════════
-function FilaBQ({ c, q, exacta, porVisitador, sel, conPanel, canAssign, yo, veTodo, soloLectura, onElegir, onContinuar, onVerDatos, onAsignarFila }) {
-  const f = c.f;
-  const completada = c.estado === 'COMPLETADO';
+// Ficha y tarjeta conservan la fila sin modificar para todas las acciones.
+function detailsBQ(c) {
+  return c && { location: c.location, visitors: c.vis.map(nombrePropio) };
+}
 
-  let accion;   // undefined = la de la tarjeta (Iniciar/Continuar si puede)
-  if (c.estado === 'PENDIENTE') {
-    accion = canAssign ? { texto: 'Asignar', fn: () => onAsignarFila(c) } : puedeDiligenciar(f) ? { texto: 'Iniciar', fn: () => onContinuar(f._idx, f) } : null;
-  }
-  if ((conPanel || soloLectura) && !(accion && accion.texto === 'Asignar')) accion = null;
-  // Con panel, la acción vive en la ficha; sin panel, Iniciar/Continuar si puede.
-  if (accion === undefined && !conPanel && !soloLectura && ['ASIGNADO', 'INICIADO'].includes(c.estado) && puedeDiligenciar(f)) {
+function cardOptionsBQ(c, q, visitors, mine, self, overview) {
+  const owner = visitors.find(v => c.vis.includes(v)) || (mine ? self : '');
+  return {
+    location: c.location, owner, self: owner || overview ? '' : self,
+    reference: q && c.nRad.includes(_normBQ(q)) ? c.rad : ''
+  };
+}
+
+// Un caso por tarjeta. Con panel, Iniciar y Continuar viven en la ficha.
+// Solo se explica la coincidencia cuando el campo queda fuera de la tarjeta.
+function FilaBQ({ c, q, exacta, visitors, mine, sel, conPanel, canAssign, yo, veTodo, soloLectura, onElegir, onContinuar, onVerDatos, onAsignarFila }) {
+  const f = c.f;
+  let accion = null;
+  if (c.estado === 'PENDIENTE' && canAssign) {
+    accion = { texto: 'Asignar', fn: () => onAsignarFila(c) };
+  } else if (!conPanel && !soloLectura && ['PENDIENTE', 'ASIGNADO', 'INICIADO'].includes(c.estado) && puedeDiligenciar(f)) {
     accion = { texto: c.estado === 'INICIADO' ? 'Continuar' : 'Iniciar', fn: () => onContinuar(f._idx, f) };
   }
-  if (accion === undefined) accion = null;
-
-  // La tarjeta única (2026-12-21, decisión del usuario): la misma de Inicio y
-  // la Agenda — dirección, lugar, una referencia, persona y estado — sin
-  // demoras, prioridad ni «Lista para cerrar». Lo único propio de Buscar es
-  // la línea que dice en qué campo no evidente calzó lo buscado (orden,
-  // persona que atiende, reiterado): sin ella no se sabría por qué salió.
   const motivo = motivoFilaBuscar(c, q);
   return (
     <React.Fragment>
       {exacta && <div className="bq-exacta">Coincidencia exacta</div>}
       <CaseCard item={f} density="bloque" className={'bq-card' + (conPanel && sel ? ' sel' : '')}
         aria-current={(conPanel && sel) || undefined}
-        options={{ self: veTodo ? '' : yo }}
+        options={cardOptionsBQ(c, q, visitors, mine, yo, veTodo)}
         onOpen={conPanel ? () => onElegir(c) : () => onVerDatos(c)}
         action={accion && (
           <button type="button" className="case-move" onClick={e => { e.stopPropagation(); accion.fn(); }}>{accion.texto}</button>
@@ -1360,7 +1359,6 @@ function DondeBQ({ S, parcharS, base, mapas, veredas }) {
   const porCom = useMemoB(() => _contarPorBQ(base, c => [c.rural ? 'R' : String(c.comuna || '')]), [base]);
   const porBar = useMemoB(() => _contarPorBQ(base, c => [c.rural ? 'V:' + _normLugarBQ(c.vereda) : (c.barrio || 'SIN')]), [base]);
   const sinPotCom = useMemoB(() => _contarPorBQ(base, c => (!c.rural && !c.barrio) ? [String(c.comuna || '')] : []), [base]);
-  if (!mapas) return <p className="bq-nota">El mapa de barrios no está disponible sin conexión.</p>;
 
   const n = (m, k) => m.get(k) || 0;
   const comBarrio = {};
@@ -1617,10 +1615,6 @@ function CuandoBQ({ S, parcharS, base, hoy }) {
   );
 }
 
-const BQ_EST_RES = [['PENDIENTE', 'Pendientes', 'var(--brand)'], ['ASIGNADO', 'Asignadas', 'var(--amarillo)'],
-  ['INICIADO', 'Iniciadas', 'var(--azul)'], ['COMPLETADO', 'Completadas', 'var(--verde)'],
-  ['CERRADO', 'Cerradas sin visita', 'var(--ink-4)']];
-
 // ── Exportar (E5d) ────────────────────────────────────────────
 // Solo admin y supervisor. Exporta los casos de la lista (lo filtrado) a Excel
 // con las columnas elegidas. Antes de armar el archivo, el backend deja la
@@ -1632,19 +1626,20 @@ const _colF = (c, ...nombres) => { for (const n of nombres) { const v = c.f && c
 const _fmtCitaBQ = v => /^\d{4}-\d{2}-\d{2}T/.test(v) ? formatearFecha(v) : v;
 const BQ_EXP_COLS = [
   ['Caso', 'rad', 'Radicado', c => c.rad],
+  ['Caso', 'exp', 'Expediente', c => c.exp],
   ['Caso', 'frad', 'Fecha de radicado', c => _fmtFechaBQ(c.fRad)],
   ['Caso', 'tipo', 'Tipo de caso', c => ({ PQR: 'PQR', OFICIO: 'De oficio', V2: 'Sin radicado (V2)' })[c.tipo] || c.tipo],
   ['Caso', 'estado', 'Estado', c => c.estado === 'CERRADO' ? 'Cerrada sin visita (' + c.motivoCierre + ')'
-    : (BQ_EST_RES.find(e => e[0] === c.estado) || [, c.estado])[1].replace(/s$/, '')],
+    : (BQ_EST_L[c.estado] || c.estado).replace(/s$/, '')],
   ['Caso', 'prio', 'Prioridad', c => c.prio],
   ['Caso', 'reit', 'Radicados reiterados', c => (c.reit || []).join(' / ')],
   ['Caso', 'nvis', 'N° de visita', c => c.nvis || ''],
   ['Ubicación', 'dir', 'Dirección', c => c.dir],
-  ['Ubicación', 'barrio', 'Barrio (POT)', c => c.rural ? 'Vda. ' + c.vereda : (c.barrio || c.barrioTxt)],
-  ['Ubicación', 'comuna', 'Comuna', c => c.rural ? 'Rural' : c.comuna],
+  ['Ubicación', 'barrio', 'Barrio (POT)', c => c.location.barrio],
+  ['Ubicación', 'comuna', 'Comuna', c => c.location.comuna],
   ['Ubicación', 'latlon', 'Latitud y longitud', c => (c.lat && c.lon) ? c.lat + ', ' + c.lon : ''],
   ['Ubicación', 'cat', 'Código catastral', c => _colF(c, 'CODIGO CATASTRAL', 'CATASTRAL')],
-  ['Visita', 'vis', 'Visitador(es)', c => (c.vis || []).join(' / ')],
+  ['Visita', 'vis', 'Visitador(es)', c => c.vis.map(nombrePropio).join(' / ')],
   ['Visita', 'fasig', 'Fecha de asignación', c => _fmtFechaBQ(c.fAsig)],
   ['Visita', 'fvis', 'Fecha de visita', c => _fmtFechaBQ(c.fVis)],
   ['Visita', 'fcierre', 'Fecha de cierre', c => _fmtFechaBQ(c.fCierre)],
@@ -1806,7 +1801,7 @@ function CeldaBQ({ c, col }) {
   const v = col[3](c);
   const txt = v == null ? '' : String(v).trim();
   if (k === 'estado') {
-    return <td className="bqt-est"><span className={'bq-dot ' + (BQ_EST_DOT[c.estado] || '')} aria-hidden="true" />{txt}</td>;
+    return <td className="bqt-est"><EstadoAnillo estado={c.estado} />{txt}</td>;
   }
   if (!txt) return <td><span className="bqt-vacio" title="Sin dato">—</span></td>;
   if (BQT_LINKS.has(k) && /^https?:\/\//i.test(txt)) {

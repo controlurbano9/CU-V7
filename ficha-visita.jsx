@@ -150,7 +150,7 @@ function useReiteradosFV(f) {
   return { reits, links };
 }
 
-function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion, visitas, onElegirVisita }) {
+function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onCerrar, gestion, visitas, onElegirVisita }) {
   const raizRef = useRefFV(null);
   const fijaRef = useRefFV(null);
   const ladoRef = useRefFV(null);
@@ -191,7 +191,11 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   const veAgendaInsp = !!usuario && screenAccess(usuario).agenda;
   const dir = f['DIRECCION INFRACCION'] || f['DIRECCION'] || 'Sin dirección';
   const dirTxt = direccionVisible(dir);
-  const barrio = f['BARRIO/VEREDA'] || f['BARRIO'] || '';
+  const originalPlace = [f['BARRIO/VEREDA'] || f['BARRIO'], f['COMUNA'] ? 'Comuna ' + f['COMUNA'] : ''].filter(Boolean).join(' · ');
+  const place = searchDetails && searchDetails.location;
+  const visiblePlace = place
+    ? [place.barrio, place.rural ? 'Rural' : place.comuna && 'Comuna ' + place.comuna].filter(Boolean).join(' · ')
+    : originalPlace;
   // visitadoresBD devuelve el texto de la columna («A / B»), no una lista.
   const quienes = String(visitadoresBD(f) || '').split(/\s*[\/,]\s*/).map(s => s.trim()).filter(Boolean);
   const yo = String((usuario && usuario.usuario) || '').trim().toUpperCase();
@@ -290,7 +294,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
     ? [formatearFecha(citaRaw.split(' · ')[0]), citaRaw.split(' · ')[1]].filter(Boolean).join(' · ')
     : '';
   // El inspector no se lee a sí mismo como «Inspector»; con acompañantes, «Tú +N».
-  const inspectorTxt = !quienes.length ? ''
+  const inspectorTxt = searchDetails ? searchDetails.visitors[0] : !quienes.length ? ''
     : esMia ? (quienes.length > 1 ? 'Tú +' + (quienes.length - 1) : '')
     : titleCaseNombre(quienes[0]) + (quienes.length > 1 ? ' +' + (quienes.length - 1) : '');
 
@@ -306,6 +310,10 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   const decision = accionVisita(f, usuario, visitas || [], new Date());
   const puedeAbrir = viva && !!onContinuar && ['iniciar', 'continuar'].includes(decision.accion);
   const diligenciaOtro = !puedeAbrir && viva && quienes.length > 0 && !esMia;
+  // En Buscar, el encabezado identifica al responsable y el caso muestra
+  // también a los acompañantes, sin repetir el nombre del encabezado.
+  const team = searchDetails ? searchDetails.visitors.slice(diligenciaOtro ? 1 : 0).join(' / ')
+    : !diligenciaOtro && inspectorTxt;
   const completarLleno = conGestion && puede('completar', usuario) && est === 'INICIADO' && entregablesFaltantes(f).length === 0;
   const principal = puedeAbrir
     ? <button type="button" className={'fv-btn' + (completarLleno ? '' : ' lleno')}
@@ -400,7 +408,9 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
       <div className="fv-ident">
         <div className="fv-lugar-l">
           {f['REFERENCIA_DIRECCION'] && <><b>{f['REFERENCIA_DIRECCION']}</b> · </>}
-          {[barrio, f['COMUNA'] ? 'Comuna ' + f['COMUNA'] : ''].filter(Boolean).join(' · ')}
+          {visiblePlace}
+          {originalPlace && originalPlace.toUpperCase() !== visiblePlace.toUpperCase() &&
+            <div className="fv-nota">En la hoja figura {originalPlace}</div>}
         </div>
         {inspLugar && viva && !fVisita && fechaInsp && (
           <div className="fv-prog">Inspección al lugar · {_diaFechaFV(fechaInsp)}
@@ -447,9 +457,9 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
             ))}</span>
           )}
         </div>
-        {((inspectorTxt && !diligenciaOtro) || denunciante) && (
+        {(team || denunciante) && (
           <div className="fv-caso-l">
-            {inspectorTxt && !diligenciaOtro && <span><b>{inspectorTxt}</b></span>}
+            {team && <span><b>{team}</b></span>}
             {denunciante && <span>Denunciante <b>{denunciante}</b></span>}
           </div>
         )}

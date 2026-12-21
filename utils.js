@@ -1824,20 +1824,20 @@ function caseCardLines(item, opts = {}) {
   const address = direccionVisible(String((hearing && item.direccion) || info.direccion || '').trim());
   const cited = hearing ? String(item.citado || '').trim() : '';
   const owner = hearing ? (inspection ? item.inspector : item.sustanciador)
-    : opts.pending ? '' : primerVisitador(visitadoresBD(row));
+    : opts.pending ? '' : opts.owner || primerVisitador(visitadoresBD(row));
   const visible = owner && !opts.hideOwner && normNombreAudiencias(owner) !== normNombreAudiencias(opts.self);
   const name = visible ? nombrePropio(owner).split(' ')[0] : '';
   const status = hearing ? '' : opts.pending ? 'PENDIENTE' : estadoBuscarDe(row);
   const time = hearing ? horaBonitaAudiencias(item.hora) : opts.pending ? '' : horaSemanaVisita(row);
-  const place = hearing ? (cited && address !== cited ? address : '') : nombrePropio(ubicacionCortaVisita(row));
+  const place = hearing ? (cited && address !== cited ? address : '') : nombrePropio(ubicacionCortaVisita(row, opts.location));
   return {
     time: opts.chip ? time.replace(/\s*[ap]\.\s*m\.$/i, '') : time.replace(/\s*a\.\s*m\.$/i, ''),
     inspection,
     title: cited || address || 'Sin dirección',
     place,
-    reference: caseReference(row, info),
+    reference: opts.reference || caseReference(row, info),
     owner: visible ? owner : '',
-    person: !name ? '' : opts.chip ? name : hearing ? (inspection ? name : 'Ante ' + name) : nombreCortoVisita(row),
+    person: !name ? '' : opts.chip ? name : hearing ? (inspection ? name : 'Ante ' + name) : nombreCortoVisita(row, owner),
     status,
     label: opts.pending ? 'Por agendar' : _TV_ESTADO_TXT[status] || ''
   };
@@ -2452,7 +2452,7 @@ function idArchivoDrive(link) {
 // dice si ya hay fotos subidas (2026-10-02; el panel se alineó el 2026-10-29).
 function entregablesFaltantes(fila) {
   if (!fila) return [];
-  if (_normEstadoVisitaBD(fila['ESTADO VISITA'] || fila[13] || '') !== 'INICIADO') return [];
+  if (estadoBuscarDe(fila) !== 'INICIADO') return [];
   return faltantesEntregables({
     documento: documentoVisita(fila),
     // El acta cuenta en Sheet o en PDF.
@@ -2838,17 +2838,6 @@ function motivoCierreBuscar(f) {
   if (!e) return 'Sin estado';
   return e.charAt(0).toUpperCase() + e.slice(1).toLowerCase();
 }
-// Qué le falta a una visita ya hecha. Solo se exigen en visitas desde este año:
-// antes la app no generaba entregables y todas las viejas saldrían «sin acta».
-// ponytail: año fijo; sacarlo de la hoja de reglas si cambia la fecha de arranque.
-var BUSCAR_FALTAS_DESDE_ANIO = 2026;
-// Sin «informe»: la mayoría de las visitas no lo lleva (decisión del usuario
-// 2026-10-13); se muestra solo cuando existe, nunca como faltante.
-var BUSCAR_FALTAS = [
-  ['acta', 'Sin acta'], ['rf', 'Sin registro fotográfico'],
-  ['orden', 'Orden sin escanear'], ['vig', 'Vigilancia pendiente'], ['ubic', 'Ubicación sin confirmar'],
-];
-
 function _normBuscar(s) {
   var t = String(s == null ? '' : s).toUpperCase();
   if (t.normalize) t = t.normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -2907,16 +2896,26 @@ function prepararCasoBuscar(f, idxBarrios, hoy) {
   c.kDir = claveBusquedaDireccion(c.dir);
   c.barrioTxt = _colBuscar(f, 'BARRIO/VEREDA') || _colBuscar(f, 'BARRIO');
   c.nBarrio = _normBuscar(c.barrioTxt);
-  c.rural = /^VDA\.?/i.test(c.barrioTxt);
-  c.vereda = c.rural ? c.barrioTxt.replace(/^VDA\.?\s*/i, '').trim() : '';
+  var originalDistrict = _colBuscar(f, 'COMUNA');
   c.lat = normalizarCoord(f['LATITUD'], 'lat');
   c.lon = normalizarCoord(f['LONGITUD'], 'lon');
-  c.pot = null; c.barrio = ''; c.comuna = c.rural ? '' : _colBuscar(f, 'COMUNA');
-  if (idxBarrios && !c.rural) {
-    c.pot = barrioPotDe(idxBarrios, { lat: c.lat, lon: c.lon, barrio: c.barrioTxt, comuna: c.comuna });
-    c.barrio = c.pot.barrio;
-    if (c.pot.fuente === 'punto' && c.pot.comuna) c.comuna = c.pot.comuna;   // decisión 2026-10-07
-  }
+  c.pot = idxBarrios ? barrioPotDe(idxBarrios, {
+    lat: c.lat, lon: c.lon, barrio: c.barrioTxt, comuna: originalDistrict
+  }) : null;
+  var byPoint = c.pot && c.pot.fuente === 'punto';
+  c.rural = !byPoint && (/^VDA\.?/i.test(c.barrioTxt) || /rural/i.test(originalDistrict));
+  c.vereda = c.rural ? c.barrioTxt.replace(/^VDA\.?\s*/i, '').trim() : '';
+  c.barrio = !c.rural && c.pot ? c.pot.barrio : '';
+  c.comuna = c.rural ? '' : byPoint ? String(c.pot.comuna) : originalDistrict;
+  // Se comparte solo la presentación. La fila original sigue intacta para editarla.
+  c.location = {
+    barrio: c.rural && c.vereda ? 'Vda. ' + c.vereda : c.barrio || c.barrioTxt,
+    comuna: c.rural ? 'Rural' : c.comuna, rural: c.rural
+  };
+  c.nPot = _normBuscar(c.barrio);
+  c.nDistrict = [originalDistrict, c.comuna].filter(Boolean).map(function (value) {
+    return 'COMUNA ' + _normBuscar(value);
+  });
 
   // Quién
   c.vis = String(visitadoresBD(f) || '').toUpperCase().split(/\s*[\/,]\s*/)
@@ -2949,18 +2948,7 @@ function prepararCasoBuscar(f, idxBarrios, hoy) {
   c.referencia = _colBuscar(f, 'REFERENCIA_DIRECCION');
   c.nRef = _normBuscar(c.referencia);
 
-  // Qué falta (solo visitas iniciadas o completadas, desde BUSCAR_FALTAS_DESDE_ANIO)
-  c.faltas = [];
-  if ((c.estado === 'INICIADO' || c.estado === 'COMPLETADO') && c.fVis && c.fVis.getFullYear() >= BUSCAR_FALTAS_DESDE_ANIO) {
-    if (!(f['LINK_PDF_ACTA'] || f['LINK_XLSX_ACTA'])) c.faltas.push('acta');
-    if (!f['LINK_REGISTRO_FOTOS']) c.faltas.push('rf');
-    if (c.orden && !f['LINK_ORDEN_POLICIA']) c.faltas.push('orden');
-    if (c.susp && c.orden && !f['LINK_SOLICITUD_VIGILANCIA']) c.faltas.push('vig');
-    if (!_colBuscar(f, 'UBICACION_CONFIRMADA')) c.faltas.push('ubic');
-  }
-  // «Lista para cerrar»: iniciada con acta, registro fotográfico y orden
-  // escaneada (si hay orden). Misma cuenta de la cabecera del formulario y de
-  // Mis visitas (entregablesFaltantes), sin el corte por año de c.faltas.
+  // La vista de cierre usa los mismos entregables que el botón Completar.
   c.faltanCierre = entregablesFaltantes(f);
   c.lista = c.estado === 'INICIADO' && c.faltanCierre.length === 0;
 
@@ -2993,7 +2981,7 @@ function filtrosBuscarVacios() {
     comunas: [], barrios: [], veredas: [], rural: false, sinPot: false,
     campo: 'rad', desde: '', hasta: '',            // campo: rad | asig | vis | cierre | cit
     visitador: [], mias: false, yo: '', tipo: [], nvis: [], reit: false, prio: [],
-    infr: [], susp: false, orden: false, lic: [], obra: [], falta: [], listas: false,
+    infr: [], susp: false, orden: false, lic: [], obra: [], listas: false,
   };
 }
 
@@ -3016,7 +3004,8 @@ function coincideBuscar(c, q) {
   if (c.nDir.indexOf(n) !== -1) return 'dir';
   var k = claveBusquedaDireccion(n);
   if (k && k.length >= 3 && c.kDir.indexOf(k) !== -1) return 'dirk';
-  if (c.nBarrio.indexOf(n) !== -1) return 'barrio';
+  if (c.nBarrio.indexOf(n) !== -1 || (c.nPot && c.nPot.indexOf(n) !== -1)) return 'barrio';
+  if (c.nDistrict && c.nDistrict.indexOf(n) !== -1) return 'comuna';
   if (c.nOrden && (c.nOrden.indexOf(n) !== -1 || _sinCerosBuscar(c.nOrden).indexOf(_sinCerosBuscar(n)) !== -1)) return 'orden';
   if (c.nAtiende.indexOf(n) !== -1) return 'atiende';
   if (c.nRef && c.nRef.indexOf(n) !== -1) return 'ref';
@@ -3028,13 +3017,14 @@ function coincideBuscar(c, q) {
 // en la identificación habitual de la visita. Sin texto no hay motivo.
 function motivoFilaBuscar(c, q) {
   var donde = coincideBuscar(c, q);
+  if (donde === 'orden' && caseReference(c.f) === 'Orden ' + c.orden) return null;
   if (donde === 'orden') return { texto: 'coincide en orden de policía:', valor: c.orden };
   if (donde === 'atiende') return { texto: 'coincide en persona que atiende:', valor: c.atiende };
   if (donde === 'ref') return { texto: 'coincide en referencia:', valor: c.referencia };
   if (donde === 'reit') {
     var n = _normBuscar(q);
     var r = c.reit.find(function (x) { return _normBuscar(x).indexOf(n) !== -1; });
-    return { texto: 'reitera', valor: r || c.reit[0] };
+    return { texto: 'coincide en reiterado:', valor: r || c.reit[0] };
   }
   return null;
 }
@@ -3046,7 +3036,9 @@ function esExactaBuscar(c, q) {
 
 function _lugarBuscar(c, S) {
   if (!(S.comunas.length || S.barrios.length || S.veredas.length || S.rural || S.sinPot)) return true;
-  if (c.rural) return S.rural || S.veredas.indexOf(_normBuscar(c.vereda)) !== -1;
+  if (c.rural) return S.veredas.length
+    ? S.veredas.some(function (v) { return _normBuscar(v) === _normBuscar(c.vereda); })
+    : S.rural;
   if (c.barrio && S.barrios.indexOf(c.barrio) !== -1) return true;
   if (!c.barrio && S.sinPot && (!S.comunas.length || S.comunas.indexOf(c.comuna) !== -1)) return true;
   // Comuna elegida: vale entera, salvo que se haya elegido algún barrio suyo (entonces acota).
@@ -3070,9 +3062,14 @@ function _fechaISOaDate(s) {
   return new Date(p[0], p[1] - 1, p[2]);
 }
 
+// Los chips simulan el mismo filtro de estado que se aplica a la lista.
+function matchesSearchState(c, filters) {
+  return !filters.estados.length || filters.estados.includes(c.estado) || esExactaBuscar(c, filters.q);
+}
+
 // Un predicado por grupo de filtro. El orden de las claves es el de BUSCAR_GRUPOS.
 var BUSCAR_PREDICADOS = {
-  estado: function (c, S) { return !S.estados.length || S.estados.indexOf(c.estado) !== -1 || esExactaBuscar(c, S.q); },
+  estado: matchesSearchState,
   q: function (c, S) { return !S.q || !!coincideBuscar(c, S.q); },
   lugar: _lugarBuscar,
   fecha: function (c, S) {
@@ -3094,7 +3091,6 @@ var BUSCAR_PREDICADOS = {
   orden: function (c, S) { return !S.orden || !!c.orden; },
   lic: function (c, S) { return !S.lic.length || S.lic.indexOf(c.lic) !== -1; },
   obra: function (c, S) { return !S.obra.length || S.obra.indexOf(c.obra) !== -1; },
-  falta: function (c, S) { return !S.falta.length || S.falta.some(function (x) { return c.faltas.indexOf(x) !== -1; }); },
   listas: function (c, S) { return !S.listas || c.lista; },
 };
 var BUSCAR_GRUPOS = Object.keys(BUSCAR_PREDICADOS);
@@ -3127,9 +3123,9 @@ function activosBuscar(S) {
     cuando: (S.desde || S.hasta) ? 1 : 0,
     quien: S.visitador.length + (S.mias ? 1 : 0) + S.tipo.length + S.nvis.length + (S.reit ? 1 : 0) + S.prio.length,
     que: S.infr.length + (S.susp ? 1 : 0) + (S.orden ? 1 : 0) + S.lic.length + S.obra.length,
-    falta: S.falta.length + (S.listas ? 1 : 0),
+    listas: S.listas ? 1 : 0,
   };
-  o.total = o.donde + o.cuando + o.quien + o.que + o.falta;
+  o.total = o.donde + o.cuando + o.quien + o.que + o.listas;
   return o;
 }
 // El inspector ve lo suyo, las pendientes y lo terminado (completadas y
@@ -8770,18 +8766,19 @@ var _TV_ESTADO_TXT = { PENDIENTE: 'Pendiente', ASIGNADO: 'Asignada', INICIADO: '
 
 // "MAURICIO RESTREPO GOMEZ" → "Mauricio R.": en la tarjeta no cabe el nombre
 // completo y el apellido inicial basta para distinguir a dos.
-function nombreCortoVisita(f) {
-  var n = titleCaseNombre(primerVisitador(visitadoresBD(f)));
+function nombreCortoVisita(f, owner) {
+  var n = titleCaseNombre(owner || primerVisitador(visitadoresBD(f)));
   if (!n) return '';
   var p = n.split(/\s+/);
   return p.length > 1 ? p[0] + ' ' + p[1].charAt(0) + '.' : p[0];
 }
 
 // «Hato Viejo · C5»; «Rural» en vereda (la dirección ya dice cuál).
-function ubicacionCortaVisita(f) {
+function ubicacionCortaVisita(f, location) {
+  if (location && location.rural) return 'Rural';
   var dir = String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '').trim();
-  var barrio = String(f['BARRIO/VEREDA'] || f['BARRIO'] || '').trim();
-  var comuna = String(f['COMUNA'] || '').trim();
+  var barrio = location ? location.barrio : String(f['BARRIO/VEREDA'] || f['BARRIO'] || '').trim();
+  var comuna = location ? location.comuna : String(f['COMUNA'] || '').trim();
   if (/rural/i.test(comuna) || (!barrio && /^v(da|ereda)\b/i.test(dir))) return 'Rural';
   return [barrio, /^\d+$/.test(comuna) ? 'C' + comuna : comuna].filter(Boolean).join(' · ');
 }
@@ -8869,8 +8866,8 @@ function tarjetaVisita(f, opts) {
 //   siguiente   la primera visita asignada para HOY, en el orden de la ruta
 //               del día (ordenarVisitasDia: orden a mano o recorrido desde la
 //               Alcaldía), con su puesto («1 de 3»). Sin visitas hoy, null.
-//   lista       el resto de lo propio por hacer y en curso, de lo más
-//               atrasado a lo más reciente (sin la siguiente)
+//   lista       el resto de lo propio por hacer y en curso, de la fecha más
+//               reciente a la más antigua (sin la siguiente)
 //   acompanas   las asignadas en las que figura pero que diligencia otro
 // «Propia» = el primer nombre de VISITADOR(ES) es el suyo (regla del
 // diligenciador); por nombre y no por rol, para que el admin también vea aparte
@@ -8897,10 +8894,15 @@ function pendientesMisVisitas(grupos, nombre, hoy) {
   var lista = hacer.concat(curso).filter(function (x) {
     return propia(x) && !(siguiente && x.f === siguiente.x.f);
   });
-  lista.sort(function (a, b) { return (b.dias == null ? -1 : b.dias) - (a.dias == null ? -1 : a.dias); });
+  // Por fecha, la más reciente primero (decisión del usuario 2026-12-21): la
+  // tarjeta ya no dice la demora, así que «Mayor demora primero» no se
+  // entendía. Asignada → fecha de asignación; iniciada → fecha de visita
+  // (fechaAgendaVisita). Sin fecha, al final.
+  var tFecha = function (x) { var d = fechaAgendaVisita(x.f); return d ? d.getTime() : -Infinity; };
+  lista.sort(function (a, b) { return tFecha(b) - tFecha(a); });
   return {
     siguiente: siguiente,
-    orden: lista.length > 1 ? 'Mayor demora primero' : '',
+    orden: lista.length > 1 ? 'Más recientes primero' : '',
     lista: lista,
     acompanas: hacer.concat(curso).filter(function (x) { return !propia(x); }),
   };
@@ -9776,8 +9778,6 @@ var _cuUtilsExports = {
   findOtherLiveVisit: findOtherLiveVisit,
   motivoCierreBuscar: motivoCierreBuscar,
   esNoCompetenciaFila: esNoCompetenciaFila,
-  BUSCAR_FALTAS: BUSCAR_FALTAS,
-  BUSCAR_FALTAS_DESDE_ANIO: BUSCAR_FALTAS_DESDE_ANIO,
   BUSCAR_GRUPOS: BUSCAR_GRUPOS,
   prioridadClaveBuscar: prioridadClaveBuscar,
   prepararCasoBuscar: prepararCasoBuscar,
@@ -9785,6 +9785,7 @@ var _cuUtilsExports = {
   faltaOrdenEscaneada: faltaOrdenEscaneada,
   filtrosBuscarVacios: filtrosBuscarVacios,
   normEstadosBuscar: normEstadosBuscar,
+  matchesSearchState,
   coincideBuscar: coincideBuscar,
   motivoFilaBuscar: motivoFilaBuscar,
   esExactaBuscar: esExactaBuscar,

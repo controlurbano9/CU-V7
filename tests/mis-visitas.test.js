@@ -260,11 +260,11 @@ test('pendientes — la indicación de orden solo aparece si hay varias visitas 
     }));
     const p = pendientesMisVisitas(agruparMisVisitas(datos, YO, HOY), YO, HOY);
     assert.equal(p.lista.length, cantidad);
-    assert.equal(p.orden, cantidad > 1 ? 'Mayor demora primero' : '');
+    assert.equal(p.orden, cantidad > 1 ? 'Más recientes primero' : '');
   }
 });
 
-test('pendientes — la siguiente es una asignada de hoy; el resto va por demora, sin repetirla', () => {
+test('pendientes — la siguiente es una asignada de hoy; el resto va por fecha, la más reciente primero, sin repetirla', () => {
   const datos = [
     fila({ 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '18/09/2026', 'RADICADO': 'HOY' }),
     fila({ 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '01/09/2026', 'RADICADO': 'VIEJA' }),
@@ -274,8 +274,8 @@ test('pendientes — la siguiente es una asignada de hoy; el resto va por demora
   assert.equal(p.siguiente.x.f['RADICADO'], 'HOY');
   assert.equal(p.siguiente.n, 1);
   assert.equal(p.siguiente.de, 1);
-  assert.deepEqual(p.lista.map(x => x.f['RADICADO']), ['VIEJA', 'CURSO']);
-  assert.deepEqual(p.lista.map(x => x.tipo), ['hacer', 'curso']);
+  assert.deepEqual(p.lista.map(x => x.f['RADICADO']), ['CURSO', 'VIEJA']);
+  assert.deepEqual(p.lista.map(x => x.tipo), ['curso', 'hacer']);
 });
 
 test('pendientes — sin visitas para hoy no hay siguiente', () => {
