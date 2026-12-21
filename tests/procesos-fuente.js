@@ -28,4 +28,4 @@ function fuente(nombre) {
   return s.slice(i, j);
 }
 
-module.exports = { hayBackend, fuente };
+module.exports = { hayBackend, fuente, UNIFICADO };

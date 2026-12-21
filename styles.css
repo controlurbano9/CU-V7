@@ -7212,6 +7212,22 @@ button.ph-agd-b:hover { background: var(--line); }
 .prc-fsec-b { padding: 4px 22px; }
 .prc-fsec.plegada .prc-fsec-h { padding-block: 5px; border-radius: var(--r-panel); background: var(--surface); border: none; }
 .prc-fsec.plegada h2 { font-size: var(--fs-3); }
+/* Datos del Excel por revisar (lo que el importador no pudo leer, 2026-12-21): encima de las secciones, plegable.
+   No lleva .prc-fsec a propósito: el indicador de sección (scroll) solo cuenta las del formulario. */
+.prc-revisar { background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-panel); }
+.prc-revisar .prc-fsec-h { padding-block: 12px; }
+.prc-revisar.plegada .prc-fsec-h { border-bottom: 0; border-radius: var(--r-panel); }
+.prc-in > .prc-revisar { margin: 16px 0 4px; }
+.prc-revisar-acc { display: flex; align-items: center; gap: 10px; flex: none; }
+.prc-revisar-l { list-style: none; margin: 0; padding: 0; }
+.prc-revisar-l li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.prc-revisar-l li:first-child { border-top: 0; padding-top: 2px; }
+.prc-revisar-t { font-size: var(--fs-2); font-weight: 600; color: var(--ink); }
+.prc-revisar-t span { font-weight: 400; font-size: var(--fs-1); color: var(--ink-3); margin-left: 8px; }
+.prc-revisar-d, .prc-revisar-m { font-size: var(--fs-1); color: var(--ink-2); overflow-wrap: anywhere; }
+.prc-revisar-m { color: var(--ink-3); }
+.prc-revisar-l .prc-btn { grid-column: 2; grid-row: 1 / span 3; }
+.prc-revisar-l .prc-err { grid-column: 1 / -1; }
 .prc-sec-no { flex: 1; font-size: var(--fs-1); color: var(--ink-3); }
 .prc-data { padding: 6px 0 14px; font-size: var(--fs-2); overflow-wrap: anywhere; }
 .prc-data + .prc-data { border-top: 1px solid var(--line); }
@@ -7279,6 +7295,8 @@ button.ph-agd-b:hover { background: var(--line); }
 @container (max-width: 760px) {
   .prc-frow { grid-template-columns: 1fr; }
   .prc-fsec-h, .prc-fsec-b { padding-left: 16px; padding-right: 16px; }
+  .prc-revisar-l li { grid-template-columns: 1fr; }
+  .prc-revisar-l .prc-btn { grid-column: 1; grid-row: auto; justify-self: start; }
   .prc-agenda > li, .prc-fl li { grid-template-columns: 1fr; gap: 2px; }
   .prc-caso { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prc-top { flex-direction: column; gap: 8px; }
