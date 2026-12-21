@@ -8399,3 +8399,93 @@ body.abriendo-visita .svi-bloque:not(.abriendo), body.abriendo-visita .svi-al { 
   .home-scope .ag-seg button { flex: 1; }
 }
 
+
+/* ═══════════════════════════════════════════════════════════════
+   Tarjeta única (2026-12-18, decisión del usuario; maqueta
+   propuesta-tarjeta-unica.html): el mismo orden en Inicio, la Agenda de
+   visitas y Audiencias. Hora y tipo · título · lugar · referencia · pie con
+   persona y estado. Placa blanca; el color solo en el marcador de estado y el
+   punto de la persona. Sin faltantes ni avisos dentro de la tarjeta.
+   ═══════════════════════════════════════════════════════════════ */
+.case-card { display: flex; flex-direction: column; align-items: stretch; gap: 1px; width: 100%; min-width: 0;
+  text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
+  padding: 8px 10px; color: var(--ink); font: inherit; cursor: pointer; position: relative; }
+.case-card:hover { border-color: var(--ink-4); }
+.case-card:focus-within { border-color: var(--ink-4); }
+.case-card[aria-busy="true"] { opacity: .7; }
+.case-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.case-time { font-family: var(--font-cond); font-weight: 700; font-size: var(--fs-2); line-height: 1.2; color: var(--ink); }
+.case-type { font-size: var(--fs-1); font-weight: 600; line-height: 1.2; color: var(--ink-2); }
+.case-title { all: unset; display: block; font-family: var(--font-sans); font-weight: 600; font-size: var(--fs-2);
+  line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; cursor: pointer; }
+.case-title:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+.case-place, .case-ref { display: block; font-size: var(--fs-1); font-weight: 500; line-height: 1.4; color: var(--ink-3);
+  overflow-wrap: anywhere; }
+.case-ref b { font-weight: 600; color: var(--ink-2); }
+.case-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 5px;
+  font-size: var(--fs-1); font-weight: 500; line-height: 1.3; color: var(--ink-3); }
+.case-person { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+button.case-person { all: unset; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer;
+  color: var(--ink-2); border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
+button.case-person:hover { background: var(--surface-2); }
+button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.case-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.case-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; color: var(--ink-2); }
+.case-status .anillo, .case-status svg { width: 13px; height: 13px; flex: none; }
+.case-card[data-state="COMPLETADO"] .case-title { font-weight: 500; color: var(--ink-2); }
+.case-move { margin-left: auto; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-ctl);
+  background: var(--surface-2); color: var(--ink); font: 600 var(--fs-1)/1 var(--font-sans); cursor: pointer; }
+.case-move:hover { background: var(--surface-3, #E0DED7); }
+.case-more { display: block; width: 100%; min-height: var(--tap); border: 1px dashed var(--line-2); border-radius: var(--r-card);
+  background: transparent; color: var(--ink-2); font: 600 var(--fs-1)/1.3 var(--font-sans); text-align: left; padding: 8px 10px; cursor: pointer; }
+.case-more:hover { background: var(--surface); }
+
+/* Renglón (vista Día de Inicio): las mismas piezas en columnas. */
+.case-renglon { display: grid; grid-template-columns: 72px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.4fr);
+  grid-template-areas: "when title place ref foot"; align-items: center; column-gap: 12px; min-height: 48px; padding: 10px 12px; }
+.case-renglon .case-when { grid-area: when; }
+.case-renglon .case-title { grid-area: title; }
+.case-renglon .case-place { grid-area: place; }
+.case-renglon .case-ref { grid-area: ref; }
+.case-renglon .case-foot { grid-area: foot; margin-top: 0; justify-content: flex-end; }
+.case-renglon > .svi-pie { grid-column: 1 / -1; }
+@media (max-width: 899px) {
+  .case-renglon { display: flex; }
+  .case-renglon .case-foot { justify-content: flex-start; margin-top: 5px; }
+}
+
+/* Chip (Mes de la Agenda y de Audiencias): dos líneas, todos blancos. */
+.case-chip { display: block; padding: 3px 6px; border-radius: var(--r-ctl); font-size: var(--fs-1); line-height: 1.3;
+  color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.case-chip > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.case-chip .case-time { font-size: var(--fs-1); }
+.case-chip .case-type { font-weight: 500; }
+.case-chip .case-person { display: flex; color: var(--ink-3); }
+.case-chip:disabled { cursor: default; }
+
+/* En la Agenda la tarjeta conserva .ph-tv (marca de «ya agendada», arrastre). */
+.case-card.ph-tv { flex-direction: column; box-shadow: none; padding: 8px 10px; font-size: inherit; }
+.case-card.ph-tv:hover, .case-card.ph-tv:focus-within { background: var(--surface); box-shadow: none; border-color: var(--ink-4); }
+.ph-semv-pend-l .case-card { width: auto; }
+.ph-agd-i .case-card { flex: 1 1 auto; }
+
+/* El número del día del Mes es su propio botón (las tarjetas van dentro). */
+.ph-mes-day { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border-radius: 4px; }
+.ph-mes-day:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ph-mes-d { cursor: pointer; }
+
+/* Filtro por persona: botones visibles con el punto de cada uno (decisión
+   del usuario 2026-12-18: nada de listas desplegables). */
+.person-filter { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-2); max-width: 100%; }
+.person-filter button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink-3); font: 500 var(--fs-1)/1 var(--font-sans); cursor: pointer; white-space: nowrap; }
+.person-filter button:hover { color: var(--ink); }
+.person-filter button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(21, 20, 15, .14); }
+.person-filter button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.inspection-toggle { min-height: 38px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface);
+  color: var(--ink-2); font: 500 var(--fs-1)/1 var(--font-sans); cursor: pointer; white-space: nowrap; }
+.inspection-toggle[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+@media (max-width: 899px) {
+  .person-filter button, .inspection-toggle { min-height: var(--tap); }
+}.ph-sem-hr > .case-dot { margin-right: 6px; vertical-align: 1px; }
+.case-chip .case-ref { display: inline; font-size: inherit; color: var(--ink-2); }

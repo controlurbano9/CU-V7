@@ -1768,7 +1768,9 @@ var COLORES_RESPONSABLE = ['#7A4B6E', '#2F6F6A', '#55606B'];
 function colorResponsable(nombre, inspectores) {
   var n = String(nombre || '').toUpperCase().trim();
   if (!n) return -1;
-  var lista = (inspectores || []).map(function (x) { return String(x || '').toUpperCase().trim(); });
+  // Por orden alfabético, no por el de la lista: Inicio y la Agenda reciben a la
+  // misma gente en distinto orden y cada persona debe tener el mismo color en las dos.
+  var lista = (inspectores || []).map(function (x) { return String(x || '').toUpperCase().trim(); }).sort();
   var i = lista.indexOf(n);
   if (i >= 0) return i % COLORES_RESPONSABLE.length;
   var h = 0;
@@ -1802,6 +1804,49 @@ function resumenAudiencia(cita) {
     idCupo: cupo ? (cupo.idCupo || '') : '',
     fuente: (cita && cita.fuente) || ''
   };
+}
+
+// Una sola referencia visible, también en las celdas editables de Agenda.
+function caseReference(row, extra) {
+  const source = extra || {};
+  const order = source.ordenPolicia || (row && ordenPoliciaDe(row));
+  return casoHoja(row, { ...source, ordenPolicia: normOrdenAudiencias(order) ? order : '' }).arriba;
+}
+
+// La visita viene de la base y la cita puede venir de Inicio o de la hoja.
+// Una inspección por programar no hereda datos de la visita que la originó.
+function caseCardLines(item, opts = {}) {
+  const hearing = !!opts.hearing;
+  const row = hearing ? (opts.row || item.fila) : item;
+  const info = hearing ? (item.caso || {}) : casoDeVisitaAudiencias(row);
+  const inspection = hearing ? item.tipo === 'inspeccion' || item.fuente === 'inspeccion'
+    : (opts.pending ? esInspeccionHoja(row) : esInspeccionLugar(row));
+  const address = direccionVisible(String((hearing && item.direccion) || info.direccion || '').trim());
+  const cited = hearing ? String(item.citado || '').trim() : '';
+  const owner = hearing ? (inspection ? item.inspector : item.sustanciador)
+    : opts.pending ? '' : primerVisitador(visitadoresBD(row));
+  const visible = owner && !opts.hideOwner && normNombreAudiencias(owner) !== normNombreAudiencias(opts.self);
+  const name = visible ? nombrePropio(owner).split(' ')[0] : '';
+  const status = hearing ? '' : opts.pending ? 'PENDIENTE' : estadoBuscarDe(row);
+  const time = hearing ? horaBonitaAudiencias(item.hora) : opts.pending ? '' : horaSemanaVisita(row);
+  const place = hearing ? (cited && address !== cited ? address : '') : nombrePropio(ubicacionCortaVisita(row));
+  return {
+    time: opts.chip ? time.replace(/\s*[ap]\.\s*m\.$/i, '') : time.replace(/\s*a\.\s*m\.$/i, ''),
+    inspection,
+    title: cited || address || 'Sin dirección',
+    place,
+    reference: caseReference(row, info),
+    owner: visible ? owner : '',
+    person: !name ? '' : opts.chip ? name : hearing ? (inspection ? name : 'Ante ' + name) : nombreCortoVisita(row),
+    status,
+    label: opts.pending ? 'Por agendar' : _TV_ESTADO_TXT[status] || ''
+  };
+}
+
+// Las inspecciones no tienen sustanciador. Con persona se suman a sus
+// citas, sin persona el botón permite consultar solo las inspecciones.
+function hearingFilters(owner, inspections) {
+  return { sustanciador: owner || '', soloInspecciones: !!inspections && !owner, inspecciones: !!inspections };
 }
 
 // Las audiencias de cada día de la semana para Inicio (admin, selector
@@ -6986,11 +7031,8 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
   var sus = opts.sustanciador || '';
   var soloInsp = !!opts.soloInspecciones;
   if (!opts.soloLibres) {
-    // Con un sustanciador elegido, solo sus audiencias: las inspecciones al lugar
-    // no son de ningún sustanciador y tienen su propio filtro (2026-12-03,
-    // decisión del usuario).
     _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0],
-      { sustanciador: soloInsp ? '' : sus, q: opts.q || '', inspecciones: !sus || soloInsp, soloInspecciones: soloInsp }))
+      { sustanciador: soloInsp ? '' : sus, q: opts.q || '', inspecciones: !sus || soloInsp || opts.inspecciones, soloInspecciones: soloInsp }))
       .forEach(function (r) { if (enDias[r.fecha]) out.push(r); });
   }
   if ((opts.conCupos || opts.soloLibres) && !soloInsp) {
@@ -7030,7 +7072,7 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
 function tablaHojaAudiencias(filas, cupos, opts) {
   opts = opts || {};
   return _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, '',
-    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: !opts.sustanciador, soloInspecciones: !!opts.soloInspecciones }));
+    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: !opts.sustanciador || opts.inspecciones, soloInspecciones: !!opts.soloInspecciones }));
 }
 
 // Nombres con el mismo formato en la tabla de Audiencias (2026-12-03, decisión
@@ -7376,14 +7418,15 @@ function mesHojaVisitas(datos, anio, mes, inspectores, visitadores, meta, bloque
     var sem = semanaEquipo(datos, s, inspectores);
     semanas.push(sem.dias.map(function (d, k) {
       var c = cuposDiaEquipo(sem, k, visitadores, meta, bloqueos);
-      var total = 0, hechas = 0, insp = 0, porInspector = [];
+      var total = 0, hechas = 0, insp = 0, porInspector = [], items = [];
       sem.filas.forEach(function (fila) {
         var x = fila.dias[k];
         total += x.total; hechas += x.hechas; insp += x.inspecciones;
+        items.push(...x.items);
         if (x.total > 0) porInspector.push({ inspector: fila.inspector, total: x.total });
       });
       return { fecha: d.fecha, dia: d.date.getDate(), fuera: d.date.getMonth() !== mes, zona: textoZonaDia(d.zona, true),
-        total: total, hechas: hechas, inspecciones: insp, cupos: c, habil: d.habil, porInspector: porInspector,
+        total: total, hechas: hechas, inspecciones: insp, cupos: c, habil: d.habil, porInspector: porInspector, items,
         bloqueos: bloqueosDelDia(bloqueos, d.fecha) };
     }));
   }
@@ -9795,6 +9838,7 @@ function fichaImpresionNorma(fichas, catastrales) {
 }
 
 var _cuUtilsExports = {
+  caseReference, caseCardLines, hearingFilters,
   conDiasVaciosLista: conDiasVaciosLista,
   pasaFiltroAgenda: pasaFiltroAgenda,
   bloqueoDelDia: bloqueoDelDia,

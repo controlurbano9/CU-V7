@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════════════════════
 // visita-card.jsx — La tarjeta de visita y sus piezas compartidas
 //
-//   TarjetaVisita             La única tarjeta de visita de la app (Semana,
-//                             Alertas, Mis visitas, Buscar). Arquitectura
-//                             2026-10-27, decisión 1.
+//   CaseCard                  Inicio y agendas, en bloque, renglón o chip
+//   TarjetaVisita             Listas de Buscar y Mis visitas
 //   EstadoAnillo              Marca del estado: se llena con el recorrido del caso
 //   BotonPdfRadicado          Chip «PQR» (la ficha lo usa junto al radicado)
 //   BotonMapaVisita           Cómo llegar (Google Maps: GPS, catastro o dirección)
@@ -38,6 +37,77 @@ function EstadoAnillo({ estado }) {
       {e === 'iniciado' && <path d="M8 3.5A4.5 4.5 0 0 1 8 12.5Z" fill="currentColor" />}
       {e === 'cerrado' && <path d="M5 8h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
     </svg>
+  );
+}
+
+function PersonDot({ name, people }) {
+  const color = colorResponsable(name, people);
+  return color < 0 ? null : <i aria-hidden="true" className="case-dot" style={{ background: COLORES_RESPONSABLE[color] }} />;
+}
+
+function PersonFilter({ label, value, onChange, options, people }) {
+  return (
+    <div className="person-filter" role="group" aria-label={label}>
+      {options.map(({ key, name, text }) => (
+        <button type="button" key={key} aria-pressed={key === value} title={name && nombrePropio(name)}
+          onClick={() => onChange(key)}>
+          {name && <PersonDot name={name} people={people} />}
+          {text || nombrePropio(name).split(' ')[0]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CaseStatus({ status, label }) {
+  return <span className="case-status"><EstadoAnillo estado={status} />{label}</span>;
+}
+
+function CaseReference({ text }) {
+  return text ? <span className="case-ref">{/^Exp\./.test(text) ? <b>{text}</b> : text}</span> : null;
+}
+
+// El título da acceso por teclado. El resto del bloque admite el arrastre
+// táctil y controles independientes sin anidar botones.
+function CaseCard({ item, options, density = 'bloque', people, onOpen, onAssign, expanded,
+  action, children, className = '', ...attrs }) {
+  const chip = density === 'chip';
+  const line = caseCardLines(item, { ...options, chip });
+  const person = line.person && <><PersonDot name={line.owner} people={people} />{line.person}</>;
+  const time = line.time && <span className="case-time">{line.time}</span>;
+  const type = line.inspection && <span className="case-type">Inspección</span>;
+  const ref = <CaseReference text={line.reference} />;
+  const classes = 'case-card case-' + density + ' ' + className;
+  if (chip) {
+    return (
+      <button type="button" className={classes} disabled={!onOpen} title={line.title}
+        onClick={e => { e.stopPropagation(); onOpen(); }}>
+        <span>{time}{time && ' · '}{type}{type && ' · '}{line.reference ? ref : line.title}</span>
+        {person && <span className="case-person">{person}</span>}
+      </button>
+    );
+  }
+  return (
+    <article className={classes} data-state={line.status || undefined} onClick={onOpen} {...attrs}>
+      {(time || type) && <span className="case-when">{time}{type}</span>}
+      <button type="button" className="case-title" disabled={!onOpen}
+        onClick={e => { e.stopPropagation(); onOpen(); }}>{line.title}</button>
+      {line.place && <span className="case-place">{line.place}</span>}
+      {ref}
+      {(person || onAssign || line.status || action) && (
+        <span className="case-foot">
+          {onAssign ? (
+            <button type="button" className="case-person" title="Reasignar a otro inspector"
+              aria-expanded={expanded} onClick={e => { e.stopPropagation(); onAssign(); }}>
+              {person || 'Reasignar'}
+            </button>
+          ) : person && <span className="case-person" title={nombrePropio(line.owner)}>{person}</span>}
+          {line.status && <CaseStatus status={line.status} label={line.label} />}
+          {action}
+        </span>
+      )}
+      {children}
+    </article>
   );
 }
 

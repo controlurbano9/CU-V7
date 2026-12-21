@@ -327,10 +327,17 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // El celular pliega Atención a un renglón cuando no hay urgentes (con un
   // inspector elegido y nada pendiente no hay nada que plegar: se dice).
   const plegada = movil && !hayUrgentes && !atencionAbierta && atencion.length > 0;
-  const opcionesEquipo = enAudiencias ? sustanciadores.map(s => ({ v: s.norm, t: titleCaseNombre(s.nombre) }))
-    : inspectores.map(n => ({ v: n, t: titleCaseNombre(n) }));
-  const equipoElegido = enAudiencias ? sustanciador : inspector;
+  const owners = sustanciadores.map(s => s.nombre);
+  const options = enAudiencias
+    ? [
+      ...(supervisorAgenda ? [{ key: miNombre, text: 'Mis audiencias' }] : []),
+      { key: '', text: 'Todas' },
+      ...(supervisorAgenda ? otherOwners.map(name => ({ key: name, name }))
+        : sustanciadores.map(s => ({ key: s.norm, name: s.nombre }))),
+    ]
+    : [{ key: '', text: 'Todo el equipo' }, ...inspectores.map(name => ({ key: name, name }))];
   const modes = supervisor ? ['audiencias', 'visitas'] : ['visitas', 'audiencias'];
+
   const attention = supervisorAgenda ? (
     <SupervisorAttention key={sustanciador} notices={notices} slots={cupos}
       visits={datos} loading={pending} incomplete={error || errorAud} processes={processes}
@@ -411,27 +418,15 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
                 ))}
               </div>
             )}
-            {supervisorAgenda ? (
-              <div className="home-scope" role="group" aria-label="Filtrar audiencias y avisos">
-                <div className="ag-seg ph-seg">
-                  <button type="button" aria-pressed={sustanciador === miNombre}
-                    onClick={() => { setSustanciador(miNombre); setAtencionAbierta(false); }}>Mis audiencias</button>
-                  <button type="button" aria-pressed={!sustanciador}
-                    onClick={() => { setSustanciador(''); setAtencionAbierta(false); }}>Todas</button>
-                </div>
-                <select className="home-select" aria-label="Otro sustanciador"
-                  value={sustanciador === miNombre ? '' : sustanciador}
-                  onChange={e => { setSustanciador(e.target.value); setAtencionAbierta(false); }}>
-                  <option value="" disabled>Otro sustanciador</option>
-                  {otherOwners.map(name => <option key={name} value={name}>{titleCaseNombre(procNombreCorto(name))}</option>)}
-                </select>
-              </div>
-            ) : (enAudiencias || inspectores.length > 0) && (
-              <select className="home-select" aria-label={enAudiencias ? 'Filtrar por sustanciador' : 'Filtrar por inspector'}
-                value={equipoElegido} onChange={(e) => (enAudiencias ? setSustanciador(e.target.value) : setInspector(e.target.value))}>
-                <option value="">Todo el equipo</option>
-                {opcionesEquipo.map(o => <option key={o.v} value={o.v}>{o.t}</option>)}
-              </select>
+            {(enAudiencias || inspectores.length > 0) && (
+              <PersonFilter label={enAudiencias ? 'Filtrar por sustanciador' : 'Filtrar por inspector'}
+                value={enAudiencias ? sustanciador : inspector} options={options}
+                people={enAudiencias ? owners : inspectores}
+                onChange={key => {
+                  if (enAudiencias) setSustanciador(key);
+                  else setInspector(key);
+                  setAtencionAbierta(false);
+                }} />
             )}
           </div>
         )}
@@ -475,7 +470,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           onIrAtencion={irAtencion}
           nAtencion={supervisorAgenda ? (pending ? null : notices.length) : atencion.length}
           supervisorAgenda={supervisorAgenda}
-          showOwner={!sustanciador}
+          showOwner={!sustanciador} owners={owners}
           modo={enAudiencias ? 'audiencias' : 'visitas'}
           audienciasPorDia={audienciasPorDia}
           onAbrirAudiencia={abrirAudiencia}

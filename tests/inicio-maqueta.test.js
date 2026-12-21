@@ -61,12 +61,15 @@ test('pluralEs — «1 visita», «3 visitas», «0 citas»', () => {
 
 // ── colorResponsable ───────────────────────────────────────────
 
-test('colorResponsable — por orden en la lista de inspectores, dando la vuelta con tres tintes', () => {
+test('colorResponsable — por orden alfabético de la lista, dando la vuelta con tres tintes', () => {
   const lista = ['DANIEL PEDRAZA', 'ALEJANDRO HENAO', 'MAURICIO GOMEZ', 'LAURA ORTIZ'];
   assert.equal(COLORES_RESPONSABLE.length, 3);
-  assert.deepEqual(lista.map(n => colorResponsable(n, lista)), [0, 1, 2, 0]);
+  // Alfabético: Alejandro 0, Daniel 1, Laura 2, Mauricio 0.
+  assert.deepEqual(lista.map(n => colorResponsable(n, lista)), [1, 0, 0, 2]);
+  // El orden en que llega la lista no cambia el color de nadie.
+  assert.equal(colorResponsable('MAURICIO GOMEZ', lista.slice().reverse()), 0);
   // No importa cómo venga escrito.
-  assert.equal(colorResponsable('daniel pedraza', lista), 0);
+  assert.equal(colorResponsable('daniel pedraza', lista), 1);
 });
 
 test('colorResponsable — quien no está en la lista tiene un color fijo por su nombre', () => {
