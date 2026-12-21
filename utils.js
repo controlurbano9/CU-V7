@@ -2195,57 +2195,6 @@ function claveComunaAgenda(c) {
   return isNaN(n) ? '' : String(Math.round(n));
 }
 
-// Borrador del día (el tablero arranca armado, decisión del usuario): por
-// inspector, en orden, faltan = máximo − lo que ya tiene ese día. Toma de la
-// primera comuna que ningún otro inspector use, agrupando por barrio
-// (armarJornadaPorBarrio); si no alcanza, sigue con la siguiente, y solo al
-// final repite comuna. Nunca la misma visita en dos inspectores.
-// `comunas` = respuesta de obtenerAgenda, en orden de urgencia;
-// `yaPorInspector` = { nombre: cuántas tiene ya ese día }.
-// `zonasPorInspector` = { nombre: [comuna de cada visita que ya tiene] }:
-// quien ya tiene visitas ese día solo recibe sugerencias de esas mismas
-// comunas (o de rural, si las suyas son rurales). Un día con dos veredas y
-// una casa en C2 no se puede recorrer (revisión 2026-10-13). Si ahí no queda
-// nada, se deja el cupo libre. Van primero, para que
-// otro inspector no les gaste su zona.
-function armarBorradorAgenda(comunas, inspectores, meta, yaPorInspector, zonasPorInspector) {
-  var borrador = {};
-  var tomadas = {};
-  var usadas = {};
-  var zonasDe = function (nombre) {
-    var z = {};
-    ((zonasPorInspector && zonasPorInspector[nombre]) || []).forEach(function (c) {
-      var k = claveComunaAgenda(c);
-      if (k) z[k] = true;
-    });
-    return Object.keys(z).length ? z : null;
-  };
-  var orden = (inspectores || []).filter(function (n) { return zonasDe(n); })
-    .concat((inspectores || []).filter(function (n) { return !zonasDe(n); }));
-  (inspectores || []).forEach(function (nombre) { borrador[nombre] = []; });
-  orden.forEach(function (nombre) {
-    var zonas = zonasDe(nombre);
-    var faltan = remainingVisits(meta, yaPorInspector && yaPorInspector[nombre]);
-    if (zonas) Object.keys(zonas).forEach(function (k) { usadas[k] = true; });
-    [false, true].forEach(function (repetir) {
-      (comunas || []).forEach(function (g) {
-        var k = claveComunaAgenda(g.comuna);
-        if (zonas) {
-          // Solo su zona, en una sola pasada.
-          if (repetir || !faltan || !zonas[k]) return;
-        } else if (!faltan || (!repetir && usadas[k])) return;
-        var libres = (g.visitas || []).filter(function (v) { return !tomadas[v.fila]; });
-        if (!libres.length) return;
-        var elegidas = armarJornadaPorBarrio(libres, faltan).items;
-        elegidas.forEach(function (v) { tomadas[v.fila] = true; borrador[nombre].push(v); });
-        usadas[k] = true;
-        faltan -= elegidas.length;
-      });
-    });
-  });
-  return borrador;
-}
-
 function _soloFecha(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 
 // Día hábil siguiente (delta > 0) o anterior (delta < 0); salta fines de
@@ -2258,13 +2207,6 @@ function moverDiaHabil(fecha, delta) {
     if (esDiaHabil(d)) return d;
   }
   return d;
-}
-
-// La Agenda abre en hoy; en sábado, domingo o festivo, en el siguiente día
-// hábil. El admin cambia el día siempre que quiera.
-function diaInicialAgenda(hoy) {
-  var d = _soloFecha(hoy || new Date());
-  return esDiaHabil(d) ? d : moverDiaHabil(d, 1);
 }
 
 var _DIAS_LARGOS_ES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -6395,20 +6337,6 @@ function resumenCuposLista(cupos) {
   return r;
 }
 
-// Conteo de un día de la lista de cupos, con todos los estados que tenga, en el
-// orden de la lista de estados: '3 libres · 2 bloqueados'. Antes solo contaba
-// libres y citados y un día mixto escondía los bloqueados y los por apartar.
-function resumenDiaCupos(dia) {
-  var n = { LIBRE: 0, POR_APARTAR: 0, RESERVADO: 0, BLOQUEADO: 0 };
-  (dia || []).forEach(function (c) { if (n[c.estado] != null) n[c.estado]++; });
-  var partes = [];
-  if (n.LIBRE) partes.push(n.LIBRE + (n.LIBRE === 1 ? ' libre' : ' libres'));
-  if (n.POR_APARTAR) partes.push(n.POR_APARTAR + ' por apartar');
-  if (n.RESERVADO) partes.push(n.RESERVADO + (n.RESERVADO === 1 ? ' citado' : ' citados'));
-  if (n.BLOQUEADO) partes.push(n.BLOQUEADO + (n.BLOQUEADO === 1 ? ' bloqueado' : ' bloqueados'));
-  return partes.join(' · ');
-}
-
 // ¿Tiene sentido «Bloquear el día»? Solo si queda algún cupo que se pueda pedir
 // (libre o por apartar): un día ya bloqueado o lleno de citados no gana nada.
 function puedeBloquearDiaCupos(dia) {
@@ -8309,47 +8237,6 @@ function lunesInspecciones(d) {
   return x;
 }
 
-// Los 5 días de la semana del lunes dado y las inspecciones que caen en ellos.
-//   → { dias: [{ fecha, date }], items: [{ f, dia, hora, inspector, fueraZona, estado }] }
-function semanaInspecciones(datos, lunes) {
-  var l = lunesInspecciones(lunes);
-  var dias = [0, 1, 2, 3, 4].map(function (k) {
-    var d = new Date(l.getFullYear(), l.getMonth(), l.getDate() + k);
-    return { fecha: formatearFecha(d), date: d };
-  });
-  var items = [];
-  (datos || []).forEach(function (f) {
-    if (!esInspeccionLugar(f)) return;
-    var fecha = formatearFecha(f['FECHA ASIGNACION VISITA'] || '');
-    var k = dias.findIndex(function (d) { return d.fecha === fecha; });
-    if (k < 0) return;
-    var zona = diaGrupoInspeccion(f);
-    items.push({ f: f, dia: k, hora: horaProgramadaDe(f), inspector: primerVisitador(visitadoresBD(f)),
-      fueraZona: !!zona && zona !== dias[k].date.getDay(),
-      estado: _normEstadoVisitaBD(f['ESTADO VISITA'] || '') });
-  });
-  return { dias: dias, items: items };
-}
-
-// ¿Esa hora de ese día está libre? Con inspector, que él no tenga otra
-// inspección a esa hora; sin inspector, que alguno de los asignables
-// (INSPECTORES_ASIGNABLES) esté libre: una celda se llena solo cuando los
-// tres tienen inspección a esa hora (antes `ahi.length < 2` fijo, que con
-// tres inspectores escondía el «+» aunque quedara uno libre).
-function horaLibreInspeccion(items, dia, hora, inspector, excepto) {
-  var m = horaAudienciasMin(hora);
-  var ahi = (items || []).filter(function (x) {
-    return x.dia === dia && horaAudienciasMin(x.hora) === m && x.f !== excepto;
-  });
-  if (inspector) {
-    var yo = _primerNombreInsp(inspector);
-    return !ahi.some(function (x) { return _primerNombreInsp(x.inspector) === yo; });
-  }
-  var ocupados = {};
-  ahi.forEach(function (x) { ocupados[_primerNombreInsp(x.inspector)] = 1; });
-  return INSPECTORES_ASIGNABLES.some(function (n) { return !ocupados[normNombreAudiencias(n)]; });
-}
-
 // Clave del caso de una fila para las inspecciones decretadas: el radicado si
 // identifica un caso (esRadicadoDeCaso, como visitasDelCaso); si no, el N° de
 // orden ('ORDEN 2026-9-15'); si no, la fila sola ('FILA 12'). Antes era
@@ -8448,20 +8335,6 @@ function bandejaInspecciones(datos) {
   return out;
 }
 
-// Inspector que lleva la confirmación del tablero ('' = falta elegirlo). Con
-// inspector fijo (o una reprogramación que ya lo tiene) va ese; si no, el
-// elegido o el propuesto, pero solo si está libre a esa hora (`libres`).
-// Antes el elegido de una confirmación anterior seguía vivo: al soltar un caso
-// de la bandeja en otra hora se programaba con él aunque ya estuviera ocupado.
-function inspectorConfirmacionInspeccion(plan, elegido, libres) {
-  if (!plan) return '';
-  if (plan.fijo || (plan.modo === 'reprogramar' && plan.inspector)) return plan.inspector || '';
-  libres = libres || [];
-  if (elegido && libres.indexOf(elegido) >= 0) return elegido;
-  if (plan.inspector && libres.indexOf(plan.inspector) >= 0) return plan.inspector;
-  return '';
-}
-
 // ── Inspecciones y visitas no se cruzan (2026-11-09, decisión del usuario) ──
 // El día con inspección al lugar es de la zona de la inspección (su grupo de
 // comunas, diaGrupoInspeccion): ese día el inspector solo lleva visitas de
@@ -8519,29 +8392,6 @@ function choqueZonaDia(datos, inspector, fecha) {
   return choqueZonaInspeccion(datos, inspector, fecha, { _idx: '__zona__', COMUNA: com }, { inspeccion: false });
 }
 
-// Comunas del grupo de la inspección (las de su día): ['7', '8', '9'] o
-// ['RURAL']. Sin grupo conocido, la comuna de la fila. Agenda › Visitas las
-// usa como zona del día del inspector que tiene inspección.
-function comunasGrupoInspeccion(f) {
-  var g = diaGrupoInspeccion(f);
-  if (!g) return [f && f['COMUNA']];
-  return Object.keys(DIAS_GRUPO_INSPECCION).filter(function (k) { return DIAS_GRUPO_INSPECCION[k] === g; });
-}
-
-// Ruta del día con inspecciones (Agenda › Visitas): la inspección tiene hora
-// citada y no se mueve por distancia. Las de la mañana (antes de las 12)
-// abren el recorrido, las de la tarde lo cierran, cada grupo por hora; el
-// resto va con ordenarRuta en medio. Parada con inspección = `p.hora`.
-function ordenarRutaConInspecciones(paradas, oficina) {
-  var porHora = function (a, b) { return horaAudienciasMin(a.hora) - horaAudienciasMin(b.hora); };
-  var manana = [], tarde = [], resto = [];
-  (paradas || []).forEach(function (p) {
-    if (!p || !p.hora) { resto.push(p); return; }
-    (horaAudienciasMin(p.hora) < 12 * 60 ? manana : tarde).push(p);
-  });
-  return manana.sort(porHora).concat(ordenarRuta(resto, oficina), tarde.sort(porHora));
-}
-
 // ── Agenda unificada: la semana del equipo (2026-11-09) ──
 // Una sola pantalla de Agenda (agenda-semana.jsx, TASK 01–06): un renglón por
 // inspector, una columna por día (lunes a viernes) y cada día es su zona para
@@ -8576,65 +8426,6 @@ function textoZonaDia(zona, corto) {
   var cs = COMUNAS_ZONA_EQUIPO[zona];
   if (!cs) return '';
   return corto ? 'C ' + cs.join('-') : 'Comunas ' + cs.join(' · ');
-}
-
-// El borrador de la semana: lo que la pantalla arma antes de «Asignar». Es
-// puro (persistirlo en localStorage lo decide el .jsx). Forma:
-//   { lunes: 'DD/MM/YYYY', items: [item] }
-// Un item (los campos que no aplican al tipo no van):
-//   { tipo: 'visita' | 'insp' | 'mover',   // mover: cambiar de día/inspector
-//     fila, radicado, inspector, fecha,    // algo que ya está en BD
-//     hora, expediente,                    // insp (y mover de una inspección)
-//     modo, programadaConocida }           // insp: de inspeccionDelCaso
-// Un caso solo puede estar una vez: agregar reemplaza el item de esa fila.
-function borradorVacio(lunes) {
-  return { lunes: formatearFecha(lunes), items: [] };
-}
-
-function borradorAgregar(b, item) {
-  var items = ((b && b.items) || []).filter(function (x) { return x.fila !== item.fila; });
-  items.push(item);
-  return { lunes: (b && b.lunes) || '', items: items };
-}
-
-// ¿Sigue valiendo un item del borrador con la fila como está hoy en BD?
-// (revisión 2026-11-10). El borrador vive días en el equipo y entretanto otro
-// puede asignar, iniciar o completar el caso: reenviarlo pisaría ese trabajo
-// (un cambio de día viejo volvía ASIGNADA una visita COMPLETADA).
-//   visita      — la candidata sigue PENDIENTE
-//   mover       — la visita (o inspección) sigue ASIGNADA
-//   insp montar / reprogramar — la fila sigue sin iniciar (PENDIENTE o ASIGNADA)
-//   insp nueva  — basta con que la fila origen exista con su radicado
-function itemBorradorVigente(item, f) {
-  if (!item || !f) return false;
-  if (claveRadicado(f['RADICADO']) !== claveRadicado(item.radicado)) return false;
-  var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
-  var pendiente = AGENDA_ESTADOS.indexOf(e) !== -1;
-  var asignada = e === 'ASIGNADO' || e === 'ASIGNADA';
-  if (item.tipo === 'visita') return pendiente;
-  if (item.tipo === 'mover') return asignada;
-  if (item.tipo === 'insp') return item.modo === 'nueva' ? true : (pendiente || asignada);
-  return false;
-}
-
-function borradorQuitar(b, fila) {
-  return { lunes: (b && b.lunes) || '',
-    items: ((b && b.items) || []).filter(function (x) { return x.fila !== fila; }) };
-}
-
-// { visitas, inspecciones, reprogramadas, movidas, total } para la barra del
-// borrador. reprogramadas = inspecciones ya programadas que cambian de día,
-// inspector u hora (mover con hora); movidas = visitas que cambian de día.
-function borradorResumen(b) {
-  var r = { visitas: 0, inspecciones: 0, reprogramadas: 0, movidas: 0, total: 0 };
-  ((b && b.items) || []).forEach(function (x) {
-    if (x.tipo === 'insp') r.inspecciones++;
-    else if (x.tipo === 'mover' && x.hora) r.reprogramadas++;
-    else if (x.tipo === 'mover') r.movidas++;
-    else r.visitas++;
-  });
-  r.total = r.visitas + r.inspecciones + r.reprogramadas + r.movidas;
-  return r;
 }
 
 // `datos` con el borrador aplicado: arreglo nuevo donde toda la lógica
@@ -8895,20 +8686,6 @@ function estadoItemAgenda(it) {
   return 'asignada';
 }
 
-// Lo que pasó un día (para la tira, en los días ya pasados): cuántas se
-// hicieron y cuántas quedaron sin terminar, de todo el equipo.
-//   → { hechas, sinTerminar, total }
-function resumenDiaEquipo(semana, k) {
-  var hechas = 0, total = 0;
-  ((semana && semana.filas) || []).forEach(function (fila) {
-    var c = fila.dias && fila.dias[k];
-    if (!c) return;
-    total += c.total || 0;
-    hechas += c.hechas || 0;
-  });
-  return { hechas: hechas, sinTerminar: total - hechas, total: total };
-}
-
 // «Más urgente» en dos grupos (decisión del usuario): primero las vencidas
 // (pasaron el plazo de su prioridad, motivoPrioridad), en el orden en que
 // llegan (puntaje); después el resto, de la más antigua a la más nueva (sin
@@ -8929,19 +8706,6 @@ function gruposUrgenciaAgenda(visitas) {
   return { vencidas: vencidas.map(solo), resto: resto.map(solo) };
 }
 
-// Índice (0–4) del primer día de la semana, desde `desde`, que es hábil, no ya
-// pasado y tiene cupo libre. -1 si no queda ninguno esa semana.
-// libresDe(k) → cupos libres del día k (cuposDiaEquipo(...).libres).
-function siguienteDiaConCupo(dias, desde, hoy, libresDe) {
-  var h = _soloFecha(hoy || new Date()).getTime();
-  for (var k = Math.max(0, desde); k < (dias || []).length; k++) {
-    var d = dias[k];
-    if (!d || !d.habil || _soloFecha(d.date).getTime() < h) continue;
-    if (libresDe(k) > 0) return k;
-  }
-  return -1;
-}
-
 // «Lunes 9 de noviembre de 2026»: la fecha con año de la confirmación de una
 // inspección (se le comunica a las partes; sin año se presta a errores).
 function fechaLargaConAnio(fecha) {
@@ -8953,20 +8717,6 @@ function fechaLargaConAnio(fecha) {
 function horaLargaInspeccion(hora) {
   var m = /^\s*(\d{1,2}:\d{2})\s*([AP])\.?\s*M\.?\s*$/i.exec(String(hora || ''));
   return m ? m[1] + (m[2].toUpperCase() === 'A' ? ' a. m.' : ' p. m.') : String(hora || '').trim();
-}
-
-// Las visitas sugeridas agrupadas por barrio, en el orden en que aparece
-// cada barrio (la lista ya viene por urgencia: el barrio con el caso más
-// urgente va primero). → [{ barrio, visitas }]
-function agruparPorBarrioAgenda(visitas) {
-  var grupos = [], porClave = {};
-  (visitas || []).forEach(function (v) {
-    var b = String((v && v.barrio) || '').trim() || 'Sin barrio';
-    var k = b.toUpperCase();
-    if (!porClave[k]) { porClave[k] = { barrio: b, visitas: [] }; grupos.push(porClave[k]); }
-    porClave[k].visitas.push(v);
-  });
-  return grupos;
 }
 
 // «Proponer» de la Agenda: usa los cupos libres de cada visitador
@@ -8998,43 +8748,6 @@ function proponerDiaAgenda(visitas, ocupados, visitadores, meta) {
     }
   });
   return out;
-}
-
-// Lo que «Asignar» envía, en las acciones que ya existen: confirmarAgenda
-// para las visitas (agrupadas por inspector y fecha), programarInspecciones
-// para las inspecciones (los mover de una inspección van ahí como
-// reprogramar) y un mover por cada visita que cambia de día/inspector
-// (asignarRadicado). null / arreglo vacío si el borrador no trae nada de esa
-// clase.
-function envioBorrador(b) {
-  var asignaciones = [], porClave = {};
-  var inspecciones = [];
-  var mover = [];
-  ((b && b.items) || []).forEach(function (x) {
-    if (x.tipo === 'insp' || (x.tipo === 'mover' && x.hora)) {
-      inspecciones.push({ modo: x.tipo === 'mover' ? 'reprogramar' : x.modo,
-        fila: x.fila, radicadoConocido: x.radicado, inspector: x.inspector,
-        fecha: x.fecha, hora: x.hora || '', expediente: x.expediente || '',
-        programadaConocida: x.programadaConocida || '' });
-      return;
-    }
-    if (x.tipo === 'mover') {
-      mover.push({ fila: x.fila, radicadoConocido: x.radicado,
-        inspector: x.inspector, fechaAsignacion: x.fecha, expediente: x.expediente || '' });
-      return;
-    }
-    var k = x.inspector + '|' + x.fecha;
-    if (!porClave[k]) {
-      porClave[k] = { inspector: x.inspector, fechaAsignacion: x.fecha, visitas: [] };
-      asignaciones.push(porClave[k]);
-    }
-    porClave[k].visitas.push({ fila: x.fila, radicado: x.radicado, expediente: x.expediente || '' });
-  });
-  return {
-    confirmarAgenda: asignaciones.length ? { accion: 'confirmarAgenda', asignaciones: asignaciones } : null,
-    programarInspecciones: inspecciones.length ? { accion: 'programarInspecciones', items: inspecciones } : null,
-    mover: mover,
-  };
 }
 
 // Exportar al scope global (navegador) o CommonJS (Node, tests)
@@ -9907,40 +9620,26 @@ var _cuUtilsExports = {
   diaGrupoInspeccion: diaGrupoInspeccion,
   sugerenciasInspeccion: sugerenciasInspeccion, inspeccionesProgramadasCaso: inspeccionesProgramadasCaso, planDecretarYProgramar: planDecretarYProgramar,
   lunesInspecciones: lunesInspecciones,
-  semanaInspecciones: semanaInspecciones,
-  horaLibreInspeccion: horaLibreInspeccion,
   bandejaInspecciones: bandejaInspecciones,
   inspeccionesDecretadas: inspeccionesDecretadas,
   claveCasoInspeccion: claveCasoInspeccion,
   claveCasoInspeccionCita: claveCasoInspeccionCita,
-  inspectorConfirmacionInspeccion: inspectorConfirmacionInspeccion,
   choqueZonaInspeccion: choqueZonaInspeccion,
   choqueZonaDia: choqueZonaDia,
-  comunasGrupoInspeccion: comunasGrupoInspeccion,
-  ordenarRutaConInspecciones: ordenarRutaConInspecciones,
   // Agenda unificada: la semana del equipo (TASK 01)
   zonaDelDia: zonaDelDia,
   textoZonaDia: textoZonaDia,
-  borradorVacio: borradorVacio,
-  borradorAgregar: borradorAgregar,
-  borradorQuitar: borradorQuitar,
-  borradorResumen: borradorResumen,
   datosConBorrador: datosConBorrador,
   semanaEquipo: semanaEquipo,
   porAgendarDia: porAgendarDia,
-  envioBorrador: envioBorrador,
-  itemBorradorVigente: itemBorradorVigente,
   cargaDiaInspector: cargaDiaInspector,
   agendaCapacity: agendaCapacity,
   assignmentCapacity: assignmentCapacity,
   cuposDiaEquipo: cuposDiaEquipo,
   estadoItemAgenda: estadoItemAgenda,
-  resumenDiaEquipo: resumenDiaEquipo,
   gruposUrgenciaAgenda: gruposUrgenciaAgenda,
-  siguienteDiaConCupo: siguienteDiaConCupo,
   fechaLargaConAnio: fechaLargaConAnio,
   horaLargaInspeccion: horaLargaInspeccion,
-  agruparPorBarrioAgenda: agruparPorBarrioAgenda,
   proponerDiaAgenda: proponerDiaAgenda,
   horaParaBD: horaParaBD,
   horaParaInput: horaParaInput,
@@ -9959,7 +9658,6 @@ var _cuUtilsExports = {
   previsualizarCupos: previsualizarCupos,
   filtrarCuposLista: filtrarCuposLista,
   resumenCuposLista: resumenCuposLista,
-  resumenDiaCupos: resumenDiaCupos,
   puedeBloquearDiaCupos: puedeBloquearDiaCupos,
   seleccionCuposVisible: seleccionCuposVisible,
   horasAgregarCupos: horasAgregarCupos,
@@ -10035,9 +9733,7 @@ var _cuUtilsExports = {
   ordenarVisitasDia: ordenarVisitasDia,
   rutaMasCortaDesde: rutaMasCortaDesde,
   linksRutaMaps: linksRutaMaps,
-  armarBorradorAgenda: armarBorradorAgenda,
   moverDiaHabil: moverDiaHabil,
-  diaInicialAgenda: diaInicialAgenda,
   fechaLargaAgenda: fechaLargaAgenda,
   visitasDelDia: visitasDelDia,
   ordenPoliciaDe: ordenPoliciaDe,

@@ -4,14 +4,14 @@
 // lugar es de la zona de la inspección (grupo de comunas): ese día el
 // inspector solo lleva visitas de esa zona.
 //
-// utils.js → choqueZonaInspeccion, ordenarRutaConInspecciones.
+// utils.js → choqueZonaInspeccion.
 //
 // Ejecutar: npm test
 // ═══════════════════════════════════════════════════════════════
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { choqueZonaInspeccion, choqueZonaDia, ordenarRutaConInspecciones } = require('../utils.js');
+const { choqueZonaInspeccion, choqueZonaDia } = require('../utils.js');
 
 const MIE = '25/11/2026'; // miércoles: comunas 7-8-9
 const INSP = (o) => Object.assign({ _idx: 10, RADICADO: '20261000001', 'ESTADO VISITA': 'ASIGNADO',
@@ -63,23 +63,6 @@ test('rural es su propia zona', () => {
 test('inspección contra inspección no se bloquea (el tablero la marca fuera de zona)', () => {
   const otra = INSP({ _idx: 11, RADICADO: '20261000005', COMUNA: '2', HORA_PROGRAMADA: '2:00PM' });
   assert.equal(choqueZonaInspeccion([otra], 'MAURICIO HERRERA LOPERA', MIE, INSP()), '');
-});
-
-test('ordenarRutaConInspecciones: mañana abre, tarde cierra, cada una por hora', () => {
-  const r = ordenarRutaConInspecciones([
-    { fila: 1 }, { fila: 2, hora: '3:00PM' }, { fila: 3, hora: '10:00AM' }, { fila: 4 }, { fila: 5, hora: '8:00AM' },
-  ]);
-  const filas = r.map(p => p.fila);
-  assert.deepEqual(filas.slice(0, 2), [5, 3]);
-  assert.equal(filas[filas.length - 1], 2);
-  assert.deepEqual(filas.slice(2, 4).sort(), [1, 4]);
-});
-
-test('comunasGrupoInspeccion: las comunas del día de la inspección', () => {
-  const { comunasGrupoInspeccion } = require('../utils.js');
-  assert.deepEqual(comunasGrupoInspeccion({ COMUNA: '8' }), ['7', '8', '9']);
-  assert.deepEqual(comunasGrupoInspeccion({ COMUNA: 'RURAL' }), ['RURAL']);
-  assert.deepEqual(comunasGrupoInspeccion({ COMUNA: '' }), ['']);
 });
 
 test('choqueZonaDia: el aviso de la Agenda para todo el día', () => {

@@ -173,36 +173,12 @@ test('sugerenciasInspeccion: próximos días del grupo, con anticipación y hora
 });
 
 // ── Tablero de la semana (Agenda › Inspecciones) ──
-const { lunesInspecciones, semanaInspecciones, horaLibreInspeccion, bandejaInspecciones } = require('../utils.js');
+const { lunesInspecciones, bandejaInspecciones } = require('../utils.js');
 
 test('lunesInspecciones: el lunes de la semana; sábado y domingo saltan al siguiente', () => {
   assert.equal(lunesInspecciones(new Date(2026, 10, 4)).getDate(), 2);  // mié 4 → lun 2
   assert.equal(lunesInspecciones(new Date(2026, 10, 7)).getDate(), 9);  // sáb 7 → lun 9
   assert.equal(lunesInspecciones(new Date(2026, 10, 9)).getDate(), 9);
-});
-
-test('semanaInspecciones: ubica cada inspección en su día y marca la que va fuera de zona', () => {
-  const ins = (o) => Object.assign({ DILIGENCIA: 'INSPECCION AL LUGAR', 'ESTADO VISITA': 'ASIGNADO' }, o);
-  const datos = [
-    ins({ 'FECHA ASIGNACION VISITA': '11/11/2026', HORA_PROGRAMADA: '9:00AM', COMUNA: '8', 'VISITADOR(ES)': 'MAURICIO HERRERA' }),
-    ins({ 'FECHA ASIGNACION VISITA': '09/11/2026', HORA_PROGRAMADA: '10:00AM', COMUNA: '8', 'VISITADOR(ES)': 'ALEJANDRO H' }),
-    ins({ 'FECHA ASIGNACION VISITA': '18/11/2026', HORA_PROGRAMADA: '9:00AM', COMUNA: '8' }),   // otra semana
-    { 'FECHA ASIGNACION VISITA': '11/11/2026', 'ESTADO VISITA': 'ASIGNADO' },                  // no es inspección
-  ];
-  const s = semanaInspecciones(datos, new Date(2026, 10, 10));
-  assert.equal(s.dias[0].fecha, '09/11/2026');
-  assert.deepEqual(s.items.map(x => [x.dia, x.hora, x.fueraZona]), [[2, '9:00AM', false], [0, '10:00AM', true]]);
-  assert.equal(horaLibreInspeccion(s.items, 2, '9:00AM', 'MAURICIO HERRERA LOPERA'), false);
-  assert.equal(horaLibreInspeccion(s.items, 2, '9:00AM', 'ALEJANDRO'), true);
-  assert.equal(horaLibreInspeccion(s.items, 2, '9:00AM', ''), true);   // queda un inspector libre
-});
-
-test('horaLibreInspeccion sin inspector: libre mientras alguno de los tres asignables esté libre', () => {
-  const it = (ins, k) => ({ f: { _idx: k }, dia: 2, hora: '9:00AM', inspector: ins });
-  const dos = [it('ALEJANDRO HERNANDEZ', 1), it('MAURICIO HERRERA', 2)];
-  assert.equal(horaLibreInspeccion(dos, 2, '9:00AM', ''), true);    // Daniel libre
-  assert.equal(horaLibreInspeccion(dos.concat([it('DANIEL PEDRAZA', 3)]), 2, '9:00AM', ''), false);
-  assert.equal(horaLibreInspeccion(dos, 3, '9:00AM', ''), true);    // otro día
 });
 
 test('bandejaInspecciones: un renglón por caso, lo más viejo primero', () => {
@@ -230,7 +206,7 @@ test('inspeccionesDecretadas: radicados con la marca, por clave', () => {
 });
 
 // ── Revisión 2026-11-04 ──
-const { claveCasoInspeccion, claveCasoInspeccionCita, inspectorConfirmacionInspeccion } = require('../utils.js');
+const { claveCasoInspeccion, claveCasoInspeccionCita } = require('../utils.js');
 
 test('inspeccionesDecretadas: un radicado V2 de texto no marca los demás casos con el mismo texto', () => {
   const m = inspeccionesDecretadas([
@@ -259,17 +235,4 @@ test('claveCasoInspeccionCita: la cita pedida por N° de orden (sin radicado) to
   assert.equal(inspeccionesDecretadas(filas)[k], '03/11/2026 · JUAN');
   // Con radicado de caso, el suyo.
   assert.equal(claveCasoInspeccionCita([], { radicado: '2026 1102233' }), '20261102233');
-});
-
-test('inspectorConfirmacionInspeccion: el elegido de antes no se cuela si está ocupado a esa hora', () => {
-  const nueva = { modo: 'nueva', fijo: false, inspector: '' };
-  // VICTOR quedó elegido de la confirmación anterior y ya tiene esa hora.
-  assert.equal(inspectorConfirmacionInspeccion(nueva, 'VICTOR', ['MAURICIO']), '');
-  assert.equal(inspectorConfirmacionInspeccion(nueva, 'MAURICIO', ['MAURICIO']), 'MAURICIO');
-  // Propuesto y libre: va el propuesto.
-  assert.equal(inspectorConfirmacionInspeccion({ modo: 'montar', fijo: false, inspector: 'ANA' }, '', ['ANA']), 'ANA');
-  // Fijo o reprogramación con inspector: el que se ve es el que va.
-  assert.equal(inspectorConfirmacionInspeccion({ modo: 'nueva', fijo: true, inspector: 'ANA' }, 'VICTOR', []), 'ANA');
-  assert.equal(inspectorConfirmacionInspeccion({ modo: 'reprogramar', fijo: false, inspector: 'ANA' }, 'VICTOR', ['VICTOR']), 'ANA');
-  assert.equal(inspectorConfirmacionInspeccion(null, 'VICTOR', ['VICTOR']), '');
 });

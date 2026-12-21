@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {
-  resumenCuposLista, resumenDiaCupos, puedeBloquearDiaCupos, seleccionCuposVisible,
+  resumenCuposLista, puedeBloquearDiaCupos, seleccionCuposVisible,
   horasAgregarCupos, problemaSeleccionCupos, MAX_DIAS_AGREGAR_CUPOS, previsualizarCupos,
   visitaDeCitaAudiencias,
 } = require('../utils.js');
@@ -152,19 +152,6 @@ test('visitaDeCitaAudiencias: ID_VISITA manda sobre el caso; sin él, la última
 });
 
 // ── 9. Conteo del día y «Bloquear el día» ──
-test('resumenDiaCupos: un día mixto dice todos sus estados', () => {
-  const dia = [
-    cupo('a', '07/04/2027', 'BLOQUEADO'), cupo('b', '07/04/2027', 'LIBRE'), cupo('c', '07/04/2027', 'LIBRE'),
-    cupo('d', '07/04/2027', 'LIBRE'), cupo('e', '07/04/2027', 'BLOQUEADO'),
-  ];
-  // Antes: «3 libres» (los 2 bloqueados no salían).
-  assert.equal(resumenDiaCupos(dia), '3 libres · 2 bloqueados');
-  assert.equal(resumenDiaCupos([cupo('a', 'x', 'POR_APARTAR'), cupo('b', 'x', 'RESERVADO'), cupo('c', 'x', 'LIBRE')]),
-    '1 libre · 1 por apartar · 1 citado');
-  assert.equal(resumenDiaCupos([cupo('a', 'x', 'BLOQUEADO')]), '1 bloqueado');
-  assert.equal(resumenDiaCupos([]), '');
-});
-
 test('puedeBloquearDiaCupos: no en un día ya bloqueado o lleno de citados', () => {
   assert.equal(puedeBloquearDiaCupos([cupo('a', 'x', 'BLOQUEADO'), cupo('b', 'x', 'BLOQUEADO')]), false);
   assert.equal(puedeBloquearDiaCupos([cupo('a', 'x', 'RESERVADO'), cupo('b', 'x', 'BLOQUEADO')]), false);

@@ -158,7 +158,6 @@ test('cliente: asignar, desasignar y completar mandan radicadoConocido', () => {
       assert.ok(pedido.conocido);
     }
   }
-  const utils = fs.readFileSync(path.join(__dirname, '..', 'utils.js'), 'utf8');
-  assert.match(utils, /mover\.push\(\{ fila: x\.fila, radicadoConocido: x\.radicado/);
-  assert.match(utils, /visitas\.push\(\{ fila: x\.fila, radicado: x\.radicado/);
+  // El borrador de la Agenda vieja (envioBorrador) salió el 2026-12-21: la
+  // Agenda de visitas guarda celda por celda con `conocido` (planGuardadoHoja).
 });
