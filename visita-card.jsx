@@ -2,7 +2,6 @@
 // visita-card.jsx — La tarjeta de visita y sus piezas compartidas
 //
 //   CaseCard                  Inicio y agendas, en bloque, renglón o chip
-//   TarjetaVisita             Listas de Buscar y Mis visitas
 //   EstadoAnillo              Marca del estado: se llena con el recorrido del caso
 //   BotonPdfRadicado          Chip «PQR» (la ficha lo usa junto al radicado)
 //   BotonMapaVisita           Cómo llegar (Google Maps: GPS, catastro o dirección)
@@ -107,104 +106,6 @@ function CaseCard({ item, options, density = 'bloque', people, onOpen, onAssign,
         </span>
       )}
       {children}
-    </article>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════
-// TarjetaVisita — la misma visita dice lo mismo en toda la app, en el mismo
-// orden: estado y tiempo → dirección → radicado · barrio · comuna → lo que
-// falta → una acción. Lo que dice sale de tarjetaVisita (utils.js); aquí
-// solo se pinta.
-//
-//   densidad 'tarjeta' (Mis visitas en el celular) o 'renglon' (Semana,
-//   Alertas, Buscar y Mis visitas con panel). En renglón el estado va al
-//   comienzo del renglón de datos.
-//
-// Tocar la tarjeta abre la ficha (`onAbrir`, por defecto «Ver datos»): ya no
-// hay botón «Ver datos». La acción (Iniciar / Continuar) es la única llena;
-// «Cómo llegar» va como icono y solo en asignadas e iniciadas.
-//
-// Props para lo propio de cada pantalla, sin copiar la tarjeta:
-//   opts        se pasan a tarjetaVisita (estado, veTodo, puede)
-//   accion      { texto, fn } reemplaza la acción (Buscar: «Asignar»);
-//               null la quita (con panel la acción vive en la ficha)
-//   onAccion    (fila, f) para la acción por defecto
-//   tiempo      reemplaza el texto de tiempo (Atención: el motivo); lo pintan
-//               en rojo urgente y también la demora de la tarjeta (t.demora)
-//   sinTiempo   la Semana: el día ya es el tiempo
-//   expediente se muestra junto al radicado en las completadas de Buscar
-//   ident, ubic nodos que reemplazan radicado y ubicación (Buscar resalta lo
-//               buscado)
-//   radicada    con la fecha de radicado (solo Buscar)
-//   aviso       renglones extra bajo «Falta» (coincidencias, quién la lleva)
-//   inspector   nodo que reemplaza el nombre (la Semana: reasignar)
-//   n, extra, pie, sel, arrastre  número de parada, botones extra (↑↓),
-//               panel debajo, seleccionada, props de arrastre
-//   marca       punto rojo antes de la dirección: la visita está en Atención
-//               (la Semana de Inicio la señala sin repetirla)
-// ═══════════════════════════════════════════════════════════════
-function TarjetaVisita({ f, densidad, opts, accion, onAccion, onAbrir, tiempo, urgente, sinTiempo,
-  expediente, ident, ubic, radicada, aviso, inspector, n, extra, pie, sel, arrastre, marca, mapa }) {
-  const t = tarjetaVisita(f, Object.assign({ puede: puedeDiligenciar(f) }, opts));
-  // Inspección al lugar: cita fija con las partes (en la Semana, solo la hora).
-  const dil = inspeccionVisitaTexto(f, { sinDia: !!sinTiempo });
-  const renglon = densidad === 'renglon';
-  const acc = accion === null ? null
-    : accion ? accion
-    : t.accion ? { texto: t.accion, fn: () => onAccion && onAccion(f._idx, f) } : null;
-  const abrir = () => onAbrir ? onAbrir(f) : (window.abrirVisitaDetail && window.abrirVisitaDetail(f));
-  const sinPropagar = (fn) => (e) => { e.stopPropagation(); fn(); };
-  // Esta visita se está abriendo (irContinuar, app.jsx): filete de tinta y
-  // «Abriendo» en su botón, en cualquier pantalla donde esté.
-  const abriendo = useAbriendoVisita() === f._idx;
-  const tiempoTxt = sinTiempo ? '' : (tiempo != null ? tiempo : t.tiempo);
-  // En rojo por demora (t.demora, la misma clasificación de Buscar) o por
-  // urgencia, aunque la pantalla pase su propio tiempo: en Atención el texto es
-  // el motivo («132 días sin iniciar») y salía en tinta normal (auditoría de
-  // diseño, F15).
-  const tiempoNodo = tiempoTxt
-    ? <span className={(urgente || t.demora) ? 'tv-demora' : ''}>{tiempoTxt}</span>
-    : null;
-  const estadoNodo = <><EstadoAnillo estado={t.estado} /><b>{t.estadoTxt}</b>{tiempoNodo && <> · {tiempoNodo}</>}</>;
-  const identNodo = ident || (t.ident.principal
-    ? <span className={'tv-rad' + (t.ident.secundario ? ' exp-tag' : '')} title={t.ident.secundario || undefined}>{t.ident.principal}</span>
-    : null);
-  const ubicNodo = ubic || (t.ubic ? <span>{t.ubic}</span> : null);
-  const inspNodo = inspector || (t.inspector ? <span>{t.inspector}</span> : null);
-  const meta = [renglon && <span key="e" className="tv-est">{estadoNodo}</span>, expediente, identNodo, ubicNodo,
-    // En la pendiente el tiempo ya dice desde cuándo está radicada.
-    radicada && t.radicada && t.estado !== 'PENDIENTE' && <span key="r">radicada {t.radicada}</span>, inspNodo].filter(Boolean);
-
-  return (
-    <article className={'tv tv-' + (renglon ? 'renglon' : 'tarjeta') + ' tv-e-' + t.estado.toLowerCase() + (sel ? ' sel' : '') + (abriendo ? ' abriendo' : '')}
-      aria-current={sel || undefined} aria-busy={abriendo || undefined} onClick={abrir} {...(arrastre || {})}>
-      {n && <span className="tv-n" aria-label={'Parada ' + n}>{n}</span>}
-      <div className="tv-txt">
-        {!renglon && <div className="tv-est">{estadoNodo}</div>}
-        {/* La dirección es el control de teclado de la tarjeta. */}
-        <button type="button" className="tv-dir" title={t.dir} aria-pressed={sel != null ? !!sel : undefined}
-          onClick={sinPropagar(abrir)}>
-          {marca && <span className="tv-marca" role="img" aria-label="En Atención" title="Está en Atención"></span>}
-          {t.dirVisible}</button>
-        <div className="tv-meta">
-          {meta.map((m, i) => <React.Fragment key={i}><span className="tv-m">{m}{i < meta.length - 1 && <span className="tv-sep"> ·</span>}</span>{' '}</React.Fragment>)}
-        </div>
-        {dil && <div className="tv-meta tv-cita"><b>{dil.texto}</b></div>}
-        {aviso}
-      </div>
-      {(acc || (t.mapa && mapa !== false) || extra) && (
-        <div className="tv-acc" onClick={(e) => e.stopPropagation()}>
-          {acc && (abriendo
-            ? <button type="button" className="tv-btn" aria-busy="true" disabled><span className="spinner-btn" aria-hidden="true" />Abriendo</button>
-            : <button type="button" className="tv-btn" onClick={acc.fn}>{acc.texto}</button>)}
-          {/* Con palabras: el icono solo se adivina (2026-10-30, decisión del
-              usuario). `mapa`: 'icono' donde no cabe el texto, false donde no va. */}
-          {t.mapa && mapa !== false && <BotonMapaVisita f={f} variante={mapa === 'icono' ? 'icono' : 'texto'} />}
-          {extra}
-        </div>
-      )}
-      {pie && <div className="tv-pie" onClick={(e) => e.stopPropagation()}>{pie}</div>}
     </article>
   );
 }
@@ -518,7 +419,6 @@ function avisoFechaAsignacion(iso) {
 
 
 // Exponer al scope global del bundle (mismo patrón que el resto de los componentes)
-window.TarjetaVisita           = TarjetaVisita;
 window.EstadoAnillo            = EstadoAnillo;
 window.BotonPdfRadicado        = BotonPdfRadicado;
 window.PanelSeleccionInspector = PanelSeleccionInspector;

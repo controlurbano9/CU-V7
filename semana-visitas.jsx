@@ -18,8 +18,6 @@
 const { useState: useStateSV, useEffect: useEffectSV, useMemo: useMemoSV } = React;
 
 const SV_PREFS = 'cu_semana_v1';
-const SV_ROTULOS = ['lun', 'mar', 'mié', 'jue', 'vie'];
-const SV_MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const SV_MOVIL = '(max-width: 899px)';
 
 function _svPrefs() {
@@ -31,14 +29,6 @@ function _svPrefs() {
 // entrada y cada uno se escribe cuando cambia.
 function _svPrefsGuardar(cambio) {
   try { sessionStorage.setItem(SV_PREFS, JSON.stringify(Object.assign(_svPrefs(), cambio))); } catch (e) {}
-}
-
-// "15 – 19 sep", y "29 sep – 3 oct" cuando la semana cruza de mes.
-function _svRango(dias) {
-  const a = dias[0], b = dias[dias.length - 1];
-  const mesA = SV_MESES[a.getMonth()], mesB = SV_MESES[b.getMonth()];
-  if (mesA === mesB) return a.getDate() + ' – ' + b.getDate() + ' ' + mesB;
-  return a.getDate() + ' ' + mesA + ' – ' + b.getDate() + ' ' + mesB;
 }
 
 function _svMismoDia(a, b) {
@@ -309,58 +299,12 @@ function useArrastreDiaSV(contRef, activo, alSoltar) {
   }, [activo]);
 }
 
-// ── Tarjeta de visita (Mis visitas) ─────────────────────────────
-function SemanaCard({ f, movil, onAbrir, n, arrastrable, ordenable, onDragStart, onDragOver, onDrop, inspectores, onReasignar, marca, rows, rules }) {
-  // Reasignar (solo ADMIN): tocar el nombre del inspector abre la lista.
-  const [reasignando, setReasignando] = useStateSV(false);
-  const [ocupada, setOcupada] = useStateSV(false);
-  const e = normalizarEstado(f['ESTADO VISITA'] || f[13] || '');
-  // La inspección al lugar sin iniciar no se reasigna aquí: día, hora e
-  // inspector se cambian en Programación (asignarVisitaAdmin la rechaza; antes
-  // el panel se abría y después avisaba que no).
-  const puedeReasignar = !!onReasignar && (e === 'ASIGNADO' || e === 'INICIADO') &&
-    !(esInspeccionLugar(f) && e !== 'INICIADO') &&
-    inspectores && inspectores.length > 0;
-  async function reasignar(fila, nombre, fv, fecha) {
-    setOcupada(true);
-    const hecho = await onReasignar(fila, nombre, fv, fecha, rows, rules);
-    setOcupada(false);
-    if (hecho) setReasignando(false);
-  }
-  // Tarjeta única (visita-card.jsx). El día ya es el tiempo: sin «hace N
-  // días». El nombre del inspector sale solo donde hay chips de inspector
-  // (Inicio); en la Semana de Mis visitas todo es propio. Una visita ajena
-  // (supervisor) no ofrece acción: tocarla abre la ficha.
-  const arr = !!arrastrable && !movil;
-  return (
-    <TarjetaVisita f={f} densidad="renglon" sinTiempo n={n} marca={marca}
-      opts={{ veTodo: !!(inspectores && inspectores.length) }}
-      onAccion={onAbrir}
-      mapa={movil ? 'texto' : 'icono'}
-      inspector={puedeReasignar ? (
-        <button type="button" className="sv-insp" title="Reasignar a otro inspector"
-          aria-expanded={reasignando} onClick={(ev) => { ev.stopPropagation(); setReasignando(!reasignando); }}
-          style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit',
-            cursor: 'pointer', textAlign: 'left', textDecoration: 'underline dotted' }}>
-          {nombreCortoVisita(f) || 'Reasignar'}
-        </button>
-      ) : undefined}
-      pie={puedeReasignar ? (
-        <PanelSeleccionInspector rows={rows} rules={rules} f={f} busy={ocupada} abierto={reasignando}
-          inspectores={inspectores.map(n => ({ nombre: n }))}
-          accion="asignar" conFecha onAsignar={reasignar} />
-      ) : null}
-      arrastre={{ draggable: arr, onDragStart: arr ? onDragStart : undefined, onDragOver, onDrop,
-        'data-sv-idx': f._idx, 'data-sv-orden': ordenable ? '1' : undefined }} />
-  );
-}
-
 // ── La lógica de la semana ──────────────────────────────────────
 // Todo lo que la semana hace —dónde cae cada visita, el orden del día, mover
 // de día arrastrando, reasignar, la Ruta del día, el aviso con Deshacer— vive
-// en este hook y lo comparten las dos pieles: SemanaVisitas (Mis visitas, la
-// tarjeta con botón de siempre) y SemanaInicio (Inicio con el diseño de la
-// maqueta, 2026-12-18: bloques de texto que abren la ficha).
+// en este hook. Lo usa SemanaInicio, la semana de Inicio y de Mis visitas
+// (bloques de texto que abren la ficha); la semana vieja con la tarjeta de
+// botón salió el 2026-12-21.
 function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, inspector: inspectorExt, onInspector,
   offset: offsetExt, onOffset, enAtencion, cargando, onRecargar }) {
   // `cargando`: primera carga sin copia local. Se pintan los días y las
@@ -616,146 +560,6 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
   };
 }
 
-// ── Componente principal: Mis visitas (la tarjeta de siempre) ────
-function SemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, onAbrir, onReasignar, inspector: inspectorExt, onInspector, onAbrirDia,
-  offset: offsetExt, onOffset, enAtencion, cargando, onRecargar }) {
-  const s = useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, inspector: inspectorExt, onInspector,
-    offset: offsetExt, onOffset, enAtencion, cargando, onRecargar, onAbrirDia });
-  const { dias, porDia, hoyIdx, conRuta, sel, movil, gridRef, listaRef } = s;
-
-  const cabecera = s.controlada ? null : (
-    <div className="sv-head">
-      <div className="sv-nav">
-        <button className="sv-nav-btn" aria-label="Semana anterior" onClick={() => s.irSemana(-1)}><Icon.ChevronLeft size={16} /></button>
-        <span className="sv-rango">{_svRango(dias)}</span>
-        <button className="sv-nav-btn" aria-label="Semana siguiente" onClick={() => s.irSemana(1)}><Icon.ChevronRight size={16} /></button>
-        {s.offset !== 0 && (
-          <button className="sv-hoy" onClick={() => { s.setOffset(0); s.setDiaSel(null); }}>Hoy</button>
-        )}
-      </div>
-      {esAdmin && inspectores && inspectores.length > 0 && (
-        <div className="sv-chips">
-          <button className={'sv-chip' + (s.inspector === '' ? ' activo' : '')}
-            onClick={() => s.setInspector('')}>Todos</button>
-          {inspectores.map(n => (
-            <button key={n} className={'sv-chip' + (s.inspector === n ? ' activo' : '')}
-              onClick={() => s.setInspector(n)}>{titleCaseNombre(n).split(/\s+/)[0]}</button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-
-  // El pie «N visitas sin fecha programada» se quitó (2026-10-02): contaba
-  // filas no pendientes sin fecha de asignación ni de visita — casi todas
-  // viejas — y se leía como trabajo por hacer. agruparSemana lo sigue dando.
-  const pie = null;
-
-  // ── Móvil: tira de días + lista del día ──
-  if (movil) {
-    const ordenables = porDia[sel].filter((f) => s.puedeOrdenar(f)).length;
-    return (
-      <div className="sv" aria-busy={cargando || undefined}>
-        {cabecera}
-        <div className="sv-tira">
-          {dias.map((d, i) => (
-            <button key={i} className={'sv-dia' + (i === sel ? ' activo' : '') + (i === hoyIdx ? ' hoy' : '')}
-              onClick={() => s.setDiaSel(i)}
-              aria-label={SV_ROTULOS[i] + ' ' + d.getDate() + ', ' + porDia[i].length + ' visitas'}>
-              <span className="sv-dia-rot">{SV_ROTULOS[i]} {d.getDate()}</span>
-              <span className={'sv-dia-num' + (porDia[i].length === 0 ? ' vacio' : '')}>
-                {cargando ? '—' : (porDia[i].length || '—')}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="sv-lista" ref={listaRef}>
-          {/* Solo con onAbrirDia (admin): la tira de días sigue seleccionando;
-              agendar tiene su botón propio para no robarle el toque al día. */}
-          {(onAbrirDia || conRuta[sel]) && (
-            <div className="sv-dia-acc">
-              {conRuta[sel] && (
-                <button type="button" className="sv-ruta" onClick={() => s.setRutaDia(dias[sel])}>
-                  <Icon.Route size={16} /> Ruta del día
-                </button>
-              )}
-              {onAbrirDia && (
-                <button type="button" className="sv-agendar" onClick={() => onAbrirDia(dias[sel])}>
-                  Ver en Agenda
-                </button>
-              )}
-            </div>
-          )}
-          {cargando && <Esqueleto tipo="renglon" n={3} />}
-          {!cargando && porDia[sel].length === 0 && <div className="sv-vacio">Sin visitas</div>}
-          {ordenables > 0 && porDia[sel].length > 1 && (
-            <p className="sv-orden-ayuda">Para cambiar el orden, mantén presionada una visita y arrástrala.</p>
-          )}
-          {porDia[sel].map((f, i) => (
-            <SemanaCard key={f._idx || i} f={f} movil onAbrir={onAbrir} n={i + 1} marca={!!enAtencion && enAtencion.has(f._idx)}
-              inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules}
-              ordenable={s.puedeOrdenar(f) && porDia[sel].length > 1} />
-          ))}
-          {s.pieOrden(dias[sel], porDia[sel])}
-        </div>
-        {pie}
-        {s.hojaRuta}
-        {s.aviso}
-      </div>
-    );
-  }
-
-  // ── Escritorio: cinco columnas ──
-  return (
-    <div className="sv" aria-busy={cargando || undefined}>
-      {cabecera}
-      <div className="sv-grid" ref={gridRef}>
-        {dias.map((d, i) => (
-          <div key={i} className={'sv-col' + (i === hoyIdx ? ' hoy' : '')}
-            onDragOver={(e) => { if (s.arrastre != null) e.preventDefault(); }}
-            onDrop={(e) => { e.preventDefault(); s.soltar(d, porDia[i], null); }}>
-            {/* La cabecera abre la Agenda en el día elegido. */}
-            {onAbrirDia ? (
-              <button type="button" className={'sv-col-head' + (i === hoyIdx ? ' hoy' : '')}
-                aria-label={'Abrir el ' + formatearFecha(d) + ' en la Agenda de visitas'}
-                onClick={() => onAbrirDia(d)}>
-                {SV_ROTULOS[i]} {d.getDate()}{i === hoyIdx && <span className="sv-pill-hoy">hoy</span>}
-                {porDia[i].length > 0 && <span className="sv-col-n">{porDia[i].length}</span>}
-              </button>
-            ) : (
-              <div className={'sv-col-head' + (i === hoyIdx ? ' hoy' : '')}>
-                {SV_ROTULOS[i]} {d.getDate()}{i === hoyIdx && <span className="sv-pill-hoy">hoy</span>}
-                {porDia[i].length > 0 && <span className="sv-col-n">{porDia[i].length}</span>}
-              </div>
-            )}
-            {conRuta[i] && (
-              <button type="button" className="sv-ruta"
-                aria-label={'Ruta del ' + SV_DIAS_LARGOS[i] + ' ' + d.getDate()}
-                onClick={() => s.setRutaDia(d)}>
-                <Icon.Route size={14} /> Ruta
-              </button>
-            )}
-            {cargando && <Esqueleto tipo="renglon" n={i % 2 ? 1 : 2} />}
-            {!cargando && porDia[i].length === 0 && <div className="sv-vacio">Sin visitas</div>}
-            {porDia[i].map((f, j) => (
-              <SemanaCard key={f._idx || j} f={f} onAbrir={onAbrir} n={j + 1} marca={!!enAtencion && enAtencion.has(f._idx)}
-                inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules}
-                arrastrable={s.puedeOrdenar(f) || s.puedeMover(f)}
-                onDragStart={(e) => { s.setArrastre(f._idx); try { e.dataTransfer.setData('text/plain', String(f._idx)); } catch (x) {} }}
-                onDragOver={(e) => { if (s.arrastre != null) e.preventDefault(); }}
-                onDrop={(e) => { e.preventDefault(); e.stopPropagation(); s.soltar(d, porDia[i], f._idx); }} />
-            ))}
-            {s.pieOrden(d, porDia[i])}
-          </div>
-        ))}
-      </div>
-      {pie}
-      {s.hojaRuta}
-      {s.aviso}
-    </div>
-  );
-}
-
 // ═══════════════════════════════════════════════════════════════
 // Inicio con el diseño de la maqueta (2026-12-18, decisiones del
 // 2026-12-17; ref/propuesta-inicio-roles.html)
@@ -788,7 +592,7 @@ function BloqueVisita({ f, options, inspectores, onReasignar, rows, rules, onAbr
   const abriendo = useAbriendoVisita() === f._idx;
   const e = normalizarEstado(f['ESTADO VISITA'] || f[13] || '');
   const equipo = !!(inspectores && inspectores.length);
-  // Misma regla que la tarjeta de Mis visitas (SemanaCard).
+  // Quién puede reasignar desde la tarjeta.
   const puedeReasignar = !!onReasignar && (e === 'ASIGNADO' || e === 'INICIADO') &&
     !(esInspeccionLugar(f) && e !== 'INICIADO') && equipo;
   async function reasignar(fila, nombre, fv, fecha) {
@@ -1025,6 +829,5 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
 }
 
 if (typeof window !== 'undefined') {
-  window.SemanaVisitas = SemanaVisitas;
   window.SemanaInicio = SemanaInicio;
 }
