@@ -49,7 +49,7 @@ function _prcFolder(location) {
   if (location === 'No está en el archivo') return 'Carpeta fuera del archivo';
   return ['Archivo', 'Apelación'].includes(location) ? 'Carpeta en ' + location : 'Carpeta con ' + location;
 }
-const PRC_EMPTY_FILTERS = { tipo: '', estado: '', aviso: false, sus: '', carpeta: '' };
+const PRC_EMPTY_FILTERS = { tipo: '', estado: '', aviso: false, sus: '', carpeta: '', revisar: false };
 function _prcCopiar(txt) { try { navigator.clipboard && navigator.clipboard.writeText(txt); } catch (e) { /* nada */ } }
 function _prcNombre(x) { return typeof x === 'string' ? x : (x && (x.nombre || x.NOMBRE)) || ''; }
 // Nombre propio corto para listas («VICTOR HUGO …» → «Victor Hugo …»)
@@ -110,6 +110,8 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
   const sueltas = useMemoPRC(() => (datos && datos.actuaciones && datos.actuaciones['']) || [], [datos]);
   const sustanciadores = useMemoPRC(() => procSupervisorNames(team, vistas).map(_prcProp), [team, vistas]);
   const visibles = useMemoPRC(() => procFiltrar(vistas, Object.assign({ q }, filtro), hoy), [vistas, q, filtro, hoy]);
+  // Casos con datos del Excel por revisar (PENDIENTES_IMPORTACION): el conteo del filtro y la marca de la lista.
+  const porRevisar = vistas.filter(v => v.revisar > 0).length;
   const actual = procVisibleCase(visibles, sel);
   const locations = useMemoPRC(() => [...new Set(['Archivo', 'Apelación', 'No está en el archivo',
     ...personasEquipo, ...vistas.map(v => v.carpetaEn).filter(Boolean)])], [personasEquipo, vistas]);
@@ -121,7 +123,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
   }, [vistas, borr, hoy]);
   const dirty = id => plans.get(id)?.hay;
   const b = borr[actual?.id] || { otros: [] };
-  const filters = [q.trim(), filtro.tipo, filtro.estado, filtro.sus, filtro.aviso && 'Con aviso', filtro.carpeta && _prcFolder(filtro.carpeta)].filter(Boolean);
+  const filters = [q.trim(), filtro.tipo, filtro.estado, filtro.sus, filtro.aviso && 'Con aviso', filtro.revisar && 'Con datos por revisar', filtro.carpeta && _prcFolder(filtro.carpeta)].filter(Boolean);
   function clearFilters() {
     setQ(''); setFiltro(PRC_EMPTY_FILTERS); setMore(false); setListaOculta(false); setRestore(null);
   }
@@ -206,9 +208,22 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
     setGuardando(false);
   }
 
+  // «Ya lo revisé» (datos del Excel por revisar): el servidor marca la fila y, al volver bien, el renglón sale
+  // de la respuesta en memoria; la próxima carga ve la hoja nueva por la firma. Sin aviso flotante: el renglón
+  // que desaparece ya es el aviso. Devuelve la respuesta para que el renglón muestre el error si falló.
+  async function revisarPendiente(id) {
+    const r = await marcarPendienteRevisado(id);
+    if (r && r.ok !== false) setDatos(prev => {
+      const pendientes = {};
+      Object.keys(prev.pendientes || {}).forEach(k => { pendientes[k] = prev.pendientes[k].filter(p => p.ID !== id); });
+      return Object.assign({}, prev, { pendientes });
+    });
+    return r;
+  }
+
   const chip = (k, v, txt) => (
     <button type="button" key={k + v} className="prc-chip" aria-pressed={filtro[k] === v}
-      onClick={() => setFiltro(f => Object.assign({}, f, { [k]: f[k] === v ? (k === 'aviso' ? false : '') : v }))}>{txt}</button>);
+      onClick={() => setFiltro(f => Object.assign({}, f, { [k]: f[k] === v ? (k === 'aviso' || k === 'revisar' ? false : '') : v }))}>{txt}</button>);
 
   return (
     <div className="prc">
@@ -234,6 +249,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
         <div className="prc-chips">
           {!!sustanciadores.length && <><span>Sustanciador</span>{sustanciadores.map(s => chip('sus', s, procNombreCorto(s)))}</>}
           {chip('aviso', true, 'Con aviso')}
+          {porRevisar > 0 && chip('revisar', true, 'Con datos por revisar (' + porRevisar + ')')}
           <button type="button" className="prc-chip" aria-expanded={more} onClick={() => setMore(x => !x)}>Más filtros {more ? '−' : '+'}</button>
           {filtro.carpeta && chip('carpeta', filtro.carpeta, _prcFolder(filtro.carpeta) + ' ×')}
           {!!filters.length && <button type="button" className="prc-enl" onClick={clearFilters}>Limpiar</button>}
@@ -268,8 +284,9 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
             ? (manage && actual.tipo === 'Proceso'
               ? <FormularioPRC openSlot={openSlot} key={actual.id} v={actual} b={b} plan={plans.get(actual.id) || procPlan(actual, b, hoy)} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
                   cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando}
-                  sustanciadores={sustanciadores} citasError={!!(datos && datos.citasError)} onMover={() => setHoja({ tipo: 'mover', v: actual })} />
-              : <FichaSimplePRC openSlot={openSlot} v={actual} hoy={hoy} />)
+                  sustanciadores={sustanciadores} citasError={!!(datos && datos.citasError)} onMover={() => setHoja({ tipo: 'mover', v: actual })}
+                  pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente} />
+              : <FichaSimplePRC openSlot={openSlot} v={actual} hoy={hoy} pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente} />)
             : <div className="prc-empty" role="status">{filters.length || vistas.length
               ? <><h2>Ningún caso coincide</h2><button type="button" className="prc-btn" onClick={clearFilters}>Limpiar búsqueda y filtros</button></>
               : <p>Todavía no hay procesos.</p>}</div>}
@@ -299,7 +316,9 @@ function EstadoPRC({ v, corto }) {
 function FilaListaPRC({ v, on, dirty, alerts, onClick }) {
   const extra = alerts.length - 1;
   const place = [v.barrio, v.rad && 'Rad. ' + v.rad].filter(Boolean).join(' · ');
-  const foot = [v.sus && 'Sustancia ' + procNombreCorto(_prcProp(v.sus)), v.tipo === 'Proceso' && _prcFolder(v.carpetaEn)].filter(Boolean).join(' · ');
+  // Marca discreta de los datos del Excel por revisar (dato/datos según el conteo).
+  const revisar = v.revisar > 0 ? v.revisar === 1 ? '1 dato del Excel por revisar' : v.revisar + ' datos del Excel por revisar' : '';
+  const foot = [v.sus && 'Sustancia ' + procNombreCorto(_prcProp(v.sus)), v.tipo === 'Proceso' && _prcFolder(v.carpetaEn), revisar].filter(Boolean).join(' · ');
   return (
     <button type="button" className={'case-card prc-fila' + (on ? ' on' : '')} onClick={onClick} aria-current={on ? 'true' : undefined}>
       <span className="case-when"><b className="case-time">{procTitulo(v)}</b>{dirty && <span className="case-type">Sin guardar</span>}<EstadoPRC v={v} corto /></span>
@@ -326,11 +345,53 @@ function CabeceraPRC({ v, dirty, onFolder }) {
   );
 }
 
+// «Datos del Excel por revisar» (PENDIENTES_IMPORTACION, 2026-12-21): lo que el importador no pudo leer, arriba
+// de las secciones y plegable. Solo se muestra: el dato se corrige con «Editar» en su sección. «Ya lo revisé»
+// (solo con procesosGestionar) llama al servidor; mientras va, el botón dice «Guardando…»; al volver bien el
+// renglón sale (lo quita ProcesosScreen de la respuesta) y, si falla, el error se queda en el renglón.
+function RevisarPRC({ filas, manage, onRevisar }) {
+  const [abierto, setAbierto] = useStatePRC(true);
+  const [estado, setEstado] = useStatePRC({});   // por id: { guardando } | { error }
+  const items = procPendientesVista(filas);
+  if (!items.length) return null;
+  async function revisar(x) {
+    if (estado[x.id]?.guardando) return;
+    setEstado(e => Object.assign({}, e, { [x.id]: { guardando: true } }));
+    let r;
+    try { r = await onRevisar(x.id); }
+    catch (e2) { r = { ok: false, error: 'No se pudo guardar: ' + (e2.message || e2) }; }
+    if (!r || r.ok === false) setEstado(e => Object.assign({}, e, { [x.id]: { error: (r && r.error) || 'No se pudo guardar.' } }));
+  }
+  const n = items.length;
+  return (
+    <section className={'prc-revisar' + (abierto ? '' : ' plegada')} id="prc_revisar" aria-labelledby="prc_h_revisar">
+      <header className="prc-fsec-h"><div>
+        <h2 tabIndex={-1} id="prc_h_revisar">Datos del Excel por revisar</h2>
+        <p>El importador no los pudo leer bien. Revísalos con «Editar» en su sección; cuando estén bien, márcalos.</p></div>
+        <div className="prc-revisar-acc">
+          <span className="prc-fsec-e"><span className="prc-punto ambar" aria-hidden="true" />{n === 1 ? '1 por revisar' : n + ' por revisar'}</span>
+          <button type="button" className="prc-enl" aria-expanded={abierto} aria-controls="prc_revisar_l"
+            onClick={() => setAbierto(a => !a)}>{abierto ? 'Ocultar' : 'Ver'}</button></div></header>
+      {abierto && <div className="prc-fsec-b" id="prc_revisar_l"><ul className="prc-revisar-l">
+        {items.map(x => (
+          <li key={x.id} className="prc-revisar-fila">
+            <div className="prc-revisar-t">{x.campo}{x.origen && <span>{x.origen}</span>}</div>
+            {x.original && <div className="prc-revisar-d">En el Excel decía: {x.original}</div>}
+            {x.motivo && <div className="prc-revisar-m">{x.motivo}</div>}
+            {estado[x.id]?.error && <span className="prc-err" role="alert">{estado[x.id].error}</span>}
+            {manage && <button type="button" className="prc-btn" disabled={!!estado[x.id]?.guardando}
+              aria-label={'Ya revisé ' + x.campo} onClick={() => revisar(x)}>{estado[x.id]?.guardando ? 'Guardando…' : 'Ya lo revisé'}</button>}
+          </li>))}
+      </ul></div>}
+    </section>);
+}
+
 // Sin infracción y remitidos: solo lectura.
-function FichaSimplePRC({ openSlot, v, hoy }) {
+function FichaSimplePRC({ openSlot, v, hoy, pendientes, manage, onRevisar }) {
   return (
     <div className="prc-in">
       <CabeceraPRC v={v} />
+      <RevisarPRC filas={pendientes} manage={manage} onRevisar={onRevisar} />
       <dl className="prc-caso">
         <div><dt>Quejoso</dt><dd>{v.quejoso}</dd></div>
         <div><dt>Sustanciador</dt><dd>{_prcProp(v.sus) || '—'}</dd></div>
@@ -523,7 +584,7 @@ function ResultadoAudPRC({ c, r }) {
   </>;
 }
 
-function FormularioPRC({ openSlot, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, sustanciadores, citasError, onMover }) {
+function FormularioPRC({ openSlot, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, sustanciadores, citasError, onMover, pendientes, manage, onRevisar }) {
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const [refVisible, setRefVisible] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
@@ -704,6 +765,7 @@ function FormularioPRC({ openSlot, v, b, plan, hoy, sheetOpen, tocados, cambiarB
       </div>
 
       <div className="prc-form">
+        <RevisarPRC filas={pendientes} manage={manage} onRevisar={onRevisar} />
         <SecPRC id="datos" titulo="Datos del caso">
           <DataBlockPRC title="Queja" open={editing.complaint} toggle={() => toggle('complaint')} summary={<>
             <ReadFieldsPRC items={complaint} onEdit={editField} />

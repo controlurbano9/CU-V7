@@ -776,13 +776,36 @@ function _citadoConocido(aud, v, visitas) {
   });
 }
 
+// ── Datos del Excel por revisar (PENDIENTES_IMPORTACION, 2026-12-21) ──
+// Lo que el importador no pudo leer, por proceso: listarProcesos lo devuelve en `pendientes` (solo los que
+// nadie ha marcado revisados). El campo de la hoja en palabras; lo que no está en la tabla sale tal cual.
+var procCAMPOS_PENDIENTE = { FECHA_RADICADO: 'Fecha de radicado', RADICADO: 'Radicado', NUMERALES: 'Numerales',
+  FECHA: 'Fecha de la audiencia', DECISION: 'Decisión', CARPETA: 'Carpeta' };
+function procEtiquetaCampo(campo) {
+  var c = _str(campo);
+  return procCAMPOS_PENDIENTE[c.toUpperCase()] || c;
+}
+// Las filas de un proceso como las muestra la ficha: { id, campo (en palabras), original, motivo, origen
+// («Fila N de <hoja>») }. Las que no tienen ID no se muestran (no se podrían marcar).
+function procPendientesVista(filas) {
+  return (Array.isArray(filas) ? filas : []).map(function (p) {
+    var hoja = _str(p.HOJA_ORIGEN), fila = _str(p.FILA_ORIGEN);
+    return { id: _str(p.ID), campo: procEtiquetaCampo(p.CAMPO), original: _str(p.ORIGINAL), motivo: _str(p.MOTIVO),
+      origen: [fila ? 'Fila ' + fila : '', hoja ? 'de ' + hoja : ''].filter(Boolean).join(' ') };
+  }).filter(function (x) { return !!x.id; });
+}
+
 // La misma lectura de listarProcesos alimenta Procesos e Inicio. Las citas
 // reservadas también forman parte del recorrido de cada expediente.
 function procViews(data, today) {
   if (!data || !data.procesos) return [];
-  var actions = data.actuaciones || {}, people = data.personas || {}, slots = data.citas || {};
+  var actions = data.actuaciones || {}, people = data.personas || {}, slots = data.citas || {}, pend = data.pendientes || {};
   return data.procesos.map(function (p) {
-    return procVista(p, actions[p.ID] || [], people[p.ID] || [], today, slots[p.ID] || []);
+    var v = procVista(p, actions[p.ID] || [], people[p.ID] || [], today, slots[p.ID] || []);
+    // Cuántos datos del Excel tiene por revisar (para la marca de la lista y el filtro); solo si tiene.
+    var porRevisar = (pend[p.ID] || []).length;
+    if (porRevisar) v.revisar = porRevisar;
+    return v;
   });
 }
 
@@ -1001,12 +1024,14 @@ function procSelectedName(names, value) {
 
 // La lista de la izquierda: las que pasan los filtros. q busca sin tildes ni mayúsculas en
 // carpeta, radicado, radicados adicionales, dirección, barrio, quejosos, infractores y números de acto.
+// `revisar` (2026-12-21): solo los que tienen datos del Excel por revisar.
 function procFiltrar(vistas, filtros, hoy) {
   var o = filtros || {}, q = _norm(o.q), tipo = _str(o.tipo), estado = _str(o.estado), sus = _norm(o.sus), carp = _str(o.carpeta);
   return (vistas || []).filter(function (v) {
     if (tipo && v.tipo !== tipo) return false;
     if (estado && v.estado !== estado) return false;
     if (o.aviso && !procAvisos(v, hoy).length) return false;
+    if (o.revisar && !(v.revisar > 0)) return false;
     if (sus && !procMismaPersona(v.sus, o.sus)) return false;
     if (carp && v.carpetaEn !== carp) return false;
     if (q) {
@@ -1431,6 +1456,7 @@ var _procFront = {
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar,
+  procEtiquetaCampo: procEtiquetaCampo, procPendientesVista: procPendientesVista,
   avisosSustanciador: avisosSustanciador,
   // plan
   procFormState: procFormState, procPlan: procPlan

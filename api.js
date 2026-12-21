@@ -1055,6 +1055,11 @@ async function pedirNumeroSuelto(datos) {
 async function moverCarpeta(datos) {
   return sendProcessChange('moverCarpeta', datos);
 }
+// «Ya lo revisé» en un dato del Excel que el importador no pudo leer (PENDIENTES_IMPORTACION, 2026-12-21).
+// Idempotente en el servidor: un reintento (mismo requestId, o ya revisado) no reescribe nada.
+async function marcarPendienteRevisado(id) {
+  return sendProcessChange('marcarPendienteRevisado', { id: id });
+}
 
 // ── Audiencias (TASK 3a): agenda de cupos, novedades y lista del Excel ──
 // Contrato del backend: INFORME-1.md / INFORME-1b.md de

@@ -654,6 +654,43 @@ test('procFiltrar: por texto sin tildes ni mayúsculas (carpeta, radicado, radic
   assert.deepEqual(L.procFiltrar(null, { q: 'x' }, HOY), []);
 });
 
+test('Datos del Excel por revisar: etiqueta del campo, renglones de la ficha, conteo por caso y filtro «Con datos por revisar»', () => {
+  assert.equal(L.procEtiquetaCampo('FECHA_RADICADO'), 'Fecha de radicado');
+  assert.equal(L.procEtiquetaCampo('RADICADO'), 'Radicado');
+  assert.equal(L.procEtiquetaCampo('NUMERALES'), 'Numerales');
+  assert.equal(L.procEtiquetaCampo('FECHA'), 'Fecha de la audiencia');
+  assert.equal(L.procEtiquetaCampo('DECISION'), 'Decisión');
+  assert.equal(L.procEtiquetaCampo('CARPETA'), 'Carpeta');
+  assert.equal(L.procEtiquetaCampo('fecha_radicado'), 'Fecha de radicado', 'sin mayúsculas también');
+  assert.equal(L.procEtiquetaCampo(' MOTIVO_ABSTENCION_OTRO '), 'MOTIVO_ABSTENCION_OTRO', 'otro → tal cual');
+  assert.equal(L.procEtiquetaCampo(''), '');
+  assert.equal(L.procEtiquetaCampo(undefined), '');
+  const filas = [
+    { ID: 'IMP-N1', PROCESO: 'P-1', CAMPO: 'FECHA_RADICADO', MOTIVO: 'no es una fecha', ORIGINAL: '32/13/2026', HOJA_ORIGEN: 'PROCESOS', FILA_ORIGEN: '88' },
+    { ID: 'IMP-N2', PROCESO: 'P-1', CAMPO: 'OTRO_CAMPO', MOTIVO: '', ORIGINAL: '', HOJA_ORIGEN: '', FILA_ORIGEN: '' },
+    { ID: '', PROCESO: 'P-1', CAMPO: 'CARPETA' },
+  ];
+  assert.deepEqual(L.procPendientesVista(filas), [
+    { id: 'IMP-N1', campo: 'Fecha de radicado', original: '32/13/2026', motivo: 'no es una fecha', origen: 'Fila 88 de PROCESOS' },
+    { id: 'IMP-N2', campo: 'OTRO_CAMPO', original: '', motivo: '', origen: '' },
+  ], 'sin ID no se muestra (no se podría marcar)');
+  assert.deepEqual(L.procPendientesVista(null), []);
+  assert.deepEqual(L.procPendientesVista(undefined), []);
+  assert.deepEqual(L.procPendientesVista('x'), []);
+  // procViews: cada vista lleva `revisar` solo si tiene; procVista sola no cambia.
+  const data = { procesos: [{ ID: 'P-1', CARPETA: '1' }, { ID: 'P-2', CARPETA: '2' }], pendientes: { 'P-1': filas, 'P-2': [] } };
+  const views = L.procViews(data, HOY);
+  assert.equal(views[0].revisar, 3, 'cuenta las filas del backend, no las mostrables');
+  assert.equal(views[1].revisar, undefined, 'sin pendientes no lleva la marca');
+  assert.deepEqual(L.procViews({ procesos: [{ ID: 'P-1' }] }, HOY)[0], L.procVista({ ID: 'P-1' }, [], [], HOY, []), 'sin pendientes, igual que procVista');
+  assert.equal(L.procViews({ procesos: [{ ID: 'P-1' }], pendientes: null }, HOY)[0].revisar, undefined);
+  // El filtro.
+  assert.deepEqual(L.procFiltrar(views, { revisar: true }, HOY).map(v => v.id), ['P-1']);
+  assert.deepEqual(L.procFiltrar(views, { revisar: false }, HOY).map(v => v.id), ['P-1', 'P-2']);
+  assert.deepEqual(L.procFiltrar(views, { revisar: true, tipo: 'Sin infracción' }, HOY), [], 'se combina con los demás');
+  assert.deepEqual(L.procFiltrar(views, { revisar: true, q: '2' }, HOY), []);
+});
+
 // ───────────────────────────────── procPlan: faltas ─────────────────────────────────
 test('procPlan: sin cambios no hay nada que guardar', () => {
   const v = vista();

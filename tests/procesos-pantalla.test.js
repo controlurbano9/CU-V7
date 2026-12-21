@@ -165,3 +165,89 @@ test('Los títulos identifican la notificación pendiente y el cobro que vence h
   assert.doesNotMatch(text, /Remitir apelación/);
   assert.ok(input('prc_not2_fecha'));
 });
+
+test('Datos del Excel por revisar: el bloque va arriba con el conteo, «Ya lo revisé» llama al backend y el renglón sale; si falla, el error se queda y el botón vuelve', { timeout: 5000 }, async () => {
+  const data = { procesos: [{ ID: 'a', TIPO: 'Proceso', CARPETA: '101' }, { ID: 'b', TIPO: 'Proceso', CARPETA: '102' }],
+    pendientes: { a: [
+      { ID: 'n1', PROCESO: 'a', CAMPO: 'FECHA_RADICADO', MOTIVO: 'no es una fecha', ORIGINAL: '32/13/2026', HOJA_ORIGEN: 'PROCESOS', FILA_ORIGEN: '88' },
+      { ID: 'n2', PROCESO: 'a', CAMPO: 'OTRO', MOTIVO: '', ORIGINAL: '' }] } };
+  let resolver = null;
+  const pedidos = [];
+  const { draw, button } = screen({ listarProcesos: async () => data,
+    marcarPendienteRevisado: id => { pedidos.push(id); return new Promise(r => { resolver = r; }); } });
+  draw();
+  await button('Volver a cargar').onClick();
+  let text = draw();
+  assert.ok(text.indexOf('Datos del Excel por revisar') < text.indexOf('Datos del caso'), 'arriba de las secciones');
+  assert.match(text, /2 por revisar/);
+  assert.match(text, /Fecha de radicado/);
+  assert.match(text, /Fila 88 de PROCESOS/);
+  assert.match(text, /En el Excel decía: 32\/13\/2026/);
+  assert.match(text, /no es una fecha/);
+  assert.match(text, /OTRO/, 'el campo sin tabla sale tal cual');
+  assert.match(text, /2 datos del Excel por revisar/, 'la marca discreta de la lista');
+  assert.ok(button('Con datos por revisar (1)'), 'el filtro con el conteo de casos');
+  // El filtro deja solo los que tienen datos por revisar.
+  button('Con datos por revisar (1)').onClick();
+  text = draw();
+  assert.match(text, /1 de 2 casos/);
+  assert.doesNotMatch(text, /Exp\. 102/);
+  // Mientras va: «Guardando…», deshabilitado, y el otro renglón sigue disponible.
+  const p1 = button('Ya revisé Fecha de radicado').onClick();
+  text = draw();
+  assert.ok(button('Guardando…'));
+  assert.equal(button('Guardando…').disabled, true);
+  assert.equal(button('Ya revisé OTRO').disabled, false);
+  assert.deepEqual(pedidos, ['n1']);
+  // Si falla: el error en el renglón y el botón otra vez; el renglón no sale.
+  resolver({ ok: false, error: 'Sin permiso: Gestionar procesos.' });
+  await p1;
+  text = draw();
+  assert.match(text, /Sin permiso: Gestionar procesos\./);
+  assert.match(text, /Fecha de radicado/);
+  assert.equal(button('Ya revisé Fecha de radicado').disabled, false);
+  assert.match(text, /2 por revisar/);
+  // Al volver bien: el renglón sale y baja el conteo (sin aviso flotante).
+  const p2 = button('Ya revisé Fecha de radicado').onClick();
+  draw();
+  assert.ok(button('Guardando…'), 'el reintento también muestra que va');
+  resolver({ ok: true });
+  await p2;
+  text = draw();
+  assert.doesNotMatch(text, /Fecha de radicado/);
+  assert.match(text, /1 por revisar/);
+  assert.match(text, /1 dato del Excel por revisar/);
+  assert.doesNotMatch(text, /guardado/i);
+  // Plegable.
+  button('Ocultar').onClick();
+  text = draw();
+  assert.match(text, /Datos del Excel por revisar/);
+  assert.doesNotMatch(text, /OTRO/);
+  button('Ver').onClick();
+  assert.match(draw(), /OTRO/);
+  // El último: el bloque desaparece, la marca de la lista también y el filtro ya no se ofrece.
+  const p3 = button('Ya revisé OTRO').onClick();
+  resolver({ ok: true, yaEstaba: true });   // otra persona lo revisó antes: también sale
+  await p3;
+  text = draw();
+  assert.doesNotMatch(text, /Datos del Excel por revisar/);
+  assert.equal(button('Con datos por revisar (1)'), undefined);
+  // El arnés pinta {0} como vacío (String(0 || '')): «0 de 2 casos» sale como « de 2 casos».
+  assert.match(text, / de 2 casos/, 'el filtro seguía puesto y ya no queda ninguno');
+  assert.match(text, /Ningún caso coincide/);
+  assert.deepEqual(pedidos, ['n1', 'n1', 'n2']);
+});
+
+test('Datos del Excel por revisar sin permiso de gestionar: se ven en la ficha y en el filtro, sin el botón', { timeout: 5000 }, async () => {
+  const data = { procesos: [{ ID: 'a', TIPO: 'Proceso', CARPETA: '101' }],
+    pendientes: { a: [{ ID: 'n1', PROCESO: 'a', CAMPO: 'CARPETA', MOTIVO: 'ilegible', ORIGINAL: '1O1' }] } };
+  const { draw, button } = screen({ puede: () => false, listarProcesos: async () => data });
+  draw();
+  await button('Volver a cargar').onClick();
+  const text = draw();
+  assert.match(text, /Datos del Excel por revisar/);
+  assert.match(text, /Carpeta/);
+  assert.match(text, /En el Excel decía: 1O1/);
+  assert.equal(button('Ya lo revisé'), undefined, 'sin procesosGestionar no hay botón');
+  assert.ok(button('Con datos por revisar (1)'), 'el filtro sí: es de la lista');
+});
