@@ -246,12 +246,20 @@ T('cargarAudienciasImportadas: archivo con otras columnas (o una fila que no val
   assert.throws(() => d.fn('simularCargaAudiencias')(), /Falta la propiedad PROCESOS_CARGA_CARPETA/);
 });
 
-T('cargarAudienciasImportadas: la hoja AUDIENCIAS con otras columnas u otro orden no se carga; sin la hoja, la crea _hojaAudiencias como cualquier lectura', () => {
-  const otra = AUD.slice(); otra[6] = 'OBSERVACION';
+T('cargarAudienciasImportadas: escribe por nombre de columna aunque la hoja las tenga en otro orden o con una de más; sin la hoja, la crea _hojaAudiencias como cualquier lectura', () => {
+  // Hoja real: las columnas se fueron agregando con el tiempo (otro orden) y puede tener una extra.
+  const otra = AUD.slice(0, 6).concat(AUD.slice(6).reverse(), ['OTRA_COLUMNA']);
   const a = cargar(ARCHIVOS(), CUPOS, { encHoja: otra });
-  assert.throws(() => a.fn('cargarAudienciasImportadas')(), /La hoja AUDIENCIAS tiene otras columnas u otro orden/);
-  assert.equal(a.hojas.AUDIENCIAS.length, 1 + CUPOS.length);
-  assert.equal(a.fmt.length, 0);
+  a.fn('cargarAudienciasImportadas')();
+  const enc = a.hojas.AUDIENCIAS[0];
+  const nuevas = a.hojas.AUDIENCIAS.slice(1 + CUPOS.length);
+  assert.ok(nuevas.length > 0);
+  nuevas.forEach(f => {
+    assert.equal(f.length, enc.length);
+    assert.equal(f[enc.indexOf('ESTADO')], 'RESERVADO');
+    assert.match(String(f[enc.indexOf('ID_CUPO')]), /^IMP-/);
+    assert.equal(f[enc.indexOf('OTRA_COLUMNA')], '');
+  });
   // Sin hoja AUDIENCIAS (no debería pasar con AUDIENCIAS_EN_PROCESOS = SI): _leerCupos la crea con sus columnas.
   const b = cargar(ARCHIVOS(), null);
   const texto = b.fn('cargarAudienciasImportadas')();
