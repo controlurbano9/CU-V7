@@ -141,12 +141,6 @@ function _interpretarFechaBQ(t, hoy) {
   return null;
 }
 
-// «QUEJA VERBAL» → «Queja verbal»; vacío o «SIN RADICADO» → «Sin radicado».
-function _etiquetaV2BQ(rad) {
-  const t = String(rad || '').trim().toLowerCase();
-  return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Sin radicado';
-}
-
 // Resalta la parte que coincidió. El índice se calcula sobre el texto
 // normalizado con un mapa de posiciones: los acentos no descuadran el corte.
 function MarcarBQ({ texto, q }) {
@@ -1302,70 +1296,31 @@ function FilaBQ({ c, q, exacta, porVisitador, sel, conPanel, canAssign, yo, veTo
     accion = canAssign ? { texto: 'Asignar', fn: () => onAsignarFila(c) } : puedeDiligenciar(f) ? { texto: 'Iniciar', fn: () => onContinuar(f._idx, f) } : null;
   }
   if ((conPanel || soloLectura) && !(accion && accion.texto === 'Asignar')) accion = null;
+  // Con panel, la acción vive en la ficha; sin panel, Iniciar/Continuar si puede.
+  if (accion === undefined && !conPanel && !soloLectura && ['ASIGNADO', 'INICIADO'].includes(c.estado) && puedeDiligenciar(f)) {
+    accion = { texto: c.estado === 'INICIADO' ? 'Continuar' : 'Iniciar', fn: () => onContinuar(f._idx, f) };
+  }
+  if (accion === undefined) accion = null;
 
-  // Filas de V2 sin número: lo que traen en RADICADO («OPERATIVO», «QUEJA
-  // VERBAL»…) en minúscula y sin la etiqueta «V2», que no le dice nada al
-  // inspector (revisión de arquitectura 2026-10-27, punto 4).
-  const expediente = completada && c.exp
-    ? <span className="tv-rad exp-tag">Exp. <MarcarBQ texto={c.exp} q={q} /></span> : null;
-  const ident = c.tipo === 'V2'
-    ? <span className="bq-v2" title="Caso sin número de radicado (migrado de la versión anterior)"><MarcarBQ texto={_etiquetaV2BQ(c.rad)} q={q} /></span>
-    // Con expediente se ven los dos, el expediente primero («Exp. 2209 ·
-    // 20261094702»): el radicado solo en el title no se ve en el celular
-    // (auditoría de diseño, F12). En las completadas el expediente va en su
-    // propio renglón y aquí queda «Rad. …».
-    : (c.exp && !completada
-      ? <span className="tv-rad"><span className="exp-tag">Exp. {c.exp}</span> · <MarcarBQ texto={c.rad} q={q} /></span>
-      : <span className="tv-rad">{completada && 'Rad. '}<MarcarBQ texto={c.rad} q={q} /></span>);
-  const lugar = c.rural
-    ? <>Vda. <MarcarBQ texto={c.vereda} q={q} /></>
-    : c.barrio
-      ? <MarcarBQ texto={c.barrio} q={q} />
-      : c.barrioTxt
-        ? (c.pot
-          ? <span title="El nombre escrito no calza con ningún barrio del POT"><MarcarBQ texto={c.barrioTxt} q={q} /> <span className="bq-tag">Barrio sin identificar en POT</span></span>
-          /* Sin barrios-mapa.json (sin red ni caché) no se sabe: no marcar «sin identificar en POT». */
-          : <MarcarBQ texto={c.barrioTxt} q={q} />)
-        : null;
-  const ubic = (lugar || (!c.rural && c.comuna))
-    ? <span>{lugar}{lugar && !c.rural && c.comuna && ' · '}{!c.rural && c.comuna && 'C' + c.comuna}</span>
-    : null;
-
+  // La tarjeta única (2026-12-21, decisión del usuario): la misma de Inicio y
+  // la Agenda — dirección, lugar, una referencia, persona y estado — sin
+  // demoras, prioridad ni «Lista para cerrar». Lo único propio de Buscar es
+  // la línea que dice en qué campo no evidente calzó lo buscado (orden,
+  // persona que atiende, reiterado): sin ella no se sabría por qué salió.
+  const motivo = motivoFilaBuscar(c, q);
   return (
     <React.Fragment>
       {exacta && <div className="bq-exacta">Coincidencia exacta</div>}
-      <TarjetaVisita f={f} densidad="renglon" opts={{ estado: c.estado, veTodo: true, buscar: true, porVisitador }}
-        sel={conPanel ? sel : undefined} accion={accion} onAccion={onContinuar}
-        onAbrir={conPanel ? () => onElegir(c) : () => onVerDatos(c)}
-        tiempo={c.estado === 'CERRADO' ? c.motivoCierre : undefined}
-        expediente={expediente} ident={ident} ubic={completada ? null : ubic} radicada
-        aviso={<AvisoFilaBQ c={c} q={q} veTodo={veTodo} />} />
+      <CaseCard item={f} density="bloque" className={'bq-card' + (conPanel && sel ? ' sel' : '')}
+        aria-current={(conPanel && sel) || undefined}
+        options={{ self: veTodo ? '' : yo }}
+        onOpen={conPanel ? () => onElegir(c) : () => onVerDatos(c)}
+        action={accion && (
+          <button type="button" className="case-move" onClick={e => { e.stopPropagation(); accion.fn(); }}>{accion.texto}</button>
+        )}>
+        {motivo && <span className="case-place bq-motivo">{motivo.texto} <MarcarBQ texto={motivo.valor} q={q} /></span>}
+      </CaseCard>
     </React.Fragment>
-  );
-}
-
-// Lo que solo dice Buscar debajo de la tarjeta: la prioridad de la pendiente
-// (admin y supervisor), «Lista para cerrar» y en qué campo no evidente calzó
-// el texto (orden, persona que atiende, reiterado).
-function AvisoFilaBQ({ c, q, veTodo }) {
-  const partes = [];
-  // «Sin análisis» no se dice: la prioridad sale solo si existe.
-  if (c.estado === 'PENDIENTE' && veTodo && c.prio && c.prio !== 'Sin análisis') {
-    // «vencida» en tinta: el rojo es solo de lo urgente y la demora (2026-10-28).
-    const vencida = c.exceso != null && c.exceso > 0 && c.tier >= 2;
-    partes.push(
-      <b key="p">
-        {c.prio}{c.exceso != null && c.tier >= 1 ? ' · ' + (vencida ? 'vencida hace ' + c.exceso + ' días' : 'a ' + (-c.exceso) + ' días del plazo') : ''}
-      </b>);
-  }
-  if (c.estado === 'INICIADO' && c.lista) partes.push(<b key="l" className="bq-lista-cerrar"><Icon.Check size={13} /> Lista para cerrar</b>);
-  const motivo = motivoFilaBuscar(c, q);
-  if (motivo) partes.push(<span key="m">{motivo.texto} <MarcarBQ texto={motivo.valor} q={q} /></span>);
-  if (!partes.length) return null;
-  return (
-    <div className="tv-meta">
-      {partes.map((p, i) => <React.Fragment key={i}>{i > 0 && ' · '}{p}</React.Fragment>)}
-    </div>
   );
 }
 

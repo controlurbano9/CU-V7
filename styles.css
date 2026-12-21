@@ -8525,3 +8525,7 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .bq-mas-menu { position: static; min-width: 0; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 0; border: 0; box-shadow: none; background: transparent; }
 .bq-mas-menu button { min-height: 36px; border: 1px solid var(--line-2); background: var(--surface); font-size: var(--fs-1); }
 @media (max-width: 899px) { .bq-mas-menu button { min-height: var(--tap); } }
+/* Buscar con la tarjeta única: la elegida con borde de tinta (como la visita elegida del caso). */
+.case-card.bq-card { margin-bottom: 6px; }
+.case-card.bq-card.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.bq-motivo { color: var(--ink-2); }
