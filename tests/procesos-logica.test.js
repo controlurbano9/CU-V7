@@ -319,15 +319,15 @@ test('procApelacionPendiente: hay apelación y no están a la vez la resolución
   assert.equal(L.procApelacionPendiente(ap), true);
   assert.equal(L.procApelacionPendiente(ap, {}), true);
   assert.equal(L.procApelacionPendiente({ rec: [] }), false);
-  assert.equal(L.procApelacionPendiente({ rec: [] }, { ape_fecha: '10/12/2026' }), true, 'la que se va a guardar');
-  assert.equal(L.procApelacionPendiente({ rec: [] }, { 'a_A-3_subs': '1' }), true, 'en subsidio en la audiencia');
+  assert.equal(L.procApelacionPendiente(vista(CON_MULTA), { ape_fecha: '10/12/2026' }), true, 'la que se va a guardar');
+  assert.equal(L.procApelacionPendiente(vista(), { 'a_A-3_res': 'Se realizó', 'a_A-3_repo': 'Sí', 'a_A-3_subs': '1' }), true, 'en subsidio en la audiencia');
   assert.equal(L.procApelacionPendiente({ rec: [] }, { 'a_A-3_subs': '0' }), false);
   assert.equal(L.procApelacionPendiente({ rec: [{ tipo: 'Apelación', fecha: '01/12/2026' }, { tipo: 'Resolución de segunda instancia', fecha: '05/12/2026' }] }), true, 'falta notificarla');
   assert.equal(L.procApelacionPendiente({ rec: [{ tipo: 'Apelación', fecha: '01/12/2026' }, { tipo: 'Resolución de segunda instancia', fecha: '05/12/2026' },
                                                  { tipo: 'Notificación de segunda instancia', fecha: '08/12/2026' }] }), false);
   assert.equal(L.procApelacionPendiente({ rec: [{ tipo: 'Apelación', fecha: '01/12/2026' }, { tipo: 'Resolución de segunda instancia', fecha: '05/12/2026' },
                                                  { tipo: 'Notificación', fecha: '08/12/2026', detalle: 'De qué acto: Segunda instancia' }] }), false, 'fila vieja');
-  assert.equal(L.procApelacionPendiente({ rec: [{ tipo: 'Apelación', fecha: '01/12/2026' }] }, { seg_fecha: '05/12/2026', not2_fecha: '08/12/2026' }), false, 'se resuelve en este guardado');
+  assert.equal(L.procApelacionPendiente({ decision: ['multa'], rec: [{ tipo: 'Apelación', fecha: '01/12/2026' }, { tipo: 'Remisión al superior' }] }, { seg_fecha: '05/12/2026', not2_fecha: '08/12/2026' }), false, 'se resuelve en este guardado');
 });
 
 test('procMotivoNoDuplicidad: término de 60 días concedido, vencido y sin licencia dentro de él', () => {
@@ -358,7 +358,7 @@ test('procOtrosQueAplican: qué actos pueden seguir según lo que ya tiene el pr
 test('procAvisos: audiencia sin resultado sale (ámbar, «Anotar», agenda) y no sale cuando todas tienen resultado', () => {
   const a = L.procAvisos(vista(), HOY);
   assert.equal(a.length, 1);
-  assert.deepEqual(a[0], { tipo: 'audienciaSinResultado', fecha: '11/12/2026', c: 'ambar', corto: 'Audiencia sin resultado', largo: 'Falta el resultado de la audiencia del 11/12/2026.', accion: 'Anotar', seccion: 'agenda' });
+  assert.deepEqual(a[0], { tipo: 'audienciaSinResultado', id: 'A-3', fecha: '11/12/2026', c: 'ambar', corto: 'Audiencia sin resultado', largo: 'Falta el resultado de la audiencia del 11/12/2026.', accion: 'Anotar', seccion: 'agenda' });
   const delDia = L.procVista(PROCESO, [], [], '11/12/2026', [{ idCupo: 'C', fecha: '11/12/2026' }]);
   assert.equal(delDia.rec[0].pend, true, 'se puede anotar hoy');
   assert.deepEqual(L.procAvisos(delDia, '11/12/2026'), []);
@@ -679,8 +679,8 @@ test('procPlan: fecha posterior a hoy, fecha que no se lee y fecha que falta', (
   assert.equal(falta(L.procPlan(vista(CON_MULTA), { eje_fecha: '14/12/2026' }, HOY), F), undefined);
   assert.equal(falta(L.procPlan(vista(CON_MULTA), { eje_fecha: '31/02/2026' }, HOY), 'Acta de ejecutoria: escribe la fecha como dd/mm/aaaa.').k, 'eje_fecha');
   assert.equal(falta(L.procPlan(vista(CON_MULTA), { eje_fecha: '1/12/2026' }, HOY), 'Acta de ejecutoria: escribe la fecha como dd/mm/aaaa.').k, 'eje_fecha');
-  assert.equal(falta(L.procPlan(vista(), { per_doc: 'Oficio 12', per_fecha: '' }, HOY), 'Cobro persuasivo: escribe la fecha.').k, 'per_fecha');
-  assert.equal(falta(L.procPlan(vista(), { per_doc: 'Oficio 12', per_fecha: '' }, HOY), 'Cobro persuasivo: escribe la fecha.').s, 'cobro');
+  assert.equal(falta(L.procPlan(vista(CON_MULTA), { per_doc: 'Oficio 12', per_fecha: '' }, HOY), 'Cobro persuasivo: escribe la fecha.').k, 'per_fecha');
+  assert.equal(falta(L.procPlan(vista(CON_MULTA), { per_doc: 'Oficio 12', per_fecha: '' }, HOY), 'Cobro persuasivo: escribe la fecha.').s, 'cobro');
   // Solo con la fecha ya hace falta el valor del pago; un acto con solo el documento pide la fecha; vacío, nada
   assert.equal(L.procPlan(vista(), { per_fecha: '' }, HOY).hay, false);
 });
@@ -710,19 +710,24 @@ test('procPlan: decisión sin motivo de abstención, multa sin valor, medida no 
 });
 
 test('procPlan: con una apelación sin resolver no se guarda ejecutoria, verificación, cobro ni duplicidad', () => {
-  const APE = 'Hay una apelación sin resolver: la decisión aún no está en firme.';
   const conDec = { DECISION: MULTA, VALOR_MULTA: '5000000' };
   const ap = [{ ID: 'X-1', PROCESO: 'P-1310', TIPO: 'Apelación', FECHA: '10/12/2026' }];
   let p = L.procPlan(vista(conDec, ACTS.concat(ap)), { eje_fecha: '11/12/2026' }, HOY);
-  assert.deepEqual(falta(p, APE), { t: APE, k: null, s: 'recursos' });
+  assert.ok(p.form.pending);
   assert.equal(acto(p, 'Acta de ejecutoria'), undefined);
   for (const k of ['eje_fecha', 'ver_fecha', 'per_fecha', 'coa_fecha', 'dup_valor', 'dup_fecha']) {
-    assert.ok(falta(L.procPlan(vista(conDec, ACTS.concat(ap)), { [k]: '11/12/2026' }, HOY), APE), k);
+    const plan = L.procPlan(vista(conDec, ACTS.concat(ap)), { [k]: '11/12/2026' }, HOY);
+    assert.deepEqual(plan.faltas, [], k);
+    assert.equal(plan.hay, false, k);
+    assert.deepEqual(plan.nuevas, [], k);
   }
-  assert.equal(falta(L.procPlan(vista(conDec, ACTS.concat(ap)), { dc_licAp: 'Sí', lic_n: '1', lic_fecha: '11/12/2026' }, HOY), APE), undefined, 'la licencia sí se puede aportar');
-  // También con la apelación que se anota en este mismo guardado (campo o en subsidio)
-  assert.ok(falta(L.procPlan(vista(conDec), { ape_fecha: '10/12/2026', eje_fecha: '11/12/2026' }, HOY), APE));
-  assert.ok(falta(L.procPlan(vista(conDec), { 'a_A-3_res': 'Se realizó', 'a_A-3_repo': 'Sí', 'a_A-3_repoRes': 'Se confirma', 'a_A-3_subs': '1', coa_fecha: '11/12/2026' }, HOY), APE));
+  assert.ok(acto(L.procPlan(vista(conDec, ACTS.concat(ap)), { dc_licAp: 'Sí', lic_n: '1', lic_fecha: '11/12/2026' }, HOY), 'Licencia aportada'));
+  // También con la apelación que se anota en este mismo guardado (campo o en subsidio).
+  const direct = L.procPlan(vista(conDec), { ape_fecha: '10/12/2026', eje_fecha: '11/12/2026' }, HOY);
+  assert.deepEqual(direct.nuevas.map(a => a.TIPO), ['Apelación']);
+  const hearing = L.procPlan(vista(conDec), { 'a_A-3_res': 'Se realizó', 'a_A-3_repo': 'Sí', 'a_A-3_repoRes': 'Se confirma', 'a_A-3_subs': '1', coa_fecha: '11/12/2026' }, HOY);
+  assert.ok(acto(hearing, 'Apelación'));
+  assert.equal(acto(hearing, 'Remisión a cobro coactivo'), undefined);
   // Si ya está resuelta y notificada, sí se guarda
   const resuelta = ap.concat([{ ID: 'X-2', PROCESO: 'P-1310', TIPO: 'Resolución de segunda instancia', FECHA: '11/12/2026', RESULTADO: 'Confirma' },
                               { ID: 'X-3', PROCESO: 'P-1310', TIPO: 'Notificación de segunda instancia', FECHA: '12/12/2026' }]);
@@ -730,17 +735,19 @@ test('procPlan: con una apelación sin resolver no se guarda ejecutoria, verific
   assert.deepEqual(p.faltas, []);
   assert.equal(acto(p, 'Acta de ejecutoria').FECHA, '14/12/2026');
   // Resuelta y notificada en este mismo guardado, también
-  p = L.procPlan(vista(conDec, ACTS.concat(ap)), { seg_fecha: '11/12/2026', seg_res: 'Confirma', not2_fecha: '12/12/2026', eje_fecha: '14/12/2026' }, HOY);
+  p = L.procPlan(vista(conDec, ACTS.concat(ap)), { rem_fecha: '10/12/2026', seg_fecha: '11/12/2026', seg_res: 'Confirma', not2_fecha: '12/12/2026', eje_fecha: '14/12/2026' }, HOY);
   assert.deepEqual(p.faltas, []);
+  assert.ok(acto(p, 'Acta de ejecutoria'));
 });
 
 test('procPlan: duplicidad de la multa sin término vencido, sin concesión, con licencia dentro del término o sin acta de ejecutoria', () => {
   const conDec = { DECISION: MULTA, VALOR_MULTA: '5000000' };
   const conc = f => [{ ID: 'X-1', PROCESO: 'P-1310', TIPO: 'Concesión del término de 60 días', FECHA: f }];
   let p = L.procPlan(vista(conDec, ACTS.concat(conc('17/09/2026'))), { dup_valor: '5000000' }, HOY);
-  assert.equal(falta(p, 'Duplicidad: El término de 60 días vence el mié 16/12/2026.').k, 'dup_valor');
+  assert.equal(p.form.blocked.dup, 'El término de 60 días vence el mié 16/12/2026.');
+  assert.deepEqual(p.faltas, []);
   assert.equal(acto(p, 'Duplicidad de la multa'), undefined);
-  assert.equal(falta(L.procPlan(vista(conDec), { dup_valor: '5000000' }, HOY), 'Duplicidad: No se concedió el término de 60 días (art. 135, par. 2).').k, 'dup_valor');
+  assert.equal(L.procPlan(vista(conDec), { dup_valor: '5000000' }, HOY).form.blocked.dup, 'No se concedió el término de 60 días (art. 135, par. 2).');
   // Sin acta de ejecutoria no procede, aunque el término haya vencido
   p = L.procPlan(vista(conDec, ACTS.concat(conc('01/09/2026'))), { dup_valor: '5000000' }, HOY);
   assert.deepEqual(faltasT(p), ['Duplicidad: falta el acta de ejecutoria.']);
@@ -749,7 +756,7 @@ test('procPlan: duplicidad de la multa sin término vencido, sin concesión, con
   p = L.procPlan(vista(conDec, ACTS.concat(eje)), { dup_valor: '5000000' }, HOY);
   assert.deepEqual(p.faltas, []);
   assert.deepEqual(acto(p, 'Duplicidad de la multa'), { TIPO: 'Duplicidad de la multa', FECHA: '20/11/2026', DETALLE: '5000000' });
-  assert.deepEqual(p.resumen, ['duplicidad de la multa'], 'sin «N° al guardar»: el número es el de la ejecutoria');
+  assert.deepEqual(p.resumen, ['duplicidad de la multa'], 'sin «N° al guardar»: el número es el del proceso');
   // La licencia aportada en este mismo guardado también cuenta
   assert.equal(falta(L.procPlan(vista(conDec, ACTS.concat(eje)), { dup_valor: '5000000', dc_licAp: 'Sí', lic_n: '1234', lic_fecha: '15/10/2026' }, HOY), 'Duplicidad: Aportó licencia dentro del término.').k, 'dup_valor');
   // Aportada después de vencer el término no la frena (como el backend).
@@ -763,12 +770,15 @@ test('procPlan: duplicidad de la multa sin término vencido, sin concesión, con
 });
 
 test('procPlan: con la multa pagada no se remite a cobro', () => {
-  const T = 'La multa está pagada: no se remite a cobro.';
-  let p = L.procPlan(vista({ PAGO: 'TOTAL', PAGO_VALOR: '5000000', PAGO_FECHA: '01/12/2026' }), { coa_fecha: '11/12/2026' }, HOY);
-  assert.deepEqual(falta(p, T), { t: T, k: 'coa_fecha', s: 'cobro' });
+  let p = L.procPlan(vista({ ...CON_MULTA, PAGO: 'TOTAL', PAGO_VALOR: '5000000', PAGO_FECHA: '01/12/2026' }), { coa_fecha: '11/12/2026' }, HOY);
+  assert.deepEqual(p.faltas, []);
+  assert.equal(p.form.blocked.coa, 'La multa está pagada.');
   assert.equal(acto(p, 'Remisión a cobro coactivo'), undefined);
   // También si el pago se anota en este mismo guardado
-  assert.equal(falta(L.procPlan(vista({ DECISION: MULTA, VALOR_MULTA: '5000000' }), { dc_pago: 'TOTAL', dc_pagoValor: '5000000', dc_pagoFecha: '10/12/2026', per_fecha: '11/12/2026' }, HOY), T).k, 'per_fecha');
+  const paid = L.procPlan(vista(CON_MULTA), { dc_pago: 'TOTAL', dc_pagoValor: '5000000', dc_pagoFecha: '10/12/2026', per_fecha: '11/12/2026' }, HOY);
+  assert.deepEqual(paid.faltas, []);
+  assert.deepEqual(paid.nuevas, []);
+  assert.equal(paid.datos.PAGO, 'TOTAL');
   // Con pago parcial sí
   p = L.procPlan(vista({ DECISION: MULTA, VALOR_MULTA: '5000000', PAGO: 'PARCIAL', PAGO_VALOR: '1000000', PAGO_FECHA: '01/12/2026' }), { coa_fecha: '11/12/2026', coa_doc: 'Oficio 3' }, HOY);
   assert.deepEqual(p.faltas, []);
@@ -800,7 +810,7 @@ test('procPlan: reglas del pago (solo si se tocó): valor, «Pagó todo» menor 
   assert.deepEqual(L.procPlan(viejo, { dc_obs: 'nota' }, HOY).faltas, []);
   assert.equal(falta(L.procPlan(viejo, { dc_pagoFecha: '01/12/2026' }, HOY), 'Pago: escribe el valor pagado.').k, 'dc_pagoValor');
   // La multa es la de la decisión que se está marcando
-  p = P({ dc_pago: 'TOTAL', dc_pagoValor: '5000000', dc_pagoFecha: '10/12/2026', dec_multa: '1', dec_valor: '8000000', dec_fecha: '01/12/2026' });
+  p = P({ dc_pago: 'TOTAL', dc_pagoValor: '5000000', dc_pagoFecha: '10/12/2026', dec_edit: '1', dec_corr: 'Corrección', dec_multa: '1', dec_valor: '8000000', dec_fecha: '01/12/2026' });
   assert.equal(falta(p, 'Pago: 5000000 es menos que la multa (8000000). Marca «Pagó una parte».').k, 'dc_pago');
 });
 
@@ -832,9 +842,9 @@ test('procPlan: apoderado sin nombre y persona sin nombre', () => {
 test('procPlan: «Otros actos»: «Otra» sin detalle, sin fecha, sin tipo, número mal escrito o tipo que el backend no conoce', () => {
   const otros = (o, extra) => L.procPlan(vista(), Object.assign({ otros: [o] }, extra || {}), HOY);
   let p = otros({ tipo: 'Otra', fecha: '10/12/2026', det: '' });
-  assert.deepEqual(falta(p, 'Otra: escribe en el detalle qué acto es.'), { t: 'Otra: escribe en el detalle qué acto es.', k: null, s: 'otros', o: '0:det' });
+  assert.deepEqual(falta(p, 'Otra: escribe en el detalle qué acto es.'), { t: 'Otra: escribe en el detalle qué acto es.', k: 'otros.0.det', s: 'otros', o: '0:det' });
   assert.equal(p.nuevas.length, 0);
-  assert.deepEqual(falta(otros({ tipo: 'Orden de policía', fecha: '', det: 'Detener la obra' }), 'Orden de policía: escribe la fecha.'), { t: 'Orden de policía: escribe la fecha.', k: null, s: 'otros', o: '0:fecha' });
+  assert.deepEqual(falta(otros({ tipo: 'Orden de policía', fecha: '', det: 'Detener la obra' }), 'Orden de policía: escribe la fecha.'), { t: 'Orden de policía: escribe la fecha.', k: 'otros.0.fecha', s: 'otros', o: '0:fecha' });
   assert.equal(falta(otros({ tipo: 'Orden de policía', fecha: '15/12/2026' }), 'Orden de policía: la fecha no puede ser posterior a hoy.').o, '0:fecha');
   assert.equal(falta(otros({ tipo: 'Orden de policía', fecha: 'ayer' }), 'Orden de policía: escribe la fecha como dd/mm/aaaa.').o, '0:fecha');
   assert.equal(falta(otros({ tipo: '', fecha: '10/12/2026', det: 'Algo' }), 'Elige el tipo de actuación.').o, '0:tipo');
@@ -962,12 +972,12 @@ test('procPlan: resultado de la audiencia: quien preside y sustancia, reposició
   const ap = ACTS.concat([{ ID: 'X-1', PROCESO: 'P-1310', TIPO: 'Apelación', FECHA: '01/12/2026' }]);
   p = L.procPlan(vista({}, ap), { 'a_A-3_res': 'Se realizó', 'a_A-3_repo': 'Sí', 'a_A-3_repoRes': 'Se revoca', 'a_A-3_subs': '1', ape_fecha: '02/12/2026' }, HOY);
   assert.equal(falta(p, 'Apelación: ya hay una apelación en este proceso.').k, 'a_A-3_subs');
-  assert.equal(faltasT(p).filter(t => t === 'Apelación: ya hay una apelación en este proceso.').length, 2, 'también la del campo de apelación');
-  assert.equal(p.faltas[0].k, 'a_A-3_subs');
-  assert.equal(p.faltas[1].k, 'ape_fecha');
+  assert.deepEqual(p.faltas.map(f => f.k), ['a_A-3_subs']);
   assert.equal(acto(p, 'Apelación'), undefined);
-  // Dos apelaciones en el mismo guardado tampoco
-  assert.equal(faltasT(L.procPlan(vista(), { 'a_A-3_res': 'Se realizó', 'a_A-3_repo': 'Sí', 'a_A-3_repoRes': 'Se revoca', 'a_A-3_subs': '1', ape_fecha: '02/12/2026' }, HOY)).filter(t => t === 'Apelación: ya hay una apelación en este proceso.').length, 1);
+  // La apelación en subsidio oculta la manual. Se guarda solamente la de audiencia.
+  const single = L.procPlan(vista(CON_MULTA), { 'a_A-3_res': 'Se realizó', 'a_A-3_repo': 'Sí', 'a_A-3_repoRes': 'Se revoca', 'a_A-3_subs': '1', ape_fecha: '02/12/2026' }, HOY);
+  assert.deepEqual(single.faltas, []);
+  assert.deepEqual(single.nuevas.filter(a => a.TIPO === 'Apelación').map(a => a.FECHA), ['11/12/2026']);
   // El término de 60 días solo se concede si el proceso tiene el numeral A-4
   const c9 = vista({ NUMERALES: 'C-9' }, [{ ID: 'A-3', PROCESO: 'P-1310', TIPO: 'Audiencia', FECHA: '11/12/2026', DETALLE: '9:00' }]);
   assert.equal(acto(L.procPlan(c9, { 'a_A-3_res': 'Se realizó', 'a_A-3_conc': '1' }, HOY), 'Concesión del término de 60 días'), undefined);
@@ -978,23 +988,24 @@ test('procPlan: resultado de la audiencia: quien preside y sustancia, reposició
 });
 
 test('procPlan: recursos, licencia, segunda instancia, ejecutoria y verificación de cumplimiento', () => {
-  let p = L.procPlan(vista(), { ape_fecha: '10/12/2026' }, HOY);
+  let p = L.procPlan(vista(CON_MULTA), { ape_fecha: '10/12/2026' }, HOY);
   assert.deepEqual(p.nuevas, [{ TIPO: 'Apelación', FECHA: '10/12/2026', DETALLE: 'Interpuesta' }]);
   assert.deepEqual(p.datos, { ESTADO: 'En apelación' });
   assert.deepEqual(p.resumen, ['apelación']);
   const ap = [{ ID: 'X-1', PROCESO: 'P-1310', TIPO: 'Apelación', FECHA: '01/12/2026' }];
-  assert.equal(falta(L.procPlan(vista({}, ap), { ape_fecha: '10/12/2026' }, HOY), 'Apelación: ya hay una apelación en este proceso.').k, 'ape_fecha');
-  p = L.procPlan(vista(), { rem_fecha: '11/12/2026', rem_doc: 'Oficio 22' }, HOY);
+  assert.equal(L.procPlan(vista(CON_MULTA, ap), { ape_fecha: '10/12/2026' }, HOY).hay, false);
+  const sent = ap.concat({ TIPO: 'Remisión al superior', FECHA: '02/12/2026' });
+  p = L.procPlan(vista(CON_MULTA, ap), { rem_fecha: '11/12/2026', rem_doc: 'Oficio 22' }, HOY);
   assert.deepEqual(p.nuevas, [{ TIPO: 'Remisión al superior', FECHA: '11/12/2026', DETALLE: 'Oficio 22' }]);
   assert.deepEqual(p.resumen, ['envío de la apelación al superior']);
   assert.deepEqual(p.datos, {});
-  assert.equal(falta(L.procPlan(vista(), { seg_fecha: '11/12/2026', seg_doc: '1122' }, HOY), 'Segunda instancia: elige el resultado.').k, 'seg_res');
-  p = L.procPlan(vista({ ESTADO: 'En apelación' }), { seg_fecha: '11/12/2026', seg_doc: '1122', seg_res: 'Confirma' }, HOY);
+  assert.equal(falta(L.procPlan(vista(CON_MULTA, sent), { seg_fecha: '11/12/2026', seg_doc: '1122' }, HOY), 'Segunda instancia: elige el resultado.').k, 'seg_res');
+  p = L.procPlan(vista({ ...CON_MULTA, ESTADO: 'En apelación' }, sent), { seg_fecha: '11/12/2026', seg_doc: '1122', seg_res: 'Confirma' }, HOY);
   assert.deepEqual(acto(p, 'Resolución de segunda instancia'), { TIPO: 'Resolución de segunda instancia', FECHA: '11/12/2026', DETALLE: 'Resolución 1122 · Confirma', RESULTADO: 'Confirma' });
   assert.deepEqual(p.datos, { ESTADO: 'Abierto' }, 'resuelta la segunda instancia, vuelve a Abierto');
-  p = L.procPlan(vista(), { seg_res: 'Confirma' }, HOY);
+  p = L.procPlan(vista(CON_MULTA, sent), { seg_res: 'Confirma' }, HOY);
   assert.equal(falta(p, 'Segunda instancia: escribe la fecha.').k, 'seg_fecha', 'el resultado elegido sin fecha también pide la fecha');
-  p = L.procPlan(vista(), { not2_fecha: '12/12/2026', notd_fecha: '12/12/2026', sscc_fecha: '12/12/2026', sscc_doc: 'Memo 3', fis_fecha: '', fis_doc: '12', rnmc_fecha: '10/12/2026', rnmc_doc: 'RN-1' }, HOY);
+  p = L.procPlan(vista({ DECISION: MULTA + ' / Demolición de obra' }, [{ TIPO: 'Resolución de segunda instancia' }, { TIPO: 'Duplicidad de la multa' }]), { not2_fecha: '12/12/2026', notd_fecha: '12/12/2026', sscc_fecha: '12/12/2026', sscc_doc: 'Memo 3', fis_fecha: '', fis_doc: '12', rnmc_fecha: '10/12/2026', rnmc_doc: 'RN-1' }, HOY);
   assert.deepEqual(faltasT(p), ['Remisión a Fiscalía: escribe la fecha.']);
   assert.deepEqual(p.nuevas.map(a => a.TIPO + ' | ' + a.DETALLE), ['Notificación de segunda instancia | ', 'Notificación de la duplicidad | ', 'Remisión SSCC (demolición) | Memo 3', 'Cargue RNMC | RN-1']);
   // Licencia
@@ -1006,15 +1017,18 @@ test('procPlan: recursos, licencia, segunda instancia, ejecutoria y verificació
   p = L.procPlan(vista(), { dc_licAp: 'Sí', lic_n: '1234', lic_fecha: '01/12/2026', lic_cur: 'Curaduría 4' }, HOY);
   assert.deepEqual(acto(p, 'Licencia aportada'), { TIPO: 'Licencia aportada', FECHA: '01/12/2026', DETALLE: 'N° 1234 · Curaduría 4' });
   assert.equal(falta(L.procPlan(vista(), { dc_licAp: 'Sí', lic_n: '1234', lic_fecha: '15/12/2026' }, HOY), 'Licencia: la fecha no puede ser posterior a hoy.').k, 'lic_fecha');
-  // Ejecutoria: el número lo da el servidor
+  // Ejecutoria sin número propio
   p = L.procPlan(vista({ DECISION: MULTA, VALOR_MULTA: '5000000' }), { eje_fecha: '11/12/2026' }, HOY);
   assert.deepEqual(acto(p, 'Acta de ejecutoria'), { TIPO: 'Acta de ejecutoria', FECHA: '11/12/2026', DETALLE: '' });
   assert.deepEqual(p.resumen, ['acta de ejecutoria']);
   assert.deepEqual(p.datos, { ESTADO: 'Cerrado' });
   // Verificación de cumplimiento: hace falta una medida que cumplir y el resultado
   const soloMulta = vista({ DECISION: MULTA, VALOR_MULTA: '5000000' });
-  assert.equal(falta(L.procPlan(soloMulta, { ver_fecha: '11/12/2026', ver_res: 'Cumplió' }, HOY), 'Verificación de cumplimiento: no hay una medida que cumplir.').s, 'firmeza');
-  assert.equal(falta(L.procPlan(vista(), { ver_fecha: '11/12/2026', ver_res: 'Cumplió' }, HOY), 'Verificación de cumplimiento: no hay una medida que cumplir.').t, 'Verificación de cumplimiento: no hay una medida que cumplir.');
+  for (const v of [soloMulta, vista()]) {
+    const hidden = L.procPlan(v, { ver_fecha: '11/12/2026', ver_res: 'Cumplió' }, HOY);
+    assert.deepEqual(hidden.faltas, []);
+    assert.equal(hidden.hay, false);
+  }
   const conDec = vista({ DECISION: 'Demolición de obra' });
   assert.equal(falta(L.procPlan(conDec, { ver_fecha: '11/12/2026' }, HOY), 'Verificación de cumplimiento: elige el resultado.').k, 'ver_res');
   p = L.procPlan(conDec, { ver_fecha: '11/12/2026', ver_res: 'Cumplió' }, HOY);
@@ -1078,17 +1092,17 @@ test('procPlan: personas cambiadas → la lista completa con la forma del backen
 
 test('procPlan: el estado del proceso según los actos (apelación → En apelación; resolución → Abierto; ejecutoria, archivo, caducidad o abstención → Cerrado)', () => {
   const ap = ACTS.concat([{ ID: 'X-1', PROCESO: 'P-1310', TIPO: 'Apelación', FECHA: '01/12/2026' }]);
-  let p = L.procPlan(vista({ ESTADO: 'En apelación' }, ap), { seg_fecha: '11/12/2026', seg_res: 'Confirma' }, HOY);
+  let p = L.procPlan(vista({ ...CON_MULTA, ESTADO: 'En apelación' }, ap.concat({ TIPO: 'Remisión al superior', FECHA: '03/12/2026' })), { seg_fecha: '11/12/2026', seg_res: 'Confirma' }, HOY);
   assert.deepEqual(p.datos, { ESTADO: 'Abierto' });
-  p = L.procPlan(vista({ DECISION: 'Abstención', ESTADO: 'Cerrado' }), { per_fecha: '11/12/2026' }, HOY);
+  p = L.procPlan(vista({ ...CON_MULTA, ESTADO: 'Cerrado' }), { per_fecha: '11/12/2026' }, HOY);
   assert.deepEqual(p.datos, {}, 'un cobro no abre ni cierra');
   p = L.procPlan(vista(), { dec_archivo: '1', dec_fecha: '01/12/2026' }, HOY);
   assert.deepEqual(p.datos, { DECISION: 'Archivo', ESTADO: 'Cerrado' });
-  p = L.procPlan(vista({ ESTADO: 'Cerrado' }), { ape_fecha: '10/12/2026', seg_fecha: '11/12/2026', seg_res: 'Confirma' }, HOY);
+  p = L.procPlan(vista({ ...CON_MULTA, ESTADO: 'Cerrado' }), { ape_fecha: '10/12/2026', rem_fecha: '10/12/2026', seg_fecha: '11/12/2026', seg_res: 'Confirma' }, HOY);
   assert.deepEqual(p.faltas, []);
   assert.deepEqual(p.datos, { ESTADO: 'Abierto' }, 'la última manda: pasó por En apelación y vuelve a Abierto');
   p = L.procPlan(vista({}, ap), { ape_fecha: '10/12/2026' }, HOY);
-  assert.deepEqual(p.datos, {}, 'la segunda apelación da falta, pero el estado no cambia');
+  assert.deepEqual(p.datos, {}, 'la segunda apelación se omite, pero el estado no cambia');
   const noProceso = L.procVista(Object.assign({}, PROCESO, { TIPO: 'Sin infracción', ESTADO: 'Cerrado', DECISION: 'Archivo' }), [], [], HOY);
   assert.deepEqual(L.procPlan(noProceso, { eje_fecha: '11/12/2026' }, HOY).datos, {}, 'los casos que no son proceso no cambian de estado');
   assert.equal(L.procPlan(noProceso, { eje_fecha: '11/12/2026' }, HOY).hay, true);
@@ -1180,11 +1194,11 @@ TB('_procPlanGuardar acepta lo de procPlan: corrección de la decisión, pago to
   assert.equal(r.proceso.ESTADO, 'Cerrado');
 });
 
-TB('_procPlanGuardar acepta lo de procPlan: apelación, segunda instancia con resultado y notificaciones; la duplicidad lleva el número de la ejecutoria', () => {
-  let r = porBackend({}, null, null, { ape_fecha: '10/12/2026' });
+TB('_procPlanGuardar acepta lo de procPlan: apelación, segunda instancia con resultado y notificaciones; la duplicidad lleva el número del proceso', () => {
+  let r = porBackend(CON_MULTA, null, null, { ape_fecha: '10/12/2026' });
   assert.equal(r.error, undefined, r.error);
   assert.equal(r.proceso.ESTADO, 'En apelación');
-  r = porBackend({}, ACTS.concat([{ ID: 'X-1', PROCESO: 'P-1310', TIPO: 'Apelación', FECHA: '01/12/2026' }]), null,
+  r = porBackend(CON_MULTA, ACTS.concat([{ ID: 'X-1', PROCESO: 'P-1310', TIPO: 'Apelación', FECHA: '01/12/2026' }]), null,
     { seg_fecha: '11/12/2026', seg_res: 'Confirma', not2_fecha: '12/12/2026', rem_fecha: '10/12/2026', rem_doc: 'Oficio 22' });
   assert.equal(r.error, undefined, r.error);
   assert.equal(r.nuevas.length, 3, 'resolución, notificación y envío al superior');
@@ -1203,7 +1217,8 @@ TB('_procPlanGuardar acepta lo de procPlan: apelación, segunda instancia con re
     { hoy: '14/12/2026', ahora: '14/12/2026 10:00:00', quien: 'DANIEL', anio: '2026', piso: '2026-09-400', id: () => 'n' + (++n) }));
   assert.match(directo.error, /^Duplicidad: No se concedió/);
   const plan = L.procPlan(vista({ DECISION: MULTA, VALOR_MULTA: '5000000' }, ACTS.concat(eje.slice(1))), { dup_valor: '5000000' }, HOY);
-  assert.equal(plan.faltas[0].t, directo.error, 'procPlan lo evita con el mismo texto del backend');
+  assert.equal('Duplicidad: ' + plan.form.blocked.dup, directo.error);
+  assert.equal(plan.hay, false);
 });
 
 // ───────────────────── Citas de AUDIENCIAS en el recorrido (2026-12-15) ─────────────────────
@@ -1292,4 +1307,84 @@ test('procPlan: campos ocultos no se guardan (licencia con «No», ejecutoria si
   assert.equal(acto(p, 'Licencia aportada'), undefined);
   assert.equal(acto(L.procPlan(vista(), { eje_fecha: '11/12/2026' }, HOY), 'Acta de ejecutoria'), undefined);
   assert.ok(acto(L.procPlan(vista(CON_MULTA), { eje_fecha: '11/12/2026' }, HOY), 'Acta de ejecutoria'));
+});
+
+test('La búsqueda por orden propia, carpeta o radicado adicional nunca deja una ficha fuera de los resultados', () => {
+  const a = vista({ NUMERO_ORDEN: '2026-09-301' });
+  const b = vista({ ID: 'P-2', CARPETA: '500B' }, [{ TIPO: 'Radicado adicional', RADICADO_DOCUMENTO: '20261123456' }]);
+  const find = q => L.procVisibleCase(L.procFiltrar([a, b], { q }, HOY), a.id);
+  assert.equal(find('2026-09-301'), a);
+  assert.equal(find('500b'), b);
+  assert.equal(find('20261123456'), b);
+  assert.equal(find('inexistente'), null);
+  assert.equal(L.procExistingCase([a, b], '20261123456', 'Proceso'), b);
+  assert.equal(L.procVisibleCase(L.procFiltrar([a], { estado: 'Cerrado' }, HOY), a.id), null);
+  assert.equal(find(''), a);
+});
+
+test('Apertura informa del origen de la orden y distingue espera, fallo y ausencia sin anticipar números', () => {
+  const rad = '20261012345', visit = { ordenPolicia: '2026-09-305' };
+  const preview = (orders, data, status) => L.procOrderPreview(rad, null, orders, data, status);
+  assert.equal(L.procOrderPreview('', null, [], null), 'Escribe el radicado para comprobar la orden');
+  for (const status of ['Buscando…', 'Falló la consulta']) assert.equal(preview([], null, status), status);
+  assert.equal(preview([], null), 'El radicado no está en la base de visitas.');
+  assert.equal(preview([], {}), 'Se asignará al abrir');
+  assert.equal(preview([], visit), '2026-09-305 · De la visita');
+  for (const type of ['Suspensión preventiva', 'Suspensión en campo']) {
+    const order = { TIPO: type, RADICADO: rad, NUMERO_ACTO: '2026-09-137', FECHA: '04/12/2026' };
+    assert.equal(preview([order], visit), '2026-09-137 · ' + type + ' del 04/12/2026');
+  }
+});
+
+test('Al desmarcar la decisión se excluyen los campos ocultos, incluidos documentos, pagos y cambios de estado', () => {
+  const draft = { dec_demolicion: '', dec_fecha: '01/12/2026', ape_fecha: '02/12/2026', rem_doc: 'A',
+    rem_fecha: '03/12/2026', seg_fecha: 'ayer', seg_res: 'Confirma', not2_fecha: 'ayer', eje_fecha: 'ayer',
+    dc_pago: 'TOTAL', dc_pagoFecha: 'ayer', dc_pagoValor: '500', ver_res: 'Cumplió', ver_fecha: 'ayer',
+    sscc_doc: 'B', rnmc_doc: 'C', per_doc: 'D', coa_fecha: 'ayer', dup_valor: '500', notd_fecha: 'ayer',
+    fis_fecha: '04/12/2026', dc_barrio: '' };
+  const plan = L.procPlan(vista(), Object.freeze(draft), HOY);
+  assert.deepEqual(plan.nuevas.map(a => a.TIPO), ['Remisión a Fiscalía']);
+  assert.deepEqual(plan.datos, { BARRIO: '' });
+  assert.deepEqual(plan.faltas.map(f => f.s), ['decision']);
+  assert.equal(plan.form.pending, false);
+  const restored = L.procPlan(vista(), { ...draft, dec_demolicion: '1' }, HOY);
+  assert.equal(acto(restored, 'Apelación').FECHA, draft.ape_fecha);
+  assert.equal(restored.datos.ESTADO, 'En apelación');
+  assert.ok(restored.faltas.some(f => f.k === 'seg_fecha'));
+  const clean = L.procPlan(vista(), { ape_fecha: '10/12/2026', rem_doc: 'X', dc_pago: 'TOTAL' }, HOY);
+  assert.deepEqual(clean.faltas, []);
+  assert.equal(clean.hay, false);
+});
+
+test('Al revertir la reposición o el resultado, el subsidio oculto deja de bloquear la ejecutoria', () => {
+  const v = vista(CON_MULTA);
+  const draft = { 'a_A-3_res': 'Se realizó', 'a_A-3_repo': 'Sí', 'a_A-3_subs': '1',
+    'a_A-3_repoRes': 'Confirma la decisión', eje_fecha: '12/12/2026' };
+  for (const override of [{ 'a_A-3_repo': 'No' }, { 'a_A-3_res': 'Reprogramada' }]) {
+    const b = { ...draft, ...override };
+    const plan = L.procPlan(v, b, HOY);
+    assert.equal(L.procApelacionPendiente(v, b), false);
+    assert.deepEqual(plan.faltas, []);
+    assert.ok(acto(plan, 'Acta de ejecutoria'));
+    assert.equal(acto(plan, 'Apelación'), undefined);
+    assert.equal(plan.datos.ESTADO, 'Cerrado');
+  }
+});
+
+test('Los numerales del borrador actualizan las medidas y señalan cuál dejó de aplicar', () => {
+  const p = L.procPlan(vista(), { dc_num: 'D-13', dec_demolicion: '1', dec_fecha: '10/12/2026' }, HOY);
+  assert.deepEqual(p.form.measures, L.procMedidasProceso({ num: 'D-13' }));
+  assert.deepEqual(p.form.invalid, ['demolicion']);
+  assert.equal(p.faltas[0].k, 'dec_demolicion');
+  assert.equal(p.datos.DECISION, undefined);
+});
+
+test('Anotar identifica la audiencia exacta y el vencimiento tiene prioridad en la tarjeta', () => {
+  const v = vista({ ...CON_MULTA, FECHA_DECISION: '20/08/2026' });
+  const alerts = L.procSortedAlerts(v, HOY);
+  assert.equal(alerts[0].corto, 'Cobro coactivo · vence hoy');
+  assert.equal(alerts.find(a => a.tipo === 'audienciaSinResultado').id, 'A-3');
+  const per = { q: [{ nombre: 'Ana', apo: { nombre: '' } }], i: [{ nombre: '' }] };
+  const plan = L.procPlan(v, { per, otros: [{ tipo: 'Otra' }] }, HOY);
+  assert.deepEqual(plan.faltas.map(f => f.k), ['pk_q_0_apo_nombre', 'pk_i_0_nombre', 'otros.0.fecha']);
 });

@@ -448,16 +448,80 @@ function procMedidasProceso(v) {
   return out;
 }
 
-// ¿Hay una apelación sin resolver? (art. 223: la decisión no está en firme). Mira lo guardado
-// y lo del borrador: una apelación en subsidio anotada en una audiencia (a_<id>_subs) o una
-// fecha de apelación (ape_fecha) cuentan; igual la segunda instancia y su notificación.
+// Una sola regla para la ficha y el envío. Se trabaja sobre una copia para que
+// al revertir la respuesta reaparezcan los valores del borrador original.
+function procFormState(v, draft, today) {
+  var b = Object.assign({}, draft), blocked = {}, hidden = [];
+  var rec = v.rec || [], saved = v.decision || [];
+  var codes = _leerNumerales(b.dc_num === undefined ? v.num : b.dc_num).codigos;
+  var measures = procMedidasProceso({ num: codes });
+  var editing = !saved.length || _esSi(b.dec_edit);
+  var selected = editing ? measures.concat(procSOLAS).filter(function (k) { return _esSi(b['dec_' + k]); }) : [];
+  var decisions = editing ? selected : saved;
+  var invalid = procMEDIDAS.map(function (m) { return m[0]; }).filter(function (k) {
+    return measures.indexOf(k) < 0 && (editing ? _esSi(b['dec_' + k]) : b.dc_num !== undefined && saved.indexOf(k) >= 0);
+  });
+  var missing = decisions.length ? '' : 'Primero la decisión final.';
+  var noFine = missing || (decisions.indexOf('multa') < 0 ? 'La decisión no trae multa.' : '');
+  var compliance = decisions.filter(_porCumplir);
+  function omit(key) {
+    var field = _CAMPOS_DC[key];
+    if (key in b && _str(b[key]) !== (field ? _str(v[field[1]]) : '')) hidden.push(key);
+    delete b[key];
+  }
+  function row(prefix, type, reason) {
+    blocked[prefix] = reason || '';
+    if (reason || (type && _tiene(v, type))) {
+      Object.keys(b).forEach(function (key) { if (key.indexOf(prefix + '_') === 0) omit(key); });
+    }
+  }
+  var subsidy = false, hearings = {};
+  rec.forEach(function (r) {
+    if (r.tipo !== 'Audiencia' || !r.pend) return;
+    var key = 'a_' + r.id + '_', held = b[key + 'res'] === 'Se realizó';
+    var appeal = held && _esSi(b[key + 'repo']);
+    var term = held && codes.indexOf('A-4') >= 0 && procFechaOk(r.fecha);
+    hearings[r.id] = { held: held, appeal: appeal, term: term };
+    if (!held) ['pre', 'sus', 'repo'].forEach(function (k) { omit(key + k); });
+    if (!appeal) { omit(key + 'repoRes'); omit(key + 'subs'); }
+    if (!term) omit(key + 'conc');
+    if (_esSi(b[key + 'subs'])) subsidy = true;
+  });
+  if (selected.indexOf('abstiene') < 0) omit('dec_mot');
+  if (b.dec_mot !== 'Otro') omit('dec_otro');
+  if (selected.indexOf('multa') < 0) omit('dec_valor');
+  if (!editing || v.actaDecision) omit('dec_fecha');
+  if (_tiene(v, 'Licencia aportada')) delete b.dc_licAp;
+  row('lic', 'Licencia aportada', b.dc_licAp !== 'Sí' ? 'No hay licencia registrada' : '');
+  row('ape', 'Apelación', missing || (subsidy ? 'Apelada en subsidio en la audiencia.' : ''));
+  var appealed = _tiene(v, 'Apelación') || subsidy || !!_str(b.ape_fecha);
+  row('rem', 'Remisión al superior', missing || (!appealed && 'Sin apelación.'));
+  row('seg', 'Resolución de segunda instancia', missing || (!_tiene(v, 'Remisión al superior') && !_str(b.rem_fecha) && 'Sin envío al superior.'));
+  var resolved = _tiene(v, 'Resolución de segunda instancia') || !!_str(b.seg_fecha);
+  var notified = rec.some(_esNotifSegundaInstancia);
+  row('not2', 'Notificación de segunda instancia', missing || (!resolved && 'Sin resolución de segunda instancia.') || (notified && 'Ya notificada.'));
+  var pending = appealed && !(resolved && (notified || _str(b.not2_fecha)));
+  var wait = pending ? 'Espera la segunda instancia y su notificación.' : '';
+  row('eje', 'Acta de ejecutoria', missing || wait);
+  row('ver', '', missing || wait || (!compliance.length && 'La decisión no ordena una medida que cumplir.'));
+  if (compliance.indexOf(b.ver_med) < 0) delete b.ver_med;
+  if (noFine) ['dc_pago', 'dc_pagoValor', 'dc_pagoFecha'].forEach(omit);
+  var paid = (b.dc_pago === undefined ? v.pago : b.dc_pago) === 'TOTAL' ? 'La multa está pagada.' : '';
+  row('dup', 'Duplicidad de la multa', noFine || wait || procMotivoNoDuplicidad(v, today));
+  row('notd', 'Notificación de la duplicidad', noFine || (!_tiene(v, 'Duplicidad de la multa') && !_str(b.dup_valor) && 'Sin duplicidad.'));
+  row('per', 'Cobro persuasivo', noFine || wait || paid);
+  row('coa', 'Remisión a cobro coactivo', noFine || wait || paid);
+  row('sscc', 'Remisión SSCC (demolición)', missing || (decisions.indexOf('demolicion') < 0 && 'La decisión no ordena demolición.'));
+  row('fis', 'Remisión a Fiscalía', '');
+  row('rnmc', 'Cargue RNMC', missing);
+  return { fields: b, blocked: blocked, hidden: hidden, codes: codes, measures: measures, invalid: invalid,
+    editing: editing, selected: selected, missing: missing, noFine: noFine, compliance: compliance,
+    pending: pending, hearings: hearings };
+}
+
 function procApelacionPendiente(v, b) {
-  b = b || {};
-  var enAud = Object.keys(b).some(function (k) { return /^a_.+_subs$/.test(k) && b[k] === '1'; });
-  var con = _tiene(v, 'Apelación') || enAud || !!_str(b.ape_fecha);
-  var resuelta = (_tiene(v, 'Resolución de segunda instancia') || !!_str(b.seg_fecha)) &&
-                 ((v.rec || []).some(_esNotifSegundaInstancia) || !!_str(b.not2_fecha));
-  return con && !resuelta;
+  if (b) return procFormState(v, b).pending;
+  return _tiene(v, 'Apelación') && !(_tiene(v, 'Resolución de segunda instancia') && (v.rec || []).some(_esNotifSegundaInstancia));
 }
 
 // ¿Por qué no procede la duplicidad de la multa? '' si procede. Hace falta la concesión del
@@ -581,7 +645,7 @@ function procAvisos(v, hoy) {
     var fecha = procPd(r.fecha);
     return r.tipo === 'Audiencia' && !_resultadoAudiencia(r) && fecha && fecha < H;
   });
-  if (pendA) out.push({ tipo: 'audienciaSinResultado', fecha: pendA.fecha, c: 'ambar', corto: 'Audiencia sin resultado',
+  if (pendA) out.push({ tipo: 'audienciaSinResultado', id: pendA.id, fecha: pendA.fecha, c: 'ambar', corto: 'Audiencia sin resultado',
     largo: 'Falta el resultado de la audiencia del ' + pendA.fecha + '.', accion: 'Anotar', seccion: 'agenda' });
   // Remitir la apelación al superior: 2 días hábiles desde que se interpuso. Se apaga con una
   // «Remisión al superior» o una «Resolución de segunda instancia» posterior (si ya resolvió, ya llegó).
@@ -854,6 +918,41 @@ function procNumeroParaAbrir(rad, sueltas, ordenVisita) {
   if (_RE_NUMERO_ACTO.test(ov)) return { numero: ov, de: 'visita', tipo: '' };
   return { numero: '', de: '', tipo: '' };
 }
+// La consulta puede estar pendiente o fallar. En ninguno de esos casos se
+// anticipa un consecutivo ni se confunde el fallo con un radicado ausente.
+function procOrderPreview(rad, existing, loose, visit, status) {
+  if (!_str(rad)) return 'Escribe el radicado para comprobar la orden';
+  if (existing) return existing.numOrden ? existing.numOrden + ' · ' + procTitulo(existing) : 'Ya existe el expediente';
+  var order = procNumeroParaAbrir(rad, loose, visit && visit.ordenPolicia);
+  if (!order.numero && status) return status;
+  if (!order.numero && !visit) return 'El radicado no está en la base de visitas.';
+  if (!order.numero) return 'Se asignará al abrir';
+  return order.numero + ' · ' + (order.de === 'visita' ? 'De la visita' : order.tipo + (order.fecha ? ' del ' + order.fecha : ''));
+}
+function procExistingCase(views, rad, type) {
+  var key = _str(rad).toUpperCase().replace(/\s+/g, '');
+  if (!key) return null;
+  return views.find(function (v) {
+    return (v.tipo === 'Proceso' || v.tipo === type) && [v.rad].concat(v.radAd || []).some(function (x) {
+      return _str(x).toUpperCase().replace(/\s+/g, '') === key;
+    });
+  }) || null;
+}
+function procVisibleCase(visible, id) {
+  return visible.find(function (v) { return v.id === id; }) || visible[0] || null;
+}
+// Los vencimientos preceden a los avisos informativos. Dentro del grupo,
+// primero el más urgente y luego el que vence antes.
+function procSortedAlerts(v, today) {
+  function rank(a) {
+    if (a.c === 'rojo') return 0;
+    return ['termino60', 'cobroCoactivo', 'remitirApelacion'].indexOf(a.tipo) >= 0 ? 1 : 2;
+  }
+  return procAvisos(v, today).sort(function (a, b) {
+    return rank(a) - rank(b) || ((procPd(a.fecha) || Infinity) - (procPd(b.fecha) || Infinity));
+  });
+}
+
 function procSelectedName(names, value) {
   var key = _norm(value);
   return names.find(function (name) { return _norm(name) === key; })
@@ -871,7 +970,7 @@ function procFiltrar(vistas, filtros, hoy) {
     if (sus && !procMismaPersona(v.sus, o.sus)) return false;
     if (carp && v.carpetaEn !== carp) return false;
     if (q) {
-      var h = [v.carpeta, v.rad].concat(v.radAd || [], [v.dir, v.barrio, v.quejoso, v.infractor], (v.rec || []).map(function (r) { return r.numero; })).join(' ');
+      var h = [v.carpeta, v.numOrden, v.rad].concat(v.radAd || [], [v.dir, v.barrio, v.quejoso, v.infractor], (v.rec || []).map(function (r) { return r.numero; })).join(' ');
       if (_norm(h).indexOf(q) < 0) return false;
     }
     return true;
@@ -907,7 +1006,7 @@ var _TIPOS_SISTEMA = [
 var procTIPOS_VALIDOS = _TIPOS_SIN_NUMERO.concat(procTIPOS_NUMERADOS, _TIPOS_SISTEMA);
 // AAAA-09-NNN, con o sin letra al final (como _procNumeroValido)
 var _RE_NUMERO_ACTO = /^(\d{4})-09-(\d{1,6})\s*([A-Za-z]*)$/;
-var _APE_PEND = 'Hay una apelación sin resolver: la decisión aún no está en firme.';
+
 
 // Estado del proceso después de un acto (estadoTras de la maqueta)
 function _estadoTras(estado, tipo) {
@@ -958,11 +1057,17 @@ function _leerNumerales(txt) {
 //           actualizaciones de audiencias guardadas ({ID, RESULTADO, PRESIDE, SUSTANCIO, DETALLE})
 // No cambia v ni b.
 function procPlan(v, b, hoy) {
-  v = v || {}; b = b || {};
+  v = v || {};
+  var form = procFormState(v, b, hoy);
+  b = form.fields;
   var H = procPd(hoy), dmyH = procDmy(H);
   var faltas = [], acts = [], updates = [], nuevasRec = [], updFechas = [], datos = {}, personas = null;
   var dec = null, hayActa = false, hayCorr = false, apelEnLote = false, nDatos = 0;
-  function fal(t, k, s, o) { var f = { t: t, k: k || null, s: s || (k ? _secDeClave(k) : 'datos') }; if (o) f.o = o; faltas.push(f); }
+  function fal(t, k, s, o) {
+    var f = { t: t, k: k || null, s: s || (k ? _secDeClave(k) : 'datos') };
+    if (o) { f.o = o; f.k = 'otros.' + o.replace(':', '.'); }
+    faltas.push(f);
+  }
   function F(k) { return _str(b[k]); }
   function tiene(k) { return Object.prototype.hasOwnProperty.call(b, k); }
   function push(a) { acts.push(a); nuevasRec.push({ tipo: a.TIPO, fecha: a.FECHA }); }
@@ -975,12 +1080,11 @@ function procPlan(v, b, hoy) {
     return s;
   }
   // Un acto con fecha (y documento): si no se llenó nada, no pasa nada; si se llenó algo, la fecha es obligatoria.
-  // Con `soloRevisar` se avisan sus faltas pero no se arma (hay otra falta que lo bloquea).
-  function acto(kf, kd, tipo, nombre, det, extra, soloRevisar) {
+  function acto(kf, kd, tipo, nombre, det, extra) {
     if (!F(kf) && !(kd && F(kd))) return;
     if (!F(kf)) { fal(nombre + ': escribe la fecha.', kf); return; }
     var f = fecha(kf, nombre);
-    if (!f || soloRevisar) return;
+    if (!f) return;
     var a = { TIPO: tipo, FECHA: f, DETALLE: det !== undefined ? det : (kd ? F(kd) : '') };
     if (extra) Object.keys(extra).forEach(function (c) { a[c] = extra[c]; });
     push(a);
@@ -1015,9 +1119,10 @@ function procPlan(v, b, hoy) {
     [['Quejoso', q], ['Presunto infractor', inf]].forEach(function (t) {
       t[1].forEach(function (x, j) {
         x = x || {};
-        if (!_str(x.nombre)) fal(t[0] + (t[1].length > 1 ? ' ' + (j + 1) : '') + ': escribe el nombre o quítalo.', null, 'datos');
+        var key = 'pk_' + (t[0] === 'Quejoso' ? 'q' : 'i') + '_' + j + '_';
+        if (!_str(x.nombre)) fal(t[0] + (t[1].length > 1 ? ' ' + (j + 1) : '') + ': escribe el nombre o quítalo.', key + 'nombre', 'datos');
         var apo = x.apo;
-        if (apo && !_str(apo.nombre)) fal('Apoderado de ' + (_str(x.nombre) || t[0].toLowerCase()) + ': escribe el nombre o quítalo.', null, 'datos');
+        if (apo && !_str(apo.nombre)) fal('Apoderado de ' + (_str(x.nombre) || t[0].toLowerCase()) + ': escribe el nombre o quítalo.', key + 'apo_nombre', 'datos');
         var p = { ROL: t[0], NOMBRE: _str(x.nombre), DOCUMENTO: _str(x.doc), TARJETA_PROFESIONAL: _str(x.tp),
           TELEFONO: _str(x.tel), CORREO: _str(x.correo), DIRECCION: _str(x.dir) };
         if (_str(x.id)) p.ID = _str(x.id);
@@ -1029,16 +1134,13 @@ function procPlan(v, b, hoy) {
         personas.push(p);
       });
     });
-    if (!q.length) fal('Debe quedar al menos un quejoso. Si fue de oficio, escribe «De oficio».', null, 'datos');
-    if (v.tipo === 'Proceso' && !inf.length) fal('Debe quedar al menos un presunto infractor. Si no se conoce, escribe «Sin individualizar».', null, 'datos');
+    if (!q.length) fal('Debe quedar al menos un quejoso. Si fue de oficio, escribe «De oficio».', 'pk_q_add', 'datos');
+    if (v.tipo === 'Proceso' && !inf.length) fal('Debe quedar al menos un presunto infractor. Si no se conoce, escribe «Sin individualizar».', 'pk_i_add', 'datos');
     nDatos++;
   }
 
   // ── Decisión: lo marcado (las faltas y el acta van más abajo, como en la maqueta) ──
-  var numEf = tiene('dc_num') ? _leerNumerales(b.dc_num).codigos.join(' · ') : _str(v.num);
-  var permitidas = procMedidasProceso({ num: numEf });
-  var marcadas = permitidas.concat(procSOLAS).filter(function (k) { return _esSi(b['dec_' + k]); });
-  var editando = !(v.decision || []).length || _esSi(b.dec_edit);
+  var marcadas = form.selected, editando = form.editing;
 
   // ── Pago (dato del proceso): si se tocó o si cambian la decisión o la multa, como el backend (_procValidarPago) ──
   var pagoRevisado = false;
@@ -1062,16 +1164,6 @@ function procPlan(v, b, hoy) {
     }
   }
   if (['dc_pago', 'dc_pagoValor', 'dc_pagoFecha'].some(tiene)) revisarPago();
-  // Con la multa pagada no hay cobro; con una apelación sin resolver no hay ejecutoria, verificación
-  // ni cobro (el backend lo repite). En ambos casos el acto bloqueado no se arma.
-  var cobroPagado = false, apePend = false;
-  if (ef('dc_pago', 'pago') === 'TOTAL' && (F('coa_fecha') || F('per_fecha'))) {
-    cobroPagado = true;
-    fal('La multa está pagada: no se remite a cobro.', F('coa_fecha') ? 'coa_fecha' : 'per_fecha');
-  }
-  var bloquean = ['eje_fecha', 'ver_fecha', 'per_fecha', 'coa_fecha', 'dup_valor', 'dup_fecha'].filter(F);
-  if (bloquean.length && procApelacionPendiente(v, b)) { apePend = true; fal(_APE_PEND, null, 'recursos'); }
-
   // ── Radicado adicional: el radicado va en RADICADO_DOCUMENTO (y en el detalle, para verlo) ──
   if (F('radAd')) {
     if (!/^\d{11}$/.test(F('radAd'))) fal('Radicado adicional: son 11 dígitos.', 'radAd');
@@ -1097,7 +1189,7 @@ function procPlan(v, b, hoy) {
           else extras.push({ TIPO: 'Apelación', FECHA: r.fecha, DETALLE: 'En subsidio, en la audiencia' });
         }
       }
-      if (_esSi(b[k('conc')]) && _numeralesDe(numEf).indexOf(4) >= 0) {
+      if (_esSi(b[k('conc')])) {
         extras.push({ TIPO: 'Concesión del término de 60 días', FECHA: r.fecha, DETALLE: 'Para solicitar el reconocimiento (art. 135, par. 2)' });
       }
     }
@@ -1114,12 +1206,10 @@ function procPlan(v, b, hoy) {
   // ── Decisión final: lo marcado contra los numerales (el backend lo repite: _procValidarDecision).
   //    Con una falta en lo marcado o en la fecha no se arma el acta ni la corrección. ──
   var nFDec = faltas.length;
-  Object.keys(b).forEach(function (k) {
-    var m = /^dec_(.+)$/.exec(k);
-    if (m && _esSi(b[k]) && procDEC[m[1]] && permitidas.indexOf(m[1]) < 0 && procSOLAS.indexOf(m[1]) < 0) {
-      fal('Decisión final: «' + procDEC[m[1]] + '» no está prevista para los numerales de este proceso (art. 135, par. 7).', k);
-    }
+  form.invalid.forEach(function (key) {
+    fal('Decisión final: «' + procDEC[key] + '» no está prevista para los numerales de este proceso (art. 135, par. 7).', editando ? 'dec_' + key : 'dc_num');
   });
+  if (editando && !marcadas.length && F('dec_fecha') && !form.invalid.length && !_esSi(b.dec_edit)) fal('Decisión final: marca al menos una.', null, 'decision');
   if (editando && marcadas.length) {
     var mot = F('dec_mot'), valor = F('dec_valor');
     var sola = marcadas.filter(function (x) { return procSOLAS.indexOf(x) >= 0; });
@@ -1138,7 +1228,7 @@ function procPlan(v, b, hoy) {
         if (r.tipo !== 'Audiencia') return;
         var fr = procPd(r.fecha);
         if (!fr || _dia(fr) > _dia(fD)) return;
-        var res = F('a_' + r.id + '_res') || r.resultado;
+        var res = r.pend ? F('a_' + r.id + '_res') : r.resultado;
         if (!res) fal('Anota primero cómo terminó la audiencia del ' + r.fecha + '.', 'a_' + r.id + '_res');
         else if (res !== 'Se realizó' && _dia(fr) === _dia(fD)) fal('La audiencia del ' + r.fecha + ' no se realizó: la decisión no puede constar en su acta.', 'dec_fecha');
       });
@@ -1171,7 +1261,7 @@ function procPlan(v, b, hoy) {
     fal('Decisión final: marca al menos una.', null, 'decision');
   }
   // Una decisión o una multa nueva vuelven a revisar el pago ya anotado (el backend también).
-  if (!pagoRevisado && (datos.DECISION !== undefined || datos.VALOR_MULTA !== undefined)) revisarPago();
+  if (!form.noFine && !pagoRevisado && (datos.DECISION !== undefined || datos.VALOR_MULTA !== undefined)) revisarPago();
 
   // ── Recursos ──
   if (F('ape_fecha')) {
@@ -1180,9 +1270,9 @@ function procPlan(v, b, hoy) {
   }
 
   // ── Licencia aportada ──
-  // Los campos de la licencia solo cuentan con «¿Aportó licencia?» en Sí (ocultos no se guardan).
-  var licSi = ef('dc_licAp', '') === 'Sí';
-  if (licSi && !_tiene(v, 'Licencia aportada') && !F('lic_n') && !F('lic_fecha')) fal('Licencia: escribe el número y la fecha de la licencia.', 'lic_n');
+  // Solo cuenta si se abrió el registro de la licencia.
+  var licSi = !form.blocked.lic;
+  if (licSi && !F('lic_n') && !F('lic_fecha') && !F('lic_cur')) fal('Licencia: escribe el número y la fecha de la licencia.', 'lic_n');
   if (licSi && (F('lic_n') || F('lic_fecha') || F('lic_cur'))) {
     if (!F('lic_n')) fal('Licencia: escribe el número.', 'lic_n');
     else if (!F('lic_fecha')) fal('Licencia: escribe la fecha de la licencia.', 'lic_fecha');
@@ -1202,21 +1292,20 @@ function procPlan(v, b, hoy) {
   acto('rnmc_fecha', 'rnmc_doc', 'Cargue RNMC', 'Cargue RNMC');
 
   // ── Ejecutoria y cumplimiento ──
-  // Sin decisión la ejecutoria está oculta: lo que quede escrito en ella no se guarda.
-  var hayDecision = (dec ? dec.keys : (v.decision || [])).length > 0;
-  if (F('eje_fecha') && hayDecision) { var fE = fecha('eje_fecha', 'Acta de ejecutoria'); if (fE && !apePend) push({ TIPO: 'Acta de ejecutoria', FECHA: fE, DETALLE: '' }); }
-  var porCumplir = (dec ? dec.keys : (v.decision || [])).filter(_porCumplir);
-  if (F('ver_fecha')) {
+  // Se usan las medidas que dejó disponibles el formulario.
+  if (F('eje_fecha') && (!editando || dec)) { var fE = fecha('eje_fecha', 'Acta de ejecutoria'); if (fE) push({ TIPO: 'Acta de ejecutoria', FECHA: fE, DETALLE: '' }); }
+  var porCumplir = form.compliance;
+  if (F('ver_fecha') || F('ver_res') || (F('ver_med') && F('ver_med') !== porCumplir[0])) {
     var fV = fecha('ver_fecha', 'Verificación de cumplimiento');
     if (!F('ver_res')) fal('Verificación de cumplimiento: elige el resultado.', 'ver_res');
-    else if (!porCumplir.length) fal('Verificación de cumplimiento: no hay una medida que cumplir.', null, 'firmeza');
-    else if (fV && !apePend) {
+    else if (fV) {
       var med = F('ver_med') || porCumplir[0];
       push({ TIPO: 'Verificación de cumplimiento', FECHA: fV, RESULTADO: F('ver_res'), DETALLE: (procDEC[med] || med) + ' · ' + F('ver_res') });
     }
   }
 
-  // ── Cobro: duplicidad (el número se lo pone el backend: el del acta de ejecutoria), persuasivo, coactivo ──
+  // ── Cobro: duplicidad (lleva el número de orden del proceso), persuasivo, coactivo ──
+  if (F('dup_fecha') && !F('dup_valor')) fal('Duplicidad: escribe el valor.', 'dup_valor');
   if (F('dup_valor')) {
     var ejs = (v.rec || []).filter(function (r) { return r.tipo === 'Acta de ejecutoria'; });
     var ej = ejs.length ? ejs[ejs.length - 1] : acts.filter(function (a) { return a.TIPO === 'Acta de ejecutoria'; })[0];
@@ -1225,10 +1314,10 @@ function procPlan(v, b, hoy) {
     if (ej && !fd && !F('dup_fecha')) fal('Duplicidad de la multa: escribe la fecha.', 'dup_fecha');
     var motivo = procMotivoNoDuplicidad({ rec: (v.rec || []).concat(nuevasRec) }, hoy);
     if (motivo) fal('Duplicidad: ' + motivo, 'dup_valor');
-    if (ej && fd && !motivo && !apePend) push({ TIPO: 'Duplicidad de la multa', FECHA: fd, DETALLE: F('dup_valor') });
+    if (ej && fd && !motivo) push({ TIPO: 'Duplicidad de la multa', FECHA: fd, DETALLE: F('dup_valor') });
   }
-  acto('per_fecha', 'per_doc', 'Cobro persuasivo', 'Cobro persuasivo', undefined, null, apePend || cobroPagado);
-  acto('coa_fecha', 'coa_doc', 'Remisión a cobro coactivo', 'Remisión a cobro coactivo', undefined, null, apePend || cobroPagado);
+  acto('per_fecha', 'per_doc', 'Cobro persuasivo', 'Cobro persuasivo');
+  acto('coa_fecha', 'coa_doc', 'Remisión a cobro coactivo', 'Remisión a cobro coactivo');
 
   // ── Otros actos: [{tipo, fecha, num, det, …}] ──
   var conNumero = function (lista) { return !!v.numOrden || lista.some(function (x) { return !!_str(x.numero || x.NUMERO_ACTO) || !!x.numeroPrevio; }); };
@@ -1274,13 +1363,14 @@ function procPlan(v, b, hoy) {
   if (nDatos) resumen.push(nDatos + ' ' + (nDatos === 1 ? 'dato del caso' : 'datos del caso'));
   // Hay algo que guardar cuando el usuario llenó algo, aunque tenga faltas (se avisan antes de guardar)
   var hay = !!acts.length || !!updates.length || !!dec || nDatos > 0 || !!faltas.length;
-  return { faltas: faltas, nuevas: acts.concat(updates), datos: datos, personas: personas, resumen: resumen, hay: hay, dec: dec };
+  return { form: form, faltas: faltas, nuevas: acts.concat(updates), datos: datos, personas: personas, resumen: resumen, hay: hay, dec: dec };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 7) Exportación: <script> en el navegador, require() en Node (como utils.js)
 // ─────────────────────────────────────────────────────────────────────────────
 var _procFront = {
+  procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
   procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
   procSupervisorNames: procSupervisorNames, procSelectedName: procSelectedName, procNombreCorto: procNombreCorto, procMismaPersona: procMismaPersona,
   // constantes
@@ -1301,7 +1391,7 @@ var _procFront = {
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procPendientes: procPendientes, procFiltrar: procFiltrar,
   avisosSustanciador: avisosSustanciador,
   // plan
-  procPlan: procPlan
+  procFormState: procFormState, procPlan: procPlan
 };
 if (typeof window !== 'undefined') Object.assign(window, _procFront);
 else if (typeof module !== 'undefined' && module.exports) module.exports = _procFront;
