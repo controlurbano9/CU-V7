@@ -66,10 +66,12 @@ function _predioFV(f) {
   ].filter(p => p && p.v);
 }
 
-function _coordsFV(f) {
+function _coordsFV(f, point) {
   const lat = normalizarCoord(f['LATITUD'], 'lat');
   const lon = normalizarCoord(f['LONGITUD'], 'lon');
-  return (lat != null && lon != null) ? lat.toFixed(6) + ', ' + lon.toFixed(6) : '';
+  // Misma prioridad que el mapa cuando el punto solo figura en la dirección.
+  const coords = lat != null && lon != null ? { lat, lon } : point;
+  return coords.lat.toFixed(6) + ', ' + coords.lon.toFixed(6);
 }
 
 // «lun 14/12/2026» desde «14/12/2026».
@@ -188,7 +190,7 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   // «Ver en Programación» de la inspección al lugar: admin y supervisores.
   const veAgendaInsp = !!usuario && screenAccess(usuario).agenda;
   const dir = f['DIRECCION INFRACCION'] || f['DIRECCION'] || 'Sin dirección';
-  const dirTxt = puntoDesdeTextoCoord(dir) ? 'Punto GPS' : dir;
+  const dirTxt = direccionVisible(dir);
   const barrio = f['BARRIO/VEREDA'] || f['BARRIO'] || '';
   // visitadoresBD devuelve el texto de la columna («A / B»), no una lista.
   const quienes = String(visitadoresBD(f) || '').split(/\s*[\/,]\s*/).map(s => s.trim()).filter(Boolean);
@@ -261,7 +263,8 @@ function FichaVisita({ f, usuario, verPrioridad, onContinuar, onCerrar, gestion,
   // Cada bloque solo con lo diligenciado; sin dato, el bloque no sale.
   const bloques = bloquesFicha(f, usuario).filter(b => b.campos.length > 0);
   const predio = _predioFV(f);
-  const coordsGps = puntoDesdeTextoCoord(dir) ? _coordsFV(f) : '';
+  const addressPoint = puntoDesdeTextoCoord(dir);
+  const coordsGps = addressPoint ? _coordsFV(f, addressPoint) : '';
 
   // Datos del caso: cada uno solo si tiene algo que decir.
   const exp = expedienteDe(f);

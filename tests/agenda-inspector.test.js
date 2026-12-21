@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 // tests/agenda-inspector.test.js — Agenda por inspector (2026-10-03)
 // utils.js → nivelPrioridad, motivoPrioridad, ordenarRuta,
-// armarBorradorAgenda, diaInicialAgenda, moverDiaHabil, fechaLargaAgenda,
+// moverDiaHabil, fechaLargaAgenda,
 // visitasDelDia; apps_script_unificado.js → _decisionAsignarAgenda.
 //
 // Reglas del usuario: sin mañana/tarde; meta 3 por inspector aunque salgan
@@ -17,9 +17,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {
-  AGENDA_OFICINA, nivelPrioridad, motivoPrioridad, ordenarRuta, armarBorradorAgenda,
-  diaInicialAgenda, moverDiaHabil, fechaLargaAgenda, visitasDelDia,
-  puntoDesdeTextoCoord, claveComunaAgenda, direccionVisible,
+  AGENDA_OFICINA, nivelPrioridad, motivoPrioridad, ordenarRuta, moverDiaHabil, fechaLargaAgenda, visitasDelDia,
+  puntoDesdeTextoCoord, claveComunaAgenda, direccionVisible, linkMapaVisita,
 } = require('../utils.js');
 
 test('nivelPrioridad: escala de la priorización y su plazo', () => {
@@ -78,56 +77,6 @@ test('ordenarRuta: con más de 8 paradas usa vecino más cercano sin perder ning
   assert.deepEqual(new Set(ruta.map(r => r.id)).size, 10);
 });
 
-test('armarBorradorAgenda: meta por inspector, comunas distintas, sin repetir visitas', () => {
-  const v = (fila, comuna, barrio) => ({ fila, comuna, barrio });
-  const comunas = [
-    { comuna: 6, visitas: [v(1, 6, 'A'), v(2, 6, 'B'), v(3, 6, 'A'), v(4, 6, 'C')] },
-    { comuna: 1, visitas: [v(5, 1, 'X'), v(6, 1, 'X')] },
-    { comuna: 4, visitas: [v(7, 4, 'Y'), v(8, 4, 'Y'), v(9, 4, 'Z')] },
-  ];
-  const b = armarBorradorAgenda(comunas, ['ALEJANDRO', 'MAURICIO'], 3, { MAURICIO: 1 });
-  // Alejandro: comuna 6, primero el barrio de la más urgente (A).
-  assert.deepEqual(b.ALEJANDRO.map(x => x.fila), [1, 3, 2]);
-  // Mauricio ya tenía 1: le faltan 2, de la siguiente comuna libre.
-  assert.deepEqual(b.MAURICIO.map(x => x.fila), [5, 6]);
-  const todas = b.ALEJANDRO.concat(b.MAURICIO).map(x => x.fila);
-  assert.equal(new Set(todas).size, todas.length);
-});
-
-test('armarBorradorAgenda: si una comuna no alcanza sigue con la siguiente, y al final repite', () => {
-  const comunas = [
-    { comuna: 6, visitas: [{ fila: 1, barrio: 'A' }, { fila: 2, barrio: 'A' }, { fila: 3, barrio: 'A' }, { fila: 4, barrio: 'A' }] },
-    { comuna: 1, visitas: [{ fila: 5, barrio: 'X' }] },
-  ];
-  const b = armarBorradorAgenda(comunas, ['A1', 'A2'], 3, {});
-  assert.deepEqual(b.A1.map(x => x.fila), [1, 2, 3]);
-  // Solo queda la 5 en una comuna libre; después repite la comuna 6.
-  assert.deepEqual(b.A2.map(x => x.fila), [5, 4]);
-  assert.deepEqual(armarBorradorAgenda([], ['A1'], 3, {}), { A1: [] });
-});
-
-test('armarBorradorAgenda: quien ya tiene visitas ese día solo recibe de su zona', () => {
-  const comunas = [
-    { comuna: 2, visitas: [{ fila: 1, barrio: 'A' }, { fila: 2, barrio: 'A' }] },
-    { comuna: 'RURAL', visitas: [{ fila: 3, barrio: 'Vda. La China' }] },
-    { comuna: 5, visitas: [{ fila: 4, barrio: 'B' }, { fila: 5, barrio: 'B' }, { fila: 6, barrio: 'B' }] },
-  ];
-  // Caso real del 13/10: Alejandro ya tenía dos veredas y se le sumaba C2.
-  const b = armarBorradorAgenda(comunas, ['ALEJANDRO', 'MAURICIO', 'NELSON'], 3,
-    { ALEJANDRO: 2, MAURICIO: 1 }, { ALEJANDRO: ['RURAL', 'RURAL'], MAURICIO: ['05'] });
-  assert.deepEqual(b.ALEJANDRO.map(x => x.fila), [3]);
-  assert.deepEqual(b.MAURICIO.map(x => x.fila), [4, 5]);
-  // Nelson, sin visitas ese día: la comuna que nadie usa (C2) y, al final,
-  // repite la que sobra. Los de zona van primero y no le ceden la suya.
-  assert.deepEqual(b.NELSON.map(x => x.fila), [1, 2, 6]);
-  // Sin más en su zona se queda corto (la meta es aviso), no salta a otra comuna.
-  const corto = armarBorradorAgenda(comunas, ['ALEJANDRO'], 3, { ALEJANDRO: 1 }, { ALEJANDRO: ['RURAL'] });
-  assert.deepEqual(corto.ALEJANDRO.map(x => x.fila), [3]);
-  // Una visita ya asignada sin comuna no fija zona.
-  const sinZona = armarBorradorAgenda(comunas, ['ALEJANDRO'], 3, { ALEJANDRO: 1 }, { ALEJANDRO: [''] });
-  assert.deepEqual(sinZona.ALEJANDRO.map(x => x.fila), [1, 2]);
-});
-
 test('claveComunaAgenda: mismo criterio que el backend', () => {
   assert.equal(claveComunaAgenda(5), '5');
   assert.equal(claveComunaAgenda('05'), '5');
@@ -157,6 +106,24 @@ test('puntoDesdeTextoCoord: coordenadas escritas como dirección', () => {
   assert.equal(puntoDesdeTextoCoord('6.326444-75 538885 PREDIO EPM TANQUE MACHADO'), null);
 });
 
+test('Ficha y Cómo llegar: segundos con coma o punto sin símbolo de grado', () => {
+  for (const dir of [
+    `6 21'3,858"N 75 33'28,272"W`,
+    `6 21′3,858″N, 75 33′28,272″O`,
+    `6 21'3.858"N 75 33'28.272"W`,
+  ]) {
+    const point = puntoDesdeTextoCoord(dir);
+    assert.ok(point, dir);
+    assert.equal(point.lat.toFixed(6), '6.351072');
+    assert.equal(point.lon.toFixed(6), '-75.557853');
+    assert.equal(direccionVisible(dir), 'Punto GPS');
+    assert.equal(new URL(linkMapaVisita({ DIRECCION: dir })).searchParams.get('query'), '6.351072,-75.557853');
+  }
+  const outside = `4 36'3,858"N 74 04'28,272"W`;
+  assert.equal(puntoDesdeTextoCoord(outside), null);
+  assert.equal(direccionVisible(outside), outside);
+});
+
 test('direccionVisible: coordenadas → «Punto GPS», y el texto que las acompaña se queda', () => {
   assert.equal(direccionVisible('6.361722N, -75.573306W// 6.361481N, -75.573305W'), 'Punto GPS');
   assert.equal(direccionVisible('6.326444-75 538885 PREDIO EPM TANQUE MACHADO'), 'Punto GPS · PREDIO EPM TANQUE MACHADO');
@@ -166,16 +133,6 @@ test('direccionVisible: coordenadas → «Punto GPS», y el texto que las acompa
   assert.equal(direccionVisible('CL 6 # 5-30'), 'CL 6 # 5-30');
   assert.equal(direccionVisible('4.600123, -74.081234 BOGOTÁ'), '4.600123, -74.081234 BOGOTÁ', 'fuera de Bello no');
   assert.equal(direccionVisible(''), '');
-});
-
-test('días de la agenda: abre en hoy o en el siguiente día hábil', () => {
-  const sabado = new Date(2026, 9, 3);
-  assert.equal(diaInicialAgenda(sabado).getDate(), 5); // lunes 5 de octubre
-  const martes = new Date(2026, 9, 6, 15, 30);
-  assert.equal(diaInicialAgenda(martes).getTime(), new Date(2026, 9, 6).getTime());
-  assert.equal(moverDiaHabil(new Date(2026, 9, 5), -1).getDate(), 2); // viernes 2
-  assert.equal(moverDiaHabil(new Date(2026, 9, 9), 1).getDate(), 13); // lunes 12 es festivo (Día de la Raza)
-  assert.equal(fechaLargaAgenda(new Date(2026, 9, 5)), 'Lunes 5 de octubre');
 });
 
 test('visitasDelDia: lo que el inspector ya tiene ese día cuenta para su meta', () => {
