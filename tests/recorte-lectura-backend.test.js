@@ -83,6 +83,26 @@ test('un inspector con verTodo de extra recibe todo', opts, () => {
   assert.equal(c._recorteLecturaBd({ rol: 'INSPECTOR', permisos: ['pedirCita', 'verTodo'], nombre: 'X' }), null);
 });
 
+test('la visita de seguimiento de quien no recibe el denunciante lo toma del caso', opts, () => {
+  const c = cargar();
+  vm.runInContext(new RegExp('function _heredarDenuncianteAg\\([^)]*\\) \\{[\\s\\S]*?\\n\\}').exec(src)[0], c);
+  const hdr = ['ATENCION PQR', 'RADICADO', 'DENUNCIANTE/REMITENTE', 'ESTADO VISITA'];
+  const hoja = [hdr, ['', 'r1', 'Ana Ruiz', 'COMPLETADO'], ['', 'r2', '', 'PENDIENTE']];
+  const sheet = { getLastRow: () => hoja.length,
+    getRange: (r, col, n) => ({ getValues: () => hoja.slice(r - 1, r - 1 + n).map(f => [f[col - 1]]) }) };
+  const rec = c._recorteLecturaBd({ rol: 'INSPECTOR', permisos: [], nombre: 'X' });
+  const v = ['r1', '', 'INICIADO'];                 // desde la columna B
+  c._heredarDenuncianteAg(sheet, hdr, v, rec);
+  assert.equal(v[1], 'Ana Ruiz');
+  const otra = ['r1', 'Pedro', 'INICIADO'];
+  c._heredarDenuncianteAg(sheet, hdr, otra, rec);
+  assert.equal(otra[1], 'Pedro', 'lo que manda el formulario no se pisa');
+  const admin = ['r1', '', 'INICIADO'];
+  c._heredarDenuncianteAg(sheet, hdr, admin, null);
+  assert.equal(admin[1], '', 'quien recibe todo manda lo suyo');
+  assert.ok(/_heredarDenuncianteAg\(sheetAg, headersAg, datos\.valores, _recorteLecturaBd\(auth\.usuario\)\)/.test(src));
+});
+
 test('guardar conserva de la hoja solo en las filas recortadas', opts, () => {
   assert.ok(/_filaRecortadaBd\(recorteAc, estadoAnteriorAc, visAntAc\)/.test(src), 'actualizar usa la misma regla');
   assert.ok(/leerHojaPorNombre\(ss, params\.hoja \|\| HOJA_BD, params\.firma, params\.compacto === '1', auth\.usuario\)/.test(src));

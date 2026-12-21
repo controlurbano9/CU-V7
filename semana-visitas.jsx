@@ -646,8 +646,6 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
   const total = porDiaVer.reduce((n, l) => n + l.length, 0);
   const nSel = porDiaVer[sel].length;
   const cargandoVer = cargando || (aud && cargandoAudiencias);
-  const [expanded, setExpanded] = useStateSV({});
-  useEffectSV(() => { setExpanded({}); }, [s.offset, s.inspector, modo]);
   // Quien ve al equipo necesita ver de quién es cada visita, también las suyas.
   const visitOptions = { self: esAdmin ? '' : miNombre, hideOwner: !!s.inspector };
   const hearingOptions = { hearing: true, self: miNombre, hideOwner: !showOwner };
@@ -783,16 +781,11 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
           {aud ? porDiaVer[i].map((c, j) => (
             <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || j} cita={c} onAbrir={onAbrirAudiencia}
               owners={owners} options={hearingOptions} />
-          )) : porDia[i].slice(0, expanded[i] ? undefined : 3).map((f, j) => (
+          )) : porDia[i].map((f, j) => (
+            // Todas las visitas del día, sin «Ver N más» (decisión del usuario 2026-12-21).
             <BloqueVisita key={f._idx || j} f={f} options={visitOptions} onAbrir={onAbrir}
               inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules} {...arrastrar(f, i)} />
           ))}
-          {!aud && porDia[i].length > 3 && (
-            <button type="button" className="case-more" aria-expanded={!!expanded[i]}
-              onClick={() => setExpanded(prev => ({ ...prev, [i]: !prev[i] }))}>
-              {expanded[i] ? 'Ver menos' : 'Ver ' + (porDia[i].length - 3) + ' más'}
-            </button>
-          )}
           {!aud && s.pieOrden(d, porDia[i])}
         </div>
       ))}

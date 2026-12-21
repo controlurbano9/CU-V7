@@ -819,9 +819,12 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
           <div className="page-title">Buscar</div>
           <div className="bq-omni">
             <span className="bq-lupa" aria-hidden="true"><Icon.Search size={16} /></span>
+            {/* «nombre» es quien atendió (coincideBuscar): al radicador esa
+                columna le llega vacía (D01, recorte del servidor) y no puede
+                coincidir; no se le promete. */}
             <input type="text" ref={inputBuscarRef} value={qInput}
               aria-label="Buscar radicado, orden de policía, dirección, barrio, fecha o visitador"
-              placeholder={conPanel ? 'Radicado, dirección, barrio, «sep 2026», «c4», nombre…' : 'Radicado, dirección, barrio…'}
+              placeholder={conPanel ? ('Radicado, dirección, barrio, «sep 2026», «c4»' + (radicador ? '…' : ', nombre…')) : 'Radicado, dirección, barrio…'}
               onChange={e => onChangeQ(e.target.value)}
               onKeyDown={onKeyQ}
               onBlur={() => setTimeout(() => { setSug([]); setSugAct(-1); }, 150)} />
