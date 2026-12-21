@@ -46,7 +46,9 @@ function cargarBackend(stubs = {}) {
     // 2026-11-04: liberar y reprogramar.
     '_decisionLiberarCupo', '_decisionReprogramarCupo',
     '_hasHearingResult', '_checkHearingOrigin', '_procFecha', '_procEsDate', '_procClaveDia',
-    '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', 'reservarCupo', 'listarCupos'
+    '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', 'reservarCupo', 'listarCupos',
+    // 2026-12-21: emparejar por el cupo guardado y por la hora en cualquier forma.
+    '_procStr', '_procMinutosHoraAud'
   ];
   let codigo = '';
   const mEstado = /var ESTADO_CUPO_RESERVADO = 'RESERVADO';/.exec(src);
@@ -742,6 +744,11 @@ test('D07: reserva con resultado, reintento, competencia y origen incorrecto', o
   assert.equal(B._hasHearingResult(source,processes,[{...records[0],HORA:'2:00PM'}]),false);
   assert.equal(B._hasHearingResult(source,processes,[{...records[0],PROCESO:'OTRO'}]),false);
   assert.equal(B._hasHearingResult(source,processes,[{...records[0],RESULTADO:'',DETALLE:'Cancelada · registro anterior'}]),true);
+  // 2026-12-21: la hora en otra forma es la misma hora; el cupo guardado manda sobre la hora.
+  const horaOtra = B._procMinutosHoraAud(source.hora) === 540 ? '09:00' : source.hora;
+  assert.equal(B._hasHearingResult(source,processes,[{...records[0],HORA:horaOtra}]),true);
+  assert.equal(B._hasHearingResult(source,processes,[{...records[0],HORA:'4:00PM',ID_CUPO:'A'}]),true);
+  assert.equal(B._hasHearingResult(source,processes,[{...records[0],ID_CUPO:'OTRO'}]),false);
   assert.equal(writes,0);
   assert.equal(reserve().ok,true);
   assert.equal(reserve().yaReservado,true);

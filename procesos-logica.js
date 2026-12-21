@@ -306,6 +306,19 @@ function _esNotifSegundaInstancia(r) {
 // ({ idCupo, fecha, hora, sustanciador, citado, expediente }, de listarProcesos). Cada una que no
 // tenga ya una «Audiencia» ese mismo día entra al recorrido como audiencia con id «cupo:<idCupo>»
 // y `deAgenda: true`; su resultado se guarda como actuación nueva (procPlan).
+// Hora de audiencia en minutos, o null si no hay hora legible (2026-12-21). Acepta '9:00AM' (cupos),
+// '9:00 a. m.', '08:00', '14:00'. Sin a. m./p. m., de 1 a 6 es de la tarde (horario del despacho:
+// la agenda escribe «2:00» para las 2 p. m.).
+function procMinutosHora(hora) {
+  var m = /^(\d{1,2})[:.](\d{2})\s*(?:([ap])\.?\s*m\b\.?)?/i.exec(_str(hora));
+  if (!m) return null;
+  var h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+  if (h > 23 || mi > 59) return null;
+  if (m[3]) { h = h % 12; if (m[3].toLowerCase() === 'p') h += 12; }
+  else if (h >= 1 && h <= 6) h += 12;
+  return h * 60 + mi;
+}
+
 function procVista(proceso, actuaciones, personas, hoy, citas) {
   var P = proceso || {}, H = procPd(hoy);
   var filas = Array.isArray(actuaciones) ? actuaciones : [];
@@ -317,20 +330,44 @@ function procVista(proceso, actuaciones, personas, hoy, citas) {
       id: _str(a.ID), fecha: _str(a.FECHA), hora: _str(a.HORA), tipo: tipo,
       numero: _str(a.NUMERO_ACTO), numeroEn: _str(a.NUMERO_EN), detalle: _str(a.DETALLE),
       resultado: resultado, valor: _str(a.VALOR), preside: _str(a.PRESIDE), sustancio: _str(a.SUSTANCIO),
-      por: _str(a.REALIZADA_POR) || _str(a.POR), enlace: _str(a.ENLACE),
+      por: _str(a.REALIZADA_POR) || _str(a.POR), enlace: _str(a.ENLACE), idCupo: _str(a.ID_CUPO),
       // pend: audiencia cuya fecha ya llegó y no tiene resultado; prox: aún no llega
       pend: tipo === 'Audiencia' && !resultado && !!f && !!H && _dia(f) <= _dia(H),
       prox: !!f && !!H && _dia(f) > _dia(H)
     };
   });
-  (Array.isArray(citas) ? citas : []).forEach(function (c) {
-    var f = procPd(c.fecha);
-    if (!f || !_str(c.idCupo)) return;
-    // Ya anotada: una «Audiencia» ese día a la misma hora (o sin hora anotada en alguna de las dos).
-    var ya = rec.find(function (r) {
+  // Cada cita se empareja con una sola «Audiencia» anotada (2026-12-21): primero por el cupo guardado
+  // (ID_CUPO); en lo anotado antes de eso, ese día a la misma hora (8:00 = 08:00 = 8:00AM); y una
+  // anotación sin hora solo si es la única libre ese día y la cita es la única de ese día sin pareja.
+  var lista = (Array.isArray(citas) ? citas : []).filter(function (c) { return procPd(c.fecha) && _str(c.idCupo); });
+  var usadas = [], pareja = {};
+  var libres = function (dia) {
+    return rec.filter(function (r) {
       var fr = procPd(r.fecha);
-      return r.tipo === 'Audiencia' && !r.deAgenda && fr && _dia(fr) === _dia(f) && (!_str(r.hora) || !_str(c.hora) || _str(r.hora) === _str(c.hora));
+      return r.tipo === 'Audiencia' && usadas.indexOf(r) < 0 && !r.idCupo && fr && _dia(fr) === dia;
     });
+  };
+  var emparejar = function (c, r) { pareja[c.idCupo] = r; usadas.push(r); };
+  lista.forEach(function (c) {
+    var ya = rec.find(function (r) { return r.tipo === 'Audiencia' && r.idCupo && r.idCupo === _str(c.idCupo); });
+    if (ya) emparejar(c, ya);
+  });
+  lista.forEach(function (c) {
+    if (pareja[c.idCupo]) return;
+    var mc = procMinutosHora(c.hora);
+    var ya = mc !== null && libres(_dia(procPd(c.fecha))).find(function (r) { return procMinutosHora(r.hora) === mc; });
+    if (ya) emparejar(c, ya);
+  });
+  lista.forEach(function (c) {
+    if (pareja[c.idCupo]) return;
+    var dia = _dia(procPd(c.fecha));
+    var sinHora = libres(dia).filter(function (r) { return procMinutosHora(r.hora) === null; });
+    var otras = lista.filter(function (o) { return !pareja[o.idCupo] && _dia(procPd(o.fecha)) === dia; });
+    if (sinHora.length === 1 && otras.length === 1) emparejar(c, sinHora[0]);
+  });
+  lista.forEach(function (c) {
+    var f = procPd(c.fecha);
+    var ya = pareja[c.idCupo];
     if (ya) {
       ya.idCupo = _str(c.idCupo);
       return;
@@ -641,12 +678,14 @@ function _venceTermino(v) {
 function procAvisos(v, hoy) {
   var out = [], H = procPd(hoy), rec = (v && v.rec) || [], i;
   if (!v || !H) return out;
-  var pendA = rec.find(function (r) {
+  // Una por cada audiencia pasada sin resultado (antes salía solo la primera).
+  rec.filter(function (r) {
     var fecha = procPd(r.fecha);
     return r.tipo === 'Audiencia' && !_resultadoAudiencia(r) && fecha && fecha < H;
+  }).forEach(function (pendA) {
+    out.push({ tipo: 'audienciaSinResultado', id: pendA.id, fecha: pendA.fecha, c: 'ambar', corto: 'Audiencia sin resultado',
+      largo: 'Falta el resultado de la audiencia del ' + pendA.fecha + '.', accion: 'Anotar', seccion: 'agenda' });
   });
-  if (pendA) out.push({ tipo: 'audienciaSinResultado', id: pendA.id, fecha: pendA.fecha, c: 'ambar', corto: 'Audiencia sin resultado',
-    largo: 'Falta el resultado de la audiencia del ' + pendA.fecha + '.', accion: 'Anotar', seccion: 'agenda' });
   // Remitir la apelación al superior: 2 días hábiles desde que se interpuso. Se apaga con una
   // «Remisión al superior» o una «Resolución de segunda instancia» posterior (si ya resolvió, ya llegó).
   var iA = -1;
@@ -721,7 +760,8 @@ function _actuacionDeCita(v, c) {
   return (v.rec || []).find(function (r) {
     if (r.tipo !== 'Audiencia') return false;
     if (c.idCupo && r.idCupo) return r.idCupo === c.idCupo;
-    return r.fecha === c.fecha && (!r.hora || !c.hora || _utils.horaAudienciasMin(r.hora) === _utils.horaAudienciasMin(c.hora));
+    var mr = procMinutosHora(r.hora), mc = procMinutosHora(c.hora);
+    return r.fecha === c.fecha && (mr === null || mc === null || mr === mc);
   });
 }
 
@@ -1197,7 +1237,7 @@ function procPlan(v, b, hoy) {
     if (faltas.length > nF) return;
     if (extras.some(function (a) { return a.TIPO === 'Apelación'; })) apelEnLote = true;
     // Una cita de AUDIENCIAS (id «cupo:…») aún no es actuación: el resultado la crea.
-    if (r.deAgenda) push({ TIPO: 'Audiencia', FECHA: r.fecha, HORA: r.hora, RESULTADO: res, PRESIDE: pr, SUSTANCIO: su, DETALLE: partes.filter(Boolean).join(' · ') });
+    if (r.deAgenda) push({ TIPO: 'Audiencia', FECHA: r.fecha, HORA: r.hora, ID_CUPO: r.idCupo || '', RESULTADO: res, PRESIDE: pr, SUSTANCIO: su, DETALLE: partes.filter(Boolean).join(' · ') });
     extras.forEach(push);
     if (!r.deAgenda) updates.push({ ID: r.id, RESULTADO: res, PRESIDE: pr, SUSTANCIO: su, DETALLE: partes.filter(Boolean).join(' · ') });
     if (!r.deAgenda) updFechas.push(r.fecha.slice(0, 5));
@@ -1388,7 +1428,7 @@ var _procFront = {
   procMatchesSupervisor: procMatchesSupervisor, procSupervisorWeek: procSupervisorWeek,
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
-  procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procPendientes: procPendientes, procFiltrar: procFiltrar,
+  procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar,
   avisosSustanciador: avisosSustanciador,
   // plan
   procFormState: procFormState, procPlan: procPlan

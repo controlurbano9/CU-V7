@@ -1273,6 +1273,7 @@ TB('_procPlanGuardar acepta el resultado de una cita de Audiencias (crea la actu
   assert.equal(r.nuevas.length, 1);
   assert.equal(r.nuevas[0].TIPO, 'Audiencia');
   assert.equal(r.nuevas[0].RESULTADO, 'No compareció el citado');
+  assert.equal(r.nuevas[0].ID_CUPO, 'C-2', 'guarda el cupo que anota (2026-12-21)');
   assert.ok(!r.nuevas[0].NUMERO_ACTO, 'una audiencia no recibe número');
 });
 
@@ -1287,6 +1288,49 @@ test('procVista: dos citas el mismo día; se esconde solo la que ya tiene su «A
   assert.equal(records.filter(r => r.idCupo === 'D-1' && !r.deAgenda).length, 1);
   const ids = records.filter(r => r.deAgenda).map(r => r.id);
   assert.deepEqual(ids, ['cupo:D-2']);
+});
+
+// ── Emparejar cita y audiencia anotada (2026-12-21, errores que encontró la revisión de GPT) ──
+test('procVista: 8:00 y 08:00 son la misma hora (la audiencia anotada no vuelve a salir pendiente)', () => {
+  const acts = ACTS.map(a => a.TIPO === 'Audiencia' ? Object.assign({}, a, { HORA: '08:00' }) : a);
+  const cita = [{ idCupo: 'H-1', fecha: '11/12/2026', hora: '8:00AM', sustanciador: 'Ana', citado: '' }];
+  const rec = L.procVista(PROCESO, acts, PERSONAS, HOY, cita).rec;
+  assert.equal(rec.some(r => r.deAgenda), false);
+  assert.equal(rec.filter(r => r.idCupo === 'H-1').length, 1);
+  assert.equal(L.procMinutosHora('2:00'), L.procMinutosHora('2:00PM'));
+  assert.equal(L.procMinutosHora('9:00 a. m.'), L.procMinutosHora('09:00'));
+  assert.equal(L.procMinutosHora(''), null);
+});
+
+test('procVista: una audiencia sin hora no se come dos citas del mismo día', () => {
+  const acts = ACTS.map(a => a.TIPO === 'Audiencia' ? Object.assign({}, a, { HORA: '' }) : a);
+  const dos = [
+    { idCupo: 'S-1', fecha: '11/12/2026', hora: '9:00AM', sustanciador: 'Ana', citado: '' },
+    { idCupo: 'S-2', fecha: '11/12/2026', hora: '2:00PM', sustanciador: 'Ana', citado: '' }
+  ];
+  const rec = L.procVista(PROCESO, acts, PERSONAS, HOY, dos).rec;
+  // Con duda no se empareja: las dos citas siguen a la vista (antes una desaparecía).
+  assert.deepEqual(rec.filter(r => r.deAgenda).map(r => r.id), ['cupo:S-1', 'cupo:S-2']);
+  // Con una sola cita ese día, la audiencia sin hora sí es la suya.
+  assert.equal(L.procVista(PROCESO, acts, PERSONAS, HOY, [dos[0]]).rec.some(r => r.deAgenda), false);
+});
+
+test('procVista y procPlan: el cupo guardado (ID_CUPO) manda sobre la hora', () => {
+  const acts = ACTS.map(a => a.TIPO === 'Audiencia' ? Object.assign({}, a, { HORA: '9:00', ID_CUPO: 'K-2' }) : a);
+  const dos = [
+    { idCupo: 'K-1', fecha: '11/12/2026', hora: '9:00AM', sustanciador: 'Ana', citado: '' },
+    { idCupo: 'K-2', fecha: '11/12/2026', hora: '2:00PM', sustanciador: 'Ana', citado: '' }
+  ];
+  const rec = L.procVista(PROCESO, acts, PERSONAS, HOY, dos).rec;
+  assert.deepEqual(rec.filter(r => r.deAgenda).map(r => r.id), ['cupo:K-1']);
+  const v = L.procVista(PROCESO, SOLO_RADICADO, PERSONAS, HOY, [CITAS[1]]);
+  const plan = L.procPlan(v, { 'a_cupo:C-2_res': 'No compareció el citado' }, HOY);
+  assert.equal(plan.nuevas.find(a => a.TIPO === 'Audiencia').ID_CUPO, 'C-2');
+});
+
+test('procAvisos: un aviso por cada audiencia pasada sin resultado', () => {
+  const v = L.procVista(PROCESO, SOLO_RADICADO, PERSONAS, HOY, [CITAS[1], { idCupo: 'C-4', fecha: '07/12/2026', hora: '9:00', sustanciador: 'Ana' }]);
+  assert.equal(L.procAvisos(v, HOY).filter(a => a.tipo === 'audienciaSinResultado').length, 2);
 });
 
 test('procPlan: una multa nueva vuelve a revisar el pago total ya anotado', () => {
