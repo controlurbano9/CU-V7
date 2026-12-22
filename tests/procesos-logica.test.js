@@ -91,13 +91,13 @@ test('Sustanciadores: el directorio en forma corta y la forma histórica de la m
   assert.equal(L.procMismaPersona('Juan Guillermo', 'Juan Pinzon'), false);
 });
 
-test('Sustanciadores para elegir: los tres de hoy y, en un caso viejo, también el suyo', () => {
-  const hoy = ['Juanse Pinzon', 'Patricia Lopez', 'Victor Quiroz'];
+test('Sustanciadores para elegir: los tres de hoy, el eventual y, en un caso viejo, también el suyo', () => {
+  const tres = ['Juanse Pinzon', 'Patricia Lopez', 'Victor Quiroz'], hoy = [...tres, 'Carlos Mejia'];
   assert.deepEqual(L.procOpcionesSustanciador(''), hoy);
   assert.deepEqual(L.procOpcionesSustanciador('VICTOR QUIROZ'), hoy);
   assert.deepEqual(L.procOpcionesSustanciador('Juan Pinzon'), hoy);
   assert.deepEqual(L.procOpcionesSustanciador('Jaime Arenas'), [...hoy, 'Jaime Arenas']);
-  assert.deepEqual(L.PROC_SUSTANCIADORES, hoy, 'pedir las opciones no cambia la lista');
+  assert.deepEqual(L.PROC_SUSTANCIADORES, tres, 'el eventual no sale en los filtros y pedir las opciones no cambia la lista');
   assert.equal(L.procSelectedName(L.procOpcionesSustanciador('Jaime Arenas'), 'Jaime Arenas'), 'Jaime Arenas');
 });
 
@@ -1532,4 +1532,21 @@ test('procResumenEtapas: sin decisión, lo posterior espera; con historial se pu
 test('procFiltrar: «Audiencia sin resultado» trae también las viejas', () => {
   const v = (id, fecha, resultado) => Object.assign(L.procVista({ ID: id, TIPO: 'Proceso', CARPETA: id }, [{ TIPO: 'Audiencia', FECHA: fecha, RESULTADO: resultado }], [], HOY));
   assert.deepEqual(L.procFiltrar([v('1', '10/01/2020', ''), v('2', '10/01/2020', 'Se realizó')], { audiencia: true }, HOY).map(x => x.id), ['1']);
+});
+
+test('Inicio › Audiencias: los tres sustanciadores siempre se pueden elegir, sin repetir a quien ya tiene citas', () => {
+  assert.deepEqual(L.procSustanciadoresAudiencias([]).map(s => s.nombre), ['Juanse Pinzon', 'Patricia Lopez', 'Victor Quiroz']);
+  const con = L.procSustanciadoresAudiencias([{ sustanciador: 'VICTOR QUIROZ' }, { sustanciador: 'ANA MARIA RUIZ' }]);
+  assert.deepEqual(con.map(s => s.nombre), ['ANA MARIA RUIZ', 'Juanse Pinzon', 'Patricia Lopez', 'VICTOR QUIROZ']);
+});
+
+test('procSupervisorWeek: la cita anotada en una visita toma el sustanciador del expediente del caso', () => {
+  const days = [new Date(2026, 11, 14)];
+  const visit = { _idx: 1, ID_VISITA: 'V1', RADICADO: '20261000001', 'ESTADO VISITA': 'COMPLETADO', 'FECHA CITACION': '14/12/2026 9:00 a. m.' };
+  const views = [L.procVista({ ID: 'P', TIPO: 'Proceso', CARPETA: '7', RADICADO: '20261000001', SUSTANCIADOR: 'Patricia Lopez' }, [], [], HOY)];
+  const week = (v, owner) => L.procSupervisorWeek([visit], [], days, v, owner)[0];
+  assert.equal(week(views)[0].sustanciador, 'Patricia Lopez');
+  assert.equal(week(views, 'PATRICIA LOPEZ').length, 1);
+  assert.equal(week(views, 'Victor Quiroz').length, 0);
+  assert.equal(week([])[0].sustanciador || '', '', 'sin expediente no se inventa');
 });

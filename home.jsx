@@ -265,7 +265,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const otherOwners = useMemoH(() => {
     if (!supervisorAgenda) return [];
     const names = [];
-    for (const name of [...sustanciadores.map(s => s.nombre), ...procOpcionesSustanciador('')]) {
+    for (const name of [...sustanciadores.map(s => s.nombre), ...PROC_SUSTANCIADORES]) {
       if (name && !procMatchesSupervisor(miNombre, name) && !names.some(n => procMatchesSupervisor(n, name))) names.push(name);
     }
     return names.sort((a, b) => a.localeCompare(b, 'es'));

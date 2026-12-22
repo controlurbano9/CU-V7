@@ -125,7 +125,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
   const vistas = useMemoPRC(() => procViews(datos, hoy), [datos, hoy]);
   // Números del libro sin expediente (las suspensiones, sobre todo): los da listarProcesos con clave ''.
   const sueltas = useMemoPRC(() => (datos && datos.actuaciones && datos.actuaciones['']) || [], [datos]);
-  const sustanciadores = useMemoPRC(() => procOpcionesSustanciador('').map(_prcProp), []);
+  const sustanciadores = useMemoPRC(() => PROC_SUSTANCIADORES.map(_prcProp), []);
   const alerts = useMemoPRC(() => new Map(vistas.map(v => [v.id, procSortedAlerts(v, hoy)])), [vistas, hoy]);
   const visibles = useMemoPRC(() => procOrdenar(
     // Al buscar no cuentan los filtros: quien escribe un expediente lo quiere encontrar esté como esté.
@@ -368,7 +368,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
         {hoja.tipo === 'suelto' && <HojaSueltoPRC vistas={vistas} sueltas={sueltas} usuario={usuario} hoy={hoy} onCerrar={() => setHoja(null)} onDado={() => cargar(true)} />}
         {hoja.tipo === 'mover' && <HojaMoverPRC v={hoja.v} personas={personasEquipo} usuario={usuario} onCerrar={() => setHoja(null)}
           onHecho={async txt => { setHoja(null); await cargar(true); setAviso(txt); }} />}
-        {hoja.tipo === 'abrir' && <HojaAbrirPRC vistas={vistas} sueltas={sueltas} hoy={hoy} sustanciadores={sustanciadores} onCerrar={() => setHoja(null)}
+        {hoja.tipo === 'abrir' && <HojaAbrirPRC vistas={vistas} sueltas={sueltas} hoy={hoy} sustanciadores={procOpcionesSustanciador('').map(_prcProp)} onCerrar={() => setHoja(null)}
           onVer={id => { setDestination({ id }); setHoja(null); }}
           onHecho={(id, txt, confirmOrder) => { setHoja(null); setDestination({ id, confirmOrder }); setAviso(txt); cargar(true); }} />}
       </HojaPRC>}

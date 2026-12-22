@@ -820,20 +820,32 @@ function procMatchesSupervisor(name, owner) {
 // sin responsable se ven en «Todas». En un cupo sin nombre manda el proceso,
 // igual que en los avisos.
 function procSupervisorWeek(visits, slots, days, views, owner) {
-  var week = _utils.audienciasSemana(visits, slots, days);
-  if (!owner) return week;
-  var lookup;
-  return week.map(function (day) {
-    return day.filter(function (entry) {
-      var name = entry.sustanciador;
-      if (!name && entry.cupo) {
-        if (!lookup) lookup = _indiceProcesos(views);
-        var view = lookup(entry.cupo);
-        name = view && view.sus;
-      }
-      return procMatchesSupervisor(owner, name);
-    });
+  var lookup = _indiceProcesos(views || []);
+  return _utils.audienciasSemana(visits, slots, days).map(function (day) {
+    return day.map(function (entry) { return _conSustanciador(entry, lookup); })
+      .filter(function (entry) { return !owner || procMatchesSupervisor(owner, entry.sustanciador); });
   });
+}
+// La cita anotada en una visita no trae sustanciador: lo dice el expediente del caso, si lo tiene.
+function _conSustanciador(entry, lookup) {
+  if (entry.sustanciador) return entry;
+  var f = entry.fila || {};
+  var view = lookup(entry.cupo || Object.assign({ idVisita: f.ID_VISITA }, entry.caso));
+  return view && view.sus ? Object.assign({}, entry, { sustanciador: view.sus }) : entry;
+}
+
+// Los sustanciadores para filtrar audiencias: siempre los del despacho, tengan o no citas cargadas, más
+// cualquier otro que aparezca en ellas. Con el nombre que traen las citas. → [{ nombre, norm }]
+function procSustanciadoresAudiencias(slots) {
+  var enCitas = _utils.sustanciadoresDeCupos(slots), out = [];
+  PROC_SUSTANCIADORES.forEach(function (fijo) {
+    var s = enCitas.find(function (x) { return procMatchesSupervisor(x.nombre, fijo); });
+    out.push(s || { nombre: fijo, norm: _utils.normNombreAudiencias(fijo) });
+  });
+  enCitas.forEach(function (s) {
+    if (!out.some(function (x) { return x === s || procMatchesSupervisor(x.nombre, s.nombre); })) out.push(s);
+  });
+  return out.sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
 }
 
 // procesos = vistas de procVista, audiencias = cupos de agendaAudiencias,
@@ -1019,12 +1031,14 @@ function procSortedAlerts(v, today) {
 // Quienes sustancian hoy (2026-12-22, decisión del usuario). Lista fija: el rol de Equipo no lo dice
 // (hay un sustanciador ADMIN y supervisores que no sustancian). Con la forma corta de los procesos.
 var PROC_SUSTANCIADORES = ['Juanse Pinzon', 'Patricia Lopez', 'Victor Quiroz'];
-// Las opciones de una lista: los de hoy y, si el proceso ya tiene otro nombre (casos viejos), también ese,
+// Hace audiencias solo de vez en cuando: se puede elegir en los formularios, no sale en los filtros.
+var PROC_SUSTANCIADORES_EVENTUALES = ['Carlos Mejia'];
+// Las opciones de un formulario: los de hoy, los eventuales y, si el proceso ya tiene otro nombre (casos viejos), también ese,
 // para que no se vea vacío ni se borre al guardar.
 function procOpcionesSustanciador(actual) {
   var a = _str(actual).replace(/\s+/g, ' ');
-  return !a || PROC_SUSTANCIADORES.some(function (n) { return procMismaPersona(n, a); })
-    ? PROC_SUSTANCIADORES.slice() : PROC_SUSTANCIADORES.concat(a);
+  var todos = PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES);
+  return !a || todos.some(function (n) { return procMismaPersona(n, a); }) ? todos : todos.concat(a);
 }
 function procSelectedName(names, value) {
   var key = _norm(value);
@@ -1580,7 +1594,7 @@ var _procFront = {
   procHabilesEntre: procHabilesEntre, procCorta: procCorta,
   // vista y caso
   procVista: procVista, procViews: procViews,
-  procMatchesSupervisor: procMatchesSupervisor, procSupervisorWeek: procSupervisorWeek,
+  procMatchesSupervisor: procMatchesSupervisor, procSustanciadoresAudiencias: procSustanciadoresAudiencias, procSupervisorWeek: procSupervisorWeek,
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar,
