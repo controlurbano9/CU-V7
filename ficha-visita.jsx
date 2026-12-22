@@ -418,11 +418,9 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
         )}
         {(linkPqr || (viva && linkMapa) || puedePedirCita) && (
           <div className="fv-acc2">
-            {/* La PQR se abre en el visor de la app (visor-pqr.jsx): el PDF ya
-                no es público. LINK_PDF_RADICADO solo dice que existe. */}
             {linkPqr && (
-              <button type="button" className="fv-btn" onClick={() => abrirPqr(f['RADICADO'])}
-                title="Abrir el PDF de la PQR radicada">Ver PQR</button>
+              <a className="fv-btn" href={linkPqr} target="_blank" rel="noopener noreferrer"
+                title="Abrir el PDF de la PQR radicada (pestaña nueva)">Ver PQR</a>
             )}
             {viva && linkMapa && (
               <a className="fv-btn fv-llegar" href={linkMapa} target="_blank" rel="noopener noreferrer"
@@ -451,8 +449,8 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
           {reits.length > 0 && !canRepeat && (
             <span className="fv-reits">Reiterados {reits.map(r => (
               <b key={r}>{r}{linksReits[r] && (
-                <button type="button" className="fv-lnk" onClick={() => abrirPqr(r)}
-                  title="Abrir el PDF de la PQR reiterada">Ver</button>
+                <a className="fv-lnk" href={linksReits[r]} target="_blank" rel="noopener noreferrer"
+                  title="Abrir el PDF de la PQR reiterada">Ver</a>
               )}</b>
             ))}</span>
           )}

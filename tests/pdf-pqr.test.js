@@ -1,10 +1,8 @@
 // ═══════════════════════════════════════════════════════════════
-// tests/pdf-pqr.test.js — el PDF de la PQR sin acceso público (2026-11-05)
+// tests/pdf-pqr.test.js — el PDF de la PQR (2026-11-05 · 2026-12-22)
 //
-// Decisión del usuario: la PQR trae los datos del denunciante y no se abre
-// más con el enlace de Drive. El backend (obtenerPdfPqr) la entrega solo por
-// radicado y solo de las carpetas del descargador, y la app la muestra en su
-// visor (visor-pqr.jsx).
+// Desde el 2026-12-22 (decisión del usuario) se abre directo en Drive con su
+// enlace. obtenerPdfPqr sigue en el backend para las apps sin actualizar.
 //
 // Ejecutar: npm test
 // ═══════════════════════════════════════════════════════════════
@@ -84,19 +82,12 @@ test('el router atiende obtenerPdfPqr con la sesión', opts, () => {
   assert.match(src, /case 'obtenerPdfPqr':\s*\n\s*resultado = obtenerPdfPqr\(ss, datos\.radicado, auth\);/);
 });
 
-test('la app ya no abre la PQR con el enlace de Drive', () => {
-  const jsx = fs.readdirSync(RAIZ).filter(f => f.endsWith('.jsx'));
-  for (const f of jsx) {
-    const s = fs.readFileSync(path.join(RAIZ, f), 'utf8');
-    assert.doesNotMatch(s, /href=\{\s*(linkPqr|links\[r\]|d\.linkPdfRadicado|link)\s*\}[^>]*target="_blank"[^>]*\n?[^>]*PQR/,
-      f + ' abre la PQR con el enlace de Drive');
-  }
-  const ficha = fs.readFileSync(path.join(RAIZ, 'ficha-visita.jsx'), 'utf8');
-  assert.match(ficha, /abrirPqr\(f\['RADICADO'\]\)/);
-  const api = fs.readFileSync(path.join(RAIZ, 'api.js'), 'utf8');
-  assert.match(api, /obtenerPdfPqr: true,/, 'es una lectura: se reintenta');
-  const html = fs.readFileSync(path.join(RAIZ, 'index.html'), 'utf8');
-  assert.match(html, /worker-src[^;]*blob:/, 'el worker de pdf.js nace como blob:');
-  const build = fs.readFileSync(path.join(RAIZ, 'build.js'), 'utf8');
-  assert.match(build, /'visor-pqr\.jsx',\s*\n\s*'app\.jsx'/);
+test('«Ver PQR» abre directo en Drive, sin visor propio (2026-12-22)', () => {
+  const lee = f => fs.readFileSync(path.join(RAIZ, f), 'utf8');
+  assert.equal(fs.existsSync(path.join(RAIZ, 'visor-pqr.jsx')), false);
+  assert.match(lee('ficha-visita.jsx'), /href=\{linkPqr\} target="_blank"/);
+  assert.match(lee('nueva-visita.jsx'), /href=\{d\.linkPdfRadicado\} target="_blank"/);
+  assert.match(lee('audiencias.jsx'), /href=\{docs\.pqr\} target="_blank"/);
+  assert.match(lee('visita-card.jsx'), /href=\{link\} target="_blank"/);
+  assert.doesNotMatch(lee('api.js'), /obtenerPdfPqr|cargarPdfJs/);
 });

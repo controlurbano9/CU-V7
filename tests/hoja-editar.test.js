@@ -116,35 +116,6 @@ test('horas ocupadas del inspector ese día', () => {
   assert.deepEqual(horasOcupadasHoja([otra], '02/12/2026', MH, otra), {}, 'la propia no cuenta');
 });
 
-// ── Audiencias: «Cambiaron después de copiar» (backend @174 guarda la fila) ──
-const { filaCopiadaAntes, cambiosFilaExcel, separarPegadasExcel } = require('../utils.js');
-const FILA = (hora, sus) => ['20261000010', '01/11/2026', 'Juan', 'Ana - C.C. 1', 'CR 52 # 47-15', '07/04/2027', hora, sus, 'NUEVO', ''].join('\t');
-
-test('fila copiada: avisa solo si la marca guardó otra fila', () => {
-  const r = { idCupo: 'C1', filaTSV: FILA('9:00AM', 'VICTOR') };
-  assert.equal(filaCopiadaAntes(r, { en: 'x', fila: FILA('9:00AM', 'VICTOR') }), '');
-  assert.equal(filaCopiadaAntes(r, { en: 'x' }), '', 'marca vieja sin fila: no avisa');
-  assert.equal(filaCopiadaAntes(r, null), '');
-  assert.equal(filaCopiadaAntes(r, { en: 'x', fila: FILA('2:00PM', 'VICTOR') }), FILA('2:00PM', 'VICTOR'));
-});
-
-test('qué cambió: columna, antes y ahora', () => {
-  const c = cambiosFilaExcel(FILA('2:00PM', 'VICTOR'), FILA('9:00AM', 'PATRICIA'));
-  assert.deepEqual(c.map(x => x.columna), ['Hora', 'Sustanciador']);
-  assert.equal(c[0].antes, '2:00PM');
-  assert.equal(c[0].ahora, '9:00AM');
-});
-
-test('separar: la cambiada vuelve a por copiar, primero', () => {
-  const lista = [{ idCupo: 'A', filaTSV: FILA('8:00AM', 'X') }, { idCupo: 'B', filaTSV: FILA('9:00AM', 'X') },
-    { idCupo: 'C', filaTSV: FILA('10:00AM', 'X') }];
-  const s = separarPegadasExcel(lista, { B: { en: 'e', fila: FILA('3:00PM', 'X') }, C: { en: 'e', fila: FILA('10:00AM', 'X') } });
-  assert.deepEqual(s.pendientes.map(r => r.idCupo), ['B', 'A']);
-  assert.equal(s.pendientes[0].cambio, true);
-  assert.equal(s.pendientes[0].filaAntes, FILA('3:00PM', 'X'));
-  assert.deepEqual(s.pegadas.map(r => r.idCupo), ['C']);
-});
-
 // ── Quitar la asignación y datos al día (revisión en producción, 2026-12-02) ──
 const { planQuitarAsignacionHoja, filaRefleja } = require('../utils.js');
 

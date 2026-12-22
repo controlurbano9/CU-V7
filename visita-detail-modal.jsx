@@ -227,8 +227,8 @@ function ReiteradosVD({ f, abrir }) {
           <div key={r} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minHeight: 32 }}>
             <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{r}</span>
             {links[r]
-              ? <button type="button" onClick={() => abrirPqr(r)} style={estiloChipPdf}
-                  title="Abrir el PDF de la PQR reiterada"><Icon.File size={11} /> PQR</button>
+              ? <a href={links[r]} target="_blank" rel="noopener noreferrer" style={estiloChipPdf}
+                  title="Abrir el PDF de la PQR reiterada"><Icon.File size={11} /> PQR</a>
               : <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
                   {buscandoPdf ? 'Buscando PDF…' : 'PDF aún sin descargar'}
                 </span>}

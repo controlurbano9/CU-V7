@@ -111,7 +111,7 @@ function CaseCard({ item, options, density = 'bloque', people, onOpen, onAssign,
 }
 
 // ═══════════════════════════════════════════════════════════════
-// BotonPdfRadicado — abre el PDF de la PQR original en el visor de la app.
+// BotonPdfRadicado — abre el PDF de la PQR original en Drive.
 //
 // Va pegado al radicado (no en la fila de botones de abajo): es una
 // propiedad del radicado, no un entregable de la visita, y ahí lo
@@ -122,24 +122,48 @@ function CaseCard({ item, options, density = 'bloque', people, onOpen, onAssign,
 // stopPropagation porque la tarjeta puede vivir dentro de contenedores
 // clickeables (acordeones, filas de resultado).
 // ═══════════════════════════════════════════════════════════════
-// `onAbrir(e)` (opcional): quien lo aloja puede tomar el clic con
-// e.preventDefault(); si no, abre el visor (visor-pqr.jsx). El PDF ya no es
-// público (2026-11-05): LINK_PDF_RADICADO solo dice que existe.
-function BotonPdfRadicado({ f, titulo, onAbrir }) {
+// Abre el PDF directo en Drive, en pestaña nueva (2026-12-22, decisión del
+// usuario: reemplaza el visor de la app).
+function BotonPdfRadicado({ f, titulo }) {
   const link = linkPdfRadicado(f);
   if (!link) return null;
   return (
-    <button type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        if (onAbrir) onAbrir(e);
-        if (!e.defaultPrevented) abrirPqr(f['RADICADO']);
-      }}
-      title={titulo || 'Abrir el PDF de la PQR radicada'}
-      className="pqr-chip">
+    <a href={link} target="_blank" rel="noopener noreferrer" className="pqr-chip"
+      onClick={(e) => e.stopPropagation()}
+      title={titulo || 'Abrir el PDF de la PQR radicada'}>
       <Icon.File size={11} /> PQR
-    </button>
+    </a>
   );
+}
+
+// La PQR de un radicado cuando la pantalla no tiene el enlace a mano
+// (Procesos): lo busca en la copia local de la BD y, si no está, le pregunta
+// al backend por nombre de archivo. La pestaña se abre antes de buscar: abierta
+// después, el navegador la bloquea como ventana emergente.
+async function abrirPqr(radicado) {
+  const r = claveRadicado(radicado);
+  if (!r) return;
+  const w = window.open('', '_blank');
+  let url = '';
+  let fallo = false;
+  try {
+    const bd = await leerVisitas();
+    const f = ((bd && bd.datos) || []).find(x => claveRadicado(x['RADICADO']) === r && linkPdfRadicado(x));
+    if (f) url = linkPdfRadicado(f);
+  } catch (e) { /* sin copia local: se pregunta al backend */ }
+  if (!url) {
+    try {
+      const res = await linksPdfReiterados([r]);
+      url = (res && res.links && res.links[r]) || '';
+    } catch (e) { fallo = true; }
+  }
+  if (url) {
+    if (w) { w.opener = null; w.location.replace(url); } else window.location.assign(url);
+    return;
+  }
+  if (w) w.close();
+  appAlert(fallo ? 'No se pudo buscar la PQR. Revisa la señal y vuelve a intentar.'
+    : 'Esta PQR todavía no tiene el PDF descargado.', { titulo: 'PQR ' + r });
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -421,4 +445,5 @@ function avisoFechaAsignacion(iso) {
 // Exponer al scope global del bundle (mismo patrón que el resto de los componentes)
 window.EstadoAnillo            = EstadoAnillo;
 window.BotonPdfRadicado        = BotonPdfRadicado;
+window.abrirPqr                = abrirPqr;
 window.PanelSeleccionInspector = PanelSeleccionInspector;

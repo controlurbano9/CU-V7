@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {
-  MAX_CUPOS_POR_PEDIDO, problemaCantidadCupos, textoRechazoCupo, separarPegadasExcel,
+  MAX_CUPOS_POR_PEDIDO, problemaCantidadCupos, textoRechazoCupo,
 } = require('../utils.js');
 
 test('problemaCantidadCupos: hasta 400 por pedido, como el servidor', () => {
@@ -27,23 +27,11 @@ test('problemaCantidadCupos: hasta 400 por pedido, como el servidor', () => {
 test('textoRechazoCupo: el motivo del servidor en palabras', () => {
   assert.match(textoRechazoCupo('Estado APARTADO'), /apartado por un inspector/);
   assert.match(textoRechazoCupo('Está apartado por un inspector'), /apartado por un inspector/);
-  assert.match(textoRechazoCupo('Estado POR_APARTAR'), /confírmalo en el Excel o elimínalo/);
+  assert.match(textoRechazoCupo('Estado POR_APARTAR'), /habilítalo o elimínalo/);
   assert.match(textoRechazoCupo('Tiene una cita: libérala primero'), /libérala primero/);
   assert.equal(textoRechazoCupo('No existe'), 'ya no existe');
   assert.equal(textoRechazoCupo('Fecha ilegible'), 'fecha ilegible');
   assert.equal(textoRechazoCupo(''), 'no se pudo');
-});
-
-test('separarPegadasExcel: pendientes y pegadas, en el orden de la lista', () => {
-  const lista = [{ idCupo: 'a' }, { idCupo: 'visita-V-2' }, { idCupo: 'c' }];
-  const r = separarPegadasExcel(lista, { 'visita-V-2': { en: '05/04/2027 10:00', por: 'DANIEL PEDRAZA' } });
-  assert.deepEqual(r.pendientes.map(x => x.idCupo), ['a', 'c']);
-  assert.equal(r.pegadas.length, 1);
-  assert.equal(r.pegadas[0].idCupo, 'visita-V-2');
-  assert.equal(r.pegadas[0].pegada.por, 'DANIEL PEDRAZA');
-  // Sin marcas (inspector, o backend sin desplegar): todas pendientes.
-  assert.equal(separarPegadasExcel(lista, null).pendientes.length, 3);
-  assert.deepEqual(separarPegadasExcel([], {}), { pendientes: [], pegadas: [] });
 });
 
 // _hayQueApartarCupos vive en api.js: se extrae con vm, como en

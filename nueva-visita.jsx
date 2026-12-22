@@ -6895,11 +6895,11 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
                   value={d.radicado || ''}
                   onChange={e => setCampo('radicado', e.target.value)}
                   placeholder="20251143210" />
-                {/* PDF de la PQR original, en el visor de la app (visor-pqr.jsx).
+                {/* PDF de la PQR original, en Drive (pestaña nueva).
                     Solo aparece si BD trae el link: no existe para oficios ni
                     para los radicados que el scraper no alcanzó a descargar. */}
                 {d.linkPdfRadicado && (
-                  <button type="button" onClick={() => abrirPqr(d.radicado)}
+                  <a href={d.linkPdfRadicado} target="_blank" rel="noopener noreferrer"
                     title="Abrir el PDF de la PQR radicada"
                     style={{
                       display: 'inline-flex', alignItems: 'center', gap: 6,
@@ -6910,7 +6910,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
                       whiteSpace: 'nowrap', fontFamily: 'inherit', cursor: 'pointer',
                     }}>
                     <Icon.File size={14} /> Ver PQR
-                  </button>
+                  </a>
                 )}
               </div>
             </div>

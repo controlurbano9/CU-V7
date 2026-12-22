@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════════════
 // tests/hoja-audiencias.test.js — Programación · hoja Audiencias
 // (propuesta D «La hoja», 2026-12-01): renglones de la tabla, la semana
-// como cuadrícula, qué le falta a una visita para su audiencia, las
-// columnas del Excel y la frase de arriba.
+// como cuadrícula, qué le falta a una visita para su audiencia
+// y la frase de arriba.
 //
 // Ejecutar: npm test
 // ═══════════════════════════════════════════════════════════════
@@ -10,8 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  diasSemanaHoja, faltantesAudiencia, filasHojaAudiencias, semanaHojaAudiencias, tablaHojaAudiencias,
-  COLUMNAS_EXCEL_AUDIENCIAS, celdasFilaExcel, pendientesExcelAudiencias
+  diasSemanaHoja, faltantesAudiencia, filasHojaAudiencias, semanaHojaAudiencias, tablaHojaAudiencias
 } = require('../utils.js');
 
 function cupo(extra) {
@@ -95,59 +94,6 @@ test('semanaHojaAudiencias: cuadrícula por hora; las 10:30 caen en las 10; día
   assert.equal(lun.delDespacho, false);
   assert.equal(jue.delDespacho, true);
   assert.equal(jue.celdas[10].length, 1, 'la cita a mano del jueves sale en la fila de las 10');
-});
-
-test('celdasFilaExcel: las diez columnas del Excel, en orden', () => {
-  assert.equal(COLUMNAS_EXCEL_AUDIENCIAS.length, 10);
-  assert.equal(COLUMNAS_EXCEL_AUDIENCIAS[3], 'Presunto infractor');
-  const c = celdasFilaExcel('20272041228\t03/08/2026\tAnónimo\tCarlos - C.C. 1\tCL 50 - Niquía\t05/04/2027\t9:00AM\tPATRICIA LOPEZ\tNUEVO\t');
-  assert.equal(c.length, 10);
-  assert.equal(c[8], 'NUEVO');
-  assert.deepEqual(celdasFilaExcel('a\tb'), ['a', 'b', '', '', '', '', '', '', '', '']);
-});
-
-test('pendientesExcelAudiencias: seis por copiar y dos por apartar suman ocho, al copiar una quedan siete', () => {
-  const filas = Array.from({ length: 6 }, (_, i) => ({ idCupo: 'v' + i, filaTSV: 'R' + i }));
-  const cupos = [cupo({ idCupo: 'a', estado: 'POR_APARTAR' }), cupo({ idCupo: 'b', estado: 'POR_APARTAR' }),
-    cupo({ reservadoEn: '05/04/2027 08:00' }), cupo({ idCupo: 'c', estado: 'LIBRE' })];
-  const inicio = pendientesExcelAudiencias(filas, cupos, {}, {});
-  assert.equal(inicio.total, 8);
-  assert.equal(inicio.nCopiar, 6);
-  assert.equal(inicio.vistaInicial, 'copiar');
-  assert.deepEqual(inicio.porApartar.map(c => c.idCupo), ['a', 'b']);
-  const despues = pendientesExcelAudiencias(filas, cupos, {}, { v0: { fila: 'R0' } });
-  assert.equal(despues.total, 7);
-  assert.deepEqual(despues.sinCopiar, filas.slice(1));
-});
-
-test('pendientesExcelAudiencias: una fila cambiada vuelve a contar sin entrar al marcado en bloque', () => {
-  const fila = { idCupo: 'v', filaTSV: 'R1\t05/04/2027' };
-  const pegadas = { v: { fila: fila.filaTSV } };
-  assert.equal(pendientesExcelAudiencias([fila], [], pegadas, {}).total, 0);
-  const editada = { ...fila, filaTSV: 'R1\t06/04/2027' };
-  const cambio = pendientesExcelAudiencias([editada], [], pegadas, {});
-  assert.equal(cambio.total, 1);
-  assert.equal(cambio.nCopiar, 1);
-  assert.equal(cambio.vistaInicial, 'copiar');
-  assert.deepEqual(cambio.sinCopiar, []);
-  const local = { v: { fila: editada.filaTSV } };
-  assert.equal(pendientesExcelAudiencias([editada], [], pegadas, local).total, 0);
-  assert.equal(pegadas.v.fila, fila.filaTSV, 'conserva la marca del servidor');
-  assert.equal(pendientesExcelAudiencias([fila], [], pegadas, local).total, 1, 'también detecta cambios tras una copia local');
-});
-
-test('pendientesExcelAudiencias: al confirmar el último apartado queda Pedidas hoy como consulta', () => {
-  const filas = [{ idCupo: 'v', filaTSV: 'R1' }];
-  const pegadas = { v: { en: '05/04/2027 08:00' } }; // Marca antigua sin fila guardada.
-  const apartado = cupo({ idCupo: 'a', estado: 'POR_APARTAR' });
-  const pedida = cupo({ reservadoEn: '05/04/2027 09:00' });
-  const antes = pendientesExcelAudiencias(filas, [apartado, pedida], pegadas, {});
-  assert.equal(antes.total, 1);
-  assert.equal(antes.vistaInicial, 'apartar');
-  const despues = pendientesExcelAudiencias(filas, [{ ...apartado, estado: 'LIBRE' }, pedida], pegadas, {});
-  assert.equal(despues.total, 0);
-  assert.equal(despues.vistaInicial, 'pedidas');
-  assert.equal(pendientesExcelAudiencias([], [], {}, {}).vistaInicial, 'pedidas');
 });
 
 test('mesHojaAudiencias: semanas de lunes a viernes, resumen por día y días de otros meses apagados', () => {

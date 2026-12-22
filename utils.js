@@ -6376,7 +6376,7 @@ function resumenCuposLista(cupos) {
 }
 
 // ¿Tiene sentido «Bloquear el día»? Solo si queda algún cupo que se pueda pedir
-// (libre o por apartar): un día ya bloqueado o lleno de citados no gana nada.
+// (libre o sin habilitar): un día ya bloqueado o lleno de citados no gana nada.
 function puedeBloquearDiaCupos(dia) {
   return (dia || []).some(function (c) { return c.estado === 'LIBRE' || c.estado === 'POR_APARTAR'; });
 }
@@ -6427,63 +6427,10 @@ function textoRechazoCupo(motivo) {
   if (/^Estado APARTADO$/i.test(m) || /apartado por un inspector/i.test(m)) {
     return 'apartado por un inspector para pedir citas sin señal (se libera solo)';
   }
-  if (/^Estado POR_APARTAR$/i.test(m)) return 'por apartar: confírmalo en el Excel o elimínalo';
+  if (/^Estado POR_APARTAR$/i.test(m)) return 'está sin habilitar: habilítalo o elimínalo';
   if (/^Estado RESERVADO$/i.test(m) || /tiene una cita/i.test(m)) return 'tiene una cita: libérala primero';
   if (/^No existe$/i.test(m)) return 'ya no existe';
   return m.replace(/^Estado /, 'estado ').toLowerCase() || 'no se pudo';
-}
-
-// «Citaciones visitas completadas» (A2, 2026-11-04): las que faltan por pegar
-// en el Excel y las ya pegadas, cada una con su marca {en, por}. `pegadas` =
-// { id: {en, por, fila} } de agendaAudiencias. Conserva el orden de `lista`.
-// (2026-12-01) Una copiada cuya fila cambió después (otra hora, otro citado…)
-// vuelve a «por copiar», primero, con `cambio: true` y `filaAntes`.
-function separarPegadasExcel(lista, pegadas) {
-  var marcas = pegadas || {};
-  var out = { pendientes: [], pegadas: [] };
-  var cambiadas = [];
-  (lista || []).forEach(function (r) {
-    var m = marcas[r.idCupo];
-    var antes = filaCopiadaAntes(r, m);
-    if (antes) cambiadas.push(Object.assign({}, r, { pegada: m, cambio: true, filaAntes: antes }));
-    else if (m) out.pegadas.push(Object.assign({}, r, { pegada: m }));
-    else out.pendientes.push(r);
-  });
-  out.pendientes = cambiadas.concat(out.pendientes);
-  return out;
-}
-
-// La fila que se copió al Excel, si ya no es la de hoy ('' si es la misma o
-// la marca es vieja, sin fila guardada: esas no avisan). `marca` = {en, por, fila}.
-function filaCopiadaAntes(r, marca) {
-  if (!r || !marca || !marca.fila) return '';
-  return String(marca.fila) !== String(r.filaTSV || '') ? String(marca.fila) : '';
-}
-
-// Qué columnas cambiaron entre la fila copiada y la de hoy, con su nombre.
-//   → [{ i, columna, antes, ahora }]
-function cambiosFilaExcel(antes, ahora) {
-  var a = celdasFilaExcel(antes), b = celdasFilaExcel(ahora);
-  var out = [];
-  for (var i = 0; i < COLUMNAS_EXCEL_AUDIENCIAS.length; i++) {
-    if (String(a[i] || '') !== String(b[i] || '')) {
-      out.push({ i: i, columna: COLUMNAS_EXCEL_AUDIENCIAS[i], antes: a[i] || '', ahora: b[i] || '' });
-    }
-  }
-  return out;
-}
-
-// El citado de una fila del Excel llega como «Nombre - C.C. 1020412418» (o
-// solo el nombre, o vacío): parte nombre y documento, con el documento solo
-// en dígitos ('' si no trae). Se parte por el ÚLTIMO « - C.C. » porque el
-// nombre puede traer guiones (María Pérez-Gómez); «NO APORTA» no lleva
-// dígitos y queda como sin documento. Pruebas: tests/completadas-copiar.test.js.
-function partirCitadoExcel(texto) {
-  var t = String(texto || '').trim();
-  if (!t) return { nombre: '', documento: '' };
-  var m = t.match(/^(.*\S)\s*-\s*C\.?C\.?\s*(.+)$/i);
-  if (m) return { nombre: m[1].trim(), documento: m[2].replace(/\D/g, '') };
-  return { nombre: t, documento: '' };
 }
 
 // Qué le falta a la selección de «Agregar cupos» ('' = está completa). Mismo
@@ -6844,89 +6791,15 @@ function inspeccionesAgendaAudiencias(filas, opts) {
   });
 }
 
-// «Citaciones visitas completadas» (solo admin): el backend solo arma las de
-// los cupos del bloque. Las citas escritas a mano en FECHA CITACION de una
-// visita COMPLETADO no estaban (2026-11-03: la del 19/11/2026 salía en la
-// Agenda y no aquí). Se suman las de hoy en adelante (las pasadas ya están en
-// el Excel), sin repetir un caso que ya trae el backend, con la misma fila de
-// 10 columnas de _filaExcelCitacion y sin sustanciador (no se deduce).
-// Orden: completada más reciente primero, como el backend.
 // La citación no puede ser anterior a la visita (2026-11-05, decisión del
 // usuario). Caso real: una visita del 21/10/2026 quedó con citación del
-// 02/03/2026 (error de tipeo) y por eso no salió en «Citaciones visitas
-// completadas», que deja fuera las citas a mano ya pasadas. El mismo día sí
-// vale. Fechas en ISO (AAAA-MM-DD), como las guarda el formulario; si falta
+// 02/03/2026 (error de tipeo). El mismo día sí vale. Fechas en ISO (AAAA-MM-DD), como las guarda el formulario; si falta
 // alguna, no hay nada que comparar.
 function citacionAntesDeVisita(citacionIso, visitaIso) {
   var iso = /^\d{4}-\d{2}-\d{2}$/;
   var c = String(citacionIso || '').trim().slice(0, 10);
   var v = String(visitaIso || '').trim().slice(0, 10);
   return iso.test(c) && iso.test(v) && c < v;
-}
-
-// `cupos` (2026-11-23): los cupos que la pantalla ya tiene (copia guardada en
-// el equipo). Una visita recién completada sale primero por este camino —la BD
-// de visitas se refresca antes que la agenda— y salía «Por asignar en el Excel»
-// hasta que respondía el servidor. Si su cita es un cupo RESERVADO del bloque
-// (mismo caso, día y hora), se toman de él el sustanciador y el idCupo: el
-// renglón queda igual al que mandará el backend y la marca de copiada no salta.
-function citacionesCompletadasExcel(listaBackend, filas, hoyTxt, cupos) {
-  var lista = (listaBackend || []).slice();
-  var hoy = parsearFecha(hoyTxt);
-  var limpio = function (s) { return String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ').trim(); };
-  (filas || []).forEach(function (f) {
-    if (_normEstadoVisitaBD(f['ESTADO VISITA'] || '') !== 'COMPLETADO') return;
-    var t = String(f['FECHA CITACION'] || '');
-    var d = parsearFecha(t);
-    if (!d || (hoy && d < hoy)) return;
-    var caso = casoDeVisitaAudiencias(f);
-    if (lista.some(function (r) { return mismoCasoAudiencias(r, caso); })) return;
-    var sep = t.indexOf('·');
-    var hora = sep === -1 ? '' : t.slice(sep + 1).replace(/[\s.]/g, '').toUpperCase();
-    var citado = String(f['CITADO'] || '').trim();
-    var doc = '';
-    if (citado) doc = String(f['DOCUMENTO_CITADO'] || '').trim();
-    else {
-      citado = String(f['NOMBRE PERSONA ATIENDE'] || '').trim().replace(/^no se atiende.*$/i, '');
-      var id = String(f['ID PERSONA ATIENDE'] || '').trim();
-      var dig = id.replace(/\D/g, '');
-      if (/^[\d.\s]+$/.test(id) && /^\d{5,12}$/.test(dig)) doc = dig;
-    }
-    var citadoTxt = citado + (doc && doc !== 'NO APORTA' ? ' - C.C. ' + doc : '');
-    var dir = caso.direccion, bar = caso.barrio;
-    var dirTxt = !bar ? dir : !dir ? bar :
-      dir.toUpperCase().indexOf(bar.toUpperCase()) !== -1 ? dir : dir + ' - ' + bar;
-    var exp = /^\d+$/.test(caso.expediente || '') ? caso.expediente : 'NUEVO';
-    var fecha = formatearFecha(d);
-    var minHora = horaAudienciasMin(hora);
-    var cupo = (cupos || []).filter(function (c) {
-      return c.estado === 'RESERVADO' && c.fecha === fecha &&
-        horaAudienciasMin(c.hora) === minHora && _mismaCitaBloqueVisita(c, f);
-    })[0] || null;
-    if (cupo) hora = String(cupo.hora || hora);
-    var sus = cupo ? String(cupo.sustanciador || '').trim() : '';
-    var fila = [
-      // La celda puede ser una fecha de verdad y llegar como ISO
-      // («2025-09-10T05:00:00.000Z»); el Excel la quiere DD/MM/YYYY (2026-11-05).
-      caso.radicado || caso.ordenPolicia, formatearFecha(f['FECHA RADICADO']),
-      f['DENUNCIANTE/REMITENTE'] || f['DENUNCIANTE'], citadoTxt, dirTxt,
-      fecha, hora, sus, exp, ''
-    ].map(limpio);
-    lista.push({
-      idCupo: cupo && cupo.idCupo ? cupo.idCupo : 'visita-' + (f['ID_VISITA'] || caso.radicado || caso.ordenPolicia),
-      filaExcel: cupo ? (cupo.filaExcel || null) : null, fecha: fecha, hora: hora, sustanciador: sus,
-      radicado: fila[0], ordenPolicia: caso.ordenPolicia, expediente: exp, citado: citadoTxt,
-      direccion: dirTxt, reservadoPor: '',
-      fechaCompletada: String(f['FECHA DEVOLUCION'] || f['FECHA DE VISITA'] || '').trim(),
-      filaTSV: fila.join('\t')
-    });
-  });
-  var ord = function (r) { var x = parsearFecha(r.fechaCompletada); return x ? x.getTime() : 0; };
-  var fe = function (r) { var x = parsearFecha(r.fecha); return x ? x.getTime() : 0; };
-  return lista.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) {
-    return ord(b.r) - ord(a.r) || fe(a.r) - fe(b.r) ||
-      horaAudienciasMin(a.r.hora) - horaAudienciasMin(b.r.hora) || a.i - b.i;
-  }).map(function (x) { return x.r; });
 }
 
 // ── Programación · hoja Audiencias (2026-12-01, propuesta D «La hoja») ───
@@ -7156,37 +7029,6 @@ function mesHojaAudiencias(filas, cupos, anio, mes, opts) {
       };
     });
   });
-}
-
-// Las columnas que se pegan en el Excel del despacho, en su orden
-// (_filaExcelCitacion del backend), y una fila TSV partida en ellas.
-var COLUMNAS_EXCEL_AUDIENCIAS = ['Radicado', 'Fecha radicado', 'Quejoso', 'Presunto infractor', 'Dirección',
-  'Fecha', 'Hora', 'Sustanciador', 'Expediente', 'Observaciones'];
-function celdasFilaExcel(filaTSV) {
-  var c = String(filaTSV == null ? '' : filaTSV).split('\t');
-  while (c.length < COLUMNAS_EXCEL_AUDIENCIAS.length) c.push('');
-  return c.slice(0, COLUMNAS_EXCEL_AUDIENCIAS.length);
-}
-
-// El acceso al Excel cuenta toda la hoja, sin filtros. La copia de esta
-// sesión prevalece sobre la del servidor. Las correcciones vuelven a contar,
-// pero solo las filas sin marca se pueden marcar en bloque.
-function pendientesExcelAudiencias(completadas, cupos, pegadas, copiadasLocal) {
-  var marcas = Object.assign({}, pegadas, copiadasLocal);
-  var sinCopiar = [];
-  var cambios = 0;
-  completadas.forEach(function (r) {
-    var marca = marcas[r.idCupo];
-    if (!marca) sinCopiar.push(r);
-    else if (filaCopiadaAntes(r, marca)) cambios++;
-  });
-  var porApartar = cupos.filter(function (c) { return c.estado === 'POR_APARTAR'; });
-  var nCopiar = sinCopiar.length + cambios;
-  return {
-    marcas: marcas, sinCopiar: sinCopiar, porApartar: porApartar,
-    nCopiar: nCopiar, total: nCopiar + porApartar.length,
-    vistaInicial: nCopiar ? 'copiar' : porApartar.length ? 'apartar' : 'pedidas'
-  };
 }
 
 // ── Programación · hoja Visitas (2026-12-01, paso 2 de la propuesta D) ───
@@ -9693,8 +9535,7 @@ var _cuUtilsExports = {
   MAX_CUPOS_POR_PEDIDO: MAX_CUPOS_POR_PEDIDO,
   problemaCantidadCupos: problemaCantidadCupos,
   textoRechazoCupo: textoRechazoCupo,
-  separarPegadasExcel: separarPegadasExcel, filaCopiadaAntes: filaCopiadaAntes, cambiosFilaExcel: cambiosFilaExcel,
-  partirCitadoExcel: partirCitadoExcel,
+
   visitaDeCitaAudiencias: visitaDeCitaAudiencias,
   // Pedir cita (TASK 3b)
   normOrdenAudiencias: normOrdenAudiencias,
@@ -9949,16 +9790,12 @@ var _cuUtilsExports = {
   hallazgosTablero: hallazgosTablero,
   calidadTablero: calidadTablero,
   fichaAreaTablero: fichaAreaTablero,
-  citacionesCompletadasExcel: citacionesCompletadasExcel,
   citacionAntesDeVisita: citacionAntesDeVisita,
   diasSemanaHoja: diasSemanaHoja,
   faltantesAudiencia: faltantesAudiencia,
   filasHojaAudiencias: filasHojaAudiencias,
   semanaHojaAudiencias: semanaHojaAudiencias,
   mesHojaAudiencias: mesHojaAudiencias,
-  COLUMNAS_EXCEL_AUDIENCIAS: COLUMNAS_EXCEL_AUDIENCIAS,
-  celdasFilaExcel: celdasFilaExcel,
-  pendientesExcelAudiencias: pendientesExcelAudiencias,
   tablaHojaAudiencias: tablaHojaAudiencias,
   nombrePropio: nombrePropio,
   idObservacionHoja: idObservacionHoja,

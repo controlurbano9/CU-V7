@@ -5,13 +5,13 @@
 //
 //   El inspector pide la cita en campo («Pedir cita»: caso de su agenda de hoy
 //   o escrito, y uno de los 5 cupos más próximos; sin señal, sus 3 apartados).
-//   Vistas: Agenda · Cupos · Lista (Agenda une Hoy y Programadas, 2026-10-27). ADMIN ve todo, libera cupos y copia las
-//   «Citaciones visitas completadas» para pegarlas en el Excel; SUPERVISOR
+//   Vistas: Agenda · Cupos · Lista (Agenda une Hoy y Programadas, 2026-10-27). ADMIN ve todo y
+//   libera cupos; SUPERVISOR
 //   entra filtrado por su nombre y solo gestiona sus novedades; INSPECTOR
 //   solo lectura, en «Mis citas». No es una pestaña de alertas.
 //
 //   Datos: agendaAudiencias (todos los cupos con estado, una lectura),
-//   listarNovedades y, solo admin, listaDiariaExcel. La lógica va en
+//   listarNovedades. La lógica va en
 //   utils.js (tests/audiencias-pantalla.test.js); aquí solo se pinta.
 //
 //   AudienciasScreen comparte carga y hojas entre despacho y Citaciones.
@@ -1137,7 +1137,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
   // Los cuatro documentos del caso (Programación, 2026-12-02): la PQR, el acta,
   // el informe y la orden, de la cita o, si no los trae, de la visita.
   const docs = {
-    pqr: fila && linkPdfRadicado(fila) ? String(fila['RADICADO'] || c.radicado || '') : '',
+    pqr: linkPdfRadicado(fila),
     acta: c.linkActa || (fila && (fila['LINK_PDF_ACTA'] || fila['LINK_XLSX_ACTA'])) || '',
     informe: c.linkInforme || (fila && fila['LINK_DOCX_INFORME']) || '',
     orden: (fila && fila['LINK_ORDEN_POLICIA']) || ''
@@ -1232,7 +1232,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
 
       {(hayDocs || matches.length > 0) && (
         <div className="au-cita-acc" aria-label="Documentos del caso">
-          {docs.pqr && typeof abrirPqr === 'function' && <button type="button" className="btn-neutro" onClick={function () { abrirPqr(docs.pqr); }}>PQR</button>}
+          {docs.pqr && <a className="btn-neutro" href={docs.pqr} target="_blank" rel="noopener noreferrer">PQR</a>}
           {docs.acta && <a className="btn-neutro" href={docs.acta} target="_blank" rel="noopener">Acta</a>}
           {docs.informe && <a className="btn-neutro" href={docs.informe} target="_blank" rel="noopener">Informe</a>}
           {docs.orden && <a className="btn-neutro" href={docs.orden} target="_blank" rel="noopener">Orden</a>}
@@ -1294,25 +1294,13 @@ function PanelCitaAU({ titulo, onCerrar, children }) {
 // «Libre» llevaba el de «Completada» (círculo verde con ✓): se leía como «ya
 // está hecho» cuando quiere decir «se puede pedir».
 var _AU_ESTADOS_CUPOS = {
-  POR_APARTAR: { texto: 'Por apartar' },
+  POR_APARTAR: { texto: 'Sin habilitar' },
   RESERVADO:   { texto: 'Citado' },
   LIBRE:       { texto: 'Libre' },
   BLOQUEADO:   { texto: 'Bloqueado' },
 };
 
 function _auPluralCupo(n) { return n === 1 ? 'cupo' : 'cupos'; }
-
-// Copia al portapapeles; si el portapapeles falla, el texto sale en una hoja
-// para copiarlo a mano. La usan todas las copias de la pantalla.
-async function _auCopiarConRespaldo(texto, titulo) {
-  try {
-    await navigator.clipboard.writeText(texto);
-    return true;
-  } catch (e) {
-    await appAlert(texto.replace(/\t/g, ' · '), { titulo: titulo || 'Copiar' });
-    return false;
-  }
-}
 
 // 'yyyy-mm-dd' del input date → 'dd/mm/yyyy' de la BD.
 function _auIsoADdmmaaaa(iso) {
@@ -1458,7 +1446,7 @@ var _AU_MOTIVOS_BLOQUEO = ['Vacaciones', 'Comisión', 'Capacitación', 'Festivo 
 // (bloquearCuposAudiencias) o, con `fecha`, el día entero para todos los
 // sustanciadores (novedad TODOS/DIA). Motivo obligatorio y aviso de las
 // citaciones que caen ahí: no se cancelan.
-// `sinBloquear`: los marcados que no se pueden bloquear (por apartar): se dice
+// `sinBloquear`: los marcados que no se pueden bloquear (sin habilitar): se dice
 // cuántos en vez de mandarlos y que el servidor los rechace en silencio.
 function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo }) {
   const [motivo, setMotivo] = useStateAU('');
@@ -1485,7 +1473,7 @@ function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo })
   }
   return (
     <HojaAU titulo={deDia ? 'Bloquear el día' : 'Bloquear'} onCerrar={onCerrar}>
-      {nada ? <p className="au-cl-info">No hay cupos por bloquear en esa selección{sinBloquear ? ' (los por apartar no se bloquean)' : ''}.</p> : (<>
+      {nada ? <p className="au-cl-info">No hay cupos por bloquear en esa selección{sinBloquear ? ' (los que están sin habilitar no se bloquean)' : ''}.</p> : (<>
         {deDia ? <p className="au-cl-info"><b>{_auMayus(_auFechaLarga(fecha))}</b></p> : (<>
           <p className="au-cl-info">Se bloquean <b>{cupos.length}</b> {_auPluralCupo(cupos.length)}:</p>
           <div className="au-cl-lineas">
@@ -1498,7 +1486,7 @@ function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo })
           <p className="au-cl-err"><b>{citados.length} citaci{citados.length === 1 ? 'ón cae' : 'ones caen'} en {deDia ? 'ese día' : 'esos días'}.</b> No se cancelan.</p>
         )}
         {sinBloquear > 0 && (
-          <p className="au-cl-info">{sinBloquear} por apartar no se {sinBloquear === 1 ? 'bloquea' : 'bloquean'}: confírmalos en el Excel o elimínalos.</p>
+          <p className="au-cl-info">{sinBloquear} sin habilitar no se {sinBloquear === 1 ? 'bloquea' : 'bloquean'}: habilítalos o elimínalos.</p>
         )}
         <div className="au-cl-campo">
           <span>Motivo (obligatorio)</span>
@@ -1524,16 +1512,10 @@ function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo })
   );
 }
 
-// Hoja «Eliminar»: confirma; si alguno era libre (ya en el Excel), recuerda
-// liberarlo allá con «Copiar lista».
+// Hoja «Eliminar»: confirma.
 function EliminarCuposHoja({ cupos, onCerrar, onListo }) {
   const [enviando, setEnviando] = useStateAU(false);
   const [error, setError] = useStateAU('');
-  const [copiado, setCopiado] = useStateAU(false);
-  const nLibres = cupos.filter(function (c) { return c.estado === 'LIBRE'; }).length;
-  const tsv = cupos.map(function (c) {
-    return c.fecha + '\t' + horaBonitaAudiencias(c.hora) + '\t' + titleCaseNombre(c.sustanciador);
-  }).join('\n');
   async function confirmar() {
     if (enviando) return;
     setEnviando(true); setError('');
@@ -1545,10 +1527,6 @@ function EliminarCuposHoja({ cupos, onCerrar, onListo }) {
       setError(e.message || 'No se pudieron eliminar los cupos.'); setEnviando(false);
     }
   }
-  async function copiar() {
-    const ok = await _auCopiarConRespaldo(tsv, 'Cupos para liberar en el Excel');
-    if (ok) setCopiado(true);
-  }
   return (
     <HojaAU titulo={cupos.length > 1 ? 'Eliminar cupos' : 'Eliminar cupo'} onCerrar={onCerrar}>
       <p className="au-cl-info">{cupos.length > 1 ? 'Los turnos dejan de existir.' : 'El turno deja de existir.'}</p>
@@ -1557,17 +1535,11 @@ function EliminarCuposHoja({ cupos, onCerrar, onListo }) {
           return <div key={c.idCupo}>{c.fecha} · {horaBonitaAudiencias(c.hora)} · {titleCaseNombre(c.sustanciador)}</div>;
         })}
       </div>
-      {nLibres > 0 && (
-        <p className="au-cl-info"><b>{nLibres === 1
-          ? 'Uno ya estaba apartado en el Excel: libéralo también allá.'
-          : nLibres + ' ya estaban apartados en el Excel: libéralos también allá.'}</b></p>
-      )}
       {error && <p className="au-cl-err">{error}</p>}
       <div className="au-cl-acc">
         <button type="button" className="btn-principal btn-chico" disabled={enviando} onClick={confirmar}>
           {enviando ? 'Eliminando…' : 'Eliminar'}
         </button>
-        {nLibres > 0 && <button type="button" className="au-cl-texto" onClick={copiar}>{copiado ? '✓ Copiado' : 'Copiar lista'}</button>}
         <button type="button" className="au-cl-texto" onClick={onCerrar}>Volver</button>
       </div>
     </HojaAU>
@@ -1712,7 +1684,7 @@ function _auSemanaInicial() {
 }
 
 function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, sustanciadores, ocupado,
-  escribir, onCambio, onAbrirCita, onAbrirNovedades, copiadoApartar, onCopiarApartar, onConfirmarApartar }) {
+  escribir, onCambio, onAbrirCita, onAbrirNovedades, onHabilitar }) {
   const [fMes, setFMes] = useStateAU('todos');        // 'todos' | 'YYYY-MM'
   const [fEstado, setFEstado] = useStateAU('todos');  // 'todos' | estado del cupo
   const [filtrosAbiertos, setFiltrosAbiertos] = useStateAU(false);
@@ -1860,7 +1832,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
       txt = 'Bloqueado'; sub = c.motivoBloqueo || '';
       if (canManageSlots && onAbrirNovedades) alClic = function () { desbloquear(c); };
     } else if (c.estado === 'LIBRE' || c.estado === 'POR_APARTAR') {
-      txt = c.estado === 'LIBRE' ? 'Libre' : 'Por apartar';
+      txt = c.estado === 'LIBRE' ? 'Libre' : 'Sin habilitar';
       if (canManageSlots) {
         pressed = !!sel[c.idCupo];
         alClic = function () {
@@ -1889,7 +1861,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
       <p className="au-cl-resumen">
         <b>{res.libres}</b> {res.libres === 1 ? 'libre' : 'libres'} · <b>{res.citados}</b> {res.citados === 1 ? 'citado' : 'citados'} ·
         {' '}<b>{res.bloqueados}</b> {res.bloqueados === 1 ? 'bloqueado' : 'bloqueados'}
-        {res.porApartar > 0 && <> · <b>{res.porApartar}</b> por apartar</>}
+        {res.porApartar > 0 && <> · <b>{res.porApartar}</b> sin habilitar</>}
         {res.hasta && <> · hasta el {res.hasta}</>}
       </p>
       <div className="au-cl-fila">
@@ -1902,7 +1874,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
           <span className="au-cl-filtro" role="group" aria-label="Estado">
             <span>Estado</span>
             <ChipAU on={fEstado === 'todos'} onClick={function () { setFEstado('todos'); }}>Todos</ChipAU>
-            {[['POR_APARTAR', 'Por apartar'], ['LIBRE', 'Libre'], ['RESERVADO', 'Citado'], ['BLOQUEADO', 'Bloqueado']]
+            {(porApartar.length ? [['POR_APARTAR', 'Sin habilitar']] : []).concat([['LIBRE', 'Libre'], ['RESERVADO', 'Citado'], ['BLOQUEADO', 'Bloqueado']])
               .map(function (p) { return <ChipAU key={p[0]} on={fEstado === p[0]} onClick={function () { setFEstado(p[0]); }}>{p[1]}</ChipAU>; })}
           </span>
         </div>
@@ -1926,13 +1898,12 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
       {canManageSlots && porApartar.length > 0 && (
         <div className="au-cl-aviso">
           <span className="au-cl-aviso-txt">
-            <b>{porApartar.length} {_auPluralCupo(porApartar.length)} por apartar en el Excel.</b> Hasta confirmarlos, nadie puede pedirlos.
+            <b>{porApartar.length} {_auPluralCupo(porApartar.length)} sin habilitar.</b> Todavía nadie puede pedirlos.
           </span>
           <span className="au-cl-aviso-btn">
-            <button type="button" className="btn-neutro btn-chico" disabled={ocupado} onClick={onCopiarApartar}>
-              {copiadoApartar ? '✓ Copiado' : 'Copiar lista para el Excel'}
+            <button type="button" className="btn-neutro btn-chico" disabled={ocupado} onClick={onHabilitar}>
+              {porApartar.length === 1 ? 'Habilitarlo' : 'Habilitarlos'}
             </button>
-            <button type="button" className="btn-neutro btn-chico" disabled={ocupado} onClick={onConfirmarApartar}>Ya los aparté</button>
           </span>
         </div>
       )}
@@ -1940,7 +1911,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
       {!visibles.length && <p className="au-vacio-hoy">No hay cupos con esos filtros.</p>}
       {/* Cupos en cuadro (v3, decisión del usuario): un renglón por día y una
           columna por hora y sustanciador; el mes cabe en una pantalla y se ve
-          dónde hay hueco. Libre / por apartar: tocar marca (barra de abajo);
+          dónde hay hueco. Libre / sin habilitar: tocar marca (barra de abajo);
           citado: abre la cita; bloqueado: desbloquear. El estado va en color y
           en forma (borde, barra, rayado, borde ámbar) y en palabra. */}
       {porDia.length > 0 && (
@@ -2021,7 +1992,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
           onListo={function (r) { setHoja(null); avisarOmitidos(r); onCambio(); }} />
       )}
       {hoja && hoja.t === 'bloquear' && (
-        // Solo los libres: el servidor rechaza los por apartar (bloquearCupos).
+        // Solo los libres: el servidor rechaza los que están sin habilitar (bloquearCupos).
         <BloquearHoja
           cupos={hojaCupos.filter(function (c) { return c.estado === 'LIBRE'; })}
           sinBloquear={hojaCupos.filter(function (c) { return c.estado === 'POR_APARTAR'; }).length}
@@ -2202,14 +2173,9 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   modo = screenAccess(usuario).fullHearings ? 'hoja' : 'lista';
   const [datos, setDatos] = useStateAU(null); // {cupos, novedadesActivas, ultimaFechaConCupo}
   const [novedades, setNovedades] = useStateAU([]);
-  const [excel, setExcel] = useStateAU(null); // con permiso de cupos: {lista, pegadas}
   const [cargando, setCargando] = useStateAU(true);
   const [error, setError] = useStateAU('');
   const [sinConexion, setSinConexion] = useStateAU(false);
-  // «Citaciones visitas completadas»: marcas de copiado optimistas (la del
-  // servidor viaja en excel.pegadas) y el aviso para el lector de pantalla.
-  const [copiadasLocal, setCopiadasLocal] = useStateAU({});
-  const [avisoCopia, setAvisoCopia] = useStateAU('');
   const [ocupado, setOcupado] = useStateAU(false); // escritura en curso
   const [cuposPedir, setCuposPedir] = useStateAU(null);    // precargados para «Pedir cita»
   const [pendientes, setPendientes] = useStateAU([]);      // citas pedidas sin señal
@@ -2221,9 +2187,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   // La hoja abierta de la pantalla, una a la vez: {t:'pedir'} | {t:'cita', cita}
   // | {t:'novedades'}. Las hojas de la vista Cupos viven en VistaCupos.
   const [hoja, setHoja] = useStateAU(null);
-  // «Copiar lista para el Excel» de los cupos por apartar (Por hacer y Cupos).
-  const [copiadoApartar, setCopiadoApartar] = useStateAU(false);
-
   const canManageSlots = puede('cupos', usuario);
   const canBook = puede('pedirCita', usuario);
   const canInspect = puede('inspecciones', usuario);
@@ -2243,10 +2206,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
       observaciones: r.observaciones || {}
     });
     setNovedades(r.novedades || []);
-    if (canManageSlots) {
-      setExcel({ lista: r.completadas || [], pegadas: r.pegadas || {} });
-      setCopiadasLocal({}); // tras recargar, la marca del servidor es la que manda
-    }
   }
 
   // Abre con la copia local y la actualiza por detrás. Trae todas las citas,
@@ -2340,13 +2299,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   const decretadas = useMemoAU(function () { return inspeccionesDecretadas(filas); }, [filas]);
   const programadas = useMemoAU(function () { return inspeccionesProgramadasCaso(filas); }, [filas]);
 
-  // Las del backend (cupos del bloque) + las citas escritas a mano en una visita completada.
-  const completadas = useMemoAU(function () {
-    // Con los cupos: la recién completada sale ya con su sustanciador, sin
-    // esperar la respuesta del servidor.
-    return excel ? citacionesCompletadasExcel(excel.lista, filas, hoyTxt, datos && datos.cupos) : [];
-  }, [excel, filas, hoyTxt, datos]);
-
   // ── Escrituras ──
   // Todas las de un toque pasan por aquí: una a la vez (ocupado), el error en
   // un aviso y la agenda se vuelve a leer. Devuelve si salió bien.
@@ -2376,32 +2328,18 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     }, 'No se pudo liberar el cupo');
   }
 
-  // «Copiar lista para el Excel» del aviso de por apartar: una fila por cupo,
-  // fecha, hora y sustanciador separados por tabulador.
-  const porApartarDe = function () { return ((datos && datos.cupos) || []).filter(function (c) { return c.estado === 'POR_APARTAR'; }); };
-  async function copiarApartar() {
-    const tsv = porApartarDe()
-      .map(function (c) { return c.fecha + '\t' + horaBonitaAudiencias(c.hora) + '\t' + titleCaseNombre(c.sustanciador); })
-      .join('\n');
-    const ok = await _auCopiarConRespaldo(tsv, 'Cupos por apartar');
-    if (ok) {
-      setCopiadoApartar(true);
-      setTimeout(function () { setCopiadoApartar(false); }, 2500);
-    }
-  }
-
-  async function confirmarApartar() {
+  // Los cupos nuevos nacen libres. Los creados antes del 2026-12-22 esperaban
+  // que se apartaran en el Excel del despacho: aquí se habilitan de una vez.
+  async function habilitarCupos() {
     if (ocupado) return;
-    const ids = porApartarDe().map(function (c) { return c.idCupo; });
-    const ok = await appConfirm('¿Ya apartaste los ' + ids.length + ' cupos en el Excel del despacho?',
-      { titulo: 'Apartar cupos', btnOk: 'Sí, ya los aparté', btnCancel: 'Cancelar' });
-    if (!ok) return;
+    const ids = ((datos && datos.cupos) || []).filter(function (c) { return c.estado === 'POR_APARTAR'; })
+      .map(function (c) { return c.idCupo; });
     await escribir(async function () {
       const r = await confirmarCuposAudiencias(ids);
       const nc = (r.noConfirmados || []).length;
-      if (nc) await appAlert('El servidor no confirmó ' + nc + ' cupo' + (nc === 1 ? '' : 's') +
-        ' (ya no estaban por apartar).', { tono: 'error' });
-    }, 'No se pudieron confirmar los cupos');
+      if (nc) await appAlert('No se ' + (nc === 1 ? 'habilitó 1 cupo: ya había' : 'habilitaron ' + nc + ' cupos: ya habían') +
+        ' cambiado.', { tono: 'error' });
+    }, 'No se pudieron habilitar los cupos');
   }
 
   async function quitarNovedad(n) {
@@ -2524,76 +2462,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     }
   }
 
-  // Una citación al portapapeles y queda marcada como copiada. La marca es
-  // optimista: al instante en el estado local (sin pasar por escribir(), que
-  // bloquea la pantalla con «ocupado» y recarga la agenda) y el servidor la
-  // guarda por detrás con marcarPegadasExcel (hoja EXCEL_PEGADAS, con quién y
-  // cuándo). Si el portapapeles abre la ventana de respaldo, ya se avisó allí;
-  // si falla la marca, se quita la local y se avisa — el texto ya está copiado.
-  async function copiarFilaExcel(r) {
-    const ok = await _auCopiarConRespaldo(r.filaTSV, 'Copiar fila');
-    if (!ok) return;
-    // Copiar otra vez una ya copiada solo copia. Si su fila cambió después de
-    // copiarla («Copiar corregida»), o la marca es vieja y no guardó la fila,
-    // se vuelve a marcar con la fila de hoy (backend @174).
-    const previa = copiadasLocal[r.idCupo] || ((excel && excel.pegadas) || {})[r.idCupo];
-    const corregida = !!filaCopiadaAntes(r, previa);
-    setAvisoCopia(corregida ? 'Citación corregida copiada' : 'Citación copiada');
-    if (previa && previa.fila && !corregida) return;
-    const ahora = new Date();
-    const en = formatearFecha(ahora) + ' ' +
-      String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0');
-    const antesLocal = copiadasLocal[r.idCupo];
-    setCopiadasLocal(function (p) {
-      const n = Object.assign({}, p);
-      n[r.idCupo] = { en: en, por: usuario.usuario, fila: r.filaTSV };
-      return n;
-    });
-    const filasTSV = {}; filasTSV[r.idCupo] = r.filaTSV;
-    marcarPegadasExcelAudiencias([r.idCupo], true, filasTSV).catch(async function (e) {
-      setCopiadasLocal(function (p) {
-        if (!p[r.idCupo]) return p;
-        const n = Object.assign({}, p);
-        if (antesLocal) n[r.idCupo] = antesLocal; else delete n[r.idCupo];
-        return n;
-      });
-      await appAlert('Se copió, pero no se pudo guardar que ya está copiada: ' +
-        (e && e.message ? e.message : e), { tono: 'error' });
-    });
-  }
-
-  // Las que ya están en el Excel y la app no lo sabía (2026-12-02, decisión del
-  // usuario): quedan como copiadas sin copiar nada. Misma marca que «Copiar»
-  // (con la fila, para avisar si cambian después); optimista, y si el servidor
-  // falla se quitan y se avisa.
-  async function marcarCopiadasExcel(rs) {
-    if (!rs || !rs.length) return;
-    const ok = await appConfirm((rs.length === 1 ? 'La citación queda' : 'Las ' + rs.length + ' citaciones quedan') +
-      ' como copiadas, sin copiar nada. Hazlo solo si ya están en el Excel del despacho.',
-      { titulo: 'Marcar como copiadas', btnOk: 'Marcar ' + (rs.length === 1 ? 'la citación' : 'las ' + rs.length), btnCancel: 'Volver' });
-    if (!ok) return;
-    const ahora = new Date();
-    const en = formatearFecha(ahora) + ' ' +
-      String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0');
-    const filasTSV = {};
-    rs.forEach(function (r) { filasTSV[r.idCupo] = r.filaTSV; });
-    const ids = Object.keys(filasTSV);
-    setCopiadasLocal(function (p) {
-      const n = Object.assign({}, p);
-      ids.forEach(function (id) { n[id] = { en: en, por: usuario.usuario, fila: filasTSV[id] }; });
-      return n;
-    });
-    setAvisoCopia(ids.length + ' citaciones marcadas como copiadas');
-    try { await marcarPegadasExcelAudiencias(ids, true, filasTSV); } catch (e) {
-      setCopiadasLocal(function (p) {
-        const n = Object.assign({}, p);
-        ids.forEach(function (id) { delete n[id]; });
-        return n;
-      });
-      await appAlert('No se pudo guardar que ya están copiadas: ' + (e && e.message ? e.message : e), { tono: 'error' });
-    }
-  }
-
   function clicableCita(c) {
     if (overview || canManageSlots) return true;
     return normNombreAudiencias(c.reservadoPor) === yo;
@@ -2642,7 +2510,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
         <header className="au-cab"><h1>{titulo}</h1></header>
         <div className="au-vacio">
           <b>Sin cupos cargados</b>
-          La hoja AUDIENCIAS está vacía: falta pegar la lista CUPOS_CU del Excel del despacho.
+          La hoja AUDIENCIAS no tiene cupos.
           <button type="button" className="btn-accion" onClick={function () { cargar(); }}>Reintentar</button>
         </div>
       </div>
@@ -2701,23 +2569,19 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     return (
       <React.Fragment>
         <HojaAudiencias usuario={usuario} canManageSlots={canManageSlots} esSup={esSup} yo={yo} datos={datos} filas={filas}
-          hoyTxt={hoyTxt} sustanciadores={sustanciadores} completadas={completadas}
-          pegadas={(excel && excel.pegadas) || {}} copiadasLocal={copiadasLocal} pendientes={pendientes}
+          hoyTxt={hoyTxt} sustanciadores={sustanciadores} pendientes={pendientes}
           ocupado={ocupado} sinConexion={sinConexion} clicableCita={clicableCita} onAbrirCita={abrirCita}
           decreto={decretoDe}
-          onCopiarFila={copiarFilaExcel} onMarcarCopiadas={canManageSlots ? marcarCopiadasExcel : null}
-          copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar}
-          onConfirmarApartar={confirmarApartar} onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
+          onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
           onPedirCita={canBook ? function (caso) { setHoja({ t: 'pedir', caso: caso || null }); } : null}
           onNavegar={onNavegar || function () {}} onHoja={onHoja}
           cuposEl={(canManageSlots || overview) ? (
             <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}
               filtroSus="" sustanciadores={sustanciadores} ocupado={ocupado}
               escribir={escribir} onCambio={function () { cargar({ fresca: true }); }} onAbrirCita={abrirCita}
-              copiadoApartar={copiadoApartar} onCopiarApartar={copiarApartar} onConfirmarApartar={confirmarApartar}
+              onHabilitar={habilitarCupos}
               onAbrirNovedades={managesTeamDays ? function () { setHoja({ t: 'novedades' }); } : null} />
           ) : null} />
-        <span className="sr-only" role="status" aria-live="polite">{avisoCopia}</span>
         {hojasModales}
       </React.Fragment>
     );
