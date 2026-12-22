@@ -1196,15 +1196,42 @@ function _prcDatosVisita(filas) {
   };
 }
 
-function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, onHecho }) {
-  const [rad, setRad] = useStatePRC('');
+// Abrir el expediente desde una audiencia (2026-12-22, pedido del usuario): el mismo formulario, con el
+// radicado, la fecha y el sustanciador de la cita. Los datos de Procesos se leen de nuevo al abrir: la
+// carpeta que sigue y el N° de orden salen de ahí.
+function AbrirExpedienteCitaPRC({ cita, hoyTxt, onCerrar, onHecho }) {
+  const [datos, setDatos] = useStatePRC(null);
+  const [error, setError] = useStatePRC('');
+  const hoy = parsearFecha(hoyTxt);
+  function leer() {
+    setError('');
+    listarProcesos({}).then(r => { if (!r || r.ok === false || !r.procesos) throw new Error((r && r.error) || ''); setDatos(r); })
+      .catch(e => setError(e.message || 'No se pudo leer Procesos.'));
+  }
+  useEffectPRC(() => { leer(); }, []);
+  const vistas = useMemoPRC(() => (datos ? procViews(datos, hoy) : []), [datos]);
+  // En el body y por encima de la hoja de la cita, que también es una ventana.
+  return ReactDOM.createPortal(<div className="prc-sobre"><HojaPRC key={datos ? 'lista' : 'cargando'} onCerrar={onCerrar}>
+    {datos
+      ? <HojaAbrirPRC cita={cita} vistas={vistas} sueltas={(datos.actuaciones && datos.actuaciones['']) || []} hoy={hoy}
+        sustanciadores={procOpcionesSustanciador('').map(_prcProp)} onCerrar={onCerrar} onHecho={(id, txt) => onHecho(txt)} />
+      : <><h2 className="prc-h-hoja" id={PRC_HOJA_T}>Abrir expediente</h2>
+        {error ? <p className="prc-err" role="alert">{error} <button type="button" className="prc-enl" onClick={leer}>Reintentar</button></p>
+          : <p className="prc-sub" role="status">Buscando la carpeta y el N° de orden que siguen…</p>}</>}
+  </HojaPRC></div>, document.body);
+}
+
+// Con `cita`, el radicado, la fecha y el tipo (proceso) vienen de la audiencia y no se preguntan.
+function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, onHecho, cita }) {
+  const [rad, setRad] = useStatePRC(cita ? String(cita.radicado || '') : '');
   const [tipo, setTipo] = useStatePRC('Proceso');
   const sigCarpeta = useMemoPRC(() => String(vistas.reduce((m, v) => Math.max(m, parseInt(v.carpeta, 10) || 0), 0) + 1), [vistas]);
   const [carpeta, setCarpeta] = useStatePRC(sigCarpeta);
-  const [selectedName, setSus] = useStatePRC('');
+  const [selectedName, setSus] = useStatePRC(() => (cita && cita.sustanciador && (sustanciadores.find(s => procMatchesSupervisor(cita.sustanciador, s)) ||
+    sustanciadores.find(s => normNombreAudiencias(s.split(' ')[0]) === normNombreAudiencias(cita.sustanciador)))) || '');
   const sus = procSelectedName(sustanciadores, selectedName);
   const [dep, setDep] = useStatePRC(procDEPENDENCIAS[0]);
-  const [fechaAud, setFechaAud] = useStatePRC('');
+  const [fechaAud, setFechaAud] = useStatePRC(cita ? formatearFecha(cita.fecha) : '');
   const [visitas, setVisitas] = useStatePRC(null);
   const [enviando, setEnviando] = useStatePRC(false);
   const [error, setError] = useStatePRC('');
@@ -1247,27 +1274,29 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
         fechaAudiencia: tipo === 'Proceso' ? fa : '', datosVisita });
       if (!res || res.ok === false) setError((res && res.error) || 'No se pudo abrir.');
       else onHecho(res.proceso && res.proceso.ID, tipo === 'Proceso'
-        ? 'Exp. ' + c + ' abierto' + (res.proceso && res.proceso.NUMERO_ORDEN ? ' con el N° de orden ' + res.proceso.NUMERO_ORDEN : '') + '. Completa los datos del caso.'
+        ? 'Exp. ' + c + ' abierto' + (res.proceso && res.proceso.NUMERO_ORDEN ? ' con el N° de orden ' + res.proceso.NUMERO_ORDEN : '') + (cita ? '.' : '. Completa los datos del caso.')
         : tipo === 'Remitido' ? 'Registrado: se remite a ' + dep + '. Falta el memorando.' : 'Registrado sin infracción. Falta responder al quejoso.',
         tipo === 'Proceso' && !res.proceso?.NUMERO_ORDEN);
     } catch (e) { setError('Sin conexión: no se abrió. Intenta de nuevo.'); }
     setEnviando(false);
   }
   return <>
-    <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Nuevo expediente</h2>
-    <div className="prc-sub">Desde un radicado de la base: trae dirección, quejoso y visita.</div>
-    <div className="prc-campo"><label htmlFor="prc_aRad">Radicado</label>
+    <h2 className="prc-h-hoja" id={PRC_HOJA_T}>{cita ? 'Abrir expediente' : 'Nuevo expediente'}</h2>
+    {cita
+      ? <div className="prc-sub">{[nombrePropio(String(cita.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, '')), 'Rad. ' + r, dv && dv.direccion].filter(Boolean).join(' · ')}</div>
+      : <div className="prc-sub">Desde un radicado de la base: trae dirección, quejoso y visita.</div>}
+    {!cita && <div className="prc-campo"><label htmlFor="prc_aRad">Radicado</label>
       <input id="prc_aRad" value={rad} onChange={e => setRad(e.target.value)} inputMode="numeric" aria-describedby="prc_aRadAy" />
       <span className="ayuda" id="prc_aRadAy">{ya ? <>Ya está en Procesos: {procTitulo(ya)} · {ya.dir}. <button type="button" className="prc-enl" onClick={() => onVer(ya.id)}>Ver</button></>
-        : dv ? [dv.direccion, dv.barrio, dv.fechaVisita ? 'visita del ' + dv.fechaVisita : ''].filter(Boolean).join(' · ') : ''}</span></div>
+        : dv ? [dv.direccion, dv.barrio, dv.fechaVisita ? 'visita del ' + dv.fechaVisita : ''].filter(Boolean).join(' · ') : ''}</span></div>}
     {tipo === 'Proceso' && <div className="prc-order" role="status"><b>N° de orden</b>
       <span>{procOrderPreview(r, ya, sueltas, dv, status)}</span></div>}
     {failed && !ya && <div className="prc-note prc-err" role="alert">Falló la consulta de visitas ·
       <button type="button" className="prc-enl" onClick={loadVisits}>Reintentar</button></div>}
-    <div className="prc-campo"><span className="lbl" id="prc_lTi">¿Qué pasó con el radicado?</span>
+    {!cita && <div className="prc-campo"><span className="lbl" id="prc_lTi">¿Qué pasó con el radicado?</span>
       <div role="radiogroup" aria-labelledby="prc_lTi">{PRC_TIPO_ABRIR.map(([k, n, d]) => (
         <label key={k} className={'prc-opc' + (tipo === k ? ' on' : '')}><input type="radio" name="prc_ti" checked={tipo === k} onChange={() => setTipo(k)} />
-          <span>{n}<span className="por">{d}</span></span></label>))}</div></div>
+          <span>{n}<span className="por">{d}</span></span></label>))}</div></div>}
     <div className="prc-dos">
       {tipo === 'Proceso' && <div className={'prc-campo' + (carpUsada ? ' err' : '')}><label htmlFor="prc_aCarp">Carpeta</label>
         <input id="prc_aCarp" value={carpeta} onChange={e => setCarpeta(e.target.value)} inputMode="numeric" />

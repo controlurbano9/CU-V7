@@ -10,8 +10,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  diasSemanaHoja, faltantesAudiencia, filasHojaAudiencias, semanaHojaAudiencias, tablaHojaAudiencias, indiceHoyHojaAudiencias,
-  COLUMNAS_EXCEL_AUDIENCIAS, celdasFilaExcel, pendientesExcelAudiencias, fraseHojaAudiencias
+  diasSemanaHoja, faltantesAudiencia, filasHojaAudiencias, semanaHojaAudiencias, tablaHojaAudiencias,
+  COLUMNAS_EXCEL_AUDIENCIAS, celdasFilaExcel, pendientesExcelAudiencias
 } = require('../utils.js');
 
 function cupo(extra) {
@@ -150,16 +150,6 @@ test('pendientesExcelAudiencias: al confirmar el último apartado queda Pedidas 
   assert.equal(pendientesExcelAudiencias([], [], {}, {}).vistaInicial, 'pedidas');
 });
 
-test('fraseHojaAudiencias: resume el día sin repetir los pendientes ni anunciar que el Excel está al día', () => {
-  assert.equal(fraseHojaAudiencias({ hoy: 4, porCopiar: 3, porApartar: 6, esAdmin: true }),
-    'Hoy hay 4 audiencias.');
-  assert.equal(fraseHojaAudiencias({ hoy: 1, porCopiar: 1, porApartar: 0, esAdmin: true }),
-    'Hoy hay 1 audiencia.');
-  assert.equal(fraseHojaAudiencias({ hoy: 0, porCopiar: 0, porApartar: 0, esAdmin: true }),
-    'Hoy no hay audiencias.');
-  assert.equal(fraseHojaAudiencias({ hoy: 3, mias: true, porCopiar: 5, esAdmin: false }), 'Hoy tienes 3 audiencias.');
-});
-
 test('mesHojaAudiencias: semanas de lunes a viernes, resumen por día y días de otros meses apagados', () => {
   const { mesHojaAudiencias } = require('../utils.js');
   const cupos = [
@@ -263,24 +253,6 @@ test('hoja Audiencias: «Inspecciones al lugar» también filtra la Semana y el 
   // Sin filtro: citas e inspecciones del día en su orden, sin los cupos libres.
   const todos = mesHojaAudiencias([insp], cupos, 2027, 3).reduce((a, x) => a.concat(x), []);
   assert.deepEqual(todos.find(d => d.fecha === '07/04/2027').items.map(r => r.cupo.idCupo), ['p']);
-});
-
-test('indiceHoyHojaAudiencias: la primera fila de hoy, o la del siguiente día con algo', () => {
-  const rows = [{ fecha: '05/04/2027' }, { fecha: '07/04/2027' }, { fecha: '07/04/2027' }, { fecha: '09/04/2027' }];
-  assert.equal(indiceHoyHojaAudiencias(rows, '07/04/2027'), 1);
-  assert.equal(indiceHoyHojaAudiencias(rows, '08/04/2027'), 3, 'hoy no hay: el siguiente día');
-  assert.equal(indiceHoyHojaAudiencias(rows, '12/04/2027'), -1, 'todo es pasado');
-  assert.equal(indiceHoyHojaAudiencias([], '07/04/2027'), -1);
-});
-
-test('fraseHojaAudiencias: «Hay cupos solo hasta el …», solo para el admin', () => {
-  assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: true, cuposHasta: '15/01/2027' }),
-    'Hoy hay 2 audiencias. Hay cupos solo hasta el 15/01/2027: hay que apartar más en el Excel.');
-  assert.equal(fraseHojaAudiencias({ hoy: 1, porCopiar: 2, esAdmin: true, cuposHasta: '15/01/2027' }),
-    'Hoy hay 1 audiencia. Hay cupos solo hasta el 15/01/2027: hay que apartar más en el Excel.');
-  assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: true }), 'Hoy hay 2 audiencias.');
-  // y quien no es admin no ve el aviso, aunque venga la fecha
-  assert.equal(fraseHojaAudiencias({ hoy: 2, esAdmin: false, cuposHasta: '15/01/2027' }), 'Hoy hay 2 audiencias.');
 });
 
 // Tabla de Audiencias (2026-12-03): nombres sin MAYÚSCULAS y la clave de la observación.

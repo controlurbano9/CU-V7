@@ -6576,42 +6576,6 @@ button.au-ped-r { cursor: pointer; }
 .ph-tabla td.ph-est-excel { white-space: nowrap; height: auto; padding-top: 6px; padding-bottom: 6px; }
 /* Quejoso y accionado (tabla de Audiencias): se parten en renglones, más angostos que .ph-wrap. */
 .ph-tabla td.ph-wrap-q { min-width: 120px; max-width: 200px; }
-/* ── Tabla de Audiencias (2026-12-03): sin desplazamiento de lado. Anchos fijos que
-   parten el texto; en el celular cada fila es una tarjeta con su rótulo. ── */
-.ph-tabla.ph-aud { table-layout: fixed; }
-.ph-tabla.ph-aud .pa-c-fecha { width: 132px; }
-.ph-tabla.ph-aud .pa-c-hora { width: 86px; }
-.ph-tabla.ph-aud .pa-c-sus { width: 14%; }
-.ph-tabla.ph-aud .pa-c-quejoso { width: 15%; }
-.ph-tabla.ph-aud .pa-c-acc { width: 13%; }
-.ph-tabla.ph-aud .pa-c-caso { width: 180px; }
-.ph-tabla.ph-aud .pa-c-dir { width: 15%; }
-.ph-tabla.ph-aud th { white-space: normal; }
-.ph-tabla.ph-aud td { white-space: normal; overflow-wrap: anywhere; height: auto; padding-top: 8px; padding-bottom: 8px; line-height: 1.3; }
-.ph-tabla.ph-aud td.ph-fecha .ph-hoy { display: inline-block; margin: 2px 0 0; }
-.ph-sus-insp { color: var(--info); font-weight: 600; }
-.ph-sus-insp small { color: var(--ink-2); font-weight: 400; font-size: inherit; }
-.ph-obs { white-space: pre-wrap; }
-.ph-obs-btn { display: block; width: 100%; min-height: 32px; text-align: left; border: 0; background: none; padding: 4px 6px; margin: -4px -6px;
-  font: inherit; color: inherit; white-space: pre-wrap; border-radius: var(--r-ctl); cursor: text; }
-.ph-obs-btn.vacia { color: var(--ink-4); }
-.ph-obs-btn:hover, .ph-obs-btn:focus-visible { background: var(--surface-2, rgba(21,20,15,.05)); outline: none; box-shadow: inset 0 0 0 1px var(--line-2); }
-.ph-obs-ed { display: block; width: 100%; min-height: 56px; resize: vertical; font: inherit; padding: 6px 8px; border: 1px solid var(--ink);
-  border-radius: var(--r-ctl); background: var(--surface); }
-@media (max-width: 899px), (pointer: coarse) { .ph-obs-btn { min-height: 44px; } }
-@media (max-width: 899px) {
-  .ph-tabla.ph-aud { table-layout: auto; }
-  .ph-tabla.ph-aud colgroup, .ph-tabla.ph-aud thead { display: none; }
-  .ph-tabla.ph-aud, .ph-tabla.ph-aud tbody { display: block; width: 100%; }
-  .ph-tabla.ph-aud tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  .ph-tabla.ph-aud tr.ph-hoy-fila { background: var(--valla-bg); }
-  .ph-tabla.ph-aud tr.ph-dia-ini { border-top: 2px solid var(--line-2); }
-  .ph-tabla.ph-aud td { display: block; padding: 0; border: 0; background: none; }
-  .ph-tabla.ph-aud tr.ph-hoy-fila > td, .ph-tabla.ph-aud tr.ph-dia-ini > td { background: none; border-top: 0; }
-  .ph-tabla.ph-aud td[data-l]::before { content: attr(data-l); display: block; font-size: var(--fs-1); color: var(--ink-3); margin-bottom: 1px; }
-  .ph-tabla.ph-aud td.pa-fecha { font-weight: 700; }
-  .ph-tabla.ph-aud td.pa-obs { grid-column: 1 / -1; }
-}
 /* Un control segmentado largo (filtro de sustanciador) no se corta en el celular: se desliza de lado. */
 .ph-barra > .ph-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .ph-barra > .ph-seg button { flex: none; }
@@ -6641,8 +6605,8 @@ button.au-ped-r { cursor: pointer; }
 }
 /* En las tablas de anchos fijos (Visitas alineadas y Audiencias) el caso se parte dentro de su
    columna: «rad. … · sin expediente» no puede montarse sobre la Dirección. */
-.ph-tabla.ph-alin .ph-caso, .ph-tabla.ph-aud .ph-caso { display: flex; max-width: 100%; min-width: 0; }
-.ph-tabla.ph-alin .ph-caso small, .ph-tabla.ph-aud .ph-caso small { white-space: normal; }
+.ph-tabla.ph-alin .ph-caso { display: flex; max-width: 100%; min-width: 0; }
+.ph-tabla.ph-alin .ph-caso small { white-space: normal; }
 .ph-tabla.ph-alin .ph-tipo-tag { white-space: nowrap; display: inline-block; }
 
 /* Cuadro de confirmación tras «Registrar radicado» (2026-12-03). */
@@ -7025,50 +6989,6 @@ button.ph-agd-b:hover { background: var(--line); }
 .au-pedir .au-pgrupo, .au-decretar .au-pgrupo { margin-bottom: 18px; }
 @media (max-width: 899px), (pointer: coarse) {
   .au-cita-acc > *, .au-cpie .au-cita-liberar { min-height: var(--tap); }
-}
-
-/* ── Tabla de Audiencias angosta (2026-12-10): con la cita abierta al lado
-   (panel de 380 px) o en ventanas de 1200-1366, las columnas de ancho fijo
-   se comían «Observaciones» («E s c r i b i r» letra por letra). La tabla es
-   su propio contenedor y, según el ancho que le queda, suelta primero lo que
-   el panel ya muestra: Quejoso, luego Accionado y, muy angosta, Dirección
-   (el caso sigue en su columna). Observaciones conserva siempre su ancho. */
-@media (min-width: 900px) {
-  .ph-hoja:has(> .ph-tabla.ph-aud) { container: ph-aud / inline-size; }
-  .ph-tabla.ph-aud .pa-c-fecha { width: 132px; }
-  .ph-tabla.ph-aud .pa-c-hora { width: 98px; }
-  .ph-tabla.ph-aud td.pa-hora { white-space: nowrap; }
-  .ph-tabla.ph-aud .pa-c-caso { width: 170px; }
-  .ph-tabla.ph-aud .pa-c-sus { width: 13%; }
-  .ph-tabla.ph-aud .pa-c-quejoso { width: 14%; }
-  .ph-tabla.ph-aud .pa-c-acc { width: 14%; }
-  .ph-tabla.ph-aud .pa-c-dir { width: 15%; }
-}
-@container ph-aud (max-width: 1179px) {
-  .ph-tabla.ph-aud .pa-c-quejoso { display: none; }
-  .ph-tabla.ph-aud .pa-quejoso { display: none; }
-  .ph-tabla.ph-aud .pa-c-fecha { width: 116px; }
-  .ph-tabla.ph-aud .pa-c-hora { width: 94px; }
-  .ph-tabla.ph-aud .pa-c-caso { width: 150px; }
-  .ph-tabla.ph-aud .pa-c-sus { width: 14%; }
-  .ph-tabla.ph-aud .pa-c-acc { width: 16%; }
-  .ph-tabla.ph-aud .pa-c-dir { width: 18%; }
-}
-@container ph-aud (max-width: 899px) {
-  .ph-tabla.ph-aud .pa-c-acc { display: none; }
-  .ph-tabla.ph-aud .pa-acc { display: none; }
-  .ph-tabla.ph-aud .pa-c-fecha { width: 112px; }
-  .ph-tabla.ph-aud .pa-c-hora { width: 92px; }
-  .ph-tabla.ph-aud .pa-c-sus { width: 17%; }
-  .ph-tabla.ph-aud .pa-c-dir { width: 22%; }
-}
-@container ph-aud (max-width: 699px) {
-  .ph-tabla.ph-aud .pa-c-dir { display: none; }
-  .ph-tabla.ph-aud .pa-dir { display: none; }
-  .ph-tabla.ph-aud .pa-c-fecha { width: 98px; }
-  .ph-tabla.ph-aud .pa-c-hora { width: 88px; }
-  .ph-tabla.ph-aud .pa-c-caso { width: 124px; }
-  .ph-tabla.ph-aud .pa-c-sus { width: 20%; }
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -7838,3 +7758,71 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .au-res-hecho .pt { width: 10px; height: 10px; border-radius: 50%; background: var(--green); margin-top: 6px; flex: none; }
 .au-res-hecho small { display: block; color: var(--ink-4); font-size: var(--fs-1); margin-top: 2px; }
 @media (max-width: 420px) { .au-res-ops, .au-res-dos { grid-template-columns: 1fr; } }
+
+/* ── Lista de audiencias por días (2026-12-22, lista-audiencias.jsx) ──
+   Hoy se marca con una etiqueta de tinta, sin fondo (decisión del usuario). */
+.la { container-type: inline-size; background: var(--surface); border-radius: var(--r-panel); box-shadow: 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+.la-caja { overflow: auto; overscroll-behavior: contain; }
+.la ul { list-style: none; margin: 0; padding: 0; }
+.la small { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
+.la-cab, .la-fila { display: grid; grid-template-columns: 86px minmax(180px, 1.5fr) minmax(140px, 1fr) minmax(116px, .7fr) 116px minmax(150px, .9fr) 44px; gap: 0 18px; padding: 0 12px 0 20px; }
+.la-cab { position: sticky; top: 0; z-index: 3; height: 34px; align-items: center; background: var(--surface); border-bottom: 1px solid var(--line-2); border-radius: var(--r-panel) var(--r-panel) 0 0;
+  font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
+.la-dia h2 { position: sticky; top: 34px; z-index: 2; display: flex; align-items: center; gap: 10px; margin: 0; min-height: 36px; padding: 4px 20px 0; background: var(--surface);
+  font: 700 var(--fs-3)/1.2 var(--font-cond); }
+.la-dia h2 small { font-family: var(--font-sans); }
+.la-dia + .la-dia { border-top: 1px solid var(--line-2); }
+.la-dia.pas h2 { color: var(--ink-3); }
+.la-hoy, .ph-audiencias .ph-hoy { background: var(--ink); color: #fff; border: 0; border-radius: 4px; padding: 2px 8px 3px; }
+.la-fila { position: relative; align-items: start; padding-top: 8px; padding-bottom: 8px; font-size: var(--fs-2); line-height: 1.35; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.la-fila:first-child { border-top: 0; }
+.la-fila.abrible { cursor: pointer; }
+.la-fila.abrible:hover { background: var(--paper); }
+.la-hora { font: 700 var(--fs-3)/1.2 var(--font-cond); white-space: nowrap; }
+.la-hora small { display: inline; font-family: var(--font-sans); }
+.la-tit { font: 600 var(--fs-2)/1.35 var(--font-sans); color: var(--ink); }
+button.la-tit { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; }
+.la-exp b { font: 700 var(--fs-3)/1.2 var(--font-cond); }
+.la-sus { display: flex; align-items: center; gap: 7px; }
+.la-enl { border: 0; background: none; padding: 0; font: 600 var(--fs-2)/1.35 var(--font-sans); color: var(--ink); text-align: left; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; position: relative; }
+.la-enl::after { content: ''; position: absolute; inset: -11px -8px; }
+.la-lapiz { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-4); cursor: pointer; }
+.la-lapiz:hover { background: var(--surface-2); color: var(--ink); }
+.la :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.la-abajo { grid-column: 2 / -1; margin: 4px 0 0; }
+.la-obs { font-size: var(--fs-1); color: var(--ink-2); white-space: pre-wrap; }
+.la-obs-ed { display: block; width: 100%; min-height: 60px; resize: vertical; font: 400 var(--fs-2)/1.4 var(--font-sans); padding: 8px 10px; border: 1px solid var(--ink); border-radius: var(--r-ctl); background: var(--surface); }
+.la-form { max-width: 620px; padding: 6px 0 8px; cursor: default; }
+.la-form-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; } .la-form-pie > button { width: auto; flex: none; min-height: 44px; }
+.la-nota { margin: 6px 0; font-size: var(--fs-2); color: var(--ink-3); }
+@container (max-width: 1000px) {
+  .la-cab, .la-fila { grid-template-columns: 78px minmax(130px, 1.4fr) minmax(104px, 1fr) 96px 92px minmax(120px, .8fr) 44px; gap: 0 12px; padding-left: 16px; padding-right: 6px; }
+  .la-dia h2 { padding-left: 16px; }
+}
+@container (max-width: 700px) {
+  .la-cab { display: none; }
+  .la-dia h2 { top: 0; border-radius: var(--r-panel) var(--r-panel) 0 0; }
+  .la-fila { grid-template-columns: 78px minmax(0, 1fr) 44px; }
+  .la-fila > * { grid-column: 2; }
+  .la-fila > .la-hora { grid-column: 1; grid-row: 1; }
+  .la-fila > .la-lapiz { grid-column: 3; grid-row: 1 / span 3; }
+  .la-fila > .la-abajo { grid-column: 2 / -1; }
+  .la-dir small { display: inline; margin-left: 6px; }
+  .la-exp { display: flex; align-items: baseline; gap: 8px; }
+  .la-res .la-enl { min-height: 44px; }
+  .la-res .la-enl::after { inset: 0 -8px; }
+}
+.prc-sobre > .prc-velo { z-index: 9550; }
+.la-mas { position: relative; }
+.la-mas > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; display: grid; min-width: 240px; padding: 6px; background: var(--surface); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line-2), 0 6px 18px rgba(21, 20, 15, .12); }
+.la-mas > div button { min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: none; font: 600 var(--fs-2)/1.3 var(--font-sans); color: var(--ink); text-align: left; cursor: pointer; }
+.la-mas > div button:hover, .la-mas > div button:focus-visible { background: var(--surface-2); }
+/* Audiencias: el buscador manda en la cabecera; hoy sin amarillo también en el Mes. */
+.ph-audiencias .ph-barra .ph-gris { font-size: var(--fs-2); } .ph-audiencias .ph-cab .sp { flex: 0 1 40px; }
+.ph-audiencias .ph-buscar { flex: 1 1 280px; max-width: 520px; margin-left: auto; height: 44px; border-radius: var(--r-card); }
+.ph-audiencias .ph-mes-d.hoy, .ph-audiencias .ph-mes-d.hoy.sel, .ph-audiencias .ph-mes-d.hoy.sel:hover { background: var(--surface); }
+.ph-audiencias .ph-sem-h.hoy, .ph-audiencias .ph-sem-c.hoy { background: var(--surface); }
+.ph-audiencias .inspection-toggle, .ph-audiencias .person-filter button { font-size: var(--fs-1); }
+.au-cexp { margin-top: 10px; display: grid; gap: 8px; justify-items: start; }
+.svi .la { box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; }

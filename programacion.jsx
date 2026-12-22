@@ -17,7 +17,7 @@
 // su copia local, sus acciones (copiar al Excel, apartar, liberar, decretar) y
 // sus hojas (la de la cita, Días sin audiencias). Toda la lógica que se puede
 // probar vive en utils.js (filasHojaAudiencias, semanaHojaAudiencias,
-// mesHojaAudiencias, faltantesAudiencia, celdasFilaExcel, fraseHojaAudiencias;
+// mesHojaAudiencias, faltantesAudiencia, celdasFilaExcel;
 // tests/hoja-audiencias.test.js). docs/AUDITORIA_2026-12-01_agenda-audiencias.md.
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStatePR, useMemo: useMemoPR, useEffect: useEffectPR, useRef: useRefPR } = React;
@@ -222,19 +222,6 @@ function _prFilaDe(r, filas) {
   return r.cupo ? visitaDeCitaAudiencias(filas, r.cupo) : null;
 }
 
-// Quejoso y accionado, como el Excel del despacho (2026-12-03, decisión del
-// usuario; la cédula no hace falta en la tabla). Quejoso = denunciante de la
-// visita; accionado = el citado (presunto infractor), sin la «- C.C. …». Los
-// nombres con el mismo formato, sin MAYÚSCULAS (nombrePropio, utils.js).
-function _prQuejoso(fila) {
-  const q = nombrePropio((fila && (fila['DENUNCIANTE/REMITENTE'] || fila['DENUNCIANTE'])) || '');
-  return q || <span className="ph-gris">—</span>;
-}
-function _prAccionado(r) {
-  const a = nombrePropio(String(r.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
-  return a || <span className="ph-gris">—</span>;
-}
-
 // Una cita anotada en la visita (sin cupo) para abrir el panel de la cita:
 // los mismos datos que una del bloque, sin sustanciador y sin liberar ni
 // reprogramar (no hay cupo que mover).
@@ -247,114 +234,6 @@ function _prCitaDeVisita(r, fila) {
 }
 
 function _prPrimerNombre(n) { return titleCaseNombre(String(n || '').trim().split(/\s+/)[0] || ''); }
-
-// Observación de una audiencia, escrita en la misma tabla (2026-12-03,
-// decisión del usuario: la columna Observaciones del Excel pasa a la app).
-// Admin y supervisores escriben (Enter guarda, Mayús+Enter salta de renglón,
-// Esc cancela, salir de la casilla guarda); los demás solo la leen. El clic
-// y las teclas no llegan a la fila (que abriría la cita).
-function ObsCeldaPR({ id, radicado, valor, puede, onGuardado }) {
-  const [editando, setEditando] = useStatePR(false);
-  const [texto, setTexto] = useStatePR('');
-  const [guardando, setGuardando] = useStatePR(false);
-  const cancelarRef = useRefPR(false);
-  const actual = String((valor && valor.texto) || '');
-  if (!puede || !id) return actual ? <span className="ph-obs">{actual}</span> : <span className="ph-gris">—</span>;
-  async function guardar() {
-    setEditando(false);
-    if (cancelarRef.current) { cancelarRef.current = false; return; }
-    const t = texto.trim();
-    if (t === actual.trim()) return;
-    setGuardando(true);
-    try {
-      const r = await guardarObservacionAudiencia(id, t, radicado);
-      onGuardado(id, (r && r.observacion) || (t ? { texto: t, por: '', en: '' } : null));
-    } catch (e) {
-      await appAlert('No se guardó la observación: ' + ((e && e.message) || e), { tono: 'error' });
-    }
-    setGuardando(false);
-  }
-  if (editando) {
-    return (
-      <textarea className="ph-obs-ed" autoFocus rows={2} maxLength={1000} value={texto} aria-label="Observación de la audiencia"
-        onClick={function (e) { e.stopPropagation(); }}
-        onKeyDown={function (e) {
-          e.stopPropagation();
-          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
-          else if (e.key === 'Escape') { e.preventDefault(); cancelarRef.current = true; e.currentTarget.blur(); }
-        }}
-        onChange={function (e) { setTexto(e.target.value); }} onBlur={guardar} />
-    );
-  }
-  return (
-    <button type="button" className={'ph-obs-btn' + (actual ? '' : ' vacia')}
-      title={valor && valor.por ? 'Escribió ' + nombrePropio(valor.por) + (valor.en ? ' · ' + valor.en : '') : 'Escribir una observación'}
-      onClick={function (e) { e.stopPropagation(); setTexto(actual); setEditando(true); }}
-      onKeyDown={function (e) { e.stopPropagation(); }}>
-      {guardando ? 'Guardando…' : (actual || 'Escribir…')}
-    </button>
-  );
-}
-
-// ── Tabla ──────────────────────────────────────────────────────
-// La tabla completa de la hoja Audiencias (2026-12-02/03, decisiones del
-// usuario): Fecha · Hora · Sustanciador · Quejoso · Accionado · Caso ·
-// Dirección · Observaciones, sin desplazamiento de lado (anchos fijos que
-// parten el texto; en el celular cada fila es una tarjeta). La inspección al
-// lugar va en «Sustanciador», con quien la hace. `hoyTxt` resalta las filas de
-// hoy, `porDias` raya al cambiar de día, `anclaIdx` es la fila a la que lleva
-// «Hoy» y `cajaRef` la caja con su propio desplazamiento.
-function TablaHojaAU({ rows, filas, onAbrir, puedeAbrir, vacio, hoyTxt, porDias, anclaIdx, cajaRef, onToco,
-  observaciones, puedeObs, onObsGuardada, sinFecha }) {
-  if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
-  return (
-    <div className={'ph-hoja' + (cajaRef ? ' ph-caja' : '')} ref={cajaRef || undefined}
-      onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
-      <table className={'ph-tabla ph-aud' + (sinFecha ? ' sin-fecha' : '')}>
-        <colgroup>
-          {!sinFecha && <col className="pa-c-fecha" />}<col className="pa-c-hora" /><col className="pa-c-sus" /><col className="pa-c-quejoso" />
-          <col className="pa-c-acc" /><col className="pa-c-caso" /><col className="pa-c-dir" /><col className="pa-c-obs" />
-        </colgroup>
-        <thead><tr>
-          {!sinFecha && <th>Fecha</th>}<th>Hora</th><th>Sustanciador</th><th className="pa-quejoso">Quejoso</th><th className="pa-acc">Accionado</th><th>Caso</th><th className="pa-dir">Dirección</th><th>Observaciones</th>
-        </tr></thead>
-        <tbody>
-          {rows.map(function (r, i) {
-            const fila = _prFilaDe(r, filas);
-            const abrible = puedeAbrir(r);
-            const abrir = function () { onAbrir(r, fila); };
-            const esHoy = !!hoyTxt && r.fecha === hoyTxt;
-            const iniDia = !!porDias && i > 0 && rows[i - 1].fecha !== r.fecha;
-            const clase = [abrible ? 'ph-abrible' : '', esHoy ? 'ph-hoy-fila' : '', iniDia ? 'ph-dia-ini' : ''].filter(Boolean).join(' ');
-            const idObs = idObservacionHoja(r, fila);
-            const insp = r.tipo === 'inspeccion';
-            return (
-              <tr key={i} className={clase} tabIndex={abrible ? 0 : undefined} data-ancla={i === anclaIdx ? 'hoy' : undefined}
-                onClick={abrible ? abrir : undefined}
-                onKeyDown={abrible ? function (e) { if (e.key === 'Enter') { e.preventDefault(); abrir(); } } : undefined}>
-                {!sinFecha && <td className="ph-fecha pa-fecha">{_prFechaCompleta(r.fecha)}{esHoy && <span className="ph-hoy">Hoy</span>}</td>}
-                <td className="ph-hora pa-hora">{r.hora ? horaBonitaAudiencias(r.hora) : '—'}</td>
-                <td className="pa-sus" data-l="Sustanciador">
-                  {insp
-                    ? <span className="ph-sus-insp">Inspección al lugar{r.inspector ? <small> · {_prPrimerNombre(r.inspector)}</small> : null}</span>
-                    : r.sustanciador ? nombrePropio(r.sustanciador) : <span className="ph-falta">Por asignar en el Excel</span>}
-                </td>
-                <td className="pa-quejoso" data-l="Quejoso">{_prQuejoso(fila)}</td>
-                <td className="pa-acc" data-l="Accionado">{insp ? <span className="ph-gris">—</span> : _prAccionado(r)}</td>
-                <td className="ph-caso-td pa-caso" data-l="Caso"><CasoPR f={fila} extra={r.caso} /></td>
-                <td className="ph-dir pa-dir" data-l="Dirección">{r.direccion}</td>
-                <td className="pa-obs" data-l="Observaciones">
-                  <ObsCeldaPR id={idObs} radicado={(fila && fila['RADICADO']) || (r.caso && r.caso.radicado) || ''}
-                    valor={idObs ? observaciones[idObs] : null} puede={puedeObs} onGuardado={onObsGuardada} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 // ── Semana: Outlook, pero solo con las horas que tienen algo ──────
 function _prBloque(r, onAbrir, puedeAbrir, filas, owners, filtered) {
@@ -597,7 +476,6 @@ function HojaAudiencias(p) {
   const sus = filtroSus;
   const mias = soySus && filtroSus === yo;
   const dias = useMemoPR(function () { return diasSemanaHoja(lunes); }, [lunes]);
-  const rowsHoy = useMemoPR(function () { return filasHojaAudiencias(filas, cupos, [hoyTxt], { sustanciador: sus, q: q }); }, [filas, cupos, hoyTxt, sus, q]);
   // Semana y Mes cumplen el mismo filtro que la Tabla (también «Inspecciones al lugar»).
   const semana = useMemoPR(function () { return semanaHojaAudiencias(filas, cupos, dias, filters); },
     [filas, cupos, dias, filters]);
@@ -613,7 +491,8 @@ function HojaAudiencias(p) {
   const rowsAgenda = useMemoPR(function () { return tablaHojaAudiencias(filas, cupos, { ...filters, q }); },
     [filas, cupos, filters, q]);
   const observaciones = useMemoPR(function () { return Object.assign({}, datos.observaciones || {}, obsLocal); }, [datos, obsLocal]);
-  const anclaIdx = indiceHoyHojaAudiencias(rowsAgenda, hoyTxt);
+  const indice = useIndiceCitasLA(usuario, hoyTxt);
+  const anota = puede('procesosGestionar', usuario);
   const enAgenda = modo === 'tabla' && vista === 'agenda';
   // «Hoy»: la primera fila de hoy (o del siguiente día con algo) justo bajo la
   // cabecera; si todo es pasado, el final.
@@ -621,9 +500,9 @@ function HojaAudiencias(p) {
     tocoRef.current = false;
     const el = cajaRef.current;
     if (!el) return;
-    const tr = el.querySelector('tr[data-ancla="hoy"]');
+    const tr = el.querySelector('[data-ancla="hoy"]');
     if (!tr) { el.scrollTop = el.scrollHeight; return; }
-    const th = el.querySelector('thead');
+    const th = el.querySelector('.la-cab');
     el.scrollTop += tr.getBoundingClientRect().top - el.getBoundingClientRect().top - (th ? th.offsetHeight : 0);
   }
   // Alto de la caja: hasta el borde de abajo de la ventana (menos la barra de
@@ -690,8 +569,6 @@ function HojaAudiencias(p) {
     const n = diasHabilesHasta(parsearFecha(datos.ultimaFechaConCupo));
     return n != null && n < 30 ? datos.ultimaFechaConCupo : '';
   })();
-  const frase = fraseHojaAudiencias({ hoy: rowsHoy.filter(function (r) { return r.tipo === 'cita'; }).length,
-    mias: mias, esAdmin: canManageSlots, cuposHasta: cuposHasta });
 
   // Toda cita abre su panel (decretar inspección, nueva audiencia, documentos):
   // también la anotada en la visita (2026-12-03). La inspección abre su ficha.
@@ -765,7 +642,8 @@ function HojaAudiencias(p) {
     return (
       <DiaFranjaPR fechaTxt={diaMes} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMes(''); }}
         acciones={<button type="button" className="ph-enlace-osc" onClick={function () { irADia(diaMes); }}>Ver la semana</button>}>
-        <TablaHojaAU rows={citas} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir} sinFecha
+        <ListaAudienciasLA rows={citas} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
+          hoyTxt={hoyTxt} indice={indice} puedeAnotar={anota}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={vacio} />
         {(libres.length > 0 || bloq.length > 0 || apartar.length > 0) && (
           <p className="ph-dia-fr-cupos">
@@ -779,30 +657,27 @@ function HojaAudiencias(p) {
   })();
 
   return (
-    <div className="ph-pantalla">
+    <div className="ph-pantalla ph-audiencias">
       <header className="ph-cab">
         <h1>Audiencias</h1>
         <span className="sp"></span>
         <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); }}
           placeholder="Buscar citado, radicado, expediente o dirección" aria-label="Buscar en las audiencias" />
-        {onNovedades && (
-          <button type="button" className="btn-neutro btn-chico" aria-haspopup="dialog" onClick={onNovedades}>Días sin audiencias</button>
-        )}
-
+        <MenuMasLA opciones={[
+          cuposEl ? { texto: canManageSlots ? 'Administrar cupos' : 'Ver cupos', on: function () { setModo('tabla'); setVista('cupos'); } } : null,
+          onNovedades ? { texto: 'Marcar días sin audiencias', on: onNovedades } : null
+        ].filter(Boolean)} />
       </header>
-      <p className="ph-frase">{frase}{sinConexion ? ' Sin conexión: se ve la copia guardada.' : ''}</p>
-
-      <HojasFilaPR hoja="audiencias" modo={modo} setModo={setModo} />
+      {(cuposHasta || sinConexion) && <p className="ph-frase">{[cuposHasta ? 'Hay cupos solo hasta el ' + cuposHasta + ': hay que apartar más en el Excel.' : '',
+        sinConexion ? 'Sin conexión: se ve la copia guardada.' : ''].filter(Boolean).join(' ')}</p>}
 
       <div className="ph-barra">
+        <SegPR etiqueta="Forma de ver" valor={modo} onCambio={setModo} opciones={[{ k: 'tabla', texto: 'Lista' }, { k: 'mes', texto: 'Mes' }]} />
         {modo === 'tabla' && vista !== 'agenda' && (
-          <button type="button" className="btn-neutro btn-chico" onClick={function () { setVista('agenda'); }}>Volver a la agenda</button>
+          <button type="button" className="btn-neutro btn-chico" onClick={function () { setVista('agenda'); }}>Volver a la lista</button>
         )}
         {conSemanaNav && nav(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && nav(mesTxt, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
-        {enAgenda && rowsAgenda.length > 0 && (
-          <button type="button" className="btn-neutro btn-chico" onClick={irHoy} title="Ir a las audiencias de hoy">Hoy</button>
-        )}
         {overview && !enExcel && vista !== 'cupos' && (
           <>
             <PersonFilter label="Sustanciador" value={filtroSus} onChange={setFiltroSus} people={owners}
@@ -811,20 +686,15 @@ function HojaAudiencias(p) {
               onClick={() => setIncludeInspections(!includeInspections)}>Inspecciones al lugar</button>
           </>
         )}
-        <span className="sp"></span>
-        {canManageSlots && (
-          <button type="button" className={excel.total ? 'btn-principal ph-excel-btn' : 'btn-neutro ph-excel-btn'}
-            aria-expanded={enExcel} onClick={function () {
-              if (modo !== 'tabla') setModo('tabla');
-              setVista(enExcel ? 'agenda' : excel.vistaInicial);
-            }}>
-            {excel.total ? 'Excel · ' + _prPlural(excel.total, 'pendiente', 'pendientes') : 'Excel'}</button>
+        {enAgenda && rowsAgenda.length > 0 && (
+          <button type="button" className="btn-neutro" onClick={irHoy}>Ir a hoy</button>
         )}
-        {cuposEl && (
-          <button type="button" className={'btn-neutro btn-chico ph-cupos-btn' + (modo === 'tabla' && vista === 'cupos' ? ' on' : '')}
-            aria-pressed={modo === 'tabla' && vista === 'cupos' ? 'true' : 'false'}
-            onClick={function () { if (modo !== 'tabla') setModo('tabla'); setVista(vista === 'cupos' && modo === 'tabla' ? 'agenda' : 'cupos'); }}>
-            {canManageSlots ? 'Administrar cupos' : 'Cupos'}</button>
+        <span className="sp"></span>
+        {canManageSlots && !enExcel && (
+          <>
+            {excel.total > 0 && <span className="ph-gris">{_prPlural(excel.total, 'pendiente', 'pendientes')}</span>}
+            <button type="button" className="btn-neutro" onClick={function () { setModo('tabla'); setVista(excel.vistaInicial); }}>Copiar al Excel</button>
+          </>
         )}
       </div>
 
@@ -856,9 +726,9 @@ function HojaAudiencias(p) {
         </div>
       )}
       {enAgenda && !casosPedir.length && (
-        <TablaHojaAU rows={rowsAgenda} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir}
+        <ListaAudienciasLA rows={rowsAgenda} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
-          hoyTxt={hoyTxt} porDias anclaIdx={anclaIdx} cajaRef={cajaRef}
+          hoyTxt={hoyTxt} cajaRef={cajaRef} indice={indice} puedeAnotar={anota}
           onToco={function () { tocoRef.current = true; }}
           vacio={buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.')} />
       )}
@@ -959,9 +829,9 @@ function HojaAudiencias(p) {
 
 // ── Las pestañas de hoja y el modo, iguales en las dos hojas ─────────────
 // Agenda y Audiencias son pestañas aparte (2026-12-09): aquí queda solo el modo.
-// Lista · Semana · Mes en la Agenda; Lista · Mes en Audiencias.
-function HojasFilaPR({ hoja, modo, setModo }) {
-  const modos = hoja === 'visitas' ? [['tabla', 'Lista'], ['semana', 'Semana'], ['mes', 'Mes']] : [['tabla', 'Lista'], ['mes', 'Mes']];
+// Lista · Semana · Mes en la Agenda (Audiencias lo lleva en su barra).
+function HojasFilaPR({ modo, setModo }) {
+  const modos = [['tabla', 'Lista'], ['semana', 'Semana'], ['mes', 'Mes']];
   return (
     <div className="ph-hojas-fila">
       <div className="ag-seg ph-modo" role="group" aria-label="Forma de ver">
@@ -3088,7 +2958,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     <div className="ph-pantalla">
       {cabecera}
       <p className="ph-frase">{frase}</p>
-      <HojasFilaPR hoja="visitas" modo={modo} setModo={setModo} />
+      <HojasFilaPR modo={modo} setModo={setModo} />
       {/* Buscando, la barra (semana/mes, «Hoy», filtros) no aplica a los resultados. */}
       {!buscando && <div className="ph-barra">
         {modo === 'semana' && _prNavPR(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}

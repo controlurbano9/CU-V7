@@ -7044,18 +7044,6 @@ function idObservacionHoja(r, fila) {
   return (r.tipo === 'inspeccion' ? 'insp:' : 'cita:') + base + ':' + String(r.fecha || '');
 }
 
-// La primera fila de hoy o, si hoy no hay, la del siguiente día con algo (a
-// donde lleva el botón «Hoy»). -1 si todo es pasado.
-function indiceHoyHojaAudiencias(rows, hoyTxt) {
-  var h = parsearFecha(hoyTxt);
-  if (!h) return -1;
-  for (var i = 0; i < (rows || []).length; i++) {
-    var d = parsearFecha(rows[i].fecha);
-    if (d && d.getTime() >= h.getTime()) return i;
-  }
-  return -1;
-}
-
 // La semana como cuadrícula: para cada día, las horas con algo (citas, cupos e
 // inspecciones) y sus renglones. Las horas son las del bloque (9:00 y 2:00) más
 // las que aparezcan; una cita a mano de las 10:30 cae en la fila de las 10.
@@ -7166,16 +7154,6 @@ function pendientesExcelAudiencias(completadas, cupos, pegadas, copiadasLocal) {
     nCopiar: nCopiar, total: nCopiar + porApartar.length,
     vistaInicial: nCopiar ? 'copiar' : porApartar.length ? 'apartar' : 'pedidas'
   };
-}
-
-// La frase resume el día y conserva el aviso de cupos del administrador.
-// El total de pendientes se muestra solo en el acceso al Excel.
-function fraseHojaAudiencias(n) {
-  var pl = function (k, uno, muchos) { return k + ' ' + (k === 1 ? uno : muchos); };
-  var hoy = n.hoy ? (n.mias ? 'Hoy tienes ' : 'Hoy hay ') + pl(n.hoy, 'audiencia', 'audiencias') + '.'
-    : (n.mias ? 'Hoy no tienes audiencias.' : 'Hoy no hay audiencias.');
-  if (!n.esAdmin) return hoy;
-  return hoy + (n.cuposHasta ? ' Hay cupos solo hasta el ' + n.cuposHasta + ': hay que apartar más en el Excel.' : '');
 }
 
 // ── Programación · hoja Visitas (2026-12-01, paso 2 de la propuesta D) ───
@@ -9947,11 +9925,9 @@ var _cuUtilsExports = {
   COLUMNAS_EXCEL_AUDIENCIAS: COLUMNAS_EXCEL_AUDIENCIAS,
   celdasFilaExcel: celdasFilaExcel,
   pendientesExcelAudiencias: pendientesExcelAudiencias,
-  fraseHojaAudiencias: fraseHojaAudiencias,
   tablaHojaAudiencias: tablaHojaAudiencias,
   nombrePropio: nombrePropio,
   idObservacionHoja: idObservacionHoja,
-  indiceHoyHojaAudiencias: indiceHoyHojaAudiencias,
   conExpedienteDelCaso: conExpedienteDelCaso,
   diaPlanHoja: diaPlanHoja,
   diaDeComunaHoja: diaDeComunaHoja,

@@ -1,0 +1,252 @@
+// ═══════════════════════════════════════════════════════════════
+// LISTA-AUDIENCIAS.JSX — la lista de audiencias por días (2026-12-22,
+// docs/PROPUESTA_2026-12-22_lista-audiencias.md). La usan la pestaña
+// Audiencias (Lista y el día abierto del Mes) e Inicio › Audiencias › Lista.
+// Un bloque por día: la fecha se dice una vez. Hoy va con etiqueta negra, sin
+// fondo de color (decisión del usuario).
+// ═══════════════════════════════════════════════════════════════
+const { useState: useStateLA, useEffect: useEffectLA, useMemo: useMemoLA, useRef: useRefLA } = React;
+
+// El expediente de cada cita y qué le falta (resultado o abrir expediente), para
+// la pestaña Audiencias. Una sola descarga compartida con la hoja de la cita; se
+// vuelve a leer cuando algo cambia en Procesos. Sin permiso o sin datos: null.
+function useIndiceCitasLA(usuario, hoyTxt) {
+  const ve = puede('procesosVer', usuario);
+  const [datos, setDatos] = useStateLA(null);
+  useEffectLA(function () {
+    if (!ve) return undefined;
+    let vivo = true;
+    // Si la lectura falla, las filas quedan sin esa columna; la hoja de la cita dice el error.
+    function leer() { _auProcesosAsociables().then(function (r) { if (vivo && r && r.procesos) setDatos(r); }).catch(function () {}); }
+    leer();
+    window.addEventListener('cu-procesos-cambio', leer);
+    return function () { vivo = false; window.removeEventListener('cu-procesos-cambio', leer); };
+  }, [ve]);
+  return useMemoLA(function () { return datos ? procIndiceCitas(procViews(datos, parsearFecha(hoyTxt))) : null; }, [datos, hoyTxt]);
+}
+
+// El resultado de la audiencia, anotado en la misma fila: el formulario y el
+// guardado de la hoja de la cita.
+function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar }) {
+  const R = useResultadoCitaAU(cupo, hoyTxt, true);
+  const [error, setError] = useStateLA('');
+  const [guardando, setGuardando] = useStateLA(false);
+  async function guardar() {
+    const res = R.val('res');
+    setGuardando(true); setError('');
+    const e = await R.guardar();
+    setGuardando(false);
+    if (e) setError(e); else onListo(res);
+  }
+  if (R.estado === 'cargando') return <p className="la-nota" role="status">Cargando el proceso…</p>;
+  if (R.estado !== 'pendiente') {
+    return <div className="la-form">
+      <p className="la-nota" role="alert">{R.estado === 'error' ? 'No se pudo leer Procesos: ' + R.error : R.estado === 'anotado' ? 'El resultado ya está anotado.' : 'Esta audiencia no admite resultado desde aquí. Ábrela en Procesos.'}</p>
+      <div className="la-form-pie">
+        {R.estado === 'error' && <button type="button" className="btn-neutro" onClick={R.recargar}>Reintentar</button>}
+        <button type="button" className="btn-neutro" onClick={onCerrar}>Cerrar</button></div>
+    </div>;
+  }
+  return (
+    <div className="la-form" onKeyDown={function (e) { if (e.key === 'Escape') { e.stopPropagation(); onCerrar(); } }}>
+      <FormResultadoAU R={R} nombre={'la-res-' + cupo.idCupo} />
+      {error && <p className="au-perror" role="alert">{error}</p>}
+      <div className="la-form-pie">
+        <button type="button" className="btn-neutro" onClick={onCerrar}>Cancelar</button>
+        <button type="button" className="btn-principal" disabled={!R.val('res') || guardando} onClick={guardar}>
+          {guardando ? 'Guardando…' : 'Guardar resultado'}</button>
+      </div>
+    </div>
+  );
+}
+
+// La observación escrita en la fila. Enter guarda, Mayús+Enter salta de renglón,
+// Esc cancela, salir de la casilla guarda.
+function ObsFilaLA({ id, radicado, valor, onGuardado, onCerrar }) {
+  const actual = String((valor && valor.texto) || '');
+  const [texto, setTexto] = useStateLA(actual);
+  const [guardando, setGuardando] = useStateLA(false);
+  const cancelarRef = useRefLA(false);
+  async function guardar() {
+    const t = texto.trim();
+    if (cancelarRef.current || t === actual.trim()) { onCerrar(); return; }
+    setGuardando(true);
+    try {
+      const r = await guardarObservacionAudiencia(id, t, radicado);
+      onGuardado(id, (r && r.observacion) || (t ? { texto: t, por: '', en: '' } : null));
+      onCerrar();
+    } catch (e) {
+      // Lo escrito se queda en la casilla para intentarlo otra vez.
+      setGuardando(false);
+      await appAlert('No se guardó la observación: ' + ((e && e.message) || e), { tono: 'error' });
+    }
+  }
+  return (
+    <textarea className="la-obs-ed" autoFocus rows={2} maxLength={1000} value={texto} disabled={guardando} aria-label="Observación de la audiencia"
+      onKeyDown={function (e) {
+        e.stopPropagation();
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
+        else if (e.key === 'Escape') { e.preventDefault(); cancelarRef.current = true; e.currentTarget.blur(); }
+      }}
+      onChange={function (e) { setTexto(e.target.value); }} onBlur={guardar} />
+  );
+}
+
+function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar, onExpediente, editando, onEditar }) {
+  const insp = r.tipo === 'inspeccion';
+  const caso = casoHoja(fila, r.caso);
+  const exp = caso.expediente || (estado && estado.view && estado.view.carpeta) || '';
+  const hora = /^(\S+)\s+(.*)$/.exec(r.hora ? horaBonitaAudiencias(r.hora) : '');
+  const accionado = nombrePropio(String(r.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
+  const quejoso = insp ? '' : nombrePropio((fila && (fila['DENUNCIANTE/REMITENTE'] || fila['DENUNCIANTE'])) || '');
+  const barrio = nombrePropio((fila && (fila['BARRIO/VEREDA'] || fila['BARRIO'])) || '');
+  const quien = insp ? r.inspector : r.sustanciador;
+  const titulo = insp ? 'Inspección al lugar' : accionado || 'Citado sin registrar';
+  const res = hecho || (estado && estado.estado === 'anotado' ? estado.rec.resultado : '');
+  const texto = String((obs && obs.texto) || '');
+  const ref = caso.radicado ? 'Rad. ' + caso.radicado : caso.arriba;
+  const autor = obs && obs.por ? 'Escribió ' + nombrePropio(obs.por) + (obs.en ? ' · ' + obs.en : '') : undefined;
+  return (
+    <li className={'la-fila' + (onAbrir ? ' abrible' : '')}
+      onClick={onAbrir ? function (e) { if (!e.target.closest('button, input, select, textarea, label, .la-form')) onAbrir(); } : undefined}>
+      <div className="la-hora">{hora ? <>{hora[1]} <small>{hora[2]}</small></> : r.hora || '—'}</div>
+      <div className="la-quien">
+        {onAbrir ? <button type="button" className="la-tit" onClick={onAbrir}>{titulo}</button> : <span className="la-tit">{titulo}</span>}
+        {quejoso && <small>Quejoso: {quejoso}</small>}
+      </div>
+      <div className="la-dir">{direccionVisible(r.direccion || '')}{barrio && <small>{barrio}</small>}</div>
+      <div className="la-exp">
+        {exp ? <><b><span className="sr-only">Expediente </span>{exp}</b><small>{caso.radicado || (/^Exp/.test(caso.arriba) ? '' : caso.arriba)}</small></> : <span>{ref}</span>}
+      </div>
+      <div className="la-sus">{quien ? <><PersonDot name={quien} people={people} />{nombrePropio(quien).split(' ')[0]}</> : <small>{insp ? 'Sin inspector' : 'Sin sustanciador'}</small>}</div>
+      <div className="la-res">
+        {res ? <span>{res}</span>
+          : onAnotar && estado && estado.estado === 'pendiente' ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button>
+            : onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
+      </div>
+      {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar' : 'Escribir') + ' la observación de ' + titulo}
+        title={texto ? 'Editar la observación' : 'Escribir una observación'} onClick={function () { onEditar('obs'); }}><Icon.Edit size={18} /></button>}
+      {editando === 'res' && <div className="la-abajo"><ResultadoFilaLA cupo={r.cupo} hoyTxt={onAnotar.hoyTxt} onListo={onAnotar.listo} onCerrar={function () { onEditar(''); }} /></div>}
+      {editando === 'obs' && onObs
+        ? <div className="la-abajo"><ObsFilaLA id={onObs.id} radicado={onObs.radicado} valor={obs} onGuardado={onObs.guardada} onCerrar={function () { onEditar(''); }} /></div>
+        : texto && <p className="la-abajo la-obs" title={autor}>{texto}</p>}
+    </li>
+  );
+}
+
+// `rows` = renglones de tablaHojaAudiencias / _renglonesHojaAudiencias, ya en orden.
+//   indice → procIndiceCitas(...) o null mientras no se sepa
+//   puedeAnotar → permiso de gestionar procesos (resultado y expediente)
+//   cajaRef → la caja con su propio desplazamiento; sinDias → sin el título del día (el Mes ya lo dice)
+function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, hoyTxt, cajaRef, onToco, sinDias,
+  observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto }) {
+  const [edita, setEdita] = useStateLA({ k: '', que: '' });
+  const [hechos, setHechos] = useStateLA({});     // idCupo → resultado recién guardado, hasta que llegue la recarga
+  const [abrir, setAbrir] = useStateLA(null);     // cupo cuyo expediente se abre
+  const [aviso, setAviso] = useStateLA('');
+  useEffectLA(function () {
+    if (!aviso) return undefined;
+    const t = setTimeout(function () { setAviso(''); }, 8000);
+    return function () { clearTimeout(t); };
+  }, [aviso]);
+  const dias = useMemoLA(function () {
+    const out = [];
+    rows.forEach(function (r) {
+      const u = out[out.length - 1];
+      if (u && u.fecha === r.fecha) u.rows.push(r); else out.push({ fecha: r.fecha, rows: [r] });
+    });
+    return out;
+  }, [rows]);
+  // La visita, el estado y la clave de cada renglón: solo cambian con los datos, no al escribir.
+  const info = useMemoLA(function () {
+    const m = new Map(), vistas = {};
+    rows.forEach(function (r) {
+      const fila = _prFilaDe(r, filas);
+      const base = (r.cupo && r.cupo.idCupo) || r.tipo + ':' + ((fila && fila._idx) || '') + ':' + r.fecha + ':' + r.hora;
+      vistas[base] = (vistas[base] || 0) + 1;
+      m.set(r, { fila: fila, k: base + (vistas[base] > 1 ? '#' + vistas[base] : ''), estado: indice && r.cupo ? indice(r.cupo, hoyTxt) : null });
+    });
+    return m;
+  }, [rows, filas, indice, hoyTxt]);
+  const hoyD = parsearFecha(hoyTxt);
+  const ancla = hoyD ? dias.findIndex(function (d) { return parsearFecha(d.fecha) >= hoyD; }) : -1;
+
+  const pintar = function (r) {
+    const x = info.get(r);
+    const idObs = idObservacionHoja(r, x.fila);
+    const id = r.cupo && r.cupo.idCupo;
+    const anotar = puedeAnotar && id ? Object.assign(function () { setEdita(edita.k === x.k && edita.que === 'res' ? { k: '', que: '' } : { k: x.k, que: 'res' }); }, { hoyTxt: hoyTxt,
+      listo: function (res) { setHechos(function (p) { return Object.assign({}, p, { [id]: res }); }); setEdita({ k: '', que: '' }); } }) : null;
+    return <FilaLA key={x.k} r={r} fila={x.fila} people={people} estado={x.estado} hecho={id ? hechos[id] : ''}
+      onAbrir={puedeAbrir(r) ? function () { onAbrir(r, x.fila); } : null}
+      obs={idObs && observaciones ? observaciones[idObs] : null}
+      onObs={puedeObs && idObs ? { id: idObs, radicado: (x.fila && x.fila['RADICADO']) || (r.caso && r.caso.radicado) || '', guardada: onObsGuardada } : null}
+      onAnotar={anotar} onExpediente={puedeAnotar && id ? function () { setAbrir(r.cupo); } : null}
+      editando={edita.k === x.k ? edita.que : ''} onEditar={function (que) { setEdita({ k: que ? x.k : '', que: que }); }} />;
+  };
+  const hoja = abrir && <AbrirExpedienteCitaPRC cita={abrir} hoyTxt={hoyTxt} onCerrar={function () { setAbrir(null); }}
+    onHecho={function (txt) { setAbrir(null); setAviso(txt); if (onExpedienteAbierto) onExpedienteAbierto(); }} />;
+
+  if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
+  return (
+    <React.Fragment>
+      <div className={'la' + (cajaRef ? ' la-caja' : '')} ref={cajaRef || undefined}
+        onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
+        <div className="la-cab" aria-hidden="true"><span>Hora</span><span>Accionado</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span><span>Resultado</span></div>
+        {dias.map(function (d, i) {
+          const esHoy = d.fecha === hoyTxt;
+          const f = parsearFecha(d.fecha);
+          const nI = d.rows.filter(function (r) { return r.tipo === 'inspeccion'; }).length, nA = d.rows.length - nI;
+          return (
+            <section key={d.fecha + ':' + i} className={'la-dia' + (esHoy ? ' hoy' : hoyD && f && f < hoyD ? ' pas' : '')} data-ancla={i === ancla ? 'hoy' : undefined}>
+              {!sinDias && <h2>{esHoy && <b className="la-hoy">Hoy</b>}{_laFecha(d.fecha, hoyD)}
+                <small>{[nA ? pluralEs(nA, 'audiencia', 'audiencias') : '', nI ? pluralEs(nI, 'inspección', 'inspecciones') : ''].filter(Boolean).join(' · ')}</small></h2>}
+              <ul>{d.rows.map(pintar)}</ul>
+            </section>
+          );
+        })}
+      </div>
+      {hoja}
+      {aviso && <div className="prc-aviso-breve" role="status">{aviso}</div>}
+    </React.Fragment>
+  );
+}
+
+// «Martes 22 de diciembre»; con el año si no es el de hoy.
+function _laFecha(fechaTxt, hoyD) {
+  const d = parsearFecha(fechaTxt);
+  if (!d) return fechaTxt;
+  const t = _auMayus(_auFechaLarga(fechaTxt));
+  return hoyD && d.getFullYear() === hoyD.getFullYear() ? t.replace(/ de \d{4}$/, '') : t;
+}
+
+// «Más opciones» de la pestaña Audiencias. `opciones` = [{ texto, on }].
+function MenuMasLA({ opciones }) {
+  const [abierto, setAbierto] = useStateLA(false);
+  const ref = useRefLA(null);
+  useEffectLA(function () {
+    if (!abierto) return undefined;
+    const primero = ref.current && ref.current.querySelector('[role="menuitem"]');
+    if (primero) primero.focus();
+    function fuera(e) { if (ref.current && !ref.current.contains(e.target)) setAbierto(false); }
+    function tecla(e) {
+      if (e.key === 'Escape') { setAbierto(false); const b = ref.current && ref.current.querySelector('button'); if (b) b.focus(); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const l = [].slice.call(ref.current.querySelectorAll('[role="menuitem"]'));
+      l[(l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus();
+    }
+    document.addEventListener('mousedown', fuera);
+    document.addEventListener('keydown', tecla);
+    return function () { document.removeEventListener('mousedown', fuera); document.removeEventListener('keydown', tecla); };
+  }, [abierto]);
+  if (!opciones.length) return null;
+  return (
+    <div className="la-mas" ref={ref}>
+      <button type="button" className="btn-neutro" aria-haspopup="menu" aria-expanded={abierto} onClick={function () { setAbierto(!abierto); }}>Más opciones</button>
+      {abierto && <div role="menu">{opciones.map(function (o) {
+        return <button key={o.texto} type="button" role="menuitem" onClick={function () { setAbierto(false); o.on(); }}>{o.texto}</button>;
+      })}</div>}
+    </div>
+  );
+}

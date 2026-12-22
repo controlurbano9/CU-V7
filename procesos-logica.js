@@ -756,6 +756,47 @@ function _indiceProcesos(vistas) {
   };
 }
 
+// Qué tiene cada cita en Procesos, para la lista de audiencias. La misma asociación de la hoja de la cita
+// (relatedProcesses: por visita y, si no, por radicado). procIndiceCitas(vistas) → (cupo, hoy) → { estado, view, rec }:
+//   'anotado' · 'pendiente' (ya llegó y no tiene resultado) · 'futura' · 'varios'
+//   'abrir' (ya llegó y el caso no tiene expediente: se puede abrir con su radicado) · 'sinExpediente'
+//   'otro' (el caso está en Procesos, pero no como proceso o por otra referencia)
+var _RE_RADICADO_ABRIR = /^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/;
+function procIndiceCitas(vistas) {
+  var porVisita = new Map(), porRad = new Map(), amplio = _indiceProcesos(vistas || []);
+  function meter(m, k, v) { if (m.has(k)) m.get(k).push(v); else m.set(k, [v]); }
+  (vistas || []).forEach(function (v) {
+    if (v.idVisita) meter(porVisita, v.idVisita, v);
+    if (_utils.esRadicadoDeCaso(v.rad)) meter(porRad, _utils.claveRadicado(v.rad), v);
+  });
+  return function (c, hoy) {
+    if (!c || !c.idCupo) return null;
+    var f = procPd(c.fecha), H = procPd(hoy), llego = !!f && !!H && _dia(f) <= _dia(H);
+    var suyos = (c.idVisita && porVisita.get(c.idVisita)) ||
+      (_utils.esRadicadoDeCaso(c.radicado) && porRad.get(_utils.claveRadicado(c.radicado))) || [];
+    if (suyos.length > 1) return { estado: 'varios' };
+    var v = suyos[0] || amplio(c);
+    if (!v) {
+      var rad = _str(c.radicado).toUpperCase().replace(/\s+/g, '');
+      return { estado: llego && _RE_RADICADO_ABRIR.test(rad) ? 'abrir' : 'sinExpediente' };
+    }
+    if (!suyos.length || v.tipo !== 'Proceso') return { estado: 'otro', view: v };
+    var rec = (v.rec || []).find(function (r) { return r.tipo === 'Audiencia' && r.idCupo === c.idCupo; });
+    return { estado: rec && rec.resultado ? 'anotado' : rec && llego ? 'pendiente' : 'futura', view: v, rec: rec };
+  };
+}
+
+// ¿El caso ya tiene expediente? Para decretar la inspección al lugar: la carpeta y el N° de orden se dan
+// al instalar la primera audiencia y la inspección se decreta después (regla del despacho, 2026-12-22).
+// → el número de carpeta, 'sí' si está en Procesos sin carpeta escrita (o en varios), o ''.
+// Un caso en «Sin infracción» o «Remitidos» no cuenta.
+function procExpedienteDelCaso(vistas, caso) {
+  var soloProcesos = (vistas || []).filter(function (v) { return v.tipo === 'Proceso'; });
+  var x = procIndiceCitas(soloProcesos)(Object.assign({}, caso, { idCupo: caso.idCupo || '-' }), caso.fecha);
+  if (x.estado === 'varios') return 'sí';
+  return x.view ? _str(x.view.carpeta) || 'sí' : '';
+}
+
 function _actuacionDeCita(v, c) {
   return (v.rec || []).find(function (r) {
     if (r.tipo !== 'Audiencia') return false;
@@ -1591,7 +1632,7 @@ var _procFront = {
   procHabilesEntre: procHabilesEntre, procCorta: procCorta,
   // vista y caso
   procVista: procVista, procViews: procViews,
-  procMatchesSupervisor: procMatchesSupervisor, procSustanciadoresAudiencias: procSustanciadoresAudiencias, procSupervisorWeek: procSupervisorWeek,
+  procMatchesSupervisor: procMatchesSupervisor, procIndiceCitas: procIndiceCitas, procExpedienteDelCaso: procExpedienteDelCaso, procSustanciadoresAudiencias: procSustanciadoresAudiencias, procSupervisorWeek: procSupervisorWeek,
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar,

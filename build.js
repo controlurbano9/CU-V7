@@ -52,6 +52,8 @@ const ARCHIVOS = [
   'audiencias.jsx',
   // programacion.jsx después de audiencias.jsx: la hoja usa AudienciasScreen y sus piezas
   'programacion.jsx',
+  // lista-audiencias.jsx: la lista por días de Audiencias e Inicio (piezas de audiencias y programacion)
+  'lista-audiencias.jsx',
   // tablero.jsx reusa el índice de barrios de buscar.jsx (_cargarIdxBarriosBQ)
   // y FichaVisita; no consume nada de nueva-visita.
   'tablero.jsx',

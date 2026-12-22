@@ -102,6 +102,15 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const today = formatearFecha(new Date());
   const processes = useHomeProcesses(enAudiencias && acceso.procesos, today);
   const [cupos, setCupos] = useStateH([]);
+  const [observaciones, setObservaciones] = useStateH({});
+  // Al guardar un resultado o abrir un expediente desde la Lista, se releen los procesos.
+  const releerProcesosRef = useRefH(null);
+  releerProcesosRef.current = processes.retry;
+  useEffectH(() => {
+    const releer = () => releerProcesosRef.current();
+    window.addEventListener('cu-procesos-cambio', releer);
+    return () => window.removeEventListener('cu-procesos-cambio', releer);
+  }, []);
   const [cargandoAud, setCargandoAud] = useStateH(supervisor);
   const [errorAud, setErrorAud] = useStateH('');
   const [reintAud, setReintAud] = useStateH(0);
@@ -162,6 +171,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         if (!vivo) return;
         if (!r || r.ok === false) throw new Error(r && r.error);
         setCupos(r.cupos || []);
+        setObservaciones(r.observaciones || {});
         setErrorAud('');
         audLeidaRef.current = Date.now();
       })
@@ -263,6 +273,13 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const diasSemana = useMemoH(() => rangoSemana(new Date(), offsetSemana).dias, [offsetSemana]);
   const audienciasPorDia = useMemoH(() => procSupervisorWeek(datos, cupos, diasSemana, processes.views, sustanciador),
     [datos, cupos, diasSemana, processes.views, sustanciador]);
+
+  // Audiencias › Lista: la semana elegida con los renglones de la pestaña Audiencias.
+  const filasAud = useMemoH(() => (enAudiencias ? conExpedienteDelCaso(datos) : []), [enAudiencias, datos]);
+  const rowsAud = useMemoH(() => _renglonesHojaAudiencias(diasSemana.map((d, i) => ({ fecha: formatearFecha(d), citas: audienciasPorDia[i] }))),
+    [diasSemana, audienciasPorDia]);
+  const indiceAud = useMemoH(() => (enAudiencias && !processes.loading && !processes.error ? procIndiceCitas(processes.views) : null),
+    [enAudiencias, processes.views, processes.loading, processes.error]);
 
   // Los que tienen cita y los sustanciadores de hoy, no los nombres viejos de los procesos.
   const otherOwners = useMemoH(() => {
@@ -478,6 +495,14 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           audienciasPorDia={audienciasPorDia}
           onAbrirAudiencia={abrirAudiencia}
           cargandoAudiencias={cargandoAud}
+          listaAudiencias={enAudiencias ? (
+            <ListaAudienciasLA rows={rowsAud} filas={filasAud} people={owners} hoyTxt={today} indice={indiceAud}
+              onAbrir={r => abrirAudiencia(r)} puedeAbrir={() => true}
+              puedeAnotar={puede('procesosGestionar', usuario)}
+              observaciones={observaciones} puedeObs={puede('observaciones', usuario)}
+              onObsGuardada={(id, o) => setObservaciones(prev => ({ ...prev, [id]: o }))}
+              vacio="No hay audiencias esta semana." />
+          ) : null}
         />
       </div>
 

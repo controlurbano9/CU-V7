@@ -1036,7 +1036,11 @@ async function listarProcesos(opts) {
 }
 function sendProcessChange(action, data) {
   if (!puede('procesosGestionar')) throw new Error('Sin permiso: Gestionar procesos.');
-  return gasPost(Object.assign({ accion: action }, data));
+  return gasPost(Object.assign({ accion: action }, data)).then(function (r) {
+    // Avisa a lo que muestra datos de Procesos (la cita, la lista de audiencias, Inicio) para que se vuelva a leer.
+    if (r && r.ok !== false) { try { window.dispatchEvent(new CustomEvent('cu-procesos-cambio')); } catch (e) { /* sin ventana (pruebas) */ } }
+    return r;
+  });
 }
 async function abrirProceso(datos) {
   return sendProcessChange('abrirProceso', datos);

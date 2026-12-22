@@ -628,7 +628,7 @@ function BloqueAudiencia({ cita, onAbrir, renglon, options, owners }) {
 // del día de siempre, con el bloque nuevo.
 function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, onAbrir, onReasignar, inspector: inspectorExt, onInspector,
   offset: offsetExt, onOffset, enAtencion, cargando, onRecargar, onAbrirDia, onIrAtencion, nAtencion,
-  modo, audienciasPorDia, onAbrirAudiencia, cargandoAudiencias, supervisorAgenda, showOwner, owners }) {
+  modo, audienciasPorDia, onAbrirAudiencia, cargandoAudiencias, supervisorAgenda, showOwner, owners, listaAudiencias }) {
   const s = useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, inspector: inspectorExt, onInspector,
     offset: offsetExt, onOffset, enAtencion, cargando, onRecargar });
   const { dias, porDia, hoyIdx, conRuta, sel, movil, gridRef, listaRef } = s;
@@ -638,7 +638,9 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
   const que = aud ? ['cita', 'citas'] : ['visita', 'visitas'];
   const [vista, setVista] = useStateSV(_sviVistaInicial);
   // En el celular no hay «Semana»: la tira elige el día y abajo va su lista.
-  const enSemana = !movil && vista === 'semana';
+  // «Lista» es solo de Audiencias; en Visitas esa preferencia se ve como la semana.
+  const enLista = !movil && aud && vista === 'lista';
+  const enSemana = !movil && !enLista && vista !== 'dia';
   useEffectSV(() => { if (!movil) _svPrefsGuardar({ vista }); }, [vista, movil]);
   // Al volver del celular al escritorio, la vista guardada vuelve a mandar.
   useEffectSV(() => { if (!movil) setVista(_sviVistaInicial()); }, [movil]);
@@ -671,12 +673,13 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
       {!movil && (
         <div className="ag-seg ph-seg svi-modos" role="group" aria-label="Ver la semana o un día">
           <button type="button" aria-pressed={enSemana} onClick={() => setVista('semana')}>Semana</button>
-          <button type="button" aria-pressed={!enSemana} onClick={() => setVista('dia')}>Día</button>
+          <button type="button" aria-pressed={!enSemana && !enLista} onClick={() => setVista('dia')}>Día</button>
+          {listaAudiencias && <button type="button" aria-pressed={enLista} onClick={() => setVista('lista')}>Lista</button>}
         </div>
       )}
       {/* Sin «N esta semana» ni «N por gestionar» (decisión del usuario
           2026-12-21: sobraban; el conteo va en cada día y en Atención). */}
-      {enSemana || movil ? null : (
+      {enSemana || enLista || movil ? null : (
         <div className="svi-total">
           <button type="button" className="svi-salto" aria-label="Día anterior" onClick={() => saltar(-1)}><Icon.ChevronLeft size={16} /></button>
           <strong>{tituloDiaSemana(dias[sel]) + ' · ' + pluralEs(nSel, que[0], que[1])}</strong>
@@ -813,8 +816,8 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
   return (
     <div className="svi" aria-busy={cargandoVer || undefined}>
       {resumen}
-      {fechas}
-      {enSemana ? carriles : renglones}
+      {!enLista && fechas}
+      {enLista ? (cargandoVer ? <Esqueleto tipo="renglon" n={4} /> : listaAudiencias) : enSemana ? carriles : renglones}
       {s.hojaRuta}
       {s.aviso}
     </div>

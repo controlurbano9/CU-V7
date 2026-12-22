@@ -64,14 +64,19 @@ function crearPintor() {
 
 // Monta la hoja con equipo y bloqueos fijos y la deja pintada tras los efectos
 // (equipo y bloqueos cargados). → { arbol, render(props), textos(), grupos() }
-function montar(props, equipo, bloqueos) {
+function montar(props, equipo, bloqueos, expediente) {
+  const pedidos = [];
   const pintor = crearPintor();
   // Los armazones de la hoja, como tipos: el banco los reconoce por referencia.
+  const AbrirExpedienteCitaPRC = function AbrirExpedienteCitaPRC() {};
   const HojaAU = function HojaAU() {}, ChipAU = function ChipAU() {}, FichaCasoAU = function FichaCasoAU() {};
   const ctx = Object.assign({}, ui, {
     React: pintor.React,
     useStateAU: pintor.React.useState, useMemoAU: pintor.React.useMemo, useEffectAU: pintor.React.useEffect,
-    HojaAU, ChipAU, FichaCasoAU,
+    HojaAU, ChipAU, FichaCasoAU, AbrirExpedienteCitaPRC,
+    // Expediente del caso (2026-12-22): lo simula la prueba; de fábrica, el caso ya lo tiene.
+    useExpedienteCasoAU: (cita, fila, usuario, activo) => { pedidos.push(activo); return (activo && expediente) || { estado: 'ok', carpeta: '' }; },
+    puede: () => true, _auHoy: () => new FechaFija(),
     _MESES_CORTOS_HOJA: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
     casoDeVisitaAudiencias: f => ({ radicado: f.RADICADO || '', ordenPolicia: '', direccion: 'CL 1 # 1-1',
       barrio: f['BARRIO/VEREDA'] || '', expediente: '' }),
@@ -111,6 +116,7 @@ function montar(props, equipo, bloqueos) {
     return pintor.render(Comp, p).tree;
   };
   return {
+    pedidos,
     render: pintar,
     texto,
     // Textos de spans, párrafos, chips y fichas (lo que la hoja dice).
@@ -192,4 +198,24 @@ test('reprogramar: la propia fila no apaga su hora ni cuenta en el día', async 
   assert.deepEqual(horas, [['8:00', true], ['9:00', false], ['10:00', false], ['11:00', false], ['1:00', false], ['2:00', false], ['3:00', false], ['4:00', false]]);
   assert.equal(h.chips(dia).map(h.texto)[1], 'Mié 18 nov · 7 horas libres');
   assert.deepEqual(h.subtitulos(inspector).map(h.texto), ['Propuesto: Mauricio Herrera · Hizo la primera visita']);
+});
+
+test('decretar exige expediente: sin él no se elige día y se ofrece abrirlo; lo ya decretado se programa igual', async () => {
+  const sinMarca = Object.assign({}, FILA, { INSPECCION_DECRETADA: '' });
+  const props = Object.assign(PROPS(sinMarca, [PRIMERA_MAU, sinMarca]), { cita: { radicado: '20261020602', fecha: '03/11/2026' } });
+  const h = montar(props, EQUIPO, [], { estado: 'falta', carpeta: '' });
+  const arbol = await h.render(props);
+  assert.equal(h.grupos(arbol).length, 0);
+  assert.deepEqual(h.botones(arbol).map(h.texto), ['Abrir expediente']);
+  // La audiencia aún no llega: se dice cuándo, sin botón.
+  const futura = Object.assign({}, props, { cita: { radicado: '20261020602', fecha: '10/11/2026' } });
+  const f = await montar(futura, EQUIPO, [], { estado: 'falta', carpeta: '' });
+  const arbolF = await f.render(futura);
+  assert.equal(f.botones(arbolF).length, 0);
+  assert.match(f.textos(arbolF).join(' '), /día de la primera audiencia/);
+  // Decretada antes de la regla.
+  const vieja = PROPS(FILA, [PRIMERA_MAU, FILA]);
+  const v = montar(vieja, EQUIPO, [], { estado: 'falta', carpeta: '' });
+  assert.equal(v.grupos(await v.render(vieja)).length, 3);
+  assert.equal(v.pedidos.every(a => a === false), true);
 });

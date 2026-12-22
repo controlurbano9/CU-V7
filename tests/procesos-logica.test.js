@@ -1550,3 +1550,28 @@ test('procSupervisorWeek: la cita anotada en una visita toma el sustanciador del
   assert.equal(week(views, 'Victor Quiroz').length, 0);
   assert.equal(week([])[0].sustanciador || '', '', 'sin expediente no se inventa');
 });
+
+test('procIndiceCitas: qué le falta a cada audiencia en la lista', () => {
+  const cupo = (id, fecha, rad, extra) => Object.assign({ idCupo: id, fecha, hora: '9:00AM', radicado: rad, estado: 'RESERVADO' }, extra);
+  const c1 = cupo('c1', '14/12/2026', '20261000001'), c2 = cupo('c2', '14/12/2026', '20261000002'), c3 = cupo('c3', '14/12/2030', '20261000001');
+  const P = (id, rad, tipo) => ({ ID: id, TIPO: tipo || 'Proceso', CARPETA: '7' + id, RADICADO: rad });
+  const views = [
+    L.procVista(P('1', '20261000001'), [], [], new Date(2026, 11, 14), [c1, c3]),
+    L.procVista(P('2', '20261000002'), [{ ID: 'A', TIPO: 'Audiencia', FECHA: '14/12/2026', HORA: '9:00', RESULTADO: 'Se realizó', ID_CUPO: 'c2' }], [], new Date(2026, 11, 14), [c2]),
+    L.procVista(P('3', '20261000003', 'Sin infracción'), [], [], new Date(2026, 11, 14)),
+  ];
+  const de = L.procIndiceCitas(views), hoy = '14/12/2026';
+  assert.equal(de(c1, hoy).estado, 'pendiente');
+  assert.equal(de(c2, hoy).estado, 'anotado');
+  assert.equal(de(c3, hoy).estado, 'futura');
+  assert.equal(de(cupo('c4', '14/12/2026', '20261000003'), hoy).estado, 'otro');
+  assert.equal(de(cupo('c5', '14/12/2026', '20261000009'), hoy).estado, 'abrir', 'llegó el día y no tiene expediente');
+  assert.equal(de(cupo('c6', '15/12/2026', '20261000009'), hoy).estado, 'sinExpediente', 'antes de la audiencia no se abre');
+  assert.equal(de(cupo('c7', '14/12/2026', 'OPERATIVO'), hoy).estado, 'sinExpediente');
+  assert.equal(de(null, hoy), null);
+  // Decretar la inspección exige expediente.
+  assert.equal(L.procExpedienteDelCaso(views, { radicado: '20261000001' }), '71');
+  assert.equal(L.procExpedienteDelCaso(views, { radicado: '20261000003' }), '', 'sin infracción no es expediente');
+  assert.equal(L.procExpedienteDelCaso(views, { radicado: '20261000009' }), '');
+  assert.equal(L.procExpedienteDelCaso([], {}), '');
+});

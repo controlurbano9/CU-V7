@@ -616,7 +616,45 @@ function _auDiaMes(fechaTxt) {
   return ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][d.getDay()] + ' ' + d.getDate() + ' ' + _MESES_CORTOS_HOJA[d.getMonth()] +
     (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
 }
+// Primero el expediente, después la inspección (decisión del usuario, 2026-12-22). El expediente sale de
+// la visita, de la cita o de Procesos. `activo` = hace falta comprobarlo.
+// → { estado: 'ok' | 'cargando' | 'falta' | 'error', carpeta, reintentar }
+function useExpedienteCasoAU(cita, fila, usuario, activo) {
+  const escrito = expedienteDe(fila) || (cita && cita.expediente !== 'NUEVO' ? cita.expediente || '' : '');
+  const busca = activo && !escrito && puede('procesosVer', usuario);
+  const [datos, setDatos] = useStateAU(null);
+  const [vuelta, setVuelta] = useStateAU(0);
+  const releer = function () { setVuelta(function (n) { return n + 1; }); };
+  useEffectAU(function () {
+    if (!busca) return undefined;
+    let vivo = true;
+    setDatos(null);
+    _auProcesosAsociables().then(function (r) { if (vivo) setDatos(r && r.procesos ? r : { error: true }); })
+      .catch(function () { if (vivo) setDatos({ error: true }); });
+    return function () { vivo = false; };
+  }, [busca, vuelta]);
+  useEffectAU(function () {
+    window.addEventListener('cu-procesos-cambio', releer);
+    return function () { window.removeEventListener('cu-procesos-cambio', releer); };
+  }, []);
+  const carpeta = useMemoAU(function () {
+    if (!datos || datos.error) return '';
+    const f = fila || {};
+    return procExpedienteDelCaso(procViews(datos, _auHoy()), { idCupo: cita && cita.idCupo, idVisita: f['ID_VISITA'] || (cita && cita.idVisita),
+      radicado: f['RADICADO'] || (cita && cita.radicado), ordenPolicia: ordenPoliciaDe(f) || (cita && cita.ordenPolicia) });
+  }, [datos, cita, fila]);
+  if (!activo || escrito) return { estado: 'ok', carpeta: escrito };
+  if (!busca) return { estado: 'falta', carpeta: '' };
+  if (!datos) return { estado: 'cargando', carpeta: '' };
+  if (datos.error) return { estado: 'error', carpeta: '', reintentar: releer };
+  return { estado: carpeta ? 'ok' : 'falta', carpeta: carpeta === 'sí' ? '' : carpeta };
+}
+
 function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloDecretar, soloProgramar }) {
+  // Lo que ya se decretó antes de esta regla se puede programar igual.
+  const exige = !soloProgramar && !String((fila && fila['INSPECCION_DECRETADA']) || '').trim();
+  const E = useExpedienteCasoAU(cita, fila, usuario, exige);
+  const [abrirExp, setAbrirExp] = useStateAU(false);
   const [activos, setActivos] = useStateAU(null);
   const [fecha, setFecha] = useStateAU('');
   // Día (2026-12-16, decisión del usuario): los 3 días sugeridos de la zona
@@ -669,7 +707,12 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
   useEffectAU(function () { if (hora && ocupadas[horaAudienciasMin(hora)]) setHora(''); }, [fecha, inspector]);
   // El caso arriba de la hoja, con el expediente que se está escribiendo.
   const casoFicha = Object.assign(_auCasoConVisita(cita ? { radicado: cita.radicado, ordenPolicia: cita.ordenPolicia } : null, fila),
-    { expediente: expediente.trim() });
+    { expediente: expediente.trim() || E.carpeta });
+  // El expediente se abre desde el día de la audiencia, con su radicado.
+  const hoyTxt = formatearFecha(_auHoy());
+  const citaExp = cita && { radicado: cita.radicado || (fila && fila['RADICADO']) || '', fecha: cita.fecha, sustanciador: cita.sustanciador, citado: cita.citado };
+  const puedeAbrirExp = !!citaExp && puede('procesosGestionar', usuario) && esRadicadoDeCaso(citaExp.radicado) &&
+    !!parsearFecha(citaExp.fecha) && parsearFecha(citaExp.fecha) <= parsearFecha(hoyTxt);
   // Calendario de «Otro día»: misma regla que el panel de la Agenda
   // (de hoy en adelante, hábil, máximo un año; opcionFechaLibreHoja).
   const hoyD = new Date();
@@ -690,7 +733,7 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
   const completo = !!(fecha && inspector && hora && !bqSel);
 
   async function confirmar() {
-    const pl = planDecretarYProgramar(delCaso, usuario, { fecha: fecha, inspector: inspector, hora: hora, expediente: expediente });
+    const pl = planDecretarYProgramar(delCaso, usuario, { fecha: fecha, inspector: inspector, hora: hora, expediente: expediente.trim() || E.carpeta });
     if (!pl.payload) { setError(pl.bloqueo || 'Falta elegir ' + (pl.falta === 'fecha' ? 'el día' : pl.falta === 'inspector' ? 'el inspector' : 'la hora') + '.'); return; }
     setEnviando(true); setError('');
     try {
@@ -728,7 +771,21 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
       <FichaCasoAU caso={casoFicha}>
         {primera && <span>Primera visita: {titleCaseNombre(primera.inspector)}</span>}
       </FichaCasoAU>
-      {!plan.puede ? (
+      {E.estado === 'cargando' ? <p className="au-sindoc" role="status">Buscando el expediente del caso…</p>
+      : E.estado === 'error' ? (
+        <div className="au-cexp">
+          <p className="au-perror" role="alert">No se pudo comprobar si el caso tiene expediente.</p>
+          <button type="button" className="btn-neutro" onClick={E.reintentar}>Reintentar</button>
+        </div>
+      ) : E.estado === 'falta' ? (
+        <div className="au-cexp">
+          <p className="au-cnota">Este caso no tiene expediente. Primero se abre, con su carpeta y N° de orden, y después se decreta la inspección.
+            {puedeAbrirExp ? '' : cita && parsearFecha(cita.fecha) > parsearFecha(hoyTxt) ? ' Se abre el día de la primera audiencia.' : ' Se abre en Procesos.'}</p>
+          {puedeAbrirExp && <button type="button" className="btn-principal au-preservar" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
+          {abrirExp && <AbrirExpedienteCitaPRC cita={citaExp} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
+            onHecho={function () { setAbrirExp(false); }} />}
+        </div>
+      ) : !plan.puede ? (
         <>
           <p className="au-perror">{plan.motivo || 'Este caso no deja programar la inspección todavía.'}</p>
           {onSoloDecretar && <p className="au-sindoc">Se puede dejar decretada: queda en «Por programar» y se programa cuando se pueda.</p>}
@@ -791,11 +848,11 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
               })}
             </div>
           </div>
-          <div className="au-cl-campo">
+          {!exige && <div className="au-cl-campo">
             <label htmlFor="au-dec-exp">Expediente</label>
             <input id="au-dec-exp" type="text" inputMode="numeric" value={expediente} placeholder="Vacío si aún no tiene"
               onChange={function (e) { setExpediente(e.target.value); }} />
-          </div>
+          </div>}
           {completo && (
             <p className="au-dec-resumen">{_auMayus(fechaLargaConAnio(fecha))} a las {horaLargaInspeccion(hora)}, con {titleCaseNombre(inspector)}.</p>
           )}
@@ -819,6 +876,8 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
 // Procesos para «Ver proceso» en la cita: una sola descarga cada 5 minutos,
 // no una por cada cita que se abre.
 var _auProcesosCache = null;
+// Cualquier cambio en Procesos (sendProcessChange, api.js) deja vieja esa descarga.
+window.addEventListener('cu-procesos-cambio', function () { _auProcesosCache = null; });
 function _auProcesosAsociables() {
   if (_auProcesosCache && Date.now() - _auProcesosCache.t < 5 * 60 * 1000) return _auProcesosCache.p;
   const p = listarProcesos({}).catch(e => { _auProcesosCache = null; throw e; });
@@ -844,6 +903,12 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
       .catch(function (e) { if (vivo) setDatos({ error: e.message || 'No se pudo leer Procesos.' }); });
     return function () { vivo = false; };
   }, [c.idCupo, activo, vuelta]);
+  // Tras guardar aquí o abrir el expediente del caso, se vuelve a leer.
+  useEffectAU(function () {
+    const releer = function () { setVuelta(function (n) { return n + 1; }); };
+    window.addEventListener('cu-procesos-cambio', releer);
+    return function () { window.removeEventListener('cu-procesos-cambio', releer); };
+  }, []);
   const hoyD = parsearFecha(hoyTxt);
   const info = useMemoAU(function () {
     if (!activo) return { estado: 'sinExpediente' };
@@ -889,10 +954,8 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
     if (p.faltas && p.faltas.length) return p.faltas[0].t;
     try {
       const r = await guardarActuaciones({ procesoId: info.vista.id, conocido: info.vista.conocido, nuevas: p.nuevas, datos: p.datos });
-      _auProcesosCache = null;
-      if (r && r.conflicto) { setVuelta(function (n) { return n + 1; }); return r.error || 'Otra persona cambió este proceso. Revisa y vuelve a guardar.'; }
+      if (r && r.conflicto) { _auProcesosCache = null; setVuelta(function (n) { return n + 1; }); return r.error || 'Otra persona cambió este proceso. Revisa y vuelve a guardar.'; }
       if (!r || r.ok === false) return (r && r.error) || 'No se pudo guardar el resultado.';
-      setVuelta(function (n) { return n + 1; });
       return '';
     } catch (e) {
       return esErrorSinRed(e) ? 'Sin señal: el resultado no se guardó. Inténtalo con señal.' : (e.message || 'No se pudo guardar el resultado.');
@@ -993,6 +1056,10 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
   const R = useResultadoCitaAU(c, hoyTxt, verProc && !c.manual && !!c.idCupo);
   const [resError, setResError] = useStateAU('');
   const [resGuardando, setResGuardando] = useStateAU(false);
+  const [abrirExp, setAbrirExp] = useStateAU(false);
+  const [expTxt, setExpTxt] = useStateAU('');
+  // Desde el día de la audiencia (la carpeta se da al instalar la primera).
+  const puedeAbrirExp = anota && !!dC && !!dH && dC <= dH && esRadicadoDeCaso(c.radicado);
   async function guardarResultado() {
     setResGuardando(true); setResError('');
     const e = await R.guardar();
@@ -1033,8 +1100,14 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
         </section>
       )}
       {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && (
-        <p className="au-cnota">Sin expediente: el resultado se anota cuando se abra en Procesos.</p>
+        <div className="au-cexp">
+          <p className="au-cnota">Sin expediente. {dC && dH && dC > dH ? 'Se abre el día de la primera audiencia.' : 'El resultado se anota después de abrirlo.'}</p>
+          {puedeAbrirExp && <button type="button" className="btn-neutro" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
+        </div>
       )}
+      {expTxt && <p className="au-decreto ok" role="status">{expTxt}</p>}
+      {abrirExp && <AbrirExpedienteCitaPRC cita={c} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
+        onHecho={function (txt) { setAbrirExp(false); setExpTxt(txt); }} />}
 
       {R.estado === 'pendiente' && anota && (
         <section className="au-cbloque" aria-label="Resultado de la audiencia">
@@ -1097,7 +1170,7 @@ function PanelCitaAU({ titulo, onCerrar, children }) {
   useEffectAU(function () {
     const el = ref.current;
     if (el) el.focus();
-    function tecla(e) { if (e.key === 'Escape' && !document.querySelector('.au-hoj-ovl')) onCerrar(); }
+    function tecla(e) { if (e.key === 'Escape' && !document.querySelector('.au-hoj-ovl, .prc-velo')) onCerrar(); }
     document.addEventListener('keydown', tecla);
     return function () { document.removeEventListener('keydown', tecla); };
   }, []);
@@ -2449,7 +2522,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     return (
       <div className="au-pantalla" aria-busy="true">
         <header className="au-cab"><h1>{titulo}</h1></header>
-        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo('audiencias')} setModo={function () {}} />}
         <AvisoEspera escalon={escalon} que={esInsp ? 'las citaciones' : 'la agenda de audiencias'} />
         <Esqueleto tipo="renglon" n={6} />
       </div>
@@ -2459,7 +2531,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     return (
       <div className="au-pantalla">
         <header className="au-cab"><h1>{titulo}</h1></header>
-        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo('audiencias')} setModo={function () {}} />}
         <ErrorCarga titulo={esInsp ? 'No se pudieron cargar las citaciones.' : 'No se pudo cargar la agenda de audiencias.'}
           detalle={error} onReintentar={function () { cargar(); }} />
       </div>
@@ -2471,7 +2542,6 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     return (
       <div className="au-pantalla">
         <header className="au-cab"><h1>{titulo}</h1></header>
-        {modo === 'hoja' && <HojasFilaPR hoja="audiencias" onHoja={onHoja || function () {}} modo={_prLeerModo('audiencias')} setModo={function () {}} />}
         <div className="au-vacio">
           <b>Sin cupos cargados</b>
           La hoja AUDIENCIAS está vacía: falta pegar la lista CUPOS_CU del Excel del despacho.
