@@ -335,8 +335,41 @@ function avisoOrdenVisita(res) {
   if (res.existente === 'expediente') {
     return 'Este caso ya tiene expediente' + (res.carpeta ? ' (Exp. ' + res.carpeta + ')' : '') + ' con el N° de orden ' + res.numero + '.' + fin;
   }
+  if (res.existente === 'visita') return 'Este caso ya tiene la orden N° ' + res.numero + ' de una visita anterior.' + fin;
   const tipo = String(res.tipo || 'suspensión').toLowerCase();
   return 'Este caso ya tiene la orden N° ' + res.numero + ' (' + tipo + (res.fecha ? ' del ' + res.fecha : '') + ').' + fin;
+}
+
+// N° de orden que ya tiene el caso en BD VISITAS (cualquiera de sus visitas; la más nueva), o ''.
+function ordenDelCaso(filas, caso) {
+  const k = claveRadicado(caso && caso.radicado);
+  if (!k) return '';
+  let mejor = '', idx = -1;
+  (filas || []).forEach(function (f) {
+    if (claveRadicado(f && f['RADICADO']) !== k) return;
+    const o = ordenPoliciaDe(f);
+    if (normOrdenAudiencias(o) && (f._idx || 0) > idx) { mejor = o; idx = f._idx || 0; }
+  });
+  return mejor;
+}
+
+// Datos con los que abre el formulario de un caso de oficio nuevo; con `orden`, la que ya se pidió.
+function datosOficioConOrden(orden) {
+  return orden ? { _oficio: true, _ordenPedida: true, 'N° ORDEN DE POLICIA': orden, 'SUSPENSION DE LA OBRA': 'SI' } : { _oficio: true };
+}
+
+// Qué hace el botón de «Pedir orden o cita» (2026-12-22): la orden solo va si se suspende la obra o el caso
+// es de oficio, y nunca si el caso ya la tiene; la cita, si no la tiene ya y no se marcó «Sin citación».
+// `falta`: por qué no se puede todavía ('' = listo).
+function planOrdenCita(o) {
+  const orden = !!(o.puedeOrden && !o.ordenCaso && (o.oficio || o.suspende));
+  const cita = !o.yaTiene && !(orden && o.sinCita);
+  let falta = '';
+  if (!o.caso) falta = 'Elige el caso';
+  else if (orden && o.sinSenal) falta = 'El N° de orden necesita señal';
+  else if (!orden && !cita) falta = 'Este caso ya tiene cita';
+  else if (cita && !o.cupo) falta = 'Elige la fecha de audiencia';
+  return { orden: orden, cita: cita, falta: falta, boton: orden && cita ? 'Pedir orden y cita' : orden ? 'Pedir orden' : 'Pedir cita' };
 }
 
 // Desde el corte del Excel (2026-12-22) solo la app reparte números de orden. Las visitas con fecha
@@ -9849,6 +9882,7 @@ var _cuUtilsExports = {
   avisoOrdenVisita: avisoOrdenVisita,
   ordenSoloPorApp: ordenSoloPorApp,
   ordenAnteriorDelCaso: ordenAnteriorDelCaso,
+  ordenDelCaso: ordenDelCaso, planOrdenCita: planOrdenCita, datosOficioConOrden: datosOficioConOrden,
   textoReiterados: textoReiterados,
   radicadosReiterados: radicadosReiterados,
   coincideReiterado: coincideReiterado,

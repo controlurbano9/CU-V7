@@ -203,7 +203,7 @@ function mundo(extraCupos) {
     const f = bd._v.find(r => r[1] === idVisita);
     return f ? f[BD.indexOf('FECHA CITACION')] : null;
   };
-  return { hojas, post, ses, aud, col, cupo, citacion, cache, locks: () => locks };
+  return { hojas, post, ses, aud, col, cupo, citacion, cache, ctx, ss, locks: () => locks };
 }
 
 // ── Liberar ──
@@ -414,4 +414,123 @@ test('agenda: el inspector recibe solo sus citas; el admin, todo', opts, () => {
   assert.deepEqual(insp.novedades, []);
   const adm = m.post({ accion: 'agendaAudiencias', incluirPasadas: true, ...m.ses.admin });
   assert.ok(adm.cupos.some(c => c.estado !== 'RESERVADO'), 'el admin ve también los libres');
+});
+
+// ── Orden y cita en un solo paso (2026-12-22) ──
+// El mismo mundo con PROCESOS y ACTUACIONES y un Sheets v4 falso que aplica el lote entero o nada.
+function mundoOrden(o = {}) {
+  const m = mundo(o.cupos);
+  const props = { PROCESOS_SHEET_ID: 'x', PROCESOS_NUMERO_PISO: '2027-09-100' };
+  m.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty() {} }) };
+  m.ss.getId = () => 'x';
+  m.ctx.SpreadsheetApp.flush = () => {};
+  const encP = m.ctx.PROC_ENC_PROCESOS, encA = m.ctx.PROC_ENC_ACTUACIONES;
+  const fila = (enc, x) => enc.map(h => (x[h] == null ? '' : x[h]));
+  m.hojas.PROCESOS = hoja([Array.from(encP)].concat((o.procesos || []).map(x => fila(encP, x))));
+  m.hojas.ACTUACIONES = hoja([Array.from(encA)].concat((o.actuaciones || []).map(x => fila(encA, x))));
+  m.hojas.PERSONAS = hoja([Array.from(m.ctx.PROC_ENC_PERSONAS)]);
+  Object.keys(m.hojas).forEach(n => {
+    m.hojas[n].getSheetId = () => n; m.hojas[n].getParent = () => m.ss; m.hojas[n].getMaxRows = () => 5000;
+  });
+  m.lotes = 0;
+  m.ctx.Sheets = { Spreadsheets: { batchUpdate: body => {
+    if (o.fallaLote) throw new Error('falla simulada');
+    m.lotes++;
+    const val = f => f.values.map(x => x.userEnteredValue.stringValue);
+    body.requests.forEach(r => {
+      if (r.updateCells) {
+        const st = r.updateCells.start, row = m.hojas[st.sheetId]._v[st.rowIndex];
+        val(r.updateCells.rows[0]).forEach((v, j) => { while (row.length <= st.columnIndex + j) row.push(''); row[st.columnIndex + j] = v; });
+      } else r.appendCells.rows.forEach(f => m.hojas[r.appendCells.sheetId]._v.push(val(f)));
+    });
+  } } };
+  m.actos = () => m.hojas.ACTUACIONES._v.slice(1).map(f => Object.fromEntries(Array.from(encA).map((h, i) => [h, f[i]])));
+  m.pedir = (d, ses) => m.post({ accion: 'pedirOrdenYCita', ...d, ...(ses || m.ses.insp) });
+  return m;
+}
+const CUPO_A = '20270414-0900-PATRICIA', CUPO_B = '20270415-0900-VICTOR';
+
+test('orden y cita: PQR con suspensión, un número y su cupo en un solo lote', opts, () => {
+  const m = mundoOrden();
+  const r = m.pedir({ radicado: '20271110003', idCupo: CUPO_A, requestId: 'r1' });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.numero, '2027-09-101');
+  assert.equal(r.cupo.idCupo, CUPO_A);
+  assert.equal(m.lotes, 1);
+  const c = m.cupo(CUPO_A);
+  assert.deepEqual([c.ESTADO, c.RADICADO, c.ORDEN_POLICIA, c.ID_VISITA, c.RESERVADO_POR, c.FECHA, c.HORA],
+    ['RESERVADO', '20271110003', '2027-09-101', 'V-3', 'MAURICIO HERRERA', '14/04/2027', '9:00AM']);
+  assert.equal(m.actos().length, 1);
+  assert.equal(m.citacion('V-3'), '14/04/2027 · 9:00 AM');
+  // La orden no se escribe en BD VISITAS: la pone el formulario al guardar.
+  assert.equal(m.hojas['BD VISITAS']._v[3][4], '');
+});
+
+test('orden y cita: si el cupo no se puede tomar, no se gasta número', opts, () => {
+  const m = mundoOrden();
+  const r = m.pedir({ radicado: '20271110003', idCupo: '20270412-0900-VICTOR', requestId: 'r1' });
+  assert.equal(r.ok, false); assert.equal(r.motivo, 'ocupado');
+  const cerca = m.pedir({ oficio: true, idCupo: '20270406-0900-VICTOR', requestId: 'r2' });
+  assert.equal(cerca.ok, false);
+  const ya = m.pedir({ radicado: '20271110002', idCupo: CUPO_A, requestId: 'r3' });
+  assert.equal(ya.motivo, 'yaCitado'); assert.match(ya.error, /12\/04\/2027/);
+  assert.equal(m.actos().length, 0); assert.equal(m.lotes, 0);
+});
+
+test('orden y cita: si falla la escritura, no queda ni orden ni cita', opts, () => {
+  const m = mundoOrden({ fallaLote: true });
+  const r = m.pedir({ oficio: true, idCupo: CUPO_A, requestId: 'r1' });
+  assert.equal(r.ok, false);
+  assert.equal(m.actos().length, 0); assert.equal(m.cupo(CUPO_A).ESTADO, '');
+  assert.equal(m.citacion('V-3'), '');
+});
+
+test('orden y cita: el reintento de un oficio devuelve lo mismo, también sin caché y con otro cupo', opts, () => {
+  const m = mundoOrden();
+  const a = m.pedir({ oficio: true, idCupo: CUPO_A, requestId: 'r1' });
+  assert.equal(a.radicado, 'OFICIO-2027-09-101');
+  const b = m.pedir({ oficio: true, idCupo: CUPO_A, requestId: 'r1' });
+  m.cache.clear();
+  const c = m.pedir({ oficio: true, idCupo: CUPO_B, requestId: 'r1' });
+  [b, c].forEach(x => { assert.equal(x.ok, true, x.error); assert.equal(x.numero, a.numero); assert.equal(x.cupo.idCupo, CUPO_A); });
+  assert.equal(m.actos().length, 1); assert.equal(m.cupo(CUPO_B).ESTADO, '');
+  // Otro oficio es otra obra: su propio número y puede tener su cita.
+  const d = m.pedir({ oficio: true, idCupo: CUPO_B, requestId: 'r2' });
+  assert.equal(d.numero, '2027-09-102');
+});
+
+test('orden y cita: el caso que ya tenía número usa ese (suspensión u orden de una visita)', opts, () => {
+  const m = mundoOrden();
+  assert.equal(m.pedir({ radicado: '20271110003', requestId: 'r1' }).numero, '2027-09-101');
+  const r = m.pedir({ radicado: '20271110003', idCupo: CUPO_A, requestId: 'r2' });
+  assert.equal(r.existente, 'suspension'); assert.equal(r.numero, '2027-09-101');
+  assert.equal(m.cupo(CUPO_A).ESTADO, 'RESERVADO'); assert.equal(m.actos().length, 1);
+  const n = mundoOrden();
+  n.hojas['BD VISITAS']._v[1][4] = '2026-09-015';
+  const v = n.pedir({ radicado: '20271110001', requestId: 'r1' });
+  assert.equal(v.existente, 'visita'); assert.equal(v.numero, '2026-09-015'); assert.equal(n.actos().length, 0);
+  const sin = mundoOrden({ procesos: [{ ID: 'p1', TIPO: 'Proceso', RADICADO: '20271110003', CARPETA: '2177' }] });
+  const e = sin.pedir({ radicado: '20271110003', idCupo: CUPO_A, requestId: 'r1' });
+  assert.match(e.error, /Pídelo al despacho/); assert.equal(sin.cupo(CUPO_A).ESTADO, '');
+});
+
+test('orden y cita: un apartado propio vale y uno ajeno no', opts, () => {
+  const ap = (id, quien) => ({ ID_CUPO: id, FECHA: '21/04/2027', HORA: '9:00AM', SUSTANCIADOR: 'VICTOR QUIROZ',
+    ESTADO: 'APARTADO', APARTADO_PARA: quien, APARTADO_EN: '05/04/2027' });
+  const m = mundoOrden({ cupos: [ap('mio', 'MAURICIO HERRERA'), ap('ajeno', 'ALEJANDRO X')] });
+  assert.equal(m.pedir({ oficio: true, idCupo: 'ajeno', requestId: 'r1' }).ok, false);
+  assert.equal(m.pedir({ oficio: true, idCupo: 'mio', requestId: 'r2' }).ok, true);
+  assert.equal(m.cupo('mio').APARTADO_PARA, '');
+});
+
+test('órdenes sin visita: salen hasta que la visita se guarda; las de oficio, solo a quien las pidió', opts, () => {
+  const m = mundoOrden();
+  m.pedir({ oficio: true, requestId: 'r1' });
+  m.pedir({ radicado: '20271110003', requestId: 'r2' });
+  const lista = ses => m.post({ accion: 'ordenesSinVisita', ...ses }).ordenes.map(o => o.numero);
+  assert.deepEqual(lista(m.ses.insp), ['2027-09-101', '2027-09-102']);
+  assert.deepEqual(lista(m.ses.admin), ['2027-09-102']);
+  m.hojas['BD VISITAS']._v[3][4] = '2027-9-102';
+  m.hojas['BD VISITAS']._v.push(['OFICIO-2027-09-101', 'V-4', 'INICIADO', '', '2027-09-101', '']);
+  assert.deepEqual(lista(m.ses.insp), []);
 });

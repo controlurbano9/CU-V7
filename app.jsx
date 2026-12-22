@@ -547,6 +547,14 @@ function AppV6() {
     return () => window.removeEventListener('cu-ir-agenda-inspeccion', ir);
   }, []);
 
+  // «Continuar la visita» tras pedir la orden (2026-12-22): la del caso, o un oficio nuevo con su número.
+  const continuarOrdenRef = React.useRef(null);
+  useEffectApp(() => {
+    const ir = (e) => { if (continuarOrdenRef.current) continuarOrdenRef.current(e.detail || {}); };
+    window.addEventListener('cu-continuar-orden', ir);
+    return () => window.removeEventListener('cu-continuar-orden', ir);
+  }, []);
+
   // ── Purga de borradores locales del formulario "Nueva visita" ──
   // Antes existía una clave compartida 'cu_draft_v1_nuevo' bajo la que
   // todas las visitas en blanco escribían el autoguardado. Eso provocaba
@@ -819,6 +827,11 @@ function AppV6() {
       }
     }
   }
+  continuarOrdenRef.current = (det) => {
+    if (det.fila) { irContinuar(det.fila._idx, det.fila); return; }
+    setContextoNueva({ fila: null, datos: datosOficioConOrden(det.numero), k: Date.now() });
+    navegar('nueva-visita');
+  };
   function cancelarApertura() {
     aperturaRef.current = null;
     abriendoVisitaRef.current = false;
@@ -855,7 +868,9 @@ function AppV6() {
     else if (puedePedirCita) setPidiendoCita(true);
     else irNueva();
   }
-  const etiquetaMas = puedePedirCita && puedeNuevaVisita ? 'Nueva visita o pedir cita'
+  // Quien diligencia pide ahí también el N° de orden (2026-12-22).
+  const etiquetaCita = puedeNuevaVisita ? 'Pedir orden o cita' : 'Pedir cita';
+  const etiquetaMas = puedePedirCita && puedeNuevaVisita ? 'Nueva visita, orden o cita'
     : puedePedirCita ? 'Pedir cita' : 'Nueva visita';
 
   return (
@@ -942,7 +957,7 @@ function AppV6() {
             )}
             {!enFormulario && puedePedirCita && (
               <button type="button" className="sidebar-btn sidebar-pedir" onClick={() => setPidiendoCita(true)}>
-                <Icon.Audiencia size={18} /> Pedir cita
+                <Icon.Audiencia size={18} /> {etiquetaCita}
               </button>
             )}
             {tabs.map(t => (
@@ -1025,7 +1040,7 @@ function AppV6() {
               <Icon.Plus size={18} /> Nueva visita
             </button>
             <button type="button" role="menuitem" onClick={() => { setMenuMas(false); setPidiendoCita(true); }}>
-              <Icon.Audiencia size={18} /> Pedir cita
+              <Icon.Audiencia size={18} /> {etiquetaCita}
             </button>
           </div>
         </>)}

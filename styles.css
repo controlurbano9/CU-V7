@@ -7838,3 +7838,14 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .au-res-hecho .pt { width: 10px; height: 10px; border-radius: 50%; background: var(--green); margin-top: 6px; flex: none; }
 .au-res-hecho small { display: block; color: var(--ink-4); font-size: var(--fs-1); margin-top: 2px; }
 @media (max-width: 420px) { .au-res-ops, .au-res-dos { grid-template-columns: 1fr; } }
+
+/* «Pedir orden o cita» (2026-12-22) */
+.au-susp { margin: 0 0 18px; min-height: var(--tap); font-weight: 600; }
+.au-susp small { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
+.au-sincita { margin: 0 0 8px; min-height: var(--tap); }
+.au-noanula { margin: 8px 0 0; text-align: center; }
+.au-pconf .h.ord { margin-bottom: 14px; }
+.au-pconf .h.ord + .nota { margin: -8px 0 14px; }
+.au-orden-sv { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;
+  padding: 8px 8px 8px 12px; border-radius: var(--r-card); background: var(--valla-bg); font-size: var(--fs-2); }
+.au-orden-sv .btn-neutro { flex: none; width: auto; min-height: var(--tap); }
