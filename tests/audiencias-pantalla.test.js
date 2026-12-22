@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const {
   normNombreAudiencias, horaAudienciasMin, horaBonitaAudiencias,
   filtrarListaAudiencias,
-  normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, casosAgendaHoyAudiencias,
+  normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, audienciaAMano, casosAgendaHoyAudiencias,
   sugerirCasosAudiencias, citaVigenteDelCaso, pedidasHoyAudiencias, esErrorSinRed,
 } = require('../utils.js');
 
@@ -155,4 +155,25 @@ test('esErrorSinRed: solo sin conexión o fetch sin red; lo que respondió el se
   assert.equal(esErrorSinRed(delScript), false);
   assert.equal(esErrorSinRed(new Error('Tiempo de espera agotado (timeout)')), false);
   assert.equal(esErrorSinRed(null), false);
+});
+
+test('opcionesPedirCita: desde la fecha del servidor y nunca un viernes', () => {
+  const cupos = ['28/04/2027', '03/05/2027', '06/05/2027', '07/05/2027', '10/05/2027']
+    .map(f => cita({ idCupo: f, estado: 'LIBRE', fecha: f }));
+  assert.deepEqual(opcionesPedirCita(cupos, 5, '01/05/2027').map(c => c.idCupo), ['03/05/2027', '06/05/2027', '10/05/2027']);
+  assert.deepEqual(opcionesPedirCita(cupos, 5, '').map(c => c.idCupo), ['28/04/2027', '03/05/2027', '06/05/2027', '10/05/2027']);
+});
+
+test('audienciaAMano: un viernes sí; festivo, fin de semana, hora rara o cruce no', () => {
+  const s = 'Juanse Pinzon';
+  assert.deepEqual(audienciaAMano('2027-05-14', '09:30', s, []).cupo,
+    { manual: true, fecha: '14/05/2027', hora: '9:30AM', sustanciador: s });
+  assert.equal(audienciaAMano('2027-05-14', '14:00', s, []).cupo.hora, '2:00PM');
+  assert.equal(audienciaAMano('2027-05-15', '09:00', s, []).noHabil, true);
+  assert.equal(audienciaAMano('2027-03-25', '09:00', s, []).noHabil, true);   // Jueves Santo
+  assert.match(audienciaAMano('2027-05-14', '21:00', s, []).falta, /entre las 7/);
+  assert.match(audienciaAMano('2027-05-14', '09:00', '', []).falta, /sustanciador/);
+  const agenda = [cita({ fecha: '14/05/2027', hora: '9:00AM', sustanciador: 'JUANSE PINZÓN' })];
+  assert.match(audienciaAMano('2027-05-14', '09:00', s, agenda).falta, /ya tiene una audiencia/);
+  assert.ok(audienciaAMano('2027-05-14', '09:00', 'Patricia Lopez', agenda).cupo);
 });

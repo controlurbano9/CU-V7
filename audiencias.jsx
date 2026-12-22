@@ -221,6 +221,11 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   // elegir otro día que tenga cupo). Sin señal no hay «Otro día»: solo apartados.
   const [todos, setTodos] = useStateAU(null);
   const [otroDia, setOtroDia] = useStateAU('');
+  // A mano (2026-12-22, decisión del usuario): el administrador y los sustanciadores ponen la audiencia en
+  // cualquier día hábil, también un viernes, aunque no haya cupo. El visitador elige entre los cupos.
+  const puedeMano = puede('procesosGestionar', usuario);
+  const [manoHora, setManoHora] = useStateAU('');
+  const [manoSus, setManoSus] = useStateAU('');
   const [sinSenal, setSinSenal] = useStateAU(!navigator.onLine);
   const [elegido, setElegido] = useStateAU(null);
   const [enviando, setEnviando] = useStateAU(false);
@@ -251,7 +256,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
       const r = await listarCuposAudiencias(originSlotId ? casoInicial : null, originSlotId);
       setSinSenal(false);
       setTodos(r.cupos || []);
-      setCupos(opcionesPedirCita(r.cupos || [], 5));
+      setCupos(opcionesPedirCita(r.cupos || [], 5, r.sugerirDesde));
     } catch (e) {
       // Sin red de verdad: sus cupos apartados, como siempre. Si el servidor
       // respondió con error, es un fallo del servicio: no se pasa a «sin
@@ -304,7 +309,10 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   const otro = useMemoAU(function () {
     return otroDia && todos ? cuposOtroDiaPedirCita(todos, otroDia) : null;
   }, [todos, otroDia]);
-  const hayOtrosDias = !sinSenal && !!todos && todos.length > (cupos || []).length;
+  const hayOtrosDias = !sinSenal && !!todos && (puedeMano || todos.length > (cupos || []).length);
+  const mano = puedeMano && otroDia && !sinSenal ? audienciaAMano(otroDia, manoHora, manoSus, agenda) : null;
+  // Lo que se va a pedir: un cupo de la lista o la audiencia puesta a mano.
+  const pedido = elegido || (mano && mano.cupo) || null;
   // Los cupos por día: el día una vez, cada cupo con su hora y sustanciador.
   // Con un día elegido en «Otro día», solo los de ese día.
   const cuposPorDia = useMemoAU(function () {
@@ -319,6 +327,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   const isoAU = function (f) { const p = String(f || '').split('/'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : ''; };
   function elegirOtroDia(v) {
     setOtroDia(v);
+    if (!v) setManoHora('');
     if (elegido && v && formatearFecha(elegido.fecha) !== (function (p) { return p[2] + '/' + p[1] + '/' + p[0]; })(v.split('-'))) setElegido(null);
   }
   const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, hoyTxt, originSlotId)
@@ -328,7 +337,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   // La casilla solo sale con un radicado completo: es a quien se le puede dar número.
   const preguntaOrden = puedeOrden && !!casoFinal && !oficio && !ordenCaso && formaRadicadoValida(casoFinal.radicado);
   const plan = planOrdenCita({ puedeOrden: puedeOrden, oficio: oficio, suspende: preguntaOrden && suspende && !sinSenal, ordenCaso: ordenCaso,
-    sinCita: sinCita, yaTiene: !!yaTiene, sinSenal: sinSenal, caso: !!casoFinal, cupo: !!elegido });
+    sinCita: sinCita, yaTiene: !!yaTiene, sinSenal: sinSenal, caso: !!casoFinal, cupo: !!pedido });
   const noEnBase = !caso && texto.trim().length >= 5 && !sugerencias.length;
 
   // La cita de origen: qué pasó (obligatorio) y, si aún no llega, si se libera su cupo.
@@ -355,8 +364,8 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
       const resO = origen && R.estado === 'pendiente' ? R.val('res') : quePaso;
       const motO = origen && R.estado === 'pendiente' ? R.val('mot') : motivoO;
       const opts = origen ? { liberarOrigen: liberar === 'si', motivo: [resO, motO.trim()].filter(Boolean).join(': ') } : null;
-      const r = await reservarCupoAudiencias(casoFinal, elegido, originSlotId, opts);
-      setHecha({ cupo: r.cupo || elegido, caso: casoFinal, encolado: !!r.encolado });
+      const r = await reservarCupoAudiencias(casoFinal, pedido, originSlotId, opts);
+      setHecha({ cupo: r.cupo || pedido, caso: casoFinal, encolado: !!r.encolado });
       onReservada();
     } catch (e) {
       setError(e.message || 'No se pudo reservar.');
@@ -371,7 +380,8 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     if (!pedidoRef.current || pedidoRef.current.clave !== clave) pedidoRef.current = { clave: clave, id: _nuevoRequestId() };
     const datos = oficio ? { oficio: true } : { radicado: casoFinal.radicado };
     datos.requestId = pedidoRef.current.id;
-    if (plan.cita) datos.idCupo = elegido.idCupo;
+    if (plan.cita && pedido.manual) datos.cupoManual = { fecha: pedido.fecha, hora: pedido.hora, sustanciador: pedido.sustanciador };
+    else if (plan.cita) datos.idCupo = pedido.idCupo;
     try {
       const r = await pedirOrdenYCita(datos);
       pedidoRef.current = null;
@@ -406,7 +416,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   }, [hecha, filas]);
 
   function otra() {
-    setHecha(null); setCaso(null); setTexto(''); setElegido(null); setSuspende(false); setSinCita(false);
+    setHecha(null); setCaso(null); setTexto(''); setElegido(null); setSuspende(false); setSinCita(false); elegirOtroDia('');
     cargarCupos();
   }
 
@@ -554,8 +564,8 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
               onReintentar={function () { cargarCupos(); }} />
           ) : cupos === null ? (
             <div aria-busy="true"><Esqueleto tipo="renglon" n={3} /></div>
-          ) : !cupos.length ? (
-            <p className="au-vacio-hoy">{sinSenal ? 'Sin señal y sin cupos apartados' : 'Sin cupos libres'}</p>
+          ) : !cupos.length && !otro ? (
+            <p className="au-vacio-hoy">{sinSenal ? 'Sin señal y sin cupos apartados' : todos && todos.length ? 'Sin cupos para sugerir. Elige otro día.' : 'Sin cupos libres'}</p>
           ) : otro && !otro.cupos.length ? (
             <p className="au-aviso-linea">Sin cupos libres el {_auDiaCorto(formatearFecha(otroDia.split('-').reverse().join('/')))}.
               {(otro.antes || otro.despues) && ' Con cupo: '}
@@ -571,7 +581,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
                   const on = elegido && elegido.idCupo === c.idCupo;
                   return (
                     <label className={'au-pcupo' + (on ? ' on' : '')} key={c.idCupo}>
-                      <input type="radio" name="au-pcupo" checked={!!on} onChange={function () { setElegido(c); }} />
+                      <input type="radio" name="au-pcupo" checked={!!on} onChange={function () { setElegido(c); setManoHora(''); }} />
                       <span className="t"><b className="hr">{horaBonitaAudiencias(c.hora)}</b>
                         <span className="sus">{titleCaseNombre(c.sustanciador)}</span></span>
                     </label>
@@ -584,14 +594,31 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
             <div className="au-otro-dia">
               <label>Otro día
                 <input type="date" value={otroDia}
-                  min={isoAU(formatearFecha(todos[0].fecha))}
-                  max={isoAU(formatearFecha(todos[todos.length - 1].fecha))}
+                  min={puedeMano ? isoAU(formatearFecha(new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate() + 1))) : isoAU(formatearFecha(todos[0].fecha))}
+                  max={puedeMano ? isoAU(formatearFecha(new Date(hoyD.getFullYear() + 1, hoyD.getMonth(), hoyD.getDate()))) : isoAU(formatearFecha(todos[todos.length - 1].fecha))}
                   onChange={function (e) { elegirOtroDia(e.target.value); }} />
               </label>
               {otroDia && <button type="button" className="au-otro-volver"
                 onClick={function () { elegirOtroDia(''); }}>Ver los sugeridos</button>}
             </div>
           )}
+          {mano && !yaTiene && (mano.noHabil ? <p className="au-aviso-linea">{mano.falta}</p> : (
+            <div className="au-mano" role="group" aria-labelledby="au-mano-t">
+              <p className="au-pdia-t" id="au-mano-t">Ponerla a mano</p>
+              <div className="au-mano-c">
+                <label>Hora
+                  <input type="time" value={manoHora} onChange={function (e) { setManoHora(e.target.value); setElegido(null); }} />
+                </label>
+                <label>Sustanciador
+                  <select value={manoSus} onChange={function (e) { setManoSus(e.target.value); setElegido(null); }}>
+                    <option value="">Elige</option>
+                    {PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES).map(function (s) { return <option key={s} value={s}>{titleCaseNombre(s)}</option>; })}
+                  </select>
+                </label>
+              </div>
+              {manoHora && mano.falta && <p className="au-res-nota">{mano.falta}</p>}
+            </div>
+          ))}
           </>)}
         </div>
         {error && <p className="au-perror">{error}</p>}
@@ -1316,7 +1343,7 @@ function _auIsoADdmmaaaa(iso) {
 function AgregarCuposHoja({ existentes, sustanciadores, hoy, onCerrar, onListo }) {
   const [desde, setDesde] = useStateAU('');
   const [hasta, setHasta] = useStateAU('');
-  const [dias, setDias] = useStateAU({ 1: true, 2: true, 3: true, 4: true, 5: true });
+  const [dias, setDias] = useStateAU({ 1: true, 2: true, 3: true, 4: true });   // de lunes a jueves; el viernes se marca si hace falta
   const [horas, setHoras] = useStateAU({ '9:00AM': true, '2:00PM': true });
   const [otra, setOtra] = useStateAU(false);
   const [otraHora, setOtraHora] = useStateAU('10:30');
@@ -2251,7 +2278,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
 
   function precargarCupos() {
     if (!canBook || !navigator.onLine) return;
-    listarCuposAudiencias().then(function (r) { setCuposPedir(opcionesPedirCita(r.cupos || [], 5)); })
+    listarCuposAudiencias().then(function (r) { setCuposPedir(opcionesPedirCita(r.cupos || [], 5, r.sugerirDesde)); })
       .catch(function () {});
   }
 

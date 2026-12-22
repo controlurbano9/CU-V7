@@ -1285,7 +1285,10 @@ if (typeof offlineOnItemSynced === 'function') {
 // inspector: no choca con nadie) y sale del equipo; uno libre no se puede.
 // `opts` (2026-12-21, «Programar nueva audiencia»): { liberarOrigen, motivo } de la cita de origen.
 async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
-  const body = { accion: 'reservarCupo', idCupo: cupo.idCupo, requestId: _nuevoRequestId() };
+  const body = { accion: 'reservarCupo', requestId: _nuevoRequestId() };
+  // Puesta a mano (audienciaAMano, utils.js): no hay cupo, el servidor lo crea y lo reserva.
+  if (cupo.manual) body.cupoManual = { fecha: cupo.fecha, hora: cupo.hora, sustanciador: cupo.sustanciador };
+  else body.idCupo = cupo.idCupo;
   if (originSlotId) body.originSlotId = originSlotId;
   if (originSlotId && opts) {
     if (opts.liberarOrigen) body.liberarOrigen = true;

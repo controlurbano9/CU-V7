@@ -6501,8 +6501,38 @@ function mismoCasoAudiencias(c, caso) {
 // Las `n` primeras opciones de cupo, tal como vienen (por fecha y hora, y en la
 // misma hora primero el sustanciador con menos citas del mes). Cada cupo es una
 // opción: el inspector elige también con quién (decisión del usuario 2026-10-22).
-function opcionesPedirCita(cupos, n) {
-  return (cupos || []).slice(0, n || 5);
+// Solo de lunes a jueves (los viernes no se sugieren) y, para un caso nuevo, desde
+// `desde` ('DD/MM/YYYY', lo manda el servidor en `sugerirDesde`): lo de antes se
+// elige en «Otro día» (decisión del usuario 2026-12-22).
+function opcionesPedirCita(cupos, n, desde) {
+  var min = desde ? parsearFecha(desde) : null;
+  return (cupos || []).filter(function (c) {
+    var d = parsearFecha(c.fecha);
+    return !!d && d.getDay() >= 1 && d.getDay() <= 4 && (!min || d >= min);
+  }).slice(0, n || 5);
+}
+
+// Audiencia puesta a mano en «Pedir cita» (2026-12-22, decisión del usuario): cualquier día hábil, también un
+// viernes, a la hora que se escriba y sin que haya cupo. `iso` 'AAAA-MM-DD', `hora` 'HH:MM', `cupos` = la
+// agenda que tenga la pantalla (para avisar el cruce antes; el servidor lo vuelve a revisar).
+//   → { falta } (qué falta o por qué no se puede) o { cupo: { manual, fecha, hora: '9:30AM', sustanciador } }
+function audienciaAMano(iso, hora, sustanciador, cupos) {
+  var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!p) return { falta: '' };
+  var d = new Date(+p[1], +p[2] - 1, +p[3]), fecha = formatearFecha(d);
+  if (!esDiaHabil(d)) return { falta: 'El ' + fecha + ' no es día hábil.', noHabil: true };
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(hora || ''));
+  if (!m) return { falta: '' };
+  var min = +m[1] * 60 + +m[2];
+  if (min < 7 * 60 || min > 18 * 60) return { falta: 'Elige una hora entre las 7:00 a. m. y las 6:00 p. m.' };
+  if (!sustanciador) return { falta: 'Elige el sustanciador.' };
+  var ocupada = (cupos || []).some(function (c) {
+    return c.estado === 'RESERVADO' && formatearFecha(c.fecha) === fecha && horaAudienciasMin(c.hora) === min &&
+      normNombreAudiencias(c.sustanciador) === normNombreAudiencias(sustanciador);
+  });
+  if (ocupada) return { falta: titleCaseNombre(sustanciador) + ' ya tiene una audiencia ese día a esa hora.' };
+  return { cupo: { manual: true, fecha: fecha, sustanciador: sustanciador,
+    hora: (+m[1] % 12 || 12) + ':' + m[2] + (+m[1] < 12 ? 'AM' : 'PM') } };
 }
 
 // «Otro día» en «Pedir cita» (2026-12-17, decisión del usuario: la app sugiere
@@ -9644,6 +9674,7 @@ var _cuUtilsExports = {
   normOrdenAudiencias: normOrdenAudiencias,
   mismoCasoAudiencias: mismoCasoAudiencias,
   opcionesPedirCita: opcionesPedirCita,
+  audienciaAMano: audienciaAMano,
   cuposOtroDiaPedirCita: cuposOtroDiaPedirCita,
   esErrorSinRed: esErrorSinRed,
   casosAgendaHoyAudiencias: casosAgendaHoyAudiencias,

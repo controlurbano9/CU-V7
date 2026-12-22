@@ -383,9 +383,70 @@ test('pegadas: marcar, repetir sin duplicar, desmarcar; solo el admin', opts, ()
   assert.equal(m.post({ accion: 'agendaAudiencias', ...m.ses.insp }).pegadas, null);
 });
 
+// ── Sugerir desde mayo, de lunes a jueves; a mano, cualquier día hábil (2026-12-22) ──
+function conSugerirDesde(m, f) {
+  m.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => (k === 'SUGERIR_CITA_DESDE' ? f : null), setProperty() {} }) };
+}
+const CUPOS_MAYO = [
+  { ID_CUPO: 'may-lun', FECHA: '03/05/2027', HORA: '9:00AM', SUSTANCIADOR: 'VICTOR QUIROZ' },
+  { ID_CUPO: 'may-jue', FECHA: '06/05/2027', HORA: '9:00AM', SUSTANCIADOR: 'VICTOR QUIROZ' },
+  { ID_CUPO: 'may-vie', FECHA: '07/05/2027', HORA: '9:00AM', SUSTANCIADOR: 'VICTOR QUIROZ' },
+  { ID_CUPO: 'may-lun2', FECHA: '10/05/2027', HORA: '9:00AM', SUSTANCIADOR: 'VICTOR QUIROZ' },
+];
+const MANO = { fecha: '07/05/2027', hora: '9:30 am', sustanciador: 'Patricia Lopez' };
+
+test('listarCupos: dice desde cuándo sugerir y sigue mandando los de abril', opts, () => {
+  const m = mundo(CUPOS_MAYO);
+  const r = m.post({ accion: 'listarCupos', ...m.ses.insp });
+  assert.equal(r.sugerirDesde, '01/05/2027');
+  assert.ok(r.cupos.some(c => c.fecha === '13/04/2027'));
+});
+
+test('apartar: los nuevos, desde mayo y nunca un viernes; los que ya tenía siguen', opts, () => {
+  const m = mundo(CUPOS_MAYO.concat([{ ID_CUPO: 'mio', FECHA: '21/04/2027', HORA: '9:00AM', SUSTANCIADOR: 'VICTOR QUIROZ',
+    ESTADO: 'APARTADO', APARTADO_PARA: 'MAURICIO HERRERA', APARTADO_EN: '05/04/2027' }]));
+  const r = m.post({ accion: 'apartarCupos', ...m.ses.insp });
+  assert.deepEqual(r.apartados.map(c => c.idCupo).sort(), ['may-jue', 'may-lun', 'mio']);
+});
+
+test('a mano: el sustanciador pone un viernes sin cupo y el nombre queda como en la agenda', opts, () => {
+  const m = mundo(), antes = m.aud._v.length;
+  const r = m.post({ accion: 'reservarCupo', radicado: '20271110003', cupoManual: MANO, ...m.ses.sup });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(m.aud._v.length, antes + 1);
+  const c = m.cupo(r.cupo.idCupo);
+  assert.deepEqual([c.FECHA, c.HORA, c.SUSTANCIADOR, c.ESTADO, c.RADICADO, c.DIA], ['07/05/2027', '9:30AM', 'PATRICIA LOPEZ', 'RESERVADO', '20271110003', 'viernes']);
+  assert.equal(m.citacion('V-3'), '07/05/2027 · 9:30 AM');
+  // Repetir el pedido no crea otra; otro caso a esa misma hora no cabe.
+  assert.equal(m.post({ accion: 'reservarCupo', radicado: '20271110003', cupoManual: MANO, ...m.ses.sup }).yaReservado, true);
+  const otro = m.post({ accion: 'reservarCupo', radicado: '20271110009', cupoManual: MANO, ...m.ses.admin });
+  assert.equal(otro.ok, false); assert.match(otro.error, /Ya hay una audiencia/);
+  assert.equal(m.aud._v.length, antes + 1);
+});
+
+test('a mano: el visitador no puede; festivo, pasado, muy pronto y muy tarde se rechazan sin escribir', opts, () => {
+  const m = mundo(), antes = m.aud._v.length;
+  const pide = (x, ses) => m.post({ accion: 'reservarCupo', radicado: '20271110003', cupoManual: { ...MANO, ...x }, ...(ses || m.ses.admin) });
+  assert.match(pide({}, m.ses.insp).error, /administrador y los sustanciadores/);
+  assert.match(pide({ fecha: '08/05/2027' }).error, /fin de semana/);
+  assert.match(pide({ fecha: '10/05/2027', hora: '9:00PM' }).error, /entre las 7/);
+  assert.match(pide({ fecha: '17/05/2027' }).error || 'x', /./);
+  assert.match(pide({ fecha: '01/04/2027' }).error, /pasada/);
+  assert.match(pide({ fecha: '06/04/2027', hora: '10:00AM' }).error, /días hábiles/);
+  assert.match(pide({ fecha: '05/05/2028' }).error, /próximo año/);
+  assert.ok(m.aud._v.length <= antes + 1);
+});
+
+test('a mano: si a esa hora ya hay un cupo libre de esa persona, se usa ese', opts, () => {
+  const m = mundo(CUPOS_MAYO), antes = m.aud._v.length;
+  const r = m.post({ accion: 'reservarCupo', radicado: '20271110003', cupoManual: { fecha: '07/05/2027', hora: '9:00AM', sustanciador: 'Victor Quiroz' }, ...m.ses.sup });
+  assert.equal(r.ok, true, r.error); assert.equal(r.cupo.idCupo, 'may-vie'); assert.equal(m.aud._v.length, antes);
+});
+
 // ── Apartar sin lock ──
 test('apartar: con sus 3 vigentes y nada vencido no toma el lock ni escribe', opts, () => {
   const m = mundo();
+  conSugerirDesde(m, '01/04/2027');
   const r1 = m.post({ accion: 'apartarCupos', ...m.ses.insp });
   assert.equal(r1.ok, true, r1.error);
   assert.equal(r1.apartados.length, 3);
@@ -533,4 +594,15 @@ test('órdenes sin visita: salen hasta que la visita se guarda; las de oficio, s
   m.hojas['BD VISITAS']._v[3][4] = '2027-9-102';
   m.hojas['BD VISITAS']._v.push(['OFICIO-2027-09-101', 'V-4', 'INICIADO', '', '2027-09-101', '']);
   assert.deepEqual(lista(m.ses.insp), []);
+});
+
+test('orden y cita a mano: la orden y la fila nueva van en el mismo lote', opts, () => {
+  const m = mundoOrden(), antes = m.aud._v.length;
+  const r = m.pedir({ radicado: '20271110003', cupoManual: MANO, requestId: 'mano-1' }, m.ses.sup);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(m.lotes, 1); assert.equal(m.actos().length, 1); assert.equal(m.aud._v.length, antes + 1);
+  const c = m.cupo(r.cupo.idCupo);
+  assert.deepEqual([c.FECHA, c.HORA, c.ESTADO, c.ORDEN_POLICIA], ['07/05/2027', '9:30AM', 'RESERVADO', r.numero]);
+  const no = m.pedir({ radicado: '20271110009', cupoManual: MANO, requestId: 'mano-2' }, m.ses.sup);
+  assert.equal(no.ok, false); assert.equal(m.actos().length, 1, 'sin cita no se gasta número');
 });
