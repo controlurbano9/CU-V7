@@ -7801,3 +7801,10 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ph-audiencias .inspection-toggle, .ph-audiencias .person-filter button { font-size: var(--fs-1); }
 .au-cexp { margin-top: 10px; display: grid; gap: 8px; justify-items: start; }
 .svi .la { box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; }
+/* Gestor documental: la clave con que se bajan las PQR */
+.ges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.ges-txt { flex: 1 1 260px; min-width: 0; font-size: var(--fs-2); color: var(--ink-2); }
+.ges-txt b { display: block; color: var(--ink); }
+.ges-alerta .ges-txt span { color: var(--red); font-weight: 600; }
+.ges > .vc-btn { min-height: var(--tap); }
+.ges-form { flex: 1 1 100%; max-width: 420px; }

@@ -23,6 +23,8 @@ function montar(op) {
   const seccion = src.slice(src.indexOf('// [INI:Descargador]'), src.indexOf('// [FIN:Descargador]'));
   assert.ok(seccion.length > 500, 'falta la sección');
   const log = [], cache = {};
+  const props = { DESCARGADOR_CLAVE: 'clave' in op ? op.clave : CLAVE };
+  let uuid = 0;
   let n = 0;
   const archivo = (nombre, cont) => ({ id: 'f' + (++n), nombre, cont, abierto: false,
     getId() { return this.id; }, getName() { return this.nombre; }, setContent(t) { this.cont = t; },
@@ -34,14 +36,14 @@ function montar(op) {
   const carpetas = [carpeta('RADICADOS DESCARGADOS', [archivo('20251000001.pdf')]), carpeta('RADICADOS PQRS', [])];
   const ctx = {
     log, carpetas, HOJA_BD: 'BD VISITAS', Logger: { log() {} }, fallaCompartir: false, indiceAtrasado: false,
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => k === 'DESCARGADOR_CLAVE' ? ('clave' in op ? op.clave : CLAVE) : '' }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || '', setProperty: (k, v) => { props[k] = v; } }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => !op.ocupado, releaseLock() {} }) },
     DriveApp: { Access: { ANYONE_WITH_LINK: 'ENLACE' }, Permission: { VIEW: 'VER' },
       getFileById: id => carpetas.flatMap(c => c.archivos).find(a => a.id === id) },
     Drive: { Files: { list: p => ({ files: carpetas.find(c => p.q.includes("'" + c.nombre + "'")).archivos.filter(a => /\.pdf$/.test(a.nombre)).map(a => ({ name: a.nombre })) }) } },
     Utilities: { base64Decode: t => [...Buffer.from(t, 'base64')].map(b => b > 127 ? b - 256 : b),
-      newBlob: (bytes, tipo, nombre) => ({ bytes, nombre }), formatDate: () => '22/12/2026 08:00' },
+      newBlob: (bytes, tipo, nombre) => ({ bytes, nombre }), formatDate: () => '22/12/2026 08:00', getUuid: () => 'v' + (++uuid) },
     registrarLog: (ss, quien, que) => log.push(quien + ': ' + que),
     _carpetasPdfsRadicados: () => carpetas,
     _buscarPdf: (cs, r) => { for (const c of cs) { const it = c.getFilesByName(r + '.pdf'); if (it.hasNext()) return it.next(); } return null; },
@@ -118,5 +120,72 @@ test('doPost atiende al descargador antes de pedir sesión, y solo sus acciones'
   const post = src.slice(src.indexOf('function doPost(e)'));
   assert.ok(post.indexOf('ACCIONES_DESCARGADOR[datos.accion]') < post.indexOf('_requireAuth(ss, datos)'));
   const c = montar();
-  assert.deepEqual(Object.keys(c.ACCIONES_DESCARGADOR), ['descargadorPendientes', 'descargadorGuardarPdf', 'descargadorNoEncontrados']);
+  assert.deepEqual(Object.keys(c.ACCIONES_DESCARGADOR), ['descargadorPendientes', 'descargadorGuardarPdf', 'descargadorNoEncontrados', 'descargadorAcceso', 'descargadorEstadoGestor']);
+});
+
+// ── El acceso al gestor, que un ADMIN escribe en la app ──
+const ADM = { usuario: { nombre: 'JEFE', rol: 'ADMIN' } };
+const plano = x => JSON.parse(JSON.stringify(x));
+
+test('gestor: la clave llega al descargador, no a la app ni al log', opts, () => {
+  const c = montar();
+  assert.deepEqual([c.pedir({ accion: 'descargadorAcceso' }).usuario, c.pedir({ accion: 'descargadorAcceso' }).clave], ['', '']);
+  const r = plano(c.guardarAccesoGestor(c.ss, { usuarioGestor: ' u1 ', claveGestor: 'S3creta ñ%' }, ADM));
+  assert.equal(r.usuario, 'u1');
+  assert.equal(r.por, 'JEFE');
+  assert.equal(r.resultado, '');
+  assert.ok(r.vigilaDesde > 0);
+  assert.doesNotMatch(JSON.stringify(r) + JSON.stringify(plano(c.estadoAccesoGestor())) + c.log.join(), /S3creta/);
+  assert.equal(c.pedir({ accion: 'descargadorAcceso' }).clave, 'S3creta ñ%');
+  assert.equal(c.pedir({ accion: 'descargadorAcceso', clave: 'x' }).claveMala, true);
+});
+
+test('gestor: guarda si funcionó; un resultado de la clave vieja no cuenta', opts, () => {
+  const c = montar();
+  c.guardarAccesoGestor(c.ss, { usuarioGestor: 'u', claveGestor: 'uno' }, ADM);
+  const v1 = c.pedir({ accion: 'descargadorAcceso' }).version;
+  c.pedir({ accion: 'descargadorEstadoGestor', resultado: 'rechazada', version: v1 });
+  c.pedir({ accion: 'descargadorEstadoGestor', resultado: 'rechazada', version: v1 });
+  assert.equal(plano(c.estadoAccesoGestor()).resultado, 'rechazada');
+  // La misma clave ya rechazada no se vuelve a entregar: bloquearía la cuenta.
+  assert.deepEqual(c.pedir({ accion: 'descargadorAcceso' }), { ok: true, usuario: '', clave: '', version: v1, detenida: 'rechazada' });
+  assert.equal(c.log.filter(l => /no aceptó/.test(l)).length, 1);
+  c.guardarAccesoGestor(c.ss, { usuarioGestor: 'u', claveGestor: 'dos' }, ADM);
+  assert.equal(plano(c.estadoAccesoGestor()).resultado, '');
+  assert.equal(c.pedir({ accion: 'descargadorEstadoGestor', resultado: 'rechazada', version: v1 }).ignorado, true);
+  assert.equal(plano(c.estadoAccesoGestor()).resultado, '');
+  assert.equal(c.pedir({ accion: 'descargadorAcceso' }).clave, 'dos');
+  assert.equal(c.pedir({ accion: 'descargadorEstadoGestor', resultado: 'otra', version: v1 }).ok, false);
+  c.pedir({ accion: 'descargadorEstadoGestor', resultado: 'completa' });
+  assert.ok(plano(c.estadoAccesoGestor()).ultimaCompleta > 0);
+  assert.equal(plano(c.estadoAccesoGestor()).resultado, '');
+  assert.equal(c.guardarAccesoGestor(c.ss, { usuarioGestor: 'u', claveGestor: ' ' }, ADM).ok, false);
+});
+
+test('gestor: pedir la clave no cuenta como descarga, y una propiedad ilegible no cae a GitHub', opts, () => {
+  const c = montar();
+  c.pedir({ accion: 'descargadorAcceso' });
+  assert.equal(plano(c.estadoAccesoGestor()).ultimaCompleta, 0);
+  c.PropertiesService.getScriptProperties().setProperty('GESTOR_ACCESO', '{roto');
+  assert.equal(c.pedir({ accion: 'descargadorAcceso' }).ok, false);
+  assert.equal(montar({ ocupado: true }).pedir({ accion: 'descargadorEstadoGestor', resultado: 'ok' }).ocupado, true);
+});
+
+test('gestor: solo ADMIN en el router', opts, () => {
+  const src = fs.readFileSync(BACKEND, 'utf8');
+  for (const a of ['estadoAccesoGestor', 'guardarAccesoGestor']) {
+    assert.match(src, new RegExp("case '" + a + "':\\s*\\n\\s*resultado = _soloAdmin\\(auth\\) \\|\\| " + a));
+  }
+});
+
+test('avisoGestor: avisa si no aceptó, si venció o si la descarga dejó de correr', () => {
+  const { avisoGestor } = require('../utils.js');
+  const dia = 86400000, hoy = Date.now();
+  assert.equal(avisoGestor({ resultado: 'rechazada', ultimaCompleta: hoy }, hoy).alerta, true);
+  assert.match(avisoGestor({ resultado: 'vencida', ultimaCompleta: hoy }, hoy).texto, /venció/);
+  assert.equal(avisoGestor({ resultado: 'ok', probadaEn: 'x', ultimaCompleta: hoy - 5 * dia }, hoy).alerta, true);
+  assert.equal(avisoGestor({ resultado: 'ok', probadaEn: 'x', ultimaCompleta: hoy - 3 * dia }, hoy).alerta, false);
+  assert.equal(avisoGestor({ ultimaCompleta: 0 }, hoy).alerta, false);
+  assert.match(avisoGestor({ vigilaDesde: hoy - 5 * dia }, hoy).texto, /Ninguna descarga/);
+  assert.equal(avisoGestor({ resultado: 'dudosa' }, hoy).alerta, true);
 });

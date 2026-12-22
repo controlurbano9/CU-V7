@@ -385,6 +385,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         <span className="home-fecha">{fechaHoy.charAt(0).toUpperCase() + fechaHoy.slice(1)}</span>
       </div>
 
+      {/* Solo si dejaron de bajar las PQR (admin.jsx) */}
+      {usuario.rol === 'ADMIN' && <GestorAcceso soloAviso />}
+
       {/* ── Indicadores: el recorrido de una visita. «Pendientes» es lo que
           no tiene inspector, así que solo lo ve quien ve todas las visitas.
           Sin «Mes anterior/actual»: el rótulo ya nombra el mes. Los que abren

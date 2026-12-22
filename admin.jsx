@@ -15,6 +15,76 @@ const { useState: useStateA, useEffect: useEffectA, useMemo: useMemoA, useRef: u
 // La config de agenda guarda palabras clave («MAURICIO» casa con «Mauricio
 // Pérez»). La usa Equipo para saber si una
 // persona recibe visitas de la agenda — sin tocar la lógica.
+// ── Gestor documental: la clave con que se bajan las PQR (2026-12-22) ──
+// Cambia cada mes. En Administración › Bandeja sale siempre; en Inicio, solo
+// cuando algo falla (`soloAviso`). Solo ADMIN.
+function GestorAcceso({ soloAviso }) {
+  const [estado, setEstado] = useStateA(null);
+  const [fallo, setFallo] = useStateA('');
+  const [abierto, setAbierto] = useStateA(false);
+  const [usuario, setUsuario] = useStateA('');
+  const [clave, setClave] = useStateA('');
+  const [ver, setVer] = useStateA(false);
+  const [busy, setBusy] = useStateA(false);
+  const [error, setError] = useStateA('');
+  const [guardada, setGuardada] = useStateA(false);
+
+  function cargar() {
+    setFallo('');
+    estadoAccesoGestor().then(setEstado).catch(e => setFallo(e.message || 'No se pudo cargar.'));
+  }
+  useEffectA(cargar, []);
+
+  function abrir() { setUsuario(estado.usuario || ''); setClave(''); setVer(false); setError(''); setAbierto(true); }
+  async function enviar(e) {
+    e.preventDefault();
+    if (busy) return;
+    if (!usuario.trim() || !clave.trim()) { setError('Escribe el usuario y la clave.'); return; }
+    setBusy(true); setError('');
+    try {
+      setEstado(await guardarAccesoGestor(usuario.trim(), clave));
+      setClave(''); setAbierto(false); setGuardada(true);
+    } catch (err) { setError(err.message || 'No se pudo guardar.'); }
+    setBusy(false);
+  }
+
+  if (!estado) {
+    if (soloAviso || !fallo) return null;
+    return <div className="card ges"><span className="ges-txt">Gestor documental: {fallo}</span>
+      <button type="button" className="vc-btn" onClick={cargar}>Reintentar</button></div>;
+  }
+  const a = avisoGestor(estado);
+  if (soloAviso && !a.alerta && !guardada) return null;
+
+  return (
+    <section className={'card ges' + (a.alerta ? ' ges-alerta' : '')} aria-label="Gestor documental">
+      <div className="ges-txt" role={a.alerta ? 'alert' : undefined}><b>Gestor documental</b><span>{a.texto}</span></div>
+      {!abierto && a.boton && <button type="button" className={'vc-btn' + (a.alerta ? ' vc-btn-cta' : '')} onClick={abrir}>{a.boton}</button>}
+      {abierto && (
+        <form className="ges-form" onSubmit={enviar}>
+          <div className="input-grupo">
+            <label className="input-label" htmlFor="ges-usuario">Usuario del gestor</label>
+            <input id="ges-usuario" className="input-campo" value={usuario} maxLength={100} autoComplete="off"
+              autoCapitalize="none" spellCheck={false} onChange={e => { setUsuario(e.target.value); setError(''); }} />
+          </div>
+          <div className="input-grupo">
+            <label className="input-label" htmlFor="ges-clave">Clave del gestor</label>
+            <input id="ges-clave" className="input-campo" type={ver ? 'text' : 'password'} value={clave} maxLength={200}
+              autoComplete="new-password" autoCapitalize="none" spellCheck={false} autoFocus
+              onChange={e => { setClave(e.target.value); setError(''); }} />
+          </div>
+          <label className="adm-nuevo-check"><input type="checkbox" checked={ver} onChange={e => setVer(e.target.checked)} /><span>Mostrar la clave</span></label>
+          {error && <div className="adm-nuevo-error" role="alert">{error}</div>}
+          <div className="adm-nuevo-acc">
+            <button type="button" className="vc-btn" disabled={busy} onClick={() => { setClave(''); setAbierto(false); }}>Cancelar</button>
+            <button type="submit" className="vc-btn vc-btn-cta" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
 // Vencimiento ya pasado: el backend marca pinTemporalVencido al leer, pero si
 // la hoja no lo refleja la pantalla decía «pendiente» con fecha vieja.
 function _pinVencidoAdm(vence) {
@@ -171,6 +241,7 @@ function AdminScreen({ usuario, onAbrirReglasAgenda, onNavegar }) {
         </div>
       </div>
 
+      {tab === 'bandeja' && esAdmin && <GestorAcceso />}
       {fallida && <ErrorCarga titulo={ADM_FUENTES[fallida].error} detalle={fuentes[fallida]} onReintentar={() => cargarFuente(fallida)} />}
       {!fallida && esperando.length > 0 && (
         <div aria-busy="true">

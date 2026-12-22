@@ -155,7 +155,7 @@ function _conCredencialesSesion(obj) {
 // El resto (generar actas, asignar, completar...) sigue con un solo intento.
 const _PAUSAS_REINTENTO_MS = [1500, 4000]; // 3 intentos en total
 const _ACCIONES_SOLO_LECTURA = {
-  leerHoja: true, listarInspectoresActivos: true, login: true, misPermisos: true,
+  leerHoja: true, estadoAccesoGestor: true, listarInspectoresActivos: true, login: true, misPermisos: true,
   listarUsuariosAdmin: true, leerConfigAgenda: true, leerLogAuditoria: true,
   obtenerIdFotos: true, geocode: true, obtenerPdfsSolicitud: true,
   linksPdfReiterados: true, leerPendientesAdmin: true, leerReportesEvidencias: true,
@@ -909,6 +909,15 @@ async function cambiarRol(fila, nombreConocido, rol) {
   const d = await gasPost({ accion: 'cambiarRol', fila, nombreConocido, rol });
   invalidarCache('inspectores'); // la lista pública lleva el rol
   return d;
+}
+
+// Acceso al gestor documental (solo ADMIN). La clave viaja una vez al servidor
+// y nunca vuelve: la app solo sabe quién la cambió y si el gestor la aceptó.
+async function estadoAccesoGestor() {
+  return gasPost({ accion: 'estadoAccesoGestor' });
+}
+async function guardarAccesoGestor(usuarioGestor, claveGestor) {
+  return gasPost({ accion: 'guardarAccesoGestor', usuarioGestor, claveGestor });
 }
 
 async function leerPendientesAdmin() {
@@ -2637,6 +2646,7 @@ Object.assign(window, {
   hashPin, gasGet, gasPost, leerHoja, leerVisitas, normalizarEstado,
   login, listarInspectoresActivos, listarUsuariosAdmin,
   toggleActivo, registrarLog, leerLogAuditoria,
+  estadoAccesoGestor, guardarAccesoGestor,
   generarPinTemporal, cambiarMiPin, cambiarRol, leerPendientesAdmin, marcarHallazgoRevisado,
   leerReportesEvidencias, generarReporteEvidencias,
   registrarExportacion, cargarXLSX,

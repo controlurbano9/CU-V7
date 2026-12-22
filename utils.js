@@ -3833,6 +3833,35 @@ function fichaAreaTablero(filas) {
 // (toLocaleString('es-CO', America/Bogota), ver registrarLog en api.js).
 // dd/MM/yyyy se lee como día/mes a mano, nunca con new Date(texto): con día
 // ≤ 12 voltea día y mes sin avisar.
+// Qué decir del acceso al gestor documental (respuesta de estadoAccesoGestor).
+// La descarga corre de lunes a viernes: más de 4 días sin terminar una es una
+// falla. `alerta` = no están bajando PQR.
+function avisoGestor(e, ahora) {
+  e = e || {};
+  var hoy = ahora == null ? Date.now() : ahora;
+  if (e.resultado === 'rechazada') {
+    return { alerta: true, texto: 'No aceptó el usuario o la clave: no están bajando PQR nuevas.', boton: 'Escribir la clave nueva' };
+  }
+  if (e.resultado === 'vencida') {
+    return { alerta: true, texto: 'La clave venció: no están bajando PQR nuevas. Cámbiala primero en el gestor y escríbela aquí.', boton: 'Escribir la clave nueva' };
+  }
+  if (e.resultado === 'dudosa') {
+    return { alerta: true, texto: 'No dejó entrar y no dijo por qué: no están bajando PQR nuevas. Prueba tu clave en el gestor; si cambió, escríbela aquí.', boton: 'Escribir la clave nueva' };
+  }
+  var desde = e.ultimaCompleta || e.vigilaDesde;
+  if (desde && hoy - desde > 4 * 86400000) {
+    return { alerta: true, texto: (e.ultimaCompleta ? 'La última descarga de PQR completa fue el ' + formatearFecha(new Date(desde))
+      : 'Ninguna descarga de PQR ha terminado desde el ' + formatearFecha(new Date(desde))) + '. Hay que revisar el descargador en GitHub.', boton: '' };
+  }
+  if (e.resultado === 'ok') {
+    return { alerta: false, texto: 'Clave aceptada el ' + e.probadaEn + (e.por ? ' · la escribió ' + nombrePropio(e.por) : ''), boton: 'Cambiar la clave' };
+  }
+  if (e.usuario) {
+    return { alerta: false, texto: 'Clave guardada el ' + e.en + '. Se prueba en la próxima descarga (lunes a viernes, 6 a. m.).', boton: 'Cambiar la clave' };
+  }
+  return { alerta: false, texto: 'Se usa la clave puesta en GitHub. Escríbela aquí para cambiarla desde la app.', boton: 'Escribir la clave' };
+}
+
 function parsearFechaHora(valor) {
   if (!valor) return null;
   if (valor instanceof Date) return isNaN(valor.getTime()) ? null : valor;
@@ -9709,6 +9738,7 @@ var _cuUtilsExports = {
   coincideReiterado: coincideReiterado,
   formaRadicadoValida: formaRadicadoValida,
   puedeRegistrarRadicado: puedeRegistrarRadicado,
+  avisoGestor: avisoGestor,
   barrioRegistroDesdePot: barrioRegistroDesdePot,
   tipoBusquedaCaso: tipoBusquedaCaso,
   buscarCasos: buscarCasos,
