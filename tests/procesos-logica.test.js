@@ -91,6 +91,16 @@ test('Sustanciadores: el directorio en forma corta y la forma histórica de la m
   assert.equal(L.procMismaPersona('Juan Guillermo', 'Juan Pinzon'), false);
 });
 
+test('Sustanciadores para elegir: los tres de hoy y, en un caso viejo, también el suyo', () => {
+  const hoy = ['Juanse Pinzon', 'Patricia Lopez', 'Victor Quiroz'];
+  assert.deepEqual(L.procOpcionesSustanciador(''), hoy);
+  assert.deepEqual(L.procOpcionesSustanciador('VICTOR QUIROZ'), hoy);
+  assert.deepEqual(L.procOpcionesSustanciador('Juan Pinzon'), hoy);
+  assert.deepEqual(L.procOpcionesSustanciador('Jaime Arenas'), [...hoy, 'Jaime Arenas']);
+  assert.deepEqual(L.PROC_SUSTANCIADORES, hoy, 'pedir las opciones no cambia la lista');
+  assert.equal(L.procSelectedName(L.procOpcionesSustanciador('Jaime Arenas'), 'Jaime Arenas'), 'Jaime Arenas');
+});
+
 test('procNumeroParaAbrir: la suspensión del libro, si no la de la visita, si no uno nuevo (como el backend)', () => {
   const sueltas = [
     { PROCESO: '', RADICADO: '20261097730', TIPO: 'Suspensión en campo', FECHA: '05/12/2026', NUMERO_ACTO: '2026-09-460' },

@@ -261,15 +261,15 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     : audienciasSemana(datos, cupos, diasSemana, sustanciador ? { sustanciador } : {}),
     [supervisorAgenda, datos, cupos, diasSemana, processes.views, sustanciador]);
 
-  // También cuenta quien tiene un expediente pero aún no tiene cita.
+  // Los que tienen cita y los sustanciadores de hoy, no los nombres viejos de los procesos.
   const otherOwners = useMemoH(() => {
     if (!supervisorAgenda) return [];
     const names = [];
-    for (const name of [...sustanciadores.map(s => s.nombre), ...processes.views.map(v => v.sus)]) {
+    for (const name of [...sustanciadores.map(s => s.nombre), ...procOpcionesSustanciador('')]) {
       if (name && !procMatchesSupervisor(miNombre, name) && !names.some(n => procMatchesSupervisor(n, name))) names.push(name);
     }
     return names.sort((a, b) => a.localeCompare(b, 'es'));
-  }, [supervisorAgenda, sustanciadores, processes.views, miNombre]);
+  }, [supervisorAgenda, sustanciadores, miNombre]);
 
   // Reasignar desde la etiqueta de quien la lleva (solo ADMIN; el supervisor
   // ve, no gestiona). Misma acción y confirmación que Buscar.

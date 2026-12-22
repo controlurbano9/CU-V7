@@ -1016,6 +1016,16 @@ function procSortedAlerts(v, today) {
   });
 }
 
+// Quienes sustancian hoy (2026-12-22, decisión del usuario). Lista fija: el rol de Equipo no lo dice
+// (hay un sustanciador ADMIN y supervisores que no sustancian). Con la forma corta de los procesos.
+var PROC_SUSTANCIADORES = ['Juanse Pinzon', 'Patricia Lopez', 'Victor Quiroz'];
+// Las opciones de una lista: los de hoy y, si el proceso ya tiene otro nombre (casos viejos), también ese,
+// para que no se vea vacío ni se borre al guardar.
+function procOpcionesSustanciador(actual) {
+  var a = _str(actual).replace(/\s+/g, ' ');
+  return !a || PROC_SUSTANCIADORES.some(function (n) { return procMismaPersona(n, a); })
+    ? PROC_SUSTANCIADORES.slice() : PROC_SUSTANCIADORES.concat(a);
+}
 function procSelectedName(names, value) {
   var key = _norm(value);
   return names.find(function (name) { return _norm(name) === key; })
@@ -1556,6 +1566,7 @@ function procPlan(v, b, hoy) {
 var _procFront = {
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
   procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
+  PROC_SUSTANCIADORES: PROC_SUSTANCIADORES, procOpcionesSustanciador: procOpcionesSustanciador,
   procSupervisorNames: procSupervisorNames, procSelectedName: procSelectedName, procNombreCorto: procNombreCorto, procMismaPersona: procMismaPersona,
   // constantes
   procNUMERALES: procNUMERALES, procNOMBRE_NUM: procNOMBRE_NUM, procMEDIDAS: procMEDIDAS, procSOLAS: procSOLAS, procDEC: procDEC,

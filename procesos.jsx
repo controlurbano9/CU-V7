@@ -125,12 +125,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
   const vistas = useMemoPRC(() => procViews(datos, hoy), [datos, hoy]);
   // Números del libro sin expediente (las suspensiones, sobre todo): los da listarProcesos con clave ''.
   const sueltas = useMemoPRC(() => (datos && datos.actuaciones && datos.actuaciones['']) || [], [datos]);
-  const sustanciadores = useMemoPRC(() => procSupervisorNames(team, vistas).map(_prcProp), [team, vistas]);
-  // Los del equipo van como botones; los nombres históricos del Excel, en «Más».
-  const activos = useMemoPRC(() => {
-    const equipo = procSupervisorNames(team, []);
-    return sustanciadores.filter(s => equipo.some(n => procMatchesSupervisor(n, s)));
-  }, [team, sustanciadores]);
+  const sustanciadores = useMemoPRC(() => procOpcionesSustanciador('').map(_prcProp), []);
   const alerts = useMemoPRC(() => new Map(vistas.map(v => [v.id, procSortedAlerts(v, hoy)])), [vistas, hoy]);
   const visibles = useMemoPRC(() => procOrdenar(
     // Al buscar no cuentan los filtros: quien escribe un expediente lo quiere encontrar esté como esté.
@@ -279,9 +274,8 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
     <button type="button" key={k + v} className="prc-f" aria-pressed={filtro[k] === v} onClick={() => alternar(k, v)}>{txt}</button>);
   // Lo elegido en «Más» queda a la vista y se quita con su ×.
   const puestos = [filtro.aviso && ['aviso', true, 'Con aviso'], filtro.audiencia && ['audiencia', true, 'Audiencia sin resultado'],
-    filtro.revisar && ['revisar', true, 'Con datos por revisar'], filtro.sus && !activos.includes(filtro.sus) && ['sus', filtro.sus, _prcProp(filtro.sus)],
+    filtro.revisar && ['revisar', true, 'Con datos por revisar'], filtro.sus && !sustanciadores.includes(filtro.sus) && ['sus', filtro.sus, _prcProp(filtro.sus)],
     filtro.carpeta && ['carpeta', filtro.carpeta, _prcFolder(filtro.carpeta)]].filter(Boolean);
-  const otrosSus = sustanciadores.filter(s => !activos.includes(s));
   const i0 = visibles.indexOf(actual);
   const pintadas = visibles.slice(0, Math.max(tope, i0 < tope ? 0 : i0 + 20));
   const siguiente = filtro.audiencia && !q.trim() && actual ? visibles[i0 + 1] || visibles.find(v => v !== actual) || null : null;
@@ -328,7 +322,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
                 <div className="prc-fs" role="group" aria-label="Estado">
                   {chip('estado', 'Abierto', 'Abiertos')}{chip('estado', 'En apelación', 'En apelación')}{chip('estado', 'Cerrado', 'Cerrados')}</div>
                 <div className="prc-fs" role="group" aria-label="Sustanciador y otros filtros">
-                  {activos.map(s => chip('sus', s, procNombreCorto(s).split(' ')[0]))}
+                  {sustanciadores.map(s => chip('sus', s, procNombreCorto(s).split(' ')[0]))}
                   <select className="prc-f" aria-label="Más filtros" value="" onChange={e => {
                     const [k, val] = [e.target.value.split(':')[0], e.target.value.slice(e.target.value.indexOf(':') + 1)];
                     if (k) setFiltro(f => ({ ...f, [k]: k === 'sus' || k === 'carpeta' ? val : true }));
@@ -336,7 +330,6 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
                     <option value="">Más</option>
                     <optgroup label="Mostrar"><option value="aviso:">Con aviso</option><option value="audiencia:">Audiencia sin resultado</option>
                       {porRevisar > 0 && <option value="revisar:">Con datos por revisar ({porRevisar})</option>}</optgroup>
-                    {otrosSus.length > 0 && <optgroup label="Otros sustanciadores">{otrosSus.map(s => <option key={s} value={'sus:' + s}>{s}</option>)}</optgroup>}
                     <optgroup label="Dónde está la carpeta">{locations.map(n => <option key={n} value={'carpeta:' + n}>{n}</option>)}</optgroup>
                   </select>
                   {puestos.map(([k, val, txt]) => <button type="button" key={k} className="prc-f" aria-pressed="true" aria-label={'Quitar el filtro ' + txt}
@@ -362,7 +355,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
             ? (actual.tipo === 'Proceso'
               ? <FormularioPRC etapaInicial={etapaInicial?.id === actual.id ? etapaInicial.etapa : ''} siguiente={siguiente} openSlot={openSlot} key={actual.id} v={actual} b={b} plan={plans.get(actual.id) || procPlan(actual, b, hoy)} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
                   cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando}
-                  sustanciadores={sustanciadores} citasError={!!(datos && datos.citasError)} onMover={() => setHoja({ tipo: 'mover', v: actual })}
+                  citasError={!!(datos && datos.citasError)} onMover={() => setHoja({ tipo: 'mover', v: actual })}
                   pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente} />
               : <FichaSimplePRC openSlot={openSlot} v={actual} hoy={hoy} pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente} />)
             : <div className="prc-empty" role="status">{filters.length || deLaVista
@@ -680,7 +673,7 @@ function ResultadoAudPRC({ c, r }) {
   </>;
 }
 
-function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, sustanciadores, citasError, onMover, pendientes, manage, onRevisar }) {
+function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, citasError, onMover, pendientes, manage, onRevisar }) {
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
   const [editing, setEditing] = useStatePRC({});
@@ -774,7 +767,8 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
   const pendA = agendaRecs.filter(r => r.tipo === 'Audiencia' && r.pend);
 
   // Lo que los campos (componentes de arriba, fuera de este) necesitan leer y escribir.
-  const c = { v, bv, poner, errDe, tocar, recDe, per, cambiarPer, remove, sustanciadores, form, numCur, ponerNum };
+  // Un caso viejo conserva en la lista a su sustanciador, aunque ya no esté.
+  const c = { v, bv, poner, errDe, tocar, recDe, per, cambiarPer, remove, sustanciadores: procOpcionesSustanciador(v.sus).map(_prcProp), form, numCur, ponerNum };
   // ── Decisión ──
   const { measures: medidas, selected: marc, editing: editando, missing: sinDec, noFine: noMulta, compliance: porCumplir } = form;
   const razonDec = k => { if (marc.indexOf(k) >= 0) return ''; const sola = marc.find(x => procSOLAS.indexOf(x) >= 0);
@@ -966,7 +960,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
           <FrowPRC nombre=""><RejPRC>
             <div className="prc-campo"><span className="lbl">Radicado</span><div className="prc-solo">{v.rad || '—'}</div></div>
             <div className="prc-campo"><span className="lbl">Fecha del radicado</span><div className="prc-solo">{v.fechaRad || '—'}</div></div>
-            <SelPRC c={c} k="dc_sus" label="Sustanciador" ops={sustanciadores} def={procSelectedName(sustanciadores, v.sus)} vacio="Elige…" />
+            <SelPRC c={c} k="dc_sus" label="Sustanciador" ops={c.sustanciadores} def={procSelectedName(c.sustanciadores, v.sus)} vacio="Elige…" />
             <DatoPRC c={c} campo="hechos" label="Hechos denunciados" area={2} ancho /><NumeralesPRC c={c} /></RejPRC></FrowPRC>
           <FrowPRC nombre="Radicados adicionales"><ListaRecPRC rs={radAdRec} sinNombre />
             <RejPRC><InpPRC c={c} k="radAd" label="Agregar otro" ph="11 dígitos" num /></RejPRC></FrowPRC>

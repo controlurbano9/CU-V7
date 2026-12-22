@@ -858,8 +858,8 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
     const rec = (vista.rec || []).find(function (r) { return r.tipo === 'Audiencia' && r.idCupo === c.idCupo; });
     const fC = parsearFecha(c.fecha);
     const futura = !!(fC && hoyD && fC > hoyD);
-    // Quien preside o sustanció: el del proceso primero y luego los de los demás procesos.
-    const sus = procSupervisorNames([], [vista].concat(vistas)).concat(c.sustanciador ? [titleCaseNombre(c.sustanciador)] : [])
+    // Quien preside o sustanció: los sustanciadores de hoy y, si es otro, el del proceso o el de la cita.
+    const sus = procOpcionesSustanciador(vista.sus).map(titleCaseNombre).concat(c.sustanciador ? [titleCaseNombre(c.sustanciador)] : [])
       .filter(function (n, i, a) { return n && a.findIndex(function (x) { return procMismaPersona(x, n); }) === i; });
     // Por defecto, el sustanciador de la cita (o el del proceso).
     const quien = titleCaseNombre(c.sustanciador || '') || vista.sus || '';
