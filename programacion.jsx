@@ -427,7 +427,7 @@ function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja, owners
 // ── La hoja Audiencias ─────────────────────────────────────────
 function HojaAudiencias(p) {
   const { usuario, canManageSlots, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores,
-    pendientes, sinConexion, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita } = p;
+    pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita } = p;
   const canComment = puede('observaciones', usuario);
   const overview = veTodasLasVisitas(usuario);
   const soySus = overview && esSup && sustanciadores.some(function (s) { return s.norm === yo; });
@@ -462,7 +462,8 @@ function HojaAudiencias(p) {
   }
 
   const cupos = datos.cupos || [];
-  const indice = useIndiceCitasLA(usuario, hoyTxt);
+  const procesosCitas = useIndiceCitasLA(usuario, hoyTxt);
+  const indice = procesosCitas.indice;
   // El accionante de cada audiencia: en la fila, en la tarjeta y en el buscador.
   const accionante = useMemoPR(() => accionantesAudiencias(filas, indice, usuario), [filas, indice, usuario]);
   const filters = useMemoPR(() => ({ ...hearingFilters(filtroSus, includeInspections), accionante }), [filtroSus, includeInspections, accionante]);
@@ -644,8 +645,11 @@ function HojaAudiencias(p) {
           onNovedades ? { texto: 'Marcar días sin audiencias', on: onNovedades } : null
         ].filter(Boolean)} />
       </header>
-      {(cuposHasta || sinConexion) && <p className="ph-frase">{[cuposHasta ? 'Hay cupos solo hasta el ' + cuposHasta + ': hay que agregar más.' : '',
-        sinConexion ? 'Sin conexión: se ve la copia guardada.' : ''].filter(Boolean).join(' ')}</p>}
+      {cuposHasta && <p className="ph-frase">{'Hay cupos solo hasta el ' + cuposHasta + ': hay que agregar más.'}</p>}
+      <AvisoCopiaAU motivo={sinConexion} onReintentar={onReintentar} />
+      {procesosCitas.estado === 'cargando' && !sinConexion && enAgenda && <p className="au-copia" role="status">Consultando expedientes y resultados…</p>}
+      {procesosCitas.estado === 'fallo' && !sinConexion && <p className="au-copia" role="alert">No se pudieron leer los expedientes y resultados.
+        <button type="button" className="btn-neutro btn-chico" onClick={procesosCitas.reintentar}>Reintentar</button></p>}
 
       <div className="ph-barra">
         <SegPR etiqueta="Forma de ver" valor={modo} onCambio={setModo} opciones={[{ k: 'tabla', texto: 'Lista' }, { k: 'mes', texto: 'Mes' }]} />
@@ -1315,6 +1319,8 @@ function HojaVisitas({ usuario }) {
   }, [nAntes]);
 
   const escalon = useEscalera(cargando);
+  const [lote, setLote] = useStatePR(null);
+  const loteRef = useRefPR(false);
 
   // ═ early returns: todos los hooks ya corrieron ═
   const cabecera = (
@@ -1885,10 +1891,17 @@ function HojaVisitas({ usuario }) {
       return n;
     });
   }
-  // Varias a la vez: una tras otra, cada una con su resultado en su fila.
+  // Varias a la vez: una tras otra, cada una con su resultado en su fila. `lote`
+  // dice por cuál va y no deja lanzar otra tanda encima.
   async function guardarVarias(lista) {
+    if (loteRef.current) return;
+    loteRef.current = true;
+    try { await guardarLote(lista); } finally { loteRef.current = false; setLote(null); }
+  }
+  async function guardarLote(lista) {
     const res = [];
     for (let i = 0; i < lista.length; i++) {
+      setLote({ va: i + 1, total: lista.length });
       const it = lista[i];
       const plan = planGuardadoHoja(it.f, it.cambio, d0, usuario);
       if (!plan.payload) { res.push({ ok: false, f: it.f, motivo: plan.bloqueo || 'falta ' + plan.falta }); continue; }
@@ -2182,10 +2195,15 @@ function HojaVisitas({ usuario }) {
           })}</div>}
           <span className="sp"></span>
           {canAssign && botonCasosDe}
-          {canAssign && !propuestas.length && casosDe.modo !== 'vencidas' && cuposPlan.libres > 0 && pend.some(function (x) { return x.tipo !== 'inspeccion'; }) && (
+          {canAssign && !lote && !propuestas.length && casosDe.modo !== 'vencidas' && cuposPlan.libres > 0 && pend.some(function (x) { return x.tipo !== 'inspeccion'; }) && (
             <button type="button" className="btn-neutro" onClick={llenar}>Proponer</button>)}
         </div>
-        {propuestas.length > 0 && (
+        {lote && (
+          <div className="av-prop" role="status">
+            <span><span className="spinner-btn" aria-hidden="true" /> {lote.total > 1 ? 'Asignando ' + lote.va + ' de ' + lote.total + '…' : 'Asignando…'}</span>
+          </div>
+        )}
+        {!lote && propuestas.length > 0 && (
           <div className="av-prop" role="region" aria-label="Propuesta">
             <span>{proposalReason || <><b>{_prPlural(propuestas.length, 'visita propuesta', 'visitas propuestas')}</b> para el {fechaLargaAgenda(diaPlan).toLowerCase()}</>}</span>
             <button type="button" className="btn-neutro" onClick={quitarPropuesta}>Quitar propuesta</button>

@@ -134,7 +134,18 @@ function _comunaLabelCN(resultado) {
   var comuna = resultado.comuna ||
     ((typeof window._lookupComunaPorBarrio === 'function')
       ? window._lookupComunaPorBarrio(resultado.barrioSugerido) : '');
-  return comuna ? (comuna === 'Vereda' ? 'Vereda' : 'Comuna ' + comuna) : '—';
+  return comuna ? (comuna === 'Vereda' ? 'Vereda' : 'Comuna ' + comuna) : valorCapaPOT(resultado, 'comuna', '', '—');
+}
+
+// Espera dentro de una tarjeta de Norma: qué se consulta y, si se alarga, por qué.
+function EsperaCN({ que }) {
+  const escalon = useEscalera(true);
+  return (
+    <div role="status" className="cn-espera">
+      <span className="spinner-btn" aria-hidden="true" />
+      <span>{que}{escalon === 'lenta' ? ' Está tardando más de lo normal; la primera vez se descargan los mapas.' : ''}</span>
+    </div>
+  );
 }
 
 // ── Hoja impresa (2026-11-09, decisión del usuario) ──────────────
@@ -420,6 +431,9 @@ function ConsultaNormaScreen() {
   // limpiar en el desmontaje (consistencia con el flujo watchPosition del
   // formulario) — no hay botón de cancelar en esta pantalla.
   const geoWatchCNRef = useRefCN(null);
+  const consultaSeqRef = useRefCN(0);
+  const [falloPOT, setFalloPOT] = useStateCN(false);
+  const [falloCat, setFalloCat] = useStateCN(false);
   function _detenerGeoCN() {
     if (geoWatchCNRef.current != null) {
       try { navigator.geolocation.clearWatch(geoWatchCNRef.current); } catch (e) {}
@@ -620,21 +634,42 @@ function ConsultaNormaScreen() {
   // vuelven a buscar por el punto. Sin él —mapa, GPS, dirección— la consulta
   // deja de ser la de ese dato y se olvidan el destacado y los candidatos.
   async function consultarNorma(lat, lon, predio) {
-    setBusyPOT(true); setResultado(null); setCatastro(null);
-    consultarPOT(lat, lon)
-      .then(r => setResultado(r))
-      .catch(e => setError('Error consultando POT: ' + e.message))
-      .finally(() => setBusyPOT(false));
+    // Solo vale la última consulta: al tocar dos predios seguidos, la respuesta
+    // del primero no puede pintarse sobre el segundo.
+    var seq = ++consultaSeqRef.current;
+    var vigente = () => seq === consultaSeqRef.current;
+    setFalloPOT(false); setFalloCat(false); setCatastro(null);
+    _consultarPOTCN(lat, lon, vigente);
     if (predio) { setCatastro(predio.fichas); setBusyCat(false); return; }
     setHallado(null); setCandidatos(null);
-    setBusyCat(true);
+    _consultarCatastroCN(lat, lon, vigente);
+  }
+  function _consultarPOTCN(lat, lon, vigente) {
+    setBusyPOT(true); setResultado(null); setFalloPOT(false);
+    consultarPOT(lat, lon)
+      .then(r => { if (vigente()) setResultado(r); })
+      .catch(e => { console.warn('POT:', e); if (vigente()) setFalloPOT(true); })
+      .finally(() => { if (vigente()) setBusyPOT(false); });
+  }
+  // Un fallo no es «sin predio»: antes se mostraba lo mismo en los dos casos.
+  function _consultarCatastroCN(lat, lon, vigente) {
+    setBusyCat(true); setFalloCat(false);
     buscarCatastroGPS(lat, lon)
-      .then(r => setCatastro(r))
-      .catch(e => { console.warn('Catastro:', e); setCatastro([]); })
-      .finally(() => setBusyCat(false));
+      .then(r => { if (vigente()) setCatastro(r); })
+      .catch(e => { console.warn('Catastro:', e); if (vigente()) setFalloCat(true); })
+      .finally(() => { if (vigente()) setBusyCat(false); });
+  }
+  function reintentarCN(cual) {
+    if (!punto) return;
+    var seq = consultaSeqRef.current;
+    var vigente = () => seq === consultaSeqRef.current;
+    if (cual === 'pot') _consultarPOTCN(punto.lat, punto.lon, vigente);
+    else _consultarCatastroCN(punto.lat, punto.lon, vigente);
   }
 
   function limpiar() {
+    consultaSeqRef.current++;
+    setBusyPOT(false); setBusyCat(false); setFalloPOT(false); setFalloCat(false);
     setConsulta(''); setError(''); setAviso('');
     setPunto(null); setResultado(null); setCatastro(null);
     setCandidatos(null); setHallado(null);
@@ -764,7 +799,7 @@ function ConsultaNormaScreen() {
           />
           <button onClick={buscar} disabled={busyGeo} className="btn-principal"
             style={{ padding: '0 18px', fontSize: 13, width: 'auto' }}>
-            {busyGeo ? '...' : 'Buscar'}
+            {busyGeo ? 'Buscando…' : 'Buscar'}
           </button>
         </div>
         <div id="cn-busqueda-ayuda" style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 4 }}>
@@ -866,7 +901,7 @@ function ConsultaNormaScreen() {
       )}
 
       {/* Consulta Catastro — acordeón, encima del panel POT */}
-      {(busyCat || catastro) && (
+      {(busyCat || catastro || falloCat) && (
         <div className="card" style={{ marginBottom: 12, padding: 0, overflow: 'hidden' }}>
           <button type="button" className="btn-cabecera"
             onClick={() => setCatastroOpen(!catastroOpen)}
@@ -893,9 +928,11 @@ function ConsultaNormaScreen() {
           {catastroOpen && (
             <div style={{ padding: '12px 16px' }}>
               {busyCat && (
-                <div style={{ textAlign: 'center', padding: '14px 0', color: 'var(--texto-suave)', fontSize: 13 }}>
-                  Consultando catastro...
-                </div>
+                <EsperaCN que="Consultando catastro…" />
+              )}
+              {!busyCat && falloCat && (
+                <ErrorCarga compacto titulo="No se pudo consultar catastro."
+                  onReintentar={() => reintentarCN('cat')} />
               )}
               {!busyCat && catastro && catastro.length === 0 && (
                 <div style={{ color: 'var(--texto-suave)', fontSize: 13, textAlign: 'center', padding: '14px 0' }}>
@@ -938,7 +975,7 @@ function ConsultaNormaScreen() {
       {/* Resultado POT — siempre visible */}
       <div className="card">
         <div className="card-titulo" style={{ marginBottom: 12 }}>Norma POT</div>
-        {!resultado && !busyPOT && (
+        {!resultado && !busyPOT && !falloPOT && (
           catastro && catastro.length > 0 && !punto
             ? <div className="cn-vacio">Sin punto en el mapa — toca el mapa sobre el predio para ver su norma.</div>
             : <div className="cn-vacio">
@@ -954,8 +991,12 @@ function ConsultaNormaScreen() {
               </div>
         )}
         {busyPOT && (
-          <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--texto-suave)', fontSize: 13 }}>
-            Consultando norma POT...
+          <EsperaCN que="Consultando la norma del POT…" />
+        )}
+        {!busyPOT && (falloPOT || textoFallasPOT(resultado)) && (
+          <div style={{ marginBottom: resultado ? 12 : 0 }}>
+            <ErrorCarga compacto titulo={falloPOT ? 'No se pudo consultar el POT.' : textoFallasPOT(resultado)}
+              onReintentar={() => reintentarCN('pot')} />
           </div>
         )}
         {resultado && !busyPOT && (() => {
@@ -967,15 +1008,15 @@ function ConsultaNormaScreen() {
           var comunaLabel = _comunaLabelCN(resultado);
           return (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
-            <CampoResultado label="Clasificación del suelo" valor={resultado.clasificacion || '—'} />
-            <CampoResultado label="Polígono uso suelo" valor={resultado.poligono || '—'} />
-            <CampoResultado label="Tratamiento urbanístico" valor={resultado.tratamiento || '—'} />
-            <CampoResultado label="Franja de intensidad" valor={resultado.intensidad || '—'} />
+            <CampoResultado label="Clasificación del suelo" valor={valorCapaPOT(resultado, 'clasificacion', resultado.clasificacion, '—')} />
+            <CampoResultado label="Polígono uso suelo" valor={valorCapaPOT(resultado, 'poligono', resultado.poligono, '—')} />
+            <CampoResultado label="Tratamiento urbanístico" valor={valorCapaPOT(resultado, 'tratamiento', resultado.tratamiento, '—')} />
+            <CampoResultado label="Franja de intensidad" valor={valorCapaPOT(resultado, 'densidad', resultado.intensidad, '—')} />
             <CampoResultado
               label="Suelo de protección"
               valor={resultado.sueloProt === 'SI'
                 ? (resultado.sueloProtCategoria || 'SI')
-                : 'NO'}
+                : valorCapaPOT(resultado, 'proteccion', '', 'NO')}
             />
             <CampoResultado
               label="Amenaza natural"
@@ -983,11 +1024,11 @@ function ConsultaNormaScreen() {
                 ? (resultado.amenazaTipo
                     ? (resultado.amenazaTipo + (resultado.amenazaCategoria ? ' (' + resultado.amenazaCategoria + ')' : ''))
                     : 'SI')
-                : 'NO'}
+                : valorCapaPOT(resultado, 'amenaza', '', 'NO')}
             />
-            <CampoResultado label="Retiro corrientes" valor={resultado.enRetiro || 'NO'} />
+            <CampoResultado label="Retiro corrientes" valor={valorCapaPOT(resultado, 'retiro', resultado.enRetiro, 'NO')} />
             <CampoResultado label="Comuna" valor={comunaLabel} />
-            <CampoResultado label="Barrio / Vereda" valor={resultado.barrioSugerido || '—'} />
+            <CampoResultado label="Barrio / Vereda" valor={valorCapaPOT(resultado, 'barrio', resultado.barrioSugerido, '—')} />
             {/* DRMI: solo se muestra cuando el predio cae dentro */}
             {resultado.enDRMI === 'SI' && (
               <CampoResultado

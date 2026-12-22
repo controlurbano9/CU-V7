@@ -631,14 +631,15 @@ function ReprogramarHoja({ cita, onCerrar, onListo }) {
   const [motivo, setMotivo] = useStateAU('');
   const [enviando, setEnviando] = useStateAU(false);
   const [error, setError] = useStateAU('');
+  const [falloCupos, setFalloCupos] = useStateAU('');
   async function cargarCupos() {
-    setCupos(null);
+    setCupos(null); setFalloCupos('');
     try {
       const r = await listarCuposAudiencias();
       setCupos((r.cupos || []).filter(function (c) { return c.idCupo !== cita.idCupo; }).slice(0, 8));
     } catch (e) {
       setCupos([]);
-      setError(e.message || 'No se pudieron leer los cupos libres.');
+      setFalloCupos(e.message || 'sin respuesta');
     }
   }
   useEffectAU(function () { cargarCupos(); }, []);
@@ -662,7 +663,8 @@ function ReprogramarHoja({ cita, onCerrar, onListo }) {
         <span className="au-sindoc">Ahora: {_auDiaCorto(cita.fecha)} · {horaBonitaAudiencias(cita.hora)} · {titleCaseNombre(cita.sustanciador)}</span></p>
       <div className="au-pgrupo">
         <b className="au-pleg">Nueva fecha</b>
-        {cupos === null ? <p className="au-vacio-hoy">Cargando…</p>
+        {cupos === null ? <p className="au-vacio-hoy" role="status"><span className="spinner-btn" aria-hidden="true" /> Consultando los cupos libres…</p>
+          : falloCupos ? <ErrorCarga compacto titulo="No se pudieron leer los cupos libres." detalle={falloCupos} onReintentar={cargarCupos} />
           : !cupos.length ? <p className="au-vacio-hoy">Sin cupos libres</p>
           : cupos.map(function (c) {
             const on = elegido && elegido.idCupo === c.idCupo;
@@ -1113,7 +1115,7 @@ function ResultadoAnotadoAU({ rec }) {
     <div><b>{rec.resultado}</b>{rec.detalle && <small>{String(rec.detalle).replace(/^.*?Resultado: [^·]*·?\s*/i, '')}</small>}</div></div>;
 }
 
-function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
+function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, abriendoVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
   // Inspección al lugar (2026-12-02): «Decretar» abre la hoja que la programa
   // en el mismo paso (DecretarHoja). `inspeccion` = { programada } | { decretada } | null.
   const [decreto, setDecreto] = useStateAU('');   // '' | 'enviando' | mensaje de error
@@ -1243,7 +1245,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
             <option value="" disabled>Ver proceso…</option>
             {matches.map(p => <option key={p.ID} value={p.ID}>{p.CARPETA || p.ID} · {p.RADICADO}</option>)}
           </select>}
-          {!c.sinVisita && <button type="button" className="btn-neutro" onClick={onVerVisita}>Ver visita</button>}
+          {!c.sinVisita && <button type="button" className="btn-neutro" disabled={!!abriendoVisita} onClick={onVerVisita}>{abriendoVisita ? 'Abriendo…' : 'Ver visita'}</button>}
         </div>
       )}
       {prog && <p className="au-decreto ok">{_auInspTxt(inspeccion.programada)}</p>}
@@ -2177,7 +2179,9 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   const [novedades, setNovedades] = useStateAU([]);
   const [cargando, setCargando] = useStateAU(true);
   const [error, setError] = useStateAU('');
-  const [sinConexion, setSinConexion] = useStateAU(false);
+  // Lo que se ve no está al día y por qué: '' | 'senal' (el equipo no tiene
+  // conexión) | 'fallo' (el servidor no respondió) | 'vacio' (sin señal ni copia).
+  const [sinConexion, setSinConexion] = useStateAU('');
   const [ocupado, setOcupado] = useStateAU(false); // escritura en curso
   const [cuposPedir, setCuposPedir] = useStateAU(null);    // precargados para «Pedir cita»
   const [pendientes, setPendientes] = useStateAU([]);      // citas pedidas sin señal
@@ -2223,7 +2227,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     if (copia && !fresca) { aplicar(copia); setCargando(false); }
     else if (!datos) setCargando(true);
     if (!navigator.onLine) {
-      setSinConexion(true);
+      setSinConexion(copia || datos ? 'senal' : 'vacio');
       if (!copia && !datos && esInsp) aplicar({cupos:[]});
       else if (!copia && !datos) setError('Sin conexión y sin datos guardados en este equipo.');
       setCargando(false);
@@ -2236,9 +2240,9 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
         aplicar(r);
         _auGuardarCopia(hearingCacheKey(usuario), r);
       }
-      setSinConexion(false); setError('');
+      setSinConexion(''); setError('');
     } catch (e) {
-      if (copia || datos) setSinConexion(true);
+      if (copia || datos) setSinConexion('fallo');
       else setError(e.message || 'No se pudo cargar la agenda de audiencias.');
     }
     setCargando(false);
@@ -2452,7 +2456,9 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     );
   }
 
+  const [abriendoVisita, setAbriendoVisita] = useStateAU(false);
   async function abrirVisita(c) {
+    setAbriendoVisita(true);
     try {
       const filasBD = (await leerVisitas()).datos || [];
       const f = visitaDeCitaAudiencias(filasBD, c);
@@ -2462,6 +2468,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     } catch (e) {
       await appAlert('No se pudo abrir la visita: ' + (e.message || e), { tono: 'error' });
     }
+    setAbriendoVisita(false);
   }
 
   function clicableCita(c) {
@@ -2548,7 +2555,8 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           fila={visitaDeCitaAudiencias(conExpedienteDelCaso(filas || []), hoja.cita)}
           comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
           onCerrar={function () { setHoja(null); }}
-          onVerVisita={function () { const c = hoja.cita; setHoja(null); abrirVisita(c); }}
+          onVerVisita={async function () { const c = hoja.cita; await abrirVisita(c); setHoja(function (h) { return h && h.cita === c ? null : h; }); }}
+          abriendoVisita={abriendoVisita}
           onLiberar={function () { liberarCupoDe(hoja.cita); }}
           onDecretar={canInspect ? function (c) { return abrirDecreto(c); } : null}
           inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, hoja.cita), hoja.cita.idCupo)}
@@ -2572,7 +2580,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
       <React.Fragment>
         <HojaAudiencias usuario={usuario} canManageSlots={canManageSlots} esSup={esSup} yo={yo} datos={datos} filas={filas}
           hoyTxt={hoyTxt} sustanciadores={sustanciadores} pendientes={pendientes}
-          ocupado={ocupado} sinConexion={sinConexion} clicableCita={clicableCita} onAbrirCita={abrirCita}
+          ocupado={ocupado} sinConexion={sinConexion} onReintentar={function () { cargar(); }} clicableCita={clicableCita} onAbrirCita={abrirCita}
           decreto={decretoDe}
           onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
           onPedirCita={canBook ? function (caso) { setHoja({ t: 'pedir', caso: caso || null }); } : null}
@@ -2594,13 +2602,27 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     <header className="au-cab"><h1>Citaciones</h1>
       {canBook && <button type="button" className="btn-principal" onClick={() => setHoja({t:'pedir'})}>Pedir cita</button>}
     </header>
-      {sinConexion && <p role="status">Sin conexión · copia del equipo</p>}
-    <CitacionesInspector usuario={usuario} datos={datos} pendientes={pendientes} hoyTxt={hoyTxt} onAbrirCita={abrirCita} />
+    <AvisoCopiaAU motivo={sinConexion} onReintentar={() => cargar()} />
+    <CitacionesInspector sinDatos={sinConexion === 'vacio'} usuario={usuario} datos={datos} pendientes={pendientes} hoyTxt={hoyTxt} onAbrirCita={abrirCita} />
     {hojasModales}
   </div>;
 }
 
-function CitacionesInspector({ usuario, datos, pendientes, hoyTxt, onAbrirCita }) {
+// Por qué lo que se ve puede no estar al día. Sin señal no hay botón: se
+// actualiza sola al volver (el refresco de `online`).
+function AvisoCopiaAU({ motivo, onReintentar }) {
+  if (!motivo) return null;
+  return (
+    <p role="status" className="au-copia">
+      {motivo === 'vacio' ? 'Sin señal y sin citaciones guardadas en este equipo. Se cargan al volver la conexión.'
+        : motivo === 'senal' ? 'Sin señal: se ve la última copia guardada.'
+        : 'No se pudo actualizar: se ve la última copia guardada.'}
+      {motivo === 'fallo' && <button type="button" className="btn-neutro btn-chico" onClick={onReintentar}>Reintentar</button>}
+    </p>
+  );
+}
+
+function CitacionesInspector({ sinDatos, usuario, datos, pendientes, hoyTxt, onAbrirCita }) {
   const [query, setQuery] = useStateAU('');
   const [past, setPast] = useStateAU(false);
   const yo = normNombreAudiencias(usuario.usuario);
@@ -2610,7 +2632,7 @@ function CitacionesInspector({ usuario, datos, pendientes, hoyTxt, onAbrirCita }
     <PedidasHoyLinea cupos={own.filter(c => !c.pending)} pendientes={pendientes.filter(p => normNombreAudiencias(p.owner) === yo && formatearFecha(new Date(p.ts)) === hoyTxt)}
       hoyTxt={hoyTxt} usuario={usuario} yo={yo} clicableCita={() => true} onAbrirCita={onAbrirCita} />
     <input type="search" style={{minHeight:44,width:'100%'}} aria-label="Buscar citaciones" placeholder="Radicado, orden o dirección" value={query} onChange={e => setQuery(e.target.value)} />
-    <VistaLista buscando={!!query.trim()} {...list} pasadasAbiertas={past || !!query.trim()} onVerPasadas={() => setPast(!past)}
-      clicableCita={c => !c.pending} onAbrirCita={onAbrirCita} />
+    {!(sinDatos && !own.length) && <VistaLista buscando={!!query.trim()} {...list} pasadasAbiertas={past || !!query.trim()} onVerPasadas={() => setPast(!past)}
+      clicableCita={c => !c.pending} onAbrirCita={onAbrirCita} />}
   </>;
 }

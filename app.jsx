@@ -45,23 +45,38 @@ var CAPAS_POT_PRECACHE = [
 ];
 
 async function _precacheDatos(onProgress) {
-  // Total: capas POT + catastro
-  var total = CAPAS_POT_PRECACHE.length + 1;
+  // Si la vez pasada quedó algo sin bajar, solo se pide eso.
+  var previa = '';
+  try { previa = localStorage.getItem(DATA_PRECACHE_KEY) || ''; } catch (e) {}
+  var soloFaltan = previa.indexOf('falta:') === 0 ? previa.slice(6).split(',') : null;
+  var archivos = CAPAS_POT_PRECACHE.concat(['catastro.json'])
+    .filter(function(a) { return !soloFaltan || soloFaltan.indexOf(a) >= 0; });
+  var total = archivos.length;
   var hecho = 0;
 
-  // Capas POT: en paralelo, ignorando errores individuales.
-  await Promise.all(CAPAS_POT_PRECACHE.map(function(capa) {
-    return fetch(POT_BASE_URL + capa, { cache: 'reload' })
-      .catch(function(e) { console.warn('[precache] ' + capa + ':', e.message); })
+  // Capas POT: en paralelo; un error no detiene a las demás.
+  // `fallas`: sin todas las descargas no se marca «listo para usar sin señal».
+  var fallas = [];
+  // Hasta el final del archivo: con las cabeceras solas todavía se puede cortar.
+  async function revisar(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.body || !r.body.getReader) { await r.arrayBuffer(); return; }
+    var lector = r.body.getReader();
+    while (!(await lector.read()).done) { /* se descarta: lo guarda el service worker */ }
+  }
+  await Promise.all(archivos.filter(function(a) { return a !== 'catastro.json'; }).map(function(capa) {
+    return fetch(POT_BASE_URL + capa, { cache: 'reload' }).then(revisar)
+      .catch(function(e) { fallas.push(capa); console.warn('[precache] ' + capa + ':', e.message); })
       .finally(function() { hecho++; onProgress(hecho, total); });
   }));
 
-  // Catastro: archivo pesado (~37 MB) — fetch separado, ignorando errores.
-  await fetch('catastro.json', { cache: 'reload' })
-    .catch(function(e) { console.warn('[precache] catastro:', e.message); })
+  // Catastro: archivo pesado (~37 MB) — después de las capas.
+  if (archivos.indexOf('catastro.json') >= 0) await fetch('catastro.json', { cache: 'reload' }).then(revisar)
+    .catch(function(e) { fallas.push('catastro.json'); console.warn('[precache] catastro:', e.message); })
     .finally(function() { hecho++; onProgress(hecho, total); });
 
-  try { localStorage.setItem(DATA_PRECACHE_KEY, 'done'); } catch (e) {}
+  try { localStorage.setItem(DATA_PRECACHE_KEY, fallas.length ? 'falta:' + fallas.join(',') : 'done'); } catch (e) {}
+  return !fallas.length;
 }
 
 async function _catastroEnCache() {
@@ -203,7 +218,7 @@ function DescargaSinSenal({ mapa, datos, corto }) {
     return (
       <span className={'desc-sin-senal corto' + (listo ? ' listo' : '')} role="status"
         title={listo ? 'Listo para usar sin señal' : 'Descargando ' + d.que + ' para usar sin señal'}>
-        {listo ? 'Listo sin señal' : 'Sin señal ' + pct + ' %'}
+        {listo ? 'Listo sin señal' : 'Descargando mapas ' + pct + ' %'}
       </span>
     );
   }
@@ -640,8 +655,10 @@ function AppV6() {
       setDataPrecache({ progreso: 0, total: CAPAS_POT_PRECACHE.length + 1 });
       _precacheDatos(function(p, t) {
         if (!cancelado) setDataPrecache({ progreso: p, total: t });
-      }).then(function() {
+      }).then(function(ok) {
         if (cancelado) return;
+        // Incompleta: no se dice «listo»; se vuelve a intentar en la próxima entrada.
+        if (!ok) { setDataPrecache(null); return; }
         setDataPrecache('done');
         setTimeout(function() { if (!cancelado) setDataPrecache(null); }, 4000);
       });
@@ -816,7 +833,7 @@ function AppV6() {
         window.abrirVisitaDetail(vigente);
         return;
       }
-      setContextoNueva({ fila, datos: vigente });
+      setContextoNueva({ fila, datos: vigente, sinVerificar: typeof filaSinVerificar === 'function' && filaSinVerificar() });
       navegar('nueva-visita');
     } finally {
       terminar();
@@ -1006,6 +1023,7 @@ function AppV6() {
             datosIniciales={contextoNueva?.datos || null}
             key={contextoNueva?.k || 'nv'}
             busquedaInicial={contextoNueva?.busqueda || ''}
+            sinVerificar={!!contextoNueva?.sinVerificar}
             onReabrirConBusqueda={reabrirNuevaConBusqueda}
             onSalir={salirFormulario} />}
           {pantalla === 'consulta-norma' && <ConsultaNormaScreen />}
@@ -1108,7 +1126,7 @@ function ActualizarDatos({ ancho, soloIcono }) {
   // El último intento de actualizar falló: lo que se ve puede estar viejo, y
   // eso se dice en vez de seguir con «Actualizado hace…» como si nada.
   const fallo = falloDescargaVisitas();
-  const texto = fallo ? (min == null ? 'Sin actualizar' : 'Sin actualizar · ' + hace)
+  const texto = girando ? 'Actualizando…' : fallo ? (min == null ? 'Sin actualizar' : 'Sin actualizar · ' + hace)
     : (ancho ? 'Actualizado ' : '') + hace;
   const detalle = fallo
     ? 'No se pudo actualizar (' + fallo + '). Datos de ' + hace + ' · tocar para reintentar'

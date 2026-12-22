@@ -80,6 +80,7 @@ function InformeModalHost() {
 
 function InformeIframeUI({ params, onCerrar }) {
   const iframeRef = useRefIF(null);
+  const [listo, setListo] = useStateIF(false);
 
   // Una sola vez por apertura: cada render no debe dejar otra copia guardada.
   const src = React.useMemo(function() { return _urlInforme(params); }, [params]);
@@ -124,8 +125,14 @@ function InformeIframeUI({ params, onCerrar }) {
           style={{ width: 36, padding: 0 }}><Icon.Close size={16} /></button>
       </div>
 
+      {!listo && (
+        <div role="status" className="informe-cargando">
+          <span className="spinner-btn" aria-hidden="true" /> Cargando el informe…
+        </div>
+      )}
       {/* Iframe ocupa todo el alto restante */}
       <iframe
+        onLoad={function() { setListo(true); }}
         ref={iframeRef}
         src={src}
         title="Generador F-GGO-43"
@@ -219,7 +226,7 @@ window.informeF43EnPestana = function() {
 window.preabrirPestanaInforme = function() {
   try {
     const w = window.open('', '_blank');
-    if (w) { try { w.opener = null; } catch (e) {} }
+    if (w) { escribirEnPestana(w, 'Preparando el informe…'); try { w.opener = null; } catch (e) {} }
     return w || null;
   } catch (e) { return null; }
 };

@@ -72,7 +72,8 @@ function _cargarIdxBarriosBQ() {
     fetch('barrios-mapa.json').then(r => r.ok ? r.json() : null).catch(() => null),
     fetch('comunas-mapa.json').then(r => r.ok ? r.json() : null).catch(() => null),
   ]).then(([barr, com]) => {
-    if (!barr || !barr.barrios || !com || !com.proj) return null;
+    // Sin guardar el fallo: la próxima pantalla que lo pida lo vuelve a intentar.
+    if (!barr || !barr.barrios || !com || !com.proj) { _idxBarriosBQPromesa = null; return null; }
     registrarBarriosBuscar(barr.barrios);
     const idx = crearIndiceBarriosPot(barr.barrios, com.proj);
     // Los trazos de comunas y barrios para el mapa «Dónde» (E5c2).

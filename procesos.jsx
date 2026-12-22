@@ -63,6 +63,14 @@ function _prcDonde(location) {
 const PRC_CONSULTAS = [['Sin infracción', 'Sin infracción'], ['Remitido', 'Remitidos']];
 const PRC_TRAMO = 100;   // renglones que se pintan de a una vez: son más de 2.500 procesos
 function _prcCopiar(txt) { try { navigator.clipboard && navigator.clipboard.writeText(txt); } catch (e) { /* nada */ } }
+// «de hoy a las 10:20 a. m.» / «del 21/12/2026»: la hora de la copia que se ve.
+function _prcCuando(ts) {
+  const d = new Date(ts || 0), hoy = new Date();
+  if (!ts) return 'guardados en este equipo';
+  return d.toDateString() === hoy.toDateString()
+    ? 'de hoy a las ' + d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })
+    : 'del ' + formatearFecha(d);
+}
 function _prcNombre(x) { return typeof x === 'string' ? x : (x && (x.nombre || x.NOMBRE)) || ''; }
 // Nombre propio corto para listas («VICTOR HUGO …» → «Victor Hugo …»)
 function _prcProp(s) { return typeof nombrePropio === 'function' ? nombrePropio(s) : s; }
@@ -99,22 +107,29 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
   const [guardando, setGuardando] = useStatePRC(false);
   const [team, setTeam] = useStatePRC([]);
   const personasEquipo = useMemoPRC(() => team.map(_prcNombre).filter(Boolean).map(_prcProp), [team]);
-  const firmaRef = useRefPRC('');
+  // La copia del equipo se ve al instante mientras el servidor confirma. `copiaTs`:
+  // cuándo se confirmó lo que se ve, hasta que esta entrada lo confirme de nuevo.
+  const [copiaTs, setCopiaTs] = useStatePRC(0);
+  const [confirmado, setConfirmado] = useStatePRC(false);
+  const escalon = useEscalera(cargando && !datos);
   const hoy = useMemoPRC(_prcHoy, []);
 
-  async function cargar(forzar) {
+  async function cargar(primera) {
     const request = ++requestId.current;
     setCargando(true);
     try {
-      const r = await listarProcesos(firmaRef.current && !forzar ? { firma: firmaRef.current } : {});
+      const copia = primera && typeof copiaProcesos === 'function' ? await copiaProcesos() : null;
       if (request !== requestId.current) return;
-      if (!r || r.ok === false) throw new Error((r && r.error) || 'No se pudieron leer los procesos.');
-      if (!r.sinCambios) { firmaRef.current = r.firma || ''; setDatos(r); }
+      if (copia) { setDatos(copia.r); setCopiaTs(copia.ts); }
+      const r = await listarProcesos(copia ? { copia } : {});
+      if (request !== requestId.current) return;
+      if (!r || r.ok === false || !r.procesos) throw new Error((r && r.error) || 'No se pudieron leer los procesos.');
+      setDatos(r); setConfirmado(true);
       setError('');
     } catch (e) { if (request === requestId.current) setError(e.message || String(e)); }
     if (request === requestId.current) setCargando(false);
   }
-  useEffectPRC(() => { cargar(true); }, []);
+  useEffectPRC(() => { cargar(true); }, []);   // «true»: la primera vez enseña la copia
   useEffectPRC(() => {
     if (typeof listarInspectoresActivos !== 'function') return;
     const updateTeam = list => setTeam(list || []);
@@ -237,7 +252,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
         // lo editado ahí se quita, para no borrar a quien otra persona agregó.
         const id = actual.id, tocoPer = !!b.per;
         setBorr(prev => { const cur = prev[id]; if (!cur) return prev; const n = Object.assign({}, cur); if (n.per) n.perAnterior = n.per; delete n.per; delete n.removed; delete n._base; return Object.assign({}, prev, { [id]: n }); });
-        await cargar(true);
+        await cargar();
         await appAlert((r.error || 'Otra persona cambió este proceso.') + (tocoPer ? '\n\nLo que cambiaste en quejosos e infractores quedó copiado en «Personas»: vuelve a hacerlo sobre la versión nueva.' : ''),
           { titulo: 'El proceso cambió', tono: 'aviso' });
         setGuardando(false); return;
@@ -247,7 +262,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
         setGuardando(false); return;
       }
       descartar();
-      await cargar(true);
+      await cargar();
       if (seguir) choose(seguir, 'agenda');
       setAviso(r.sinCambios ? 'Sin cambios.' : procTitulo(actual) + ' guardado.');
     } catch (e) {
@@ -296,10 +311,10 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
           placeholder={consulta ? 'Radicado, nombre o dirección' : 'Expediente, N° de orden, radicado, nombre o dirección'}
           aria-label={'Buscar en ' + nombreVista} />
         <div className="prc-der">
-          {manage && !consulta && <><button type="button" className="prc-btn tinte" disabled={!datos} onClick={() => setHoja({ tipo: 'suelto' })}>Pedir orden de suspensión</button>
-          <button type="button" className="prc-btn tinte" disabled={!datos} onClick={() => setHoja({ tipo: 'abrir' })}>
+          {manage && !consulta && <><button type="button" className="prc-btn tinte" disabled={!confirmado} onClick={() => setHoja({ tipo: 'suelto' })}>Pedir orden de suspensión</button>
+          <button type="button" className="prc-btn tinte" disabled={!confirmado} onClick={() => setHoja({ tipo: 'abrir' })}>
             <Icon.Plus size={18} aria-hidden="true" />Abrir expediente</button></>}
-          <button type="button" className="prc-btn-ico" disabled={cargando} onClick={() => cargar(true)} aria-label="Volver a cargar" title="Volver a cargar">
+          <button type="button" className="prc-btn-ico" disabled={cargando} onClick={() => cargar()} aria-label="Volver a cargar" title="Volver a cargar">
             <span className={cargando ? 'icono-girando' : ''}><Icon.Refresh size={18} /></span></button>
         </div>
       </div>
@@ -307,10 +322,11 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
         <button type="button" className="prc-enl" onClick={() => {
           setFiltro(restore.filtro); setQ(restore.q); procesosRef.current = null; setSel(restore.sel); setRestore(null); setListaOculta(false);
         }}>Restaurar filtros</button></div>}
-      {datos && error && <div className="prc-note prc-err" role="alert">No se pudo actualizar ·
-        <button type="button" className="prc-enl" disabled={cargando} onClick={() => cargar(true)}>Reintentar</button></div>}
-      {error && !datos && <ErrorCarga titulo="No se pudieron leer los procesos" detalle={error} onReintentar={() => cargar(true)} />}
-      {!datos && !error && <div className="prc-cargando"><Esqueleto tipo="lista" n={6} /></div>}
+      {datos && !confirmado && !error && <div className="prc-note" role="status"><span className="spinner-btn" aria-hidden="true" /> Actualizando… Se ven los datos {_prcCuando(copiaTs)}</div>}
+      {datos && error && <div className="prc-note prc-err" role="alert">No se pudo actualizar{!confirmado && copiaTs ? '. Se ven los datos ' + _prcCuando(copiaTs) : ''} ·
+        <button type="button" className="prc-enl" disabled={cargando} onClick={() => cargar()}>Reintentar</button></div>}
+      {error && !datos && <ErrorCarga titulo="No se pudieron leer los procesos" detalle={error} onReintentar={() => cargar()} />}
+      {!datos && !error && <div className="prc-cargando" aria-busy="true"><AvisoEspera escalon={escalon} que="los procesos" /><Esqueleto tipo="renglon" n={6} /></div>}
 
       {datos && <div className={'prc-cuerpo' + (listaOculta ? ' sin-lista' : '')}>
         <div className="prc-lista">
@@ -365,12 +381,12 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
       </div>}
 
       {hoja && <HojaPRC onCerrar={() => setHoja(null)}>
-        {hoja.tipo === 'suelto' && <HojaSueltoPRC vistas={vistas} sueltas={sueltas} usuario={usuario} hoy={hoy} onCerrar={() => setHoja(null)} onDado={() => cargar(true)} />}
+        {hoja.tipo === 'suelto' && <HojaSueltoPRC vistas={vistas} sueltas={sueltas} usuario={usuario} hoy={hoy} onCerrar={() => setHoja(null)} onDado={() => cargar()} />}
         {hoja.tipo === 'mover' && <HojaMoverPRC v={hoja.v} personas={personasEquipo} usuario={usuario} onCerrar={() => setHoja(null)}
-          onHecho={async txt => { setHoja(null); await cargar(true); setAviso(txt); }} />}
+          onHecho={async txt => { setHoja(null); await cargar(); setAviso(txt); }} />}
         {hoja.tipo === 'abrir' && <HojaAbrirPRC vistas={vistas} sueltas={sueltas} hoy={hoy} sustanciadores={procOpcionesSustanciador('').map(_prcProp)} onCerrar={() => setHoja(null)}
           onVer={id => { setDestination({ id }); setHoja(null); }}
-          onHecho={(id, txt, confirmOrder) => { setHoja(null); setDestination({ id, confirmOrder }); setAviso(txt); cargar(true); }} />}
+          onHecho={(id, txt, confirmOrder) => { setHoja(null); setDestination({ id, confirmOrder }); setAviso(txt); cargar(); }} />}
       </HojaPRC>}
       {aviso && <div className="prc-aviso-breve" role="status">{aviso}</div>}
     </div>

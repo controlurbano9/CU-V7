@@ -17,6 +17,10 @@ const { useState: useStateGV, useRef: useRefGV, useMemo: useMemoGV } = React;
 
 function useGestionVisita({ datos, recargar }) {
   const [busyFila, setBusyFila] = useStateGV(null);           // _idx de fila en proceso
+  // Qué se está haciendo en esa fila, en palabras: «Completando…». Los botones
+  // solo se apagaban y no se sabía si el toque había entrado.
+  const [haciendo, setHaciendo] = useStateGV('');
+  const ocupar = (fila, texto) => { setHaciendo(texto); setBusyFila(fila); };
   const [asignandoFila, setAsignandoFila] = useStateGV(null); // _idx con panel de inspector abierto
   // La barra vive en un elemento que el modal guarda: las acciones leen la
   // lista y la recarga vigentes por ref, no las del render que la creó.
@@ -37,7 +41,7 @@ function useGestionVisita({ datos, recargar }) {
   async function asignar(fila, inspector, f, fechaAsignacion, expediente, config) {
     // La confirmación del relevo de una INICIADA va en asignarVisitaAdmin
     // (visita-card.jsx), compartida con la Semana de Inicio.
-    setBusyFila(fila);
+    ocupar(fila, 'Asignando…');
     try {
       if (await asignarVisitaAdmin(fila, inspector, f || filaDe(fila), fechaAsignacion, expediente, datosRef.current, config)) {
         setAsignandoFila(null);
@@ -55,7 +59,7 @@ function useGestionVisita({ datos, recargar }) {
       await appAlert(slot.reason, { titulo: 'No se pudo asignar', tono: 'aviso' });
       return;
     }
-    setBusyFila(filaOrigen);
+    ocupar(filaOrigen, 'Creando la visita…');
     try {
       const fOrigen = filaDe(filaOrigen);
       const r = await gasPost({
@@ -93,7 +97,7 @@ function useGestionVisita({ datos, recargar }) {
       { titulo: 'Desasignar', btnOk: 'Desasignar', peligro: true }
     );
     if (!ok) return;
-    setBusyFila(fila);
+    ocupar(fila, 'Desasignando…');
     try {
       const plan = planAsignacionVisita(f, { quitar: true });
       if (plan.bloqueo) throw new Error(plan.bloqueo);
@@ -126,7 +130,7 @@ function useGestionVisita({ datos, recargar }) {
       );
       if (generar === false) return;
       if (generar === true) {
-        setBusyFila(fila);
+        ocupar(fila, 'Generando el oficio de vigilancia…');
         try {
           const idCarpeta = extraerIdCarpetaDrive(f['LINK_DRIVE'] || '');
           if (!idCarpeta) {
@@ -184,7 +188,7 @@ function useGestionVisita({ datos, recargar }) {
       btnOk: faltan.length ? 'Completar igual' : 'Completar',
     });
     if (!ok) return;
-    setBusyFila(fila);
+    ocupar(fila, 'Completando…');
     try {
       const dias = fechaAsig ? diasDesde(fechaAsig) : '';
       await gasPost({
@@ -226,7 +230,7 @@ function useGestionVisita({ datos, recargar }) {
       { tono: 'aviso', titulo: 'Reabrir visita', btnOk: 'Reabrir' }
     );
     if (!ok) return;
-    setBusyFila(fila);
+    ocupar(fila, 'Reabriendo…');
     try {
       const r = await gasPost({
         accion: 'reabrirVisita', fila,
@@ -252,7 +256,7 @@ function useGestionVisita({ datos, recargar }) {
       { titulo: 'Anular radicado', btnOk: 'Anular', peligro: true }
     );
     if (!ok) return false;
-    setBusyFila(f._idx);
+    ocupar(f._idx, 'Anulando…');
     try {
       const r = await anularRadicado(rad, motivo);
       if (r && r.ok === false) throw new Error(r.error || 'Error desconocido');
@@ -264,7 +268,7 @@ function useGestionVisita({ datos, recargar }) {
     finally { setBusyFila(null); }
   }
 
-  return { datos, busyFila, asignandoFila, setAsignandoFila, asignar, asignarNuevaVisita, desasignar, completar, reabrir, anular };
+  return { datos, busyFila, haciendo, asignandoFila, setAsignandoFila, asignar, asignarNuevaVisita, desasignar, completar, reabrir, anular };
 }
 
 // Motivo de la anulación: uno de los frecuentes u otro escrito. Obligatorio.
@@ -295,7 +299,7 @@ function PanelAnularRadicado({ f, busy, onAnular, onCancelar }) {
         <button type="button" className="vc-btn" disabled={busy} onClick={onCancelar}>Cancelar</button>
         <button type="button" className="vc-btn anu-btn" disabled={busy}
           onClick={() => { setIntentado(true); if (!falta) onAnular(motivo); }}>
-          Anular radicado
+          {busy ? 'Anulando…' : 'Anular radicado'}
         </button>
       </div>
     </fieldset>
@@ -320,6 +324,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // no se gestiona.
   const est = estadoBuscarDe(f);
   const busy = busyFila === f._idx;
+  const trabajando = busyFila != null && (busy || todas.some(x => x._idx === busyFila)) ? acciones.haciendo : '';
   const abierto = asignandoFila === f._idx;
 
   // Buscar puede separar radicados escritos con espacios. Para reabrir y
@@ -376,6 +381,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
     <section className="bq-gestion" aria-label="Gestión">
       <div className="bq-seg">
         <span className="bq-gestion-tit" aria-hidden="true">Gestión</span>
+        {trabajando && <span className="bq-haciendo" role="status"><span className="spinner-btn" aria-hidden="true" /> {trabajando}</span>}
         {canAssign && est === 'PENDIENTE' && !inspSinIniciar && (
           <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
             {abierto ? 'Cancelar' : 'Asignar'}

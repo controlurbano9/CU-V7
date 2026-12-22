@@ -724,7 +724,10 @@ function falloDescargaVisitas() { return _visitasFallo; }
 // local y la red aún no confirmó, espera la descarga en curso (máx. 12 s):
 // abrir el formulario con datos viejos haría que el Guardar chocara con el
 // control de conflictos. Sin red, sigue con la fila que se tocó.
+let _filaSinVerificar = false;   // la última fila entregada salió de la copia, sin confirmar
+function filaSinVerificar() { return _filaSinVerificar; }
 async function obtenerFilaVigente(fila, respaldo) {
+  _filaSinVerificar = false;
   const buscar = res => {
     const f = res && res.datos.find(x => x._idx === fila);
     // Si alguien borró u ordenó filas en el Sheet, el _idx ya es otra visita.
@@ -735,14 +738,14 @@ async function obtenerFilaVigente(fila, respaldo) {
   if (_visitasDeRed && !_visitasSucias) return buscar(_visitasUltimas);
   // En campo sin señal no hay nada que confirmar: los reintentos solo
   // retrasarían ~6 s la apertura.
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return respaldo;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) { _filaSinVerificar = true; return respaldo; }
   try {
     const res = await Promise.race([
       _descargarVisitas(),
       new Promise((_, rej) => setTimeout(() => rej(new Error('espera agotada')), 12000)),
     ]);
     return buscar(res);
-  } catch (e) { return respaldo; }
+  } catch (e) { _filaSinVerificar = true; return respaldo; }
 }
 
 function _olvidarVisitasLocales() {
@@ -751,6 +754,7 @@ function _olvidarVisitasLocales() {
   _visitasTs = 0; _visitasFallo = '';
   _snapBorrar(_SNAP_VISITAS);
   _snapBorrar(_SNAP_VISITAS_TS);
+  _snapBorrar(_SNAP_PROCESOS);
 }
 
 // ── Normalizar estado (igual que app.js) ───────────────────────
@@ -1032,11 +1036,38 @@ async function quitarBloqueoAgenda(id) {
 // Contrato: procesos_hojas.js (PROYECTO CODE). Ver y gestionar son permisos distintos.
 // Las escrituras viajan con requestId
 // (gasPost): un reintento devuelve el mismo número, no reparte otro.
+// Copia en el equipo (2026-12-22): la lista pesa varios MB y casi nunca cambia
+// entre dos entradas. Se guarda con su firma y a nombre de quien la leyó; el
+// servidor responde «sin cambios» y se usa la copia. Se borra al cerrar sesión.
+const _SNAP_PROCESOS = 'procesos';
+function _duenoCopiaProcesos() {
+  const s = SESSION.leer();
+  return s && s.usuario ? s.usuario : '';
+}
+// → { r, ts } o null. `r` es la última respuesta completa de listarProcesos.
+async function copiaProcesos() {
+  const quien = _duenoCopiaProcesos();
+  if (!quien || !puede('procesosVer')) return null;
+  const c = await _snapLeer(_SNAP_PROCESOS);
+  return c && c.quien === quien && c.r && c.r.procesos && c.r.firma ? c : null;
+}
 async function listarProcesos(opts) {
   if (!puede('procesosVer')) throw new Error('Sin permiso: Ver procesos.');
   const p = { accion: 'listarProcesos' };
-  if (opts && opts.firma) p.firma = opts.firma;
-  return gasPost(p);
+  const propia = opts && opts.firma ? null : (opts && opts.copia) || await copiaProcesos();
+  const firma = (opts && opts.firma) || (propia && propia.r.firma) || '';
+  if (firma) p.firma = firma;
+  const quien = _duenoCopiaProcesos();
+  const r = await gasPost(p);
+  if (r && r.sinCambios && propia) {
+    _snapGuardar(_SNAP_PROCESOS, Object.assign({}, propia, { ts: Date.now() }));
+    return propia.r;
+  }
+  // Si la sesión cambió mientras llegaba, no se guarda.
+  if (r && r.ok !== false && r.procesos && r.firma && quien && quien === _duenoCopiaProcesos()) {
+    _snapGuardar(_SNAP_PROCESOS, { quien: quien, r: r, ts: Date.now() });
+  }
+  return r;
 }
 function sendProcessChange(action, data) {
   if (!puede('procesosGestionar')) throw new Error('Sin permiso: Gestionar procesos.');
@@ -1844,7 +1875,9 @@ async function consultarPOT(lat, lon) {
     throw new Error('No se pudo cargar turf.js. Revisa la conexión e intenta de nuevo.');
   }
   const punto = turf.point([Number(lon), Number(lat)]);
-  const result = { poligono: '', sueloProt: 'NO', sueloProtCategoria: '', amenaza: 'NO', amenazaTipo: '', amenazaCategoria: '', barrioSugerido: '', enRetiro: 'NO', clasificacion: '', tratamiento: '', intensidad: '', comuna: '', enDRMI: 'NO', drmiNombre: '', ambito: '' };
+  // `fallidas`: capas que no se pudieron leer. Su dato queda vacío, nunca en
+  // «NO»: antes, sin señal, el predio salía como «sin protección ni amenaza».
+  const result = { fallidas: [], poligono: '', sueloProt: 'NO', sueloProtCategoria: '', amenaza: 'NO', amenazaTipo: '', amenazaCategoria: '', barrioSugerido: '', enRetiro: 'NO', clasificacion: '', tratamiento: '', intensidad: '', comuna: '', enDRMI: 'NO', drmiNombre: '', ambito: '' };
 
   // ── PASADA A: capas pequeñas que definen el ámbito (rural/urbano) ──
   // Clasificación + Comunas son chicas; cargarlas primero permite saltarse
@@ -1855,6 +1888,7 @@ async function consultarPOT(lat, lon) {
       .then(r => r || _cargarGeoJSON('ClasificacionSuelo.geojson')),
     _cargarGeoJSON('Comunas.geojson'),
   ]);
+  if (!clasifSuelo) result.fallidas.push('clasificacion');
 
   if (clasifSuelo) {
     for (const feat of clasifSuelo.features) {
@@ -1901,6 +1935,7 @@ async function consultarPOT(lat, lon) {
   // rural puede caer dentro de un polígono que se desborda del perímetro, y
   // entonces Norma mostraba "Comuna N" para una vereda. En rural se descarta.
   if (esRural) { result.comuna = ''; result.comunaNombre = ''; }
+  else if (!comunas) result.fallidas.push('comuna');
 
   // ── PASADA B: capas comunes (aplican a ambos ámbitos) ──
   const tareasComunes = [
@@ -1932,6 +1967,13 @@ async function consultarPOT(lat, lon) {
     usoSuelo, sueloProtec, amenazas, veredas, retiros, tratUrb, drmi,
     barrios, franjaInt,
   ] = await Promise.all([...tareasComunes, ...tareasUrbanas]);
+  if (!usoSuelo) result.fallidas.push('poligono');
+  if (!sueloProtec) { result.fallidas.push('proteccion'); result.sueloProt = ''; }
+  if (!amenazas) { result.fallidas.push('amenaza'); result.amenaza = ''; }
+  if (!retiros) { result.fallidas.push('retiro'); result.enRetiro = ''; }
+  if (!tratUrb) result.fallidas.push('tratamiento');
+  if (!drmi) { result.fallidas.push('drmi'); result.enDRMI = ''; }
+  if (!esRural && !franjaInt) result.fallidas.push('densidad');
 
   // 1. Polígono uso del suelo (urbano y rural)
   if (usoSuelo) {
@@ -2012,6 +2054,7 @@ async function consultarPOT(lat, lon) {
       } catch (e) {}
     }
   }
+  if (!result.barrioSugerido && (!veredas || (!esRural && !barrios))) result.fallidas.push('barrio');
 
   // 5. Retiro corrientes hídricas (polígono o línea con buffer 30m)
   if (retiros) {
@@ -2315,7 +2358,10 @@ async function _cargarCatastro() {
   _catastroLoading = fetch('catastro.json').then(r => {
     if (!r.ok) throw new Error('No se pudo cargar catastro.json');
     return r.json();
-  }).then(data => { _catastroData = data; _catastroLoading = null; return data; });
+  }).then(data => { _catastroData = data; _catastroLoading = null; return data; },
+    // Sin soltar la promesa fallida, «Reintentar» repetía el mismo error
+    // hasta recargar la página.
+    e => { _catastroLoading = null; throw e; });
   return _catastroLoading;
 }
 
@@ -2656,7 +2702,7 @@ Object.assign(window, {
   reprogramarCupoAudiencias, guardarObservacionAudiencia,
   pedirOrdenYCita, ordenesSinVisita,
   listarCuposAudiencias, apartarCuposAudiencias, cuposApartadosGuardados, reservarCupoAudiencias,
-  citasPendientes,
+  citasPendientes, copiaProcesos, filaSinVerificar,
   generarSolicitudVigilancia, generarPdfActaDesdeSheet,
   geocodeDireccion, crearCarpetaVisita, guardarVisita,
   mejorarTexto,

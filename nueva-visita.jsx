@@ -2602,7 +2602,7 @@ function _PanelPredio(p) {
         </div>
       ) : p.fallo && p.hayPin && (
         <div className="predio-conflicto" role="alert" style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <span style={{ flex: '1 1 auto' }}>No se pudo consultar catastro o POT.</span>
+          <span style={{ flex: '1 1 auto' }}>{p.fallo}</span>
           <button type="button" className="btn-neutro predio-btn" onClick={p.onReintentar}>
             Reintentar
           </button>
@@ -2900,7 +2900,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
               <button type="button" onClick={() => buscarCaso()} disabled={buscando || !texto.trim()}
                 className="btn-principal" aria-label="Buscar"
                 style={{ margin: 0, flex: '0 0 auto', width: 'auto', minWidth: 52, minHeight: 48, padding: '0 14px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                {buscando ? '…' : <Icon.Search size={20} />}
+                {buscando ? <><span className="spinner-btn" aria-hidden="true" /> Buscando…</> : <Icon.Search size={20} />}
               </button>
             </div>
             <div style={{ ...textoAyuda, marginTop: 8 }}>
@@ -3269,6 +3269,7 @@ function PanelEstadoVisita(p) {
               </>}
         </div>
       )}
+      {p.sinVerificar && <div className="estado-copia" title="No se pudo comprobar en el servidor si hay cambios más nuevos">Copia del equipo, sin confirmar</div>}
     </div>
   );
 }
@@ -3282,14 +3283,17 @@ function PanelEstadoVisita(p) {
 // estado visible permitido (el conteo de fotos, solo cuando hay).
 // `slot` (opcional) renderiza un widget debajo del renglón (subida de
 // fotos, escáner de orden), pegado a la pieza que le da sentido.
-function FilaEntregable({ icono, nombre, meta, estadoTono, estadoTexto, nota, procesando, children, slot }) {
+// `haciendo`: lo que se está haciendo ahora, en palabras; ocupa el sitio de
+// `meta` para que el botón no cambie de tamaño ni de lugar.
+function FilaEntregable({ icono, nombre, meta, estadoTono, estadoTexto, nota, procesando, haciendo, children, slot }) {
   return (
     <div className="ent-fila-wrap">
       <div className="ent-fila">
         <span className="ent-icono" aria-hidden="true">{icono}</span>
         <div className="ent-cuerpo">
           <span className="ent-nombre">{nombre}</span>
-          {meta && <span className="ent-meta">{meta}</span>}
+          {haciendo ? <span className="ent-meta ent-haciendo" role="status">{haciendo}</span>
+            : meta && <span className="ent-meta">{meta}</span>}
         </div>
         {(estadoTexto || nota) && (
           <span className="ent-estado-wrap" title={estadoTexto || undefined} aria-busy={procesando || undefined}>
@@ -3310,7 +3314,7 @@ function FilaEntregable({ icono, nombre, meta, estadoTono, estadoTexto, nota, pr
 // ══════════════════════════════════════════════════════════════
 //   PANTALLA
 // ══════════════════════════════════════════════════════════════
-function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busquedaInicial, onReabrirConBusqueda }) {
+function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales, onSalir, busquedaInicial, onReabrirConBusqueda }) {
   // ── Fase: 'modal' muestra el selector de tipo, 'formulario' muestra el form ──
   const tieneDatos = filaInicial != null || datosIniciales != null;
   const [fase, setFase] = React.useState(tieneDatos ? 'formulario' : 'modal');
@@ -3368,6 +3372,11 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   // La última consulta de catastro o POT falló: el panel «Predio» ofrece
   // «Reintentar» (ya no hay botón «Consultar»: todo lo dispara el pin).
   const [consultaFallida, setConsultaFallida] = React.useState(false);
+  // Capas del POT que no se pudieron leer: el texto para el panel «Predio» y si
+  // vino de abrir la visita (entonces «Reintentar» no repite el resto del POT,
+  // que pisaría lo corregido a mano).
+  const [falloPOT, setFalloPOT] = React.useState(null);   // null | { texto, alAbrir }
+  const potSeqRef = React.useRef(0);
   // Flag independiente: ¿es predio del Municipio de Bello?
   // catResultados solo se setea cuando hay >1 ficha (propiedad horizontal);
   // este flag se setea SIEMPRE que la búsqueda catastral encuentre fichas
@@ -3454,10 +3463,35 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     // R11 (regla fundamental, sin justificación): suelo de protección y
     // retiro de quebrada salen del POT en el punto, no de la mano. Del POT
     // solo se toman esas dos casillas (el resto no se repite, como arriba).
-    const latA = d.lat, lonA = d.lon;
-    consultarPOT(latA, lonA).then(r => _aplicarRefPOT(latA, lonA, r))
-      .catch(e => console.warn('[R11] POT al abrir:', e.message));
+    _consultarRefPOT();
   }, [fase, predioDirEstado]);
+
+  // Solo protección y retiro del punto guardado (R11), al abrir la visita.
+  async function _consultarRefPOT() {
+    const latA = d.lat, lonA = d.lon, seq = ++potSeqRef.current;
+    setFalloPOT(null);
+    let texto = '';
+    try {
+      const r = await consultarPOT(latA, lonA);
+      if (seq !== potSeqRef.current) return;
+      _aplicarRefPOT(latA, lonA, r);
+      texto = textoFallasPOT(r, ['proteccion', 'retiro']);
+    } catch (e) {
+      console.warn('[R11] POT al abrir:', e.message);
+      texto = 'No se pudo consultar el POT.';
+    }
+    if (texto && seq === potSeqRef.current) setFalloPOT({ texto: texto, alAbrir: true });
+  }
+
+  function reintentarConsulta() {
+    if (falloPOT && falloPOT.alAbrir) {
+      _consultarRefPOT();
+      if (consultaFallida) ejecutarBusquedaCatastral(null, null, false, { alAbrir: true });
+      return;
+    }
+    if (falloPOT && !consultaFallida) { ejecutarPOT(); return; }
+    consultarNorma();
+  }
 
   // Referencia del POT para «¿Suelo de protección?» y «¿Dentro de retiro de
   // quebrada?» en el punto actual: con ella las dos casillas quedan sin
@@ -5380,15 +5414,23 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       return;
     }
     setBusyPOT(true);
-    setConsultaFallida(false);
+    setFalloPOT(null);
+    // Si el pin se mueve mientras se consulta, vale solo la última respuesta.
+    const seq = ++potSeqRef.current;
+    // Con el punto recién movido, una capa que no se pudo leer deja la casilla
+    // vacía (lo que había era del punto anterior); sin mover, no se toca.
+    const movido = latArg != null;
     try {
       const r = await consultarPOT(lat, lon);
+      if (seq !== potSeqRef.current) return;
       // Siempre, aunque venga vacío: si el punto se movió a rural o fuera de la
       // capa, el polígono del punto anterior quedaría pegado.
-      setCampo('poligono', r.poligono || '');
-      if (r.sueloProt)      setCampo('sueloProt', r.sueloProt);   // 'SI' | 'NO'
-      if (r.amenaza)        setCampo('amenaza',   r.amenaza);     // 'SI' | 'NO'
-      if (r.enRetiro)       setCampo('quebrada',  r.enRetiro);    // 'SI' | 'NO'
+      if (movido || !capaPOTFallida(r, 'poligono')) setCampo('poligono', r.poligono || '');
+      if (r.sueloProt || movido) setCampo('sueloProt', r.sueloProt);   // 'SI' | 'NO' | '' sin leer
+      if (r.amenaza || movido)   setCampo('amenaza',   r.amenaza);
+      if (r.enRetiro || movido)  setCampo('quebrada',  r.enRetiro);
+      const falla = textoFallasPOT(r, ['poligono', 'proteccion', 'amenaza', 'retiro', 'barrio']);
+      if (falla) setFalloPOT({ texto: falla });
       _aplicarRefPOT(lat, lon, r);   // R11: las dos casillas quedan del POT
       // Barrio sugerido — intentar hacer match con la lista y actualizar comuna
       // El barrio del POT prima sobre lo diligenciado a mano: el polígono
@@ -5405,14 +5447,11 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
         if (com) setCampo('comuna', com);
       }
     } catch (e) {
-      // Sin conexión: no interrumpir al inspector. «Reintentar» del panel
-      // «Predio» vuelve a consultar al volver la señal.
-      setConsultaFallida(true);
-      if (navigator.onLine) {
-        await appAlert('Error: ' + e.message, { tono: 'error', titulo: 'Consulta POT' });
-      } else {
-        console.warn('[POT] sin conexión, consulta diferida:', e.message);
-      }
+      if (seq !== potSeqRef.current) return;
+      // Sin aviso emergente: el panel «Predio» lo dice y trae «Reintentar».
+      console.warn('[POT] no se pudo consultar:', e.message);
+      setFalloPOT({ texto: 'No se pudo consultar el POT.' });
+      if (movido) ['poligono', 'sueloProt', 'amenaza', 'quebrada'].forEach(k => setCampo(k, ''));
     }
     setBusyPOT(false);
   }
@@ -6271,11 +6310,13 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
             else potExtra.proteccion = 'Si - amenaza por movimiento en masa';
           } else if (sp) {
             potExtra.proteccion = 'Si - area protegida';
-          } else if (r.enRetiro === 'SI') {
+          } else if ((r.enRetiro || d.quebrada) === 'SI') {
             potExtra.proteccion = 'Si - ronda hidrica';
-          } else {
+          } else if ((r.sueloProt || d.sueloProt) && (r.amenaza || d.amenaza) && (r.enRetiro || d.quebrada)) {
             potExtra.proteccion = 'No';
           }
+          // Si alguna capa no se leyó y la visita no trae el dato, el campo va
+          // vacío y se escoge en el informe: nunca «No» sin haber consultado.
         } catch(e) { /* silencioso: el informe queda sin POT auto */ }
       }
       window.abrirInformeF43({
@@ -6805,6 +6846,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
             tieneRF={!!d.linkRegistroFotos}
             documento={documentoVisita(d.documento)}
             tieneInforme={!!d.linkDocxInforme}
+            sinVerificar={!!sinVerificar && !ultimoGuardadoMs}
           />
           {/* Acción principal y estado de guardado: mismo contenido que
               tenía la barra fija inferior, compactado en una columna. El
@@ -7117,7 +7159,8 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           onUbicarEnDireccion={() => _pinEnPredioDireccion(cmpUbic.tcod)}
           onConfirmar={confirmarUbicacion}
           consultando={busyCat || busyPOT}
-          fallo={consultaFallida} onReintentar={consultarNorma} />
+          fallo={[consultaFallida ? 'No se pudo consultar catastro.' : '', falloPOT ? falloPOT.texto : ''].filter(Boolean).join(' ')}
+          onReintentar={reintentarConsulta} />
 
         {/* Norma POT bajo «Predio», en la columna del mapa: mover el pin la
             vuelve a consultar y así se ve qué cambió sin bajar. Filas de
@@ -7765,6 +7808,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
                   ? 'Requiere la carpeta en Drive'
                   : (generandoActa ? 'Generando…' : 'Pendiente'))}
             procesando={generandoActa}
+            haciendo={generandoActa ? 'Generando el acta…' : ''}
           >
             {d.linkXlsxActa ? (<>
               <a href={d.linkXlsxActa} target="_blank" rel="noopener noreferrer" className="btn-accion ent-btn">Abrir</a>
@@ -7807,6 +7851,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
                     ? 'Requiere la carpeta en Drive'
                     : (subiendoInforme ? 'Subiendo…' : (abriendoInforme ? 'Abriendo…' : 'Pendiente')))}
               procesando={abriendoInforme || subiendoInforme}
+              haciendo={subiendoInforme ? 'Subiendo el informe…' : abriendoInforme ? 'Preparando el informe…' : ''}
             >
               {/* Sin carpeta, nada: el aviso de arriba ya lo dice. Con carpeta,
                   «Generar»/«Abrir» en la primera celda, alineado con los demás
@@ -7887,6 +7932,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
                   ? fotosInfo.subidas + ' foto' + (fotosInfo.subidas === 1 ? '' : 's')
                   : null)}
             procesando={generandoRF || cargandoFotos}
+            haciendo={generandoRF ? 'Generando el registro fotográfico…' : cargandoFotos ? 'Leyendo las fotos de la carpeta…' : ''}
             slot={d.idCarpetaFotos ? (
               <SeccionFotos idCarpetaFotos={d.idCarpetaFotos} fila={filaEditando} situacion={d.actuacion} onFotosChange={_reportarFotos} />
             ) : undefined}

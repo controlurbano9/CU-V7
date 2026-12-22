@@ -2616,6 +2616,8 @@ root.addEventListener('click', function (e) {
     _cargarPropuesta(true);
   } else if (b.id === 'ed-gen' || b.id === 'ed-gen-rail' || b.id === 'ed-gen-movil') {
     _generarConRevision(); // revisa antes lo que la IA no ha visto
+  } else if (b.hasAttribute('data-ed-gen-sin-fotos')) {
+    _generarWord(true);
   } else if (b.hasAttribute('data-ed-gen-reintentar')) {
     _generarWord(); // falló la generación: el informe ya estaba revisado
   } else if (b.hasAttribute('data-ed-rev-cerrar')) {
@@ -2939,16 +2941,19 @@ function _aplicarCambiosRevision() {
 }
 
 // ── Generar Word ─────────────────────────────────────────────────────
-function _pintarErrorGenerar(msg) {
+// `sinFotos`: falló la lectura de las fotos y se puede seguir sin ellas.
+function _pintarErrorGenerar(msg, sinFotos) {
   var el = _el('ed-error');
   el.hidden = !msg;
   el.innerHTML = msg
     ? '<span>No se pudo generar el informe: ' + _esc(msg) + '</span>' +
-      '<button type="button" class="ed-btn ed-btn-tinte ed-btn-chico" data-ed-gen-reintentar>Reintentar</button>'
+      '<button type="button" class="ed-btn ed-btn-tinte ed-btn-chico" data-ed-gen-reintentar>Reintentar</button>' +
+      (sinFotos ? '<button type="button" class="ed-btn ed-btn-tinte ed-btn-chico" data-ed-gen-sin-fotos>Generar sin fotos</button>' : '')
     : '';
 }
 
-async function _generarWord() {
+async function _generarWord(sinFotos) {
+  generarInformeF43ViaPlantilla.sinFotos = sinFotos === true;
   // Tras «Aplicar y generar» el modal ya se cerró: si lo aplicado dejó algo
   // que bloquea, se dice aquí (revisión GLM 2026-11-05, P3-4).
   if (!_condicionWord().ok) { _pintarErrorGenerar('hay algo por corregir; está marcado en «Estado del informe»'); return; }
@@ -2971,7 +2976,7 @@ async function _generarWord() {
     // Sin mostrarModalEmision('error'): su «Reintentar» llama generarInformeV2()
     // y pisaría el documento editado. El error se muestra aquí, en el editor.
     mostrarModalEmision('cerrar');
-    _pintarErrorGenerar(e.message || 'error desconocido');
+    _pintarErrorGenerar(e.message || 'error desconocido', e.codigo === 'FOTOS');
   }
 }
 

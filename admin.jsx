@@ -935,7 +935,8 @@ function PermisosPersona({ u, esYo, recargarUsuarios }) {
             onChange={() => cambiarTrabajo('inspeccionesLugar')} />
           <b>Hace inspecciones al lugar</b>
         </label>
-        <div className="adm-nota">Quien recibe visitas sale en «Asignar a» y en la Agenda.</div>
+        {busyTrabajo ? <div className="adm-nota" role="status">Guardando…</div>
+          : <div className="adm-nota">Quien recibe visitas sale en «Asignar a» y en la Agenda.</div>}
       </div>
     </>
   );
@@ -1056,6 +1057,7 @@ function PanelPersona({ onActivity, u, info, logDesc, conPanel, yo, onNavegar, r
               ))}
             </div>
             {esYo && <div className="adm-nota">No puedes cambiar tu propio rol.</div>}
+            {busyRol && <div className="adm-nota" role="status">Cambiando el rol…</div>}
           </div>
 
           <PermisosPersona u={u} esYo={esYo} recargarUsuarios={recargarUsuarios} />
@@ -1091,7 +1093,7 @@ function PanelPersona({ onActivity, u, info, logDesc, conPanel, yo, onNavegar, r
             <div className="adm-peligro">
               <button type="button" className={'vc-btn adm-btn-estado' + (u.activo ? '' : ' verde')} disabled={busy}
                 onClick={togglear}>
-                {busy ? '…' : (u.activo ? 'Desactivar usuario…' : 'Activar usuario')}
+                {busy ? (u.activo ? 'Desactivando…' : 'Activando…') : (u.activo ? 'Desactivar usuario…' : 'Activar usuario')}
               </button>
             </div>
           )}

@@ -147,6 +147,7 @@ async function abrirPqr(radicado) {
   const r = claveRadicado(radicado);
   if (!r) return;
   const w = window.open('', '_blank');
+  escribirEnPestana(w, 'Buscando el PDF de la PQR…');
   let url = '';
   let fallo = false;
   try {
@@ -277,6 +278,7 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
   const [fecha, setFecha] = useStateVC('');
   const [aviso, setAviso] = useStateVC('');
   const [expediente, setExpediente] = useStateVC('');
+  const [elegido, setElegido] = useStateVC('');   // a quién se tocó: ahí se dice «Asignando…»
 
   const localRules = useAgendaRules(abierto && rules === undefined, rows);
   const config = rules === undefined ? localRules : rules;
@@ -297,6 +299,7 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
   const ddmmaaaa = fecha ? _isoADDMMAAAA(fecha) : hoyDDMMAAAA();
   function elegir(nombre) {
     const exp = conExpediente ? expediente : '';
+    setElegido(nombre);
     if (esNueva && onAsignarNuevaVisita) onAsignarNuevaVisita(f._idx, nombre, ddmmaaaa, exp, config);
     else onAsignar(f._idx, nombre, f, ddmmaaaa, exp, config);
   }
@@ -356,7 +359,7 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
           {i.nombre}
           {i.cargo && <span style={{ color: 'var(--texto-suave)', fontSize: 13 }}> · {i.cargo}</span>}
           <small style={{ display: 'block', color: 'var(--texto-suave)' }}>
-            {!config ? 'Consultando cupos…' : slot.reason
+            {busy && elegido === i.nombre ? 'Asignando…' : !config ? 'Consultando cupos…' : slot.reason
               ? slot.reason
               : (slot.used >= slot.limit ? 'Completo · ' : '') + slot.used + ' de ' + slot.limit}
           </small>

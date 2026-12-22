@@ -985,7 +985,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script src="../env.js"></script>
 <!-- utils.js: puntoDesdeTextoCoord para el mapa (dirección que es una coordenada). -->
-<script src="../utils.js?v=254"></script>
+<script src="../utils.js?v=255"></script>
 <script>
 // Webhook único — fuente: env.js (auditoría 2026-07, hallazgo Arch#6/MP1).
 // Fallback load-bearing en producción: GitHub Pages NO sirve env.js (404) y
@@ -1474,7 +1474,14 @@ async function generarInformeF43ViaPlantilla(tFinal) {
   }
   // Red de seguridad: si la carga automática falló o no terminó, se intenta
   // otra vez antes de mandar el informe sin registro fotográfico.
-  if (_nFotosEnLista() === 0) await cargarFotosDeVisita();
+  // Si no se pudieron leer, se dice y se decide: antes salía sin fotos callado.
+  if (_nFotosEnLista() === 0 && !generarInformeF43ViaPlantilla.sinFotos) {
+    if (await cargarFotosDeVisita() === 'error') {
+      var eFotos = new Error('no se pudieron leer las fotos de la visita');
+      eFotos.codigo = 'FOTOS';
+      throw eFotos;
+    }
+  }
   var payload = _construirPayloadF43Plantilla(tFinal);
   var r = await fetch(WH, {
     method: 'POST',
@@ -4189,6 +4196,7 @@ function _nFotosEnLista() {
   return document.querySelectorAll('#fotos-list > div[id^="foto-"]').length;
 }
 
+// Devuelve 'ok', 'vacia' (la carpeta no tiene fotos), 'error' o 'sin-visita'.
 async function _cargarFotosDeVisita() {
   var btn    = document.getElementById('btn-cargar-fotos');
   var status = document.getElementById('fotos-status');
@@ -4197,7 +4205,7 @@ async function _cargarFotosDeVisita() {
     if (aviso) aviso.classList.remove('hidden');
     status.textContent = 'No hay visita asociada.';
     status.style.color = 'var(--rojo)';
-    return;
+    return 'sin-visita';
   }
   btn.disabled = true;
   status.style.color = 'var(--texto-suave)';
@@ -4216,7 +4224,7 @@ async function _cargarFotosDeVisita() {
       status.textContent = 'La subcarpeta Fotos esta vacia.';
       status.style.color = 'var(--amarillo)';
       btn.disabled = false;
-      return;
+      return 'vacia';
     }
 
     document.getElementById('fotos-list').innerHTML = '';
@@ -4234,8 +4242,11 @@ async function _cargarFotosDeVisita() {
   } catch (e) {
     status.textContent = 'Error: ' + e.message;
     status.style.color = 'var(--rojo)';
+    btn.disabled = false;
+    return 'error';
   }
   btn.disabled = false;
+  return 'ok';
 }
 
 // ── Analisis IA bajo demanda ─────────────────────────────────────────────────
@@ -5154,6 +5165,6 @@ async function subirInformeAlDrive(blob) {
      editor.js solo actúa con ?ui=doc y deja el asistente vivo y oculto
      (body.modo-doc) como almacén de datos. -->
 <link rel="stylesheet" href="editor.css?v=16">
-<script src="editor.js?v=21"></script>
+<script src="editor.js?v=22"></script>
 </body>
 </html>

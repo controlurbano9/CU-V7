@@ -137,17 +137,22 @@ function useReiteradosFV(f) {
   const principal = claveRadicado(String(f['RADICADO'] || '').trim());
   const reits = radicadosReiterados(f).filter(r => r !== principal);
   const [links, setLinks] = useStateFV({});
+  const [estado, setEstado] = useStateFV('');   // '' | 'buscando' | 'error'
+  const [vuelta, setVuelta] = useStateFV(0);
   const clave = reits.join(',');
   useEffectFV(() => {
     setLinks({});
-    if (!reits.length) return;
+    setEstado('');
+    // Quien gestiona los reiterados los ve en su sección, que hace su consulta.
+    if (!reits.length || puede('reiterados')) return;
     let vivo = true;
+    setEstado('buscando');
     linksPdfReiterados(reits)
-      .then(r => { if (vivo && r && r.links) setLinks(r.links); })
-      .catch(() => {});
+      .then(r => { if (!vivo) return; if (r && r.links) { setLinks(r.links); setEstado(''); } else setEstado('error'); })
+      .catch(() => { if (vivo) setEstado('error'); });
     return () => { vivo = false; };
-  }, [clave]);
-  return { reits, links };
+  }, [clave, vuelta]);
+  return { reits, links, estado, reintentar: () => setVuelta(v => v + 1) };
 }
 
 function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onCerrar, gestion, visitas, onElegirVisita }) {
@@ -161,7 +166,7 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
   const abriendo = !!f && abriendoIdx === f._idx;
   // «Pedir cita» desde la ficha: la misma hoja del «+», con el caso ya puesto.
   const [pidiendoCita, setPidiendoCita] = useStateFV(false);
-  const { reits, links: linksReits } = useReiteradosFV(f);
+  const { reits, links: linksReits, estado: estadoReits, reintentar: reintentarReits } = useReiteradosFV(f);
   const linkMapa = useLinkMapaVisita(f);
   // «Agregar reiterado» vive en «Más» de la gestión (gestion-visita.jsx), que
   // avisa con un evento; sin reiterados la sección no se pinta hasta entonces.
@@ -452,7 +457,11 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
                 <a className="fv-lnk" href={linksReits[r]} target="_blank" rel="noopener noreferrer"
                   title="Abrir el PDF de la PQR reiterada">Ver</a>
               )}</b>
-            ))}</span>
+            ))}
+              {estadoReits === 'buscando' && <span role="status"> · buscando el PDF…</span>}
+              {estadoReits === 'error' && <span role="alert"> · no se pudo comprobar el PDF{' '}
+                <button type="button" className="fv-lnk" onClick={reintentarReits}>Reintentar</button></span>}
+            </span>
           )}
         </div>
         {(team || denunciante) && (

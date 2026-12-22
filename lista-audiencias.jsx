@@ -13,16 +13,24 @@ const { useState: useStateLA, useEffect: useEffectLA, useMemo: useMemoLA, useRef
 function useIndiceCitasLA(usuario, hoyTxt) {
   const ve = puede('procesosVer', usuario);
   const [datos, setDatos] = useStateLA(null);
+  const [fallo, setFallo] = useStateLA(false);
+  const [vuelta, setVuelta] = useStateLA(0);
   useEffectLA(function () {
     if (!ve) return undefined;
     let vivo = true;
-    // Si la lectura falla, las filas quedan sin esa columna; la hoja de la cita dice el error.
-    function leer() { _auProcesosAsociables().then(function (r) { if (vivo && r && r.procesos) setDatos(r); }).catch(function () {}); }
+    // Si la lectura falla, las filas quedan sin el resultado: se dice, para que no parezca que no hay.
+    function leer() {
+      _auProcesosAsociables().then(function (r) {
+        if (!vivo) return;
+        if (r && r.procesos) { setDatos(r); setFallo(false); } else setFallo(true);
+      }).catch(function () { if (vivo) setFallo(true); });
+    }
     leer();
     window.addEventListener('cu-procesos-cambio', leer);
     return function () { vivo = false; window.removeEventListener('cu-procesos-cambio', leer); };
-  }, [ve]);
-  return useMemoLA(function () { return datos ? procIndiceCitas(procViews(datos, parsearFecha(hoyTxt))) : null; }, [datos, hoyTxt]);
+  }, [ve, vuelta]);
+  const indice = useMemoLA(function () { return datos ? procIndiceCitas(procViews(datos, parsearFecha(hoyTxt))) : null; }, [datos, hoyTxt]);
+  return { indice: indice, estado: !ve || datos && !fallo ? '' : fallo ? 'fallo' : 'cargando', reintentar: function () { setFallo(false); setVuelta(function (n) { return n + 1; }); } };
 }
 
 // El resultado de la audiencia, anotado en la misma fila: el formulario y el
@@ -81,7 +89,7 @@ function ObsFilaLA({ id, radicado, valor, onGuardado, onCerrar }) {
       await appAlert('No se guardó la observación: ' + ((e && e.message) || e), { tono: 'error' });
     }
   }
-  return (
+  return (<>
     <textarea className="la-obs-ed" autoFocus rows={2} maxLength={1000} value={texto} disabled={guardando} aria-label="Observación de la audiencia"
       onKeyDown={function (e) {
         e.stopPropagation();
@@ -89,7 +97,8 @@ function ObsFilaLA({ id, radicado, valor, onGuardado, onCerrar }) {
         else if (e.key === 'Escape') { e.preventDefault(); cancelarRef.current = true; e.currentTarget.blur(); }
       }}
       onChange={function (e) { setTexto(e.target.value); }} onBlur={guardar} />
-  );
+    {guardando && <p className="la-nota" role="status">Guardando…</p>}
+  </>);
 }
 
 function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar, onExpediente, editando, onEditar }) {

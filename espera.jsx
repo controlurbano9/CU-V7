@@ -9,7 +9,7 @@
 //                   en escritorio (tinta sobre papel): abrir una visita, ↻.
 //   Botón ocupado   ya existía: verbo en gerundio + .spinner-btn.
 //   AvisoEspera     flota bajo la cabecera: dice qué se espera desde los 3 s
-//                   y que la señal está lenta desde los 10 s (escalonEspera).
+//                   y que tarda más de lo normal desde los 10 s (escalonEspera).
 //   ErrorCarga      el molde de error de Agenda, para todas: qué pasó, qué
 //                   hacer y «Reintentar»; el error técnico va en el title.
 //
@@ -146,8 +146,8 @@ function AvisoEspera({ escalon, que, onCancelar }) {
   if (escalon !== 'dice' && escalon !== 'lenta') return null;
   const lenta = escalon === 'lenta';
   const sinRed = typeof navigator !== 'undefined' && navigator.onLine === false;
-  const texto = sinRed ? 'Sin señal. Se reintentará al volver la conexión.'
-    : lenta ? 'La señal está lenta. Sigue intentando…'
+  const texto = sinRed ? 'Sin señal. Se necesita conexión para traer ' + (que || 'los datos') + '.'
+    : lenta ? 'Está tardando más de lo normal. Seguimos intentando.'
     : 'Pidiendo ' + (que || 'los datos') + ' al servidor…';
   return (
     <div className="aviso-espera" role="status">

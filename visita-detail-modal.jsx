@@ -148,6 +148,9 @@ function ReiteradosVD({ f, abrir }) {
   const [lista, setLista] = useStateVD(() => radicadosReiterados(f).filter(r => r !== claveRadicado(principal)));
   const [links, setLinks] = useStateVD({});
   const [buscandoPdf, setBuscandoPdf] = useStateVD(false);
+  const [falloPdf, setFalloPdf] = useStateVD(false);   // no se pudo preguntar: no es «sin descargar»
+  const [vueltaPdf, setVueltaPdf] = useStateVD(0);
+  const [quitando, setQuitando] = useStateVD('');
   const [rad, setRad] = useStateVD('');
   const [fecha, setFecha] = useStateVD('');      // yyyy-mm-dd (input date)
   const [ocupado, setOcupado] = useStateVD(false);
@@ -157,13 +160,13 @@ function ReiteradosVD({ f, abrir }) {
   useEffectVD(() => {
     if (!lista.length) return;
     let vivo = true;
-    setBuscandoPdf(true);
+    setBuscandoPdf(true); setFalloPdf(false);
     linksPdfReiterados(lista)
-      .then(r => { if (vivo && r && r.links) setLinks(r.links); })
-      .catch(() => {})
+      .then(r => { if (!vivo) return; if (r && r.links) setLinks(r.links); else setFalloPdf(true); })
+      .catch(() => { if (vivo) setFalloPdf(true); })
       .finally(() => { if (vivo) setBuscandoPdf(false); });
     return () => { vivo = false; };
-  }, [claveLista]);
+  }, [claveLista, vueltaPdf]);
 
   const canRepeat = puede('reiterados');
   if (!lista.length && !canRepeat) return null;
@@ -196,7 +199,7 @@ function ReiteradosVD({ f, abrir }) {
     const ok = await appConfirm('¿Quitar ' + r + ' de los reiterados de este caso?',
       { titulo: 'Quitar reiterado', btnOk: 'Quitar', peligro: true });
     if (!ok) return;
-    setOcupado(true); setMsg(null);
+    setOcupado(true); setQuitando(r); setMsg(null);
     try {
       const res = await quitarReiterado(principal, r);
       setLista(res.reiterados || lista.filter(x => x !== r));
@@ -206,7 +209,7 @@ function ReiteradosVD({ f, abrir }) {
     } catch (e) {
       setMsg({ error: true, texto: e.message || 'No se pudo quitar.' });
     }
-    setOcupado(false);
+    setOcupado(false); setQuitando('');
   }
 
   const estiloChipPdf = {
@@ -230,7 +233,7 @@ function ReiteradosVD({ f, abrir }) {
               ? <a href={links[r]} target="_blank" rel="noopener noreferrer" style={estiloChipPdf}
                   title="Abrir el PDF de la PQR reiterada"><Icon.File size={11} /> PQR</a>
               : <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
-                  {buscandoPdf ? 'Buscando PDF…' : 'PDF aún sin descargar'}
+                  {quitando === r ? 'Quitando…' : buscandoPdf ? 'Buscando el PDF…' : falloPdf ? '' : 'PDF aún sin descargar'}
                 </span>}
             {canRepeat && (
               <button type="button" onClick={() => quitar(r)} disabled={ocupado}
@@ -243,6 +246,13 @@ function ReiteradosVD({ f, abrir }) {
             )}
           </div>
         ))}
+
+        {falloPdf && !buscandoPdf && (
+          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
+            No se pudo comprobar el PDF de los reiterados.
+            <button type="button" className="btn-neutro" style={{ minHeight: 44 }} onClick={() => setVueltaPdf(v => v + 1)}>Reintentar</button>
+          </div>
+        )}
 
         {canRepeat && (
           <div style={{ borderTop: lista.length ? '1px solid var(--borde, rgba(31,27,22,0.08))' : 'none',
@@ -267,7 +277,7 @@ function ReiteradosVD({ f, abrir }) {
             </div>
             <button type="button" className="btn-accion" onClick={agregar} disabled={!puedeAgregar}
               style={{ margin: 0, width: 'auto', minHeight: 44, padding: '0 16px', fontSize: 15 }}>
-              {ocupado ? '…' : 'Agregar'}
+              {ocupado && !quitando ? 'Agregando…' : 'Agregar'}
             </button>
             <div style={{ flexBasis: '100%', fontSize: 13, color: 'var(--ink-3)', lineHeight: 1.4 }}>
               Solo si se radicó hasta 3 meses después del caso principal; pasado ese plazo es un

@@ -7544,3 +7544,11 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .av-md { display: none; } .av-md-n { display: block; } .av-md-c { position: static; } .av .ph-mes { grid-template-columns: repeat(5, 1fr); min-width: 0; } .av .ph-mes-d { padding: 6px; min-height: 84px; } .av .ph-mes-h { padding: 8px 6px; }
   .av .ph-mes-n { flex-direction: column; align-items: flex-start; gap: 2px; }
 }
+
+/* ── Esperas y copias (2026-12-22): lo que se está haciendo, junto a lo tocado ── */
+.bq-haciendo { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-1); font-weight: 600; color: var(--ink-2); }
+.ent-haciendo { color: var(--ink-2); font-weight: 600; }
+.estado-copia { margin-top: 4px; font-size: var(--fs-1); color: var(--ink-3); }
+.au-copia { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 10px; font-size: var(--fs-2); color: var(--ink-2); }
+.cn-espera { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 0; font-size: var(--fs-1); color: var(--ink-3); }
+.informe-cargando { padding: 16px 20px; background: var(--surface); font-size: var(--fs-2); color: var(--ink-2); }

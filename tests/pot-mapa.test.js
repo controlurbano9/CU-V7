@@ -69,7 +69,7 @@ function cargarApi(capas) {
   sandbox.self = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(RAIZ, 'api.js'), 'utf-8'), sandbox, { filename: 'api.js' });
-  return { consultarPOT: sandbox.consultarPOT, pedidas };
+  return { consultarPOT: sandbox.consultarPOT, buscarCatastroGPS: sandbox.buscarCatastroGPS, capas, pedidas };
 }
 
 test('consultarPOT — en rural sí resuelve el polígono de uso del suelo', async () => {
@@ -103,6 +103,35 @@ test('consultarPOT — en urbano la comuna sí se conserva', async () => {
   const r = await consultarPOT(6.33, -75.55);
   assert.equal(r.ambito, 'Urbano');
   assert.equal(r.comuna, '4');
+});
+
+const TODAS = ['Comunas', 'UsoGeneralSuelo', 'SueloProteccion', 'AmenazasNaturales', 'Veredas',
+  'RetirosCorrientesHidricas', 'TratamientoUrbanistico', 'DRMI_Quitasol_LaHolanda', 'Barrios', 'Densidades'];
+const vacia = { type: 'FeatureCollection', features: [] };
+
+test('consultarPOT — una capa que no se pudo leer queda vacía y en `fallidas`, nunca en «NO»', async () => {
+  const capas = { 'ClasificacionSueloMunicipal.geojson': cuadrado({ CLASE: 'Suelo urbano' }) };
+  TODAS.forEach(n => { capas[n + '.geojson'] = vacia; });
+  const bien = await cargarApi(capas).consultarPOT(6.33, -75.55);
+  assert.deepEqual([...bien.fallidas], []);
+  assert.deepEqual([bien.sueloProt, bien.amenaza, bien.enRetiro], ['NO', 'NO', 'NO'], 'leídas y sin nada: sí es «NO»');
+  delete capas['SueloProteccion.geojson'];
+  delete capas['AmenazasNaturales.geojson'];
+  const mal = await cargarApi(capas).consultarPOT(6.33, -75.55);
+  assert.deepEqual([...mal.fallidas], ['proteccion', 'amenaza']);
+  assert.deepEqual([mal.sueloProt, mal.amenaza, mal.enRetiro], ['', '', 'NO']);
+  const U = require('../utils.js');
+  assert.equal(U.textoFallasPOT(mal), 'No se pudo consultar en el POT: suelo de protección y amenaza natural.');
+  const filas = U.filasNormaImpresion(mal, 'Comuna 4');
+  assert.equal(filas.find(f => f.etiqueta === 'Suelo de protección').valor, 'Sin consultar');
+  assert.equal(filas.find(f => f.etiqueta === 'Retiro de corrientes').valor, 'NO');
+});
+
+test('catastro — tras un fallo, volver a pedirlo lo descarga de nuevo', async () => {
+  const { buscarCatastroGPS, capas } = cargarApi({});
+  await assert.rejects(buscarCatastroGPS(6.33, -75.55));
+  capas['catastro.json'] = { p: [], f: {} };
+  assert.equal((await buscarCatastroGPS(6.33, -75.55)).length, 0);
 });
 
 test('sw.js claveTile — normaliza el tile ignorando los IDs de experimento', () => {

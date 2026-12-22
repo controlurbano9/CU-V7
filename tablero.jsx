@@ -113,7 +113,11 @@ function _aBuscarTB(S, hoy) {
 // ═══════════════════════════════════════════════════════════════
 function TableroScreen({ usuario, onNavegar, onContinuar }) {
   const [datos, setDatos] = useStateTB([]);
-  const [idxBarrios, setIdxBarrios] = useStateTB(null);
+  // Mientras no lleguen los datos no se pintan ceros: 'cargando' | 'listo' | 'error'.
+  const [carga, setCarga] = useStateTB('cargando');
+  const [vuelta, setVuelta] = useStateTB(0);
+  const escalonTB = useEscalera(carga === 'cargando');
+  const [idxBarrios, setIdxBarrios] = useStateTB(undefined);   // undefined = cargando; null = no se pudo
   const [inspectores, setInspectores] = useStateTB([]);
   const [S, setS] = useStateTB(_initTB);
   const [cajon, setCajon] = useStateTB(null);     // { titulo, filas }
@@ -128,25 +132,26 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   // ── Carga: copia local + re-pintado sin spinner, como Inicio ──
   useEffectTB(() => {
     let vivo = true;
+    setCarga(c => (c === 'listo' ? c : 'cargando'));
     (async function () {
       try {
         const { datos: all } = await leerVisitas();
-        if (vivo) setDatos(all);
-      } catch (e) { /* sin red: la copia local ya está o llega vacía */ }
+        if (vivo) { setDatos(all); setCarga('listo'); }
+      } catch (e) { if (vivo) setCarga(c => (c === 'listo' ? c : 'error')); }
     })();
     const off = suscribirVisitas(async function () {
       try {
         const { datos: all } = await leerVisitas();
-        if (vivo) setDatos(all);
+        if (vivo) { setDatos(all); setCarga('listo'); }
       } catch (e) {}
     });
     return function () { vivo = false; off(); };
-  }, []);
+  }, [vuelta]);
 
   // Índice de barrios POT (compartido con Buscar: misma promesa cacheada).
   useEffectTB(() => {
     if (typeof _cargarIdxBarriosBQ === 'function') {
-      _cargarIdxBarriosBQ().then(setIdxBarrios).catch(() => {});
+      _cargarIdxBarriosBQ().then(setIdxBarrios).catch(() => setIdxBarrios(null));
     }
   }, []);
   useEffectTB(() => {
@@ -303,6 +308,16 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   if (!veTodasLasVisitas(usuario)) {
     return <div className="tb-vacio">El tablero es solo para administración y supervisión.</div>;
   }
+  if (carga !== 'listo') {
+    return (
+      <div className="pantalla activa pad-bottom tb-pantalla" aria-busy={carga === 'cargando'}>
+        <div className="tb-cab"><div><div className="tb-titulo">Tablero</div></div></div>
+        {carga === 'error'
+          ? <ErrorCarga titulo="No se pudieron cargar los datos del tablero." onReintentar={() => setVuelta(v => v + 1)} />
+          : <><AvisoEspera escalon={escalonTB} que="los datos del tablero" /><Esqueleto tipo="bloque" n={5} /></>}
+      </div>
+    );
+  }
 
   return (
     <div className="pantalla activa pad-bottom tb-pantalla">
@@ -428,7 +443,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
               )}
             </div>
           </div>
-          <MapaTB filas={_filasMapaTB(S, sinCom, base)} mapas={idxBarrios && idxBarrios.mapas} proj={idxBarrios && idxBarrios.proj}
+          <MapaTB filas={_filasMapaTB(S, sinCom, base)} mapas={idxBarrios ? idxBarrios.mapas : idxBarrios} proj={idxBarrios && idxBarrios.proj}
             S={S} parchar={parchar} sel={sel} />
         </section>
         <aside className="tb-tarj tb-panel" ref={panelRef} aria-label="Detalle del tablero">
@@ -519,7 +534,8 @@ function _filasMapaTB(S, sinArea, base) {
 // y `proj` es la proyección de comunas-mapa.json para pintar los puntos.
 function MapaTB({ filas, mapas, proj, S, parchar, sel }) {
   const svgRef = useRefTB(null);
-  if (!mapas || !proj) return <div className="tb-mapa-vacio">El mapa de barrios no está disponible sin conexión.</div>;
+  if (mapas === undefined) return <div className="tb-mapa-vacio" role="status"><span className="spinner-btn" aria-hidden="true" /> Cargando el mapa…</div>;
+  if (!mapas || !proj) return <div className="tb-mapa-vacio">No se pudo cargar el mapa de barrios. Vuelve a entrar al Tablero para intentarlo otra vez.</div>;
 
   const tocarComuna = c => parchar({ com: S.com === c ? '' : c, bar: null, sel: null });
   const tocarBarrio = b => parchar({ bar: S.bar === b ? null : b, com: '', sel: null });

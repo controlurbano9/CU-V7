@@ -9005,6 +9005,21 @@ function rfFotosElegidas(lista, elegidas, actuales) {
 // forma (esqueleto o spinner); desde 3 s se dice qué se espera; desde 10 s,
 // que la señal está lenta. El tope lo pone api.js (20 o 45 s): ahí manda el
 // error de cada pantalla.
+// Una pestaña que se abre antes de saber la dirección (después, el navegador la
+// bloquea) no se deja en blanco: dice qué se está buscando.
+function escribirEnPestana(w, texto) {
+  try {
+    if (!w || !w.document || !w.document.body) return;
+    var doc = w.document, vp = doc.createElement('meta'), p = doc.createElement('p');
+    vp.name = 'viewport'; vp.content = 'width=device-width, initial-scale=1';
+    doc.head.appendChild(vp);
+    doc.title = texto;
+    p.textContent = texto;
+    p.setAttribute('role', 'status');
+    p.style.cssText = 'font:600 17px system-ui,sans-serif;color:#15140F;text-align:center;margin:30vh 24px 0';
+    doc.body.appendChild(p);
+  } catch (e) { /* pestaña ajena o bloqueada */ }
+}
 var ESPERA_PELDANOS = { forma: 400, dice: 3000, lenta: 10000 };
 function escalonEspera(ms) {
   var t = Number(ms) || 0;
@@ -9296,31 +9311,54 @@ function urlMapaEstatico(o) {
 
 // Filas de «Norma POT» con el mismo texto de la pantalla; `condiciona` marca
 // lo que restringe el predio (barra de tinta en la hoja y renglón «Condiciona»).
+// Capas del POT que consultarPOT no pudo leer (`fallidas`), con el nombre que
+// ve el usuario. `solo`: las que esa pantalla usa.
+var NOMBRES_CAPAS_POT = {
+  clasificacion: 'clasificación del suelo', comuna: 'comuna', poligono: 'polígono de uso',
+  proteccion: 'suelo de protección', amenaza: 'amenaza natural', retiro: 'retiro de quebrada',
+  barrio: 'barrio', tratamiento: 'tratamiento urbanístico', densidad: 'franja de intensidad', drmi: 'DRMI',
+};
+function capaPOTFallida(r, capa) {
+  return !!(r && r.fallidas && r.fallidas.indexOf(capa) >= 0);
+}
+function textoFallasPOT(r, solo) {
+  var n = ((r && r.fallidas) || []).filter(function (c) { return !solo || solo.indexOf(c) >= 0; })
+    .map(function (c) { return NOMBRES_CAPAS_POT[c] || c; });
+  if (!n.length) return '';
+  return 'No se pudo consultar en el POT: ' +
+    (n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1] : n[0]) + '.';
+}
+// El valor de un dato de la norma: el del POT, `vacio` si el punto no cae en la
+// capa, o «Sin consultar» si la capa no se pudo leer (no es lo mismo que «NO»).
+function valorCapaPOT(r, capa, valor, vacio) {
+  return valor || (capaPOTFallida(r, capa) ? 'Sin consultar' : vacio);
+}
+
 function filasNormaImpresion(r, comunaLabel) {
   if (!r) return [];
   var si = function (v) { return String(v || '').toUpperCase() === 'SI'; };
   var tratamiento = r.tratamiento || '';
   var filas = [
-    { etiqueta: 'Clasificación del suelo', valor: r.clasificacion || '—' },
-    { etiqueta: 'Polígono uso del suelo', valor: r.poligono || '—' },
-    { etiqueta: 'Tratamiento urbanístico', valor: tratamiento || '—',
+    { etiqueta: 'Clasificación del suelo', valor: valorCapaPOT(r, 'clasificacion', r.clasificacion, '—') },
+    { etiqueta: 'Polígono uso del suelo', valor: valorCapaPOT(r, 'poligono', r.poligono, '—') },
+    { etiqueta: 'Tratamiento urbanístico', valor: valorCapaPOT(r, 'tratamiento', tratamiento, '—'),
       condiciona: /^P\b|protecci/i.test(tratamiento), corto: 'Tratamiento de protección' },
-    { etiqueta: 'Franja de intensidad', valor: r.intensidad || '—' },
+    { etiqueta: 'Franja de intensidad', valor: valorCapaPOT(r, 'densidad', r.intensidad, '—') },
     { etiqueta: 'Suelo de protección',
-      valor: si(r.sueloProt) ? (r.sueloProtCategoria || 'SI') : 'NO',
+      valor: si(r.sueloProt) ? (r.sueloProtCategoria || 'SI') : valorCapaPOT(r, 'proteccion', '', 'NO'),
       condiciona: si(r.sueloProt),
       corto: 'Suelo de protección' + (r.sueloProtCategoria ? ' (' + String(r.sueloProtCategoria).split(':')[0].trim() + ')' : '') },
     { etiqueta: 'Amenaza natural',
       valor: si(r.amenaza)
         ? (r.amenazaTipo ? r.amenazaTipo + (r.amenazaCategoria ? ' (' + r.amenazaCategoria + ')' : '') : 'SI')
-        : 'NO',
+        : valorCapaPOT(r, 'amenaza', '', 'NO'),
       condiciona: si(r.amenaza),
       corto: 'Amenaza' + (r.amenazaTipo ? ' por ' + String(r.amenazaTipo).toLowerCase() : '') +
         (r.amenazaCategoria ? ' (' + String(r.amenazaCategoria).toLowerCase() + ')' : '') },
-    { etiqueta: 'Retiro de corrientes', valor: r.enRetiro || 'NO',
+    { etiqueta: 'Retiro de corrientes', valor: valorCapaPOT(r, 'retiro', r.enRetiro, 'NO'),
       condiciona: si(r.enRetiro), corto: 'Retiro de corriente' },
     { etiqueta: 'Comuna', valor: comunaLabel || '—' },
-    { etiqueta: 'Barrio / vereda', valor: r.barrioSugerido || '—' },
+    { etiqueta: 'Barrio / vereda', valor: valorCapaPOT(r, 'barrio', r.barrioSugerido, '—') },
   ];
   if (si(r.enDRMI)) {
     filas.push({ etiqueta: 'DRMI', valor: r.drmiNombre || 'Cerro Quitasol - La Holanda',
@@ -9506,6 +9544,9 @@ var _cuUtilsExports = {
   escalaMapaEstatico: escalaMapaEstatico,
   urlMapaEstatico: urlMapaEstatico,
   filasNormaImpresion: filasNormaImpresion,
+  capaPOTFallida: capaPOTFallida,
+  textoFallasPOT: textoFallasPOT,
+  valorCapaPOT: valorCapaPOT,
   candidatasAgenda: candidatasAgenda,
   ESPERA_PELDANOS: ESPERA_PELDANOS,
   escalonEspera: escalonEspera,
