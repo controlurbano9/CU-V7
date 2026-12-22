@@ -12,4 +12,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Tres pruebas de pantalla transpilan el JSX con esbuild.
+      - run: npm ci
       - run: node --test tests/*.test.js
