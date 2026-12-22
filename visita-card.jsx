@@ -75,6 +75,8 @@ function CaseCard({ item, options, density = 'bloque', people, onOpen, onAssign,
   const person = line.person && <><PersonDot name={line.owner} people={people} />{line.person}</>;
   const time = line.time && <span className="case-time">{line.time}</span>;
   const type = line.inspection && <span className="case-type">Inspección</span>;
+  // En una audiencia se rotulan las dos personas (2026-12-22, decisión del usuario).
+  const rol = !!(options && options.hearing && item.citado && !line.inspection);
   const ref = <CaseReference text={line.reference} />;
   const classes = 'case-card case-' + density + ' ' + className;
   if (chip) {
@@ -90,8 +92,8 @@ function CaseCard({ item, options, density = 'bloque', people, onOpen, onAssign,
     <article className={classes} data-state={line.status || undefined} onClick={onOpen} {...attrs}>
       {(time || type) && <span className="case-when">{time}{type}</span>}
       <button type="button" className="case-title" disabled={!onOpen}
-        onClick={e => { e.stopPropagation(); onOpen(); }}>{line.title}</button>
-      {line.complainant && <span className="case-accionante">Accionante: {line.complainant}</span>}
+        onClick={e => { e.stopPropagation(); onOpen(); }}>{rol && <small className="case-rol">Accionado</small>}{line.title}</button>
+      {line.complainant && <span className="case-accionante"><small className="case-rol">Accionante</small>{line.complainant}</span>}
       {line.place && <span className="case-place">{line.place}</span>}
       {ref}
       {(person || onAssign || line.status || action) && (

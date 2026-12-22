@@ -100,7 +100,7 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
   const accionado = nombrePropio(String(r.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
   const barrio = nombrePropio((fila && (fila['BARRIO/VEREDA'] || fila['BARRIO'])) || '');
   const quien = insp ? r.inspector : r.sustanciador;
-  const titulo = insp ? 'Inspección al lugar' : accionado || 'Citado sin registrar';
+  const titulo = insp ? 'Inspección al lugar' : accionado || 'Sin registrar';
   const res = hecho || (estado && estado.estado === 'anotado' ? estado.rec.resultado : '');
   const texto = String((obs && obs.texto) || '');
   const ref = caso.radicado ? 'Rad. ' + caso.radicado : caso.arriba;
@@ -110,9 +110,10 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
       onClick={onAbrir ? function (e) { if (!e.target.closest('button, input, select, textarea, label, .la-form')) onAbrir(); } : undefined}>
       <div className="la-hora">{hora ? <>{hora[1]} <small>{hora[2]}</small></> : r.hora || '—'}</div>
       <div className="la-quien">
-        {onAbrir ? <button type="button" className="la-tit" onClick={onAbrir}>{titulo}</button> : <span className="la-tit">{titulo}</span>}
-        {r.accionante ? <span className="la-acc"><small>Accionante</small> {r.accionante}</span>
-          : !insp && estado && <small>Accionante sin registrar</small>}
+        <span className="la-per">{!insp && <small>Accionado</small>}
+          {onAbrir ? <button type="button" className="la-tit" onClick={onAbrir}>{titulo}</button> : <span className="la-tit">{titulo}</span>}</span>
+        {!insp && (r.accionante || estado) && <span className="la-per"><small>Accionante</small>
+          {r.accionante ? <span className="la-tit">{r.accionante}</span> : <span>Sin registrar</span>}</span>}
       </div>
       <div className="la-dir">{direccionVisible(r.direccion || '')}{barrio && <small>{barrio}</small>}</div>
       <div className="la-exp">
@@ -124,7 +125,7 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
           : onAnotar && estado && estado.estado === 'pendiente' ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button>
             : onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
       </div>
-      {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar' : 'Escribir') + ' la observación de ' + titulo}
+      {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar' : 'Escribir') + ' la observación de ' + (insp || accionado ? titulo : ref)}
         title={texto ? 'Editar la observación' : 'Escribir una observación'} onClick={function () { onEditar('obs'); }}><Icon.Edit size={18} /></button>}
       {editando === 'res' && <div className="la-abajo"><ResultadoFilaLA cupo={r.cupo} hoyTxt={onAnotar.hoyTxt} onListo={onAnotar.listo} onCerrar={function () { onEditar(''); }} /></div>}
       {editando === 'obs' && onObs
@@ -192,7 +193,7 @@ function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, ho
     <React.Fragment>
       <div className={'la' + (cajaRef ? ' la-caja' : '')} ref={cajaRef || undefined}
         onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
-        <div className="la-cab" aria-hidden="true"><span>Hora</span><span>Accionado y accionante</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span><span>Resultado</span></div>
+        <div className="la-cab" aria-hidden="true"><span>Hora</span><span>Personas</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span><span>Resultado</span></div>
         {dias.map(function (d, i) {
           const esHoy = d.fecha === hoyTxt;
           const f = parsearFecha(d.fecha);

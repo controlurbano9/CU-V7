@@ -1184,8 +1184,8 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
         {c.sustanciador && <p className="s"><b>{titleCaseNombre(c.sustanciador)}</b></p>}
       </div>
       <FichaCasoAU caso={casoC}>
-        {acc && <span className="au-ficha-cit">Accionante: {acc}</span>}
-        {c.citado && <span className="au-ficha-cit">Accionado: {c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}
+        {c.citado && <span className="au-ficha-cit"><small className="case-rol">Accionado</small>{c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}
+        {acc && <span className="au-ficha-cit"><small className="case-rol">Accionante</small>{acc}</span>}
       </FichaCasoAU>
       {c.nota && <p className="au-cnota">{c.nota}</p>}
 
