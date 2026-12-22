@@ -27,6 +27,23 @@
   object-src 'none';
   base-uri 'self';
 ">
+<!-- La app vive solo en /CU-V7/ (2026-12-22): quien abra la dirección vieja llega allá,
+     con su sesión y sus borradores (mismo origen). El service worker viejo se quita. -->
+<script>
+(function () {
+  if (!/^\/cu-v5-dev(\/|$)/i.test(location.pathname)) return;
+  var ido = false;
+  function ir() {
+    if (ido) return;
+    ido = true;
+    location.replace(location.pathname.replace(/^\/cu-v5-dev\/?/i, '/CU-V7/') + location.search + location.hash);
+  }
+  window.stop();
+  setTimeout(ir, 1500);
+  if (!navigator.serviceWorker) return ir();
+  navigator.serviceWorker.getRegistration().then(function (r) { return r && r.unregister(); }).then(ir, ir);
+})();
+</script>
 <title>Control Urbano V6 · React</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
