@@ -228,7 +228,15 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   // El servidor respondió con error al leer los cupos (no es «sin señal»,
   // auditoría de diseño, F30): se dice con «Reintentar».
   const [errorCupos, setErrorCupos] = useStateAU('');
-  const [hecha, setHecha] = useStateAU(null);    // {cupo, caso, encolado}
+  const [hecha, setHecha] = useStateAU(null);    // {cupo, caso, encolado, orden, aviso}
+  // La orden de policía en el mismo paso (2026-12-22, decisión del usuario): solo si se suspende la obra;
+  // de oficio, siempre. La ve quien diligencia visitas.
+  const puedeOrden = !origen && !originSlotId && !!screenAccess(usuario)['nueva-visita'];
+  const [suspende, setSuspende] = useStateAU(false);
+  const [sinCita, setSinCita] = useStateAU(false);
+  const [citaSrv, setCitaSrv] = useStateAU(null);     // la cita que el servidor dijo que ya tenía el caso
+  const [ordenesSV, setOrdenesSV] = useStateAU([]);   // de oficio, pedidas y sin visita guardada
+  const pedidoRef = React.useRef(null);               // {clave, id}: el mismo id si no llegó la respuesta
 
   async function cargarCupos(enSilencio, preserveError) {
     if (!enSilencio) setCupos(null);
@@ -263,6 +271,9 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     // Con los cupos ya precargados se abre al instante y se refresca por detrás.
     cargarCupos(!originSlotId && !!cuposIniciales);
     leerVisitas().then(function (r) { setFilas((r && r.datos) || []); }).catch(function () {});
+    if (puedeOrden && !casoInicial) {
+      ordenesSinVisita().then(function (l) { setOrdenesSV(l.filter(function (o) { return o.oficio; })); }).catch(function () {});
+    }
   }, []);
 
   const hoyD = _auHoy();
@@ -310,7 +321,14 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     setOtroDia(v);
     if (elegido && v && formatearFecha(elegido.fecha) !== (function (p) { return p[2] + '/' + p[1] + '/' + p[0]; })(v.split('-'))) setElegido(null);
   }
-  const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, hoyTxt, originSlotId) : null;
+  const yaTiene = casoFinal ? citaVigenteDelCaso(agenda, casoFinal, hoyTxt, originSlotId)
+    || (citaSrv && mismoCasoAudiencias(citaSrv, casoFinal) ? citaSrv : null) : null;
+  const oficio = !!(caso && caso.oficio);
+  const ordenCaso = casoFinal && !oficio ? (normOrdenAudiencias(casoFinal.ordenPolicia) ? casoFinal.ordenPolicia : ordenDelCaso(filas, casoFinal)) : '';
+  // La casilla solo sale con un radicado completo: es a quien se le puede dar número.
+  const preguntaOrden = puedeOrden && !!casoFinal && !oficio && !ordenCaso && formaRadicadoValida(casoFinal.radicado);
+  const plan = planOrdenCita({ puedeOrden: puedeOrden, oficio: oficio, suspende: preguntaOrden && suspende && !sinSenal, ordenCaso: ordenCaso,
+    sinCita: sinCita, yaTiene: !!yaTiene, sinSenal: sinSenal, caso: !!casoFinal, cupo: !!elegido });
   const noEnBase = !caso && texto.trim().length >= 5 && !sugerencias.length;
 
   // La cita de origen: qué pasó (obligatorio) y, si aún no llega, si se libera su cupo.
@@ -325,8 +343,9 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   const faltaLiberar = origenNoLlega && !liberar ? 'Di si se libera el cupo anterior' : '';
 
   async function reservar() {
-    if (!casoFinal || !elegido || enviando || faltaOrigen || faltaLiberar) return;
+    if (plan.falta || enviando || faltaOrigen || faltaLiberar) return;
     setEnviando(true); setError('');
+    if (plan.orden) { await pedirConOrden(); setEnviando(false); return; }
     try {
       // Con expediente, el resultado va primero a Procesos (si falla, no se reserva nada).
       if (origen && R.estado === 'pendiente') {
@@ -347,8 +366,47 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     setEnviando(false);
   }
 
+  async function pedirConOrden() {
+    const clave = oficio ? 'oficio' : claveRadicado(casoFinal.radicado);
+    if (!pedidoRef.current || pedidoRef.current.clave !== clave) pedidoRef.current = { clave: clave, id: _nuevoRequestId() };
+    const datos = oficio ? { oficio: true } : { radicado: casoFinal.radicado };
+    datos.requestId = pedidoRef.current.id;
+    if (plan.cita) datos.idCupo = elegido.idCupo;
+    try {
+      const r = await pedirOrdenYCita(datos);
+      pedidoRef.current = null;
+      setHecha({ orden: r.numero, aviso: avisoOrdenVisita(r), cupo: r.cupo || null, oficio: oficio,
+        caso: Object.assign({}, casoFinal, { radicado: r.radicado, ordenPolicia: r.numero }) });
+      if (r.cupo) onReservada();
+    } catch (e) {
+      const resp = e && e.respuesta;
+      if (!e.definitivo) {
+        // Sin respuesta: puede que el número ya esté dado. Se repite con el mismo id.
+        setError('No llegó la respuesta. Toca otra vez el botón: si el número ya se dio, sale el mismo.');
+        return;
+      }
+      pedidoRef.current = null;
+      setError(e.message || 'No se pudo pedir.');
+      if (resp && resp.motivo === 'yaCitado' && resp.cupo) { setCitaSrv(resp.cupo); setError(''); }
+      if (resp && resp.motivo) { setElegido(null); cargarCupos(false, true); }
+    }
+  }
+
+  // «Continuar la visita»: app.jsx abre el formulario; ahí la orden y la cita ya salen puestas.
+  function continuarVisita(det) {
+    onCerrar();
+    window.dispatchEvent(new CustomEvent('cu-continuar-orden', { detail: det }));
+  }
+  const filaContinuar = useMemoAU(function () {
+    if (!hecha || !hecha.orden || hecha.oficio || fijo) return null;
+    const k = claveRadicado(hecha.caso.radicado);
+    return filas.filter(function (f) {
+      return claveRadicado(f['RADICADO']) === k && ['iniciar', 'continuar'].indexOf(accionVisita(f, usuario, [], new Date()).accion) >= 0;
+    }).sort(function (a, b) { return b._idx - a._idx; })[0] || null;
+  }, [hecha, filas]);
+
   function otra() {
-    setHecha(null); setCaso(null); setTexto(''); setElegido(null);
+    setHecha(null); setCaso(null); setTexto(''); setElegido(null); setSuspende(false); setSinCita(false);
     cargarCupos();
   }
 
@@ -357,25 +415,43 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   };
 
   return (
-    <HojaAU titulo={origen ? 'Programar nueva audiencia' : 'Pedir cita'} clase="au-pedir" onCerrar={onCerrar}>
+    <HojaAU titulo={origen ? 'Programar nueva audiencia' : puedeOrden ? 'Pedir orden o cita' : 'Pedir cita'} clase="au-pedir" onCerrar={onCerrar}>
       {hecha ? (<>
         <div className={'au-pconf ' + (hecha.encolado ? 'cola' : 'ok')}>
-          <p className="est">{hecha.encolado ? '⇡ En cola · se confirma al volver la señal' : '✓ Cita confirmada'}</p>
-          <p className="f">{_auMayus(_auFechaLarga(hecha.cupo.fecha))}</p>
-          <p className="h">{horaBonitaAudiencias(hecha.cupo.hora)}</p>
-          {hecha.cupo.sustanciador && <p className="s">Ante <b>{titleCaseNombre(hecha.cupo.sustanciador)}</b></p>}
+          {hecha.orden && (<>
+            <p className="est">✓ N° de orden de policía</p>
+            <p className="h ord">{hecha.orden}</p>
+            {hecha.aviso && <p className="nota">{hecha.aviso}</p>}
+          </>)}
+          {hecha.cupo && (<>
+            <p className="est">{hecha.encolado ? '⇡ En cola · se confirma al volver la señal' : '✓ Cita confirmada'}</p>
+            <p className="f">{_auMayus(_auFechaLarga(hecha.cupo.fecha))}</p>
+            <p className="h">{horaBonitaAudiencias(hecha.cupo.hora)}</p>
+          </>)}
+          {hecha.cupo && hecha.cupo.sustanciador && <p className="s">Ante <b>{titleCaseNombre(hecha.cupo.sustanciador)}</b></p>}
           {/* Lo que se promete depende de hasta cuándo está garantizado el
               cupo apartado (F04, 2026-12-16): sin esa fecha, no se promete. */}
           {hecha.encolado && (hecha.cupo.venceApartado
             ? <p className="nota">Es tu cupo apartado hasta el {_auDiaCorto(hecha.cupo.venceApartado)}: puedes entregarla. Abre la app con señal antes de ese día para que quede confirmada.</p>
             : <p className="nota">Todavía no está confirmada: no entregues la citación hasta tener señal y ver «Cita confirmada».</p>)}
         </div>
-        <FichaCasoAU caso={fijo ? casoVer : hecha.caso} />
+        {!hecha.oficio && <FichaCasoAU caso={fijo ? casoVer : hecha.caso} />}
         <div className="au-pbotones">
           {!fijo && <button type="button" className="btn-neutro" onClick={otra}>Pedir otra</button>}
-          <button type="button" className="btn-principal" onClick={onCerrar}>Listo</button>
+          {!fijo && hecha.orden && (hecha.oficio || filaContinuar) ? (
+            <button type="button" className="btn-principal" onClick={function () {
+              continuarVisita(hecha.oficio ? { oficio: true, numero: hecha.orden } : { fila: filaContinuar }); }}>Continuar la visita</button>
+          ) : <button type="button" className="btn-principal" onClick={onCerrar}>Listo</button>}
         </div>
       </>) : (<>
+        {ordenesSV.map(function (o) {
+          return (
+            <div className="au-orden-sv" key={o.numero}>
+              <span><b>Orden {o.numero}</b> sin visita</span>
+              <button type="button" className="btn-neutro" onClick={function () { continuarVisita({ oficio: true, numero: o.numero }); }}>Continuar</button>
+            </div>
+          );
+        })}
         {fijo ? <FichaCasoAU caso={casoVer} /> : (
         <fieldset className="au-pgrupo">
           <legend>Caso</legend>
@@ -393,6 +469,12 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
               </button>
             );
           })}
+          {puedeOrden && (
+            <button type="button" className={'au-pcaso' + (oficio ? ' on' : '')} aria-pressed={oficio ? 'true' : 'false'} disabled={sinSenal}
+              onClick={function () { setCaso(oficio ? null : { radicado: '', ordenPolicia: '', oficio: true }); setTexto(''); }}>
+              <span className="t">De oficio, caso nuevo<small>{sinSenal ? 'Necesita señal: el caso toma el N° de orden' : 'Siempre lleva N° de orden'}</small></span>
+            </button>
+          )}
           {/* Sin agenda de hoy la casilla es el caso: sin el rótulo «Otro caso». */}
           <label className="au-potro">{agendaHoy.length ? 'Otro caso' : null}
             <input type="text" value={texto} autoComplete="off" placeholder="Radicado o N° de orden" aria-label="Radicado o N° de orden"
@@ -443,8 +525,22 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
             )}
           </div>
         )}
+        {puedeOrden && ordenCaso && <p className="au-res-nota">Este caso ya tiene la orden N° {ordenCaso}.</p>}
+        {preguntaOrden && (
+          <label className="check-tap au-susp">
+            <input type="checkbox" checked={suspende && !sinSenal} disabled={sinSenal} onChange={function (e) { setSuspende(e.target.checked); }} />
+            <span>Se suspende la obra: pedir también N° de orden{sinSenal && <small>Necesita señal</small>}</span>
+          </label>
+        )}
         <div className="au-pgrupo">
-          <b className="au-pleg">Cupo</b>
+          <b className="au-pleg">{puedeOrden ? 'Fecha de audiencia' : 'Cupo'}</b>
+          {plan.orden && !yaTiene && (
+            <label className="check-tap au-sincita">
+              <input type="checkbox" checked={sinCita} onChange={function (e) { setSinCita(e.target.checked); setElegido(null); }} />
+              Sin citación: solo la orden
+            </label>
+          )}
+          {!(plan.orden && sinCita) && (<>
           {sinSenal && !originSlotId && <p className="au-aviso-linea">Sin señal · tus cupos apartados</p>}
           {yaTiene ? (
             <p className="au-aviso-linea">Ya tiene cita: {_auDiaCorto(yaTiene.fecha)} · {horaBonitaAudiencias(yaTiene.hora)} · {titleCaseNombre(yaTiene.sustanciador)}</p>
@@ -496,12 +592,14 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
                 onClick={function () { elegirOtroDia(''); }}>Ver los sugeridos</button>}
             </div>
           )}
+          </>)}
         </div>
         {error && <p className="au-perror">{error}</p>}
         {origen && (faltaOrigen || faltaLiberar) && <p className="au-res-nota">{faltaOrigen || faltaLiberar}</p>}
         <button type="button" className="btn-principal au-preservar"
-          disabled={!casoFinal || !elegido || !!yaTiene || enviando || !!faltaOrigen || !!faltaLiberar}
-          onClick={reservar}>{enviando ? (origen ? 'Programando…' : 'Reservando…') : (origen ? 'Programar' : 'Reservar')}</button>
+          disabled={!!plan.falta || enviando || !!faltaOrigen || !!faltaLiberar}
+          onClick={reservar}>{origen ? (enviando ? 'Programando…' : 'Programar') : (enviando ? 'Pidiendo…' : plan.boton)}</button>
+        {plan.orden && <p className="au-res-nota au-noanula">El número queda a tu nombre y no se anula.</p>}
       </>)}
     </HojaAU>
   );

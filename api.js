@@ -168,7 +168,7 @@ const _ACCIONES_SOLO_LECTURA = {
   // Audiencias (TASK 3a): agenda completa y novedades se pueden repetir.
   agendaAudiencias: true, listarNovedades: true, listarCupos: true,
   // Procesos (2026-12-15): la base de procesos entera, con firma «sin cambios».
-  listarProcesos: true,
+  listarProcesos: true, ordenesSinVisita: true,
 };
 // Tiempo límite por intento, solo en lecturas: abortar una escritura en curso
 // no la cancela en el servidor. leerHoja trae la BD completa y en campo, con
@@ -1051,7 +1051,44 @@ async function guardarActuaciones(datos) {
 // El visitador pide desde la visita el N° de orden de la suspensión en campo (2026-12-16). Solo con
 // señal: no se encola (el número hay que escribirlo en la orden en papel en ese momento).
 async function pedirOrdenVisita(datos) {
-  return gasPost(Object.assign({ accion: 'pedirOrdenVisita' }, datos));
+  const r = await gasPost(Object.assign({ accion: 'pedirOrdenVisita' }, datos));
+  _ordenesSV = null;
+  return r;
+}
+// La orden y la cita en un solo paso (2026-12-22). Sin señal no se encola. `requestId` lo pone quien llama y
+// lo repite si no llegó la respuesta: el servidor devuelve el mismo número.
+async function pedirOrdenYCita(datos) {
+  const r = await gasPost(Object.assign({ accion: 'pedirOrdenYCita' }, datos));
+  const nueva = { numero: r.numero, radicado: r.radicado, oficio: !!datos.oficio, fecha: r.fecha || '' };
+  _ordenesSV = { u: _usuarioOrdenesSV(), ts: Date.now(),
+    lista: ((_ordenesSV && _ordenesSV.u === _usuarioOrdenesSV() && _ordenesSV.lista) || []).filter(function (o) { return o.numero !== nueva.numero; }).concat([nueva]),
+    parcial: !_ordenesSV };
+  return r;
+}
+// Órdenes ya pedidas que ninguna visita guardada tiene todavía. Con copia de 5 minutos; sin señal o si
+// falla, lo que haya. Una visita guardada sin señal sigue en la cola: su orden no se ofrece otra vez.
+let _ordenesSV = null;
+function _usuarioOrdenesSV() {
+  try { return String((SESSION_V6.leer() || {}).usuario || ''); } catch (e) { return ''; }
+}
+async function ordenesSinVisita() {
+  const u = _usuarioOrdenesSV();
+  const copia = _ordenesSV && _ordenesSV.u === u ? _ordenesSV : null;
+  let lista = copia ? copia.lista : [];
+  if (!copia || copia.parcial || Date.now() - copia.ts > 300000) {
+    try {
+      const r = await gasPost({ accion: 'ordenesSinVisita' });
+      const srv = r.ordenes || [];
+      // Lo pedido en este equipo se conserva: puede ser un número que el caso ya tenía.
+      lista = srv.concat(lista.filter(function (o) { return !o.oficio && !srv.some(function (x) { return x.numero === o.numero; }); }));
+      _ordenesSV = { u: u, ts: Date.now(), lista: lista };
+    } catch (e) { /* sin señal o backend viejo: lo que haya */ }
+  }
+  try {
+    const cola = JSON.stringify((await offlineListar()).map(function (x) { return x.body; }));
+    lista = lista.filter(function (o) { return cola.indexOf(o.numero) < 0; });
+  } catch (e) {}
+  return lista;
 }
 async function pedirNumeroSuelto(datos) {
   return sendProcessChange('pedirNumeroSuelto', datos);
@@ -1592,6 +1629,7 @@ async function _descartarGuardadosEnCola(fila, nuevo) {
 // { ok:true, encolado:true, localId } para que el frontend muestre éxito
 // optimista. La cola se sincroniza al recuperar conexión.
 async function guardarVisita(payload) {
+  _ordenesSV = null; // su orden deja de estar «sin visita»
   const accion = payload.fila ? 'actualizar' : 'agregar';
   const body = { accion, valores: payload.valores };
   if (payload.fila) body.fila = payload.fila;
@@ -2658,6 +2696,7 @@ Object.assign(window, {
   agendaAudiencias, guardarNovedadAudiencias,
   desactivarNovedadAudiencias, liberarCupoAudiencias,
   reprogramarCupoAudiencias, marcarPegadasExcelAudiencias, guardarObservacionAudiencia,
+  pedirOrdenYCita, ordenesSinVisita,
   listarCuposAudiencias, apartarCuposAudiencias, cuposApartadosGuardados, reservarCupoAudiencias,
   citasPendientes,
   generarSolicitudVigilancia, generarPdfActaDesdeSheet,

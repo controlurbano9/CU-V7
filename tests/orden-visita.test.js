@@ -8,7 +8,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { avisoOrdenVisita, ordenAnteriorDelCaso, ordenSoloPorApp } = require('../utils.js');
+const { avisoOrdenVisita, ordenAnteriorDelCaso, ordenSoloPorApp, ordenDelCaso, planOrdenCita, datosOficioConOrden } = require('../utils.js');
 
 test('número nuevo: sin aviso', () => {
   assert.equal(avisoOrdenVisita({ ok: true, numero: '2026-09-451' }), '');
@@ -56,4 +56,39 @@ test('ordenSoloPorApp: a mano solo con fecha de visita anterior al 22/12/2026', 
   assert.equal(ordenSoloPorApp('2027-01-05'), true);
   assert.equal(ordenSoloPorApp(''), true);
   assert.equal(ordenSoloPorApp(null), true);
+});
+
+// «Pedir orden o cita» (2026-12-22).
+test('planOrdenCita: la orden solo con suspensión o de oficio; el botón dice lo que hace', () => {
+  const base = { puedeOrden: true, caso: true, cupo: true };
+  const b = x => planOrdenCita(Object.assign({}, base, x));
+  assert.deepEqual([b({}).boton, b({}).orden, b({}).falta], ['Pedir cita', false, '']);
+  assert.equal(b({ suspende: true }).boton, 'Pedir orden y cita');
+  assert.equal(b({ oficio: true }).boton, 'Pedir orden y cita');
+  assert.equal(b({ suspende: true, sinCita: true, cupo: false }).falta, '');
+  assert.equal(b({ suspende: true, sinCita: true }).boton, 'Pedir orden');
+  assert.equal(b({ suspende: true, yaTiene: true, cupo: false }).boton, 'Pedir orden');
+  assert.equal(b({ suspende: true, ordenCaso: '2026-09-100' }).orden, false);
+  assert.equal(b({ oficio: true, puedeOrden: false }).orden, false);
+  // «Sin citación» sin orden no aplica: sigue siendo una cita.
+  assert.equal(b({ sinCita: true }).cita, true);
+  assert.match(b({ cupo: false }).falta, /fecha de audiencia/);
+  assert.match(b({ yaTiene: true }).falta, /ya tiene cita/);
+  assert.match(b({ caso: false }).falta, /caso/);
+  assert.match(b({ oficio: true, sinSenal: true }).falta, /señal/);
+});
+
+test('ordenDelCaso: la de cualquier visita del caso, la más nueva', () => {
+  const datos = [{ _idx: 3, RADICADO: '20261000001', 'N° ORDEN DE POLICIA': '2026-09-100' },
+    { _idx: 9, RADICADO: '20261000001', 'N° ORDEN DE POLICIA': 'N/A' }];
+  assert.equal(ordenDelCaso(datos, { radicado: '2026 1000001' }), '2026-09-100');
+  assert.equal(ordenDelCaso(datos, { radicado: '20261000002' }), '');
+  assert.equal(ordenDelCaso(datos, { radicado: '' }), '');
+});
+
+test('oficio con la orden ya pedida: entra con número y suspensión', () => {
+  assert.deepEqual(datosOficioConOrden(''), { _oficio: true });
+  assert.equal(datosOficioConOrden('2026-09-465')['N° ORDEN DE POLICIA'], '2026-09-465');
+  assert.equal(datosOficioConOrden('2026-09-465')['SUSPENSION DE LA OBRA'], 'SI');
+  assert.match(avisoOrdenVisita({ ok: true, existente: 'visita', numero: '2026-09-015' }), /2026-09-015 de una visita anterior/);
 });

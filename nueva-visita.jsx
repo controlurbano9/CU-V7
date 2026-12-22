@@ -2824,6 +2824,13 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
   function iniciarOficio() {
     onResult({ tipo: 'oficio' });
   }
+  // Órdenes de oficio ya pedidas y sin visita guardada (2026-12-22): se continúan, no se pide otra.
+  const [ordenesSV, setOrdenesSV] = React.useState([]);
+  React.useEffect(() => {
+    let vivo = true;
+    ordenesSinVisita().then(l => { if (vivo) setOrdenesSV(l.filter(o => o.oficio)); }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
 
   const estiloModal = {
     minHeight: '60vh', display: 'flex', flexDirection: 'column',
@@ -2906,6 +2913,16 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
               <span style={{ flex: 1, height: 1, background: 'var(--borde)' }} />
             </div>
 
+            {ordenesSV.map(o => (
+              <button type="button" key={o.numero} style={{ ...estiloOpcion, marginBottom: 10 }}
+                onClick={() => onResult({ tipo: 'oficio', orden: o.numero })}>
+                <span style={cajaIcono('gris')}><Icon.File size={20} /></span>
+                <div>
+                  <div>Continuar la orden {o.numero}</div>
+                  <div style={textoAyuda}>De oficio, pedida{o.fecha ? ' el ' + o.fecha : ''} y sin visita guardada.</div>
+                </div>
+              </button>
+            ))}
             {botonOficioNuevo}
 
             <button type="button" onClick={onCancelar} className="btn-texto"
@@ -3527,7 +3544,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
   // se escribe a mano (esos números ya se dieron en papel); desde ese día solo los da la app
   // (ordenSoloPorApp, utils.js). Pedido a la app, queda fijo: el número ya es suyo.
   const [pidiendoOrden, setPidiendoOrden] = React.useState(false);
-  const [ordenPedida, setOrdenPedida] = React.useState(false);
+  const [ordenPedida, setOrdenPedida] = React.useState(!!(datosIniciales && datosIniciales._ordenPedida));
   // Escrito a mano en esta sesión: si después la fecha pasa al corte, no vale y hay que pedirlo.
   const [ordenAMano, setOrdenAMano] = React.useState(false);
   const _ordenAManoRef = React.useRef(false);
@@ -4059,7 +4076,10 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       ? String((res.datosIniciales || {})['ID_VISITA'] || '') : '';
     if (res.tipo === 'oficio') {
       // Visita de oficio — formulario en blanco con flag _oficio
-      setD(_estadoInicial({ '_oficio': true }));
+      setD(_estadoInicial(datosOficioConOrden(res.orden)));
+      setOrdenConsecutivo(_extraerConsecutivoOrden(res.orden || ''));
+      setOrdenAnio(_extraerAnioOrden(res.orden || ''));
+      setOrdenPedida(!!res.orden);
       setEstV('PENDIENTE');
       setFE(null);
     } else if (res.tipo === 'pqr') {
@@ -4349,6 +4369,24 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       setPidiendoOrden(false);
     }
   };
+  // La orden pedida con la cita (o desde otro equipo) y aún sin guardar en la visita: se pone sola.
+  const _sinOrden = !ordenConsecutivo && !d.orden;
+  React.useEffect(() => {
+    if (fase !== 'formulario' || !_sinOrden || d.esOficio || !d.radicado || estadoVisita === 'COMPLETADO') return;
+    let vivo = true;
+    const t = setTimeout(async () => {
+      const l = await ordenesSinVisita().catch(() => []);
+      const o = l.find(x => !x.oficio && claveRadicado(x.radicado) === claveRadicado(d.radicado));
+      if (!vivo || !o) return;
+      setOrdenAnio(_extraerAnioOrden(o.numero));
+      setOrdenConsecutivo(_extraerConsecutivoOrden(o.numero));
+      setOrdenPedida(true);
+      setOrdenAMano(false);
+      // Se pidió porque se suspende; «N/A» (obra terminada) se respeta.
+      setD(prev => prev.suspension && prev.suspension !== 'NO' ? prev : { ...prev, suspension: 'SI' });
+    }, 800);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [fase, _sinOrden, d.esOficio, d.radicado, estadoVisita, citaVuelta]);
   const _ordenSoloApp = ordenSoloPorApp(d.fechaVisita);
   const _ordenManoNoVale = _ordenSoloApp && ordenAMano && !!ordenConsecutivo;
   const _campoOrdenPolicia = () => (
