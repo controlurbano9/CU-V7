@@ -1469,3 +1469,57 @@ test('Anotar identifica la audiencia exacta y el vencimiento tiene prioridad en 
   const plan = L.procPlan(v, { per, otros: [{ tipo: 'Otra' }] }, HOY);
   assert.deepEqual(plan.faltas.map(f => f.k), ['pk_q_0_apo_nombre', 'pk_i_0_nombre', 'otros.0.fecha']);
 });
+
+// ── Rediseño de la pantalla (2026-12-22) ──
+test('procOrdenar: el expediente exacto va primero, después el radicado exacto y luego lo parcial, del último al primero', () => {
+  const v = (id, carpeta, rad) => ({ id, carpeta, rad, numOrden: '', radAd: [] });
+  const list = [v('a', '1', '20260000001'), v('b', '2310', '1'), v('c', '310', '20260000002'), v('d', '', 'x')];
+  const ids = o => L.procOrdenar(list, o, HOY).map(x => x.id);
+  assert.deepEqual(ids({ q: '1' }), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(ids({}), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(list.map(x => x.id), ['a', 'b', 'c', 'd'], 'no toca la lista original');
+});
+
+test('procOrdenar por plazo: lo más cercano a hoy primero y lo que no tiene plazo al final', () => {
+  const hoy = '20/12/2026', list = ['1', '2', '3', '4'].map(n => ({ id: n, carpeta: n }));
+  const alerts = new Map([['1', [{ tipo: 'cobroCoactivo', fecha: '01/01/2016' }]], ['2', [{ tipo: 'termino60', fecha: '22/12/2026' }]],
+    ['3', [{ tipo: 'remitirApelacion', fecha: '19/12/2026' }]], ['4', [{ tipo: 'audienciaSinResultado', fecha: '20/12/2026' }]]]);
+  assert.deepEqual(L.procOrdenar(list, { orden: 'plazo', alerts }, hoy).map(v => v.id), ['3', '2', '1', '4']);
+});
+
+test('procAvisoLista: una audiencia vieja o de un caso cerrado no llega a la tarjeta; un cobro pendiente sí', () => {
+  const hoy = '20/12/2026', aud = fecha => ({ tipo: 'audienciaSinResultado', fecha });
+  assert.equal(L.procAvisoLista({ estado: 'Abierto' }, [aud('10/12/2026')], hoy).fecha, '10/12/2026');
+  assert.equal(L.procAvisoLista({ estado: 'Abierto' }, [aud('10/01/2024')], hoy), null);
+  assert.equal(L.procAvisoLista({ estado: 'Cerrado' }, [aud('10/12/2026')], hoy), null);
+  assert.equal(L.procAvisoLista({ estado: 'Cerrado' }, [aud('10/12/2026'), { tipo: 'cobroCoactivo' }], hoy).tipo, 'cobroCoactivo');
+});
+
+test('procResumenEtapas: sin decisión, lo posterior espera; con historial se puede consultar', () => {
+  const hoy = '14/12/2026';
+  const etapas = (p, recs, b = {}) => {
+    const v = L.procVista(Object.assign({ TIPO: 'Proceso', CARPETA: '1', NUMERALES: 'A-4' }, p), recs, [], hoy);
+    return Object.fromEntries(L.procResumenEtapas(v, L.procFormState(v, b, hoy), b, hoy).map(e => [e.id, e]));
+  };
+  let e = etapas({}, [{ ID: 'x', TIPO: 'Audiencia', FECHA: '10/12/2026' }], { a_x_res: 'Se realizó' });
+  assert.equal(e.agenda.alerta, 'Sin resultado: 10/12/2026');
+  assert.equal(e.agenda.borrador, true);
+  assert.equal(e.decision.borrador, false);
+  // «per» son las personas; «per_…», el cobro persuasivo.
+  assert.equal(etapas({ DECISION: 'Multa', FECHA_DECISION: '01/12/2026' }, [], { per: { q: [], i: [] } }).cobro.borrador, false);
+  assert.equal(etapas({ DECISION: 'Multa', FECHA_DECISION: '01/12/2026' }, [], { per_doc: 'x' }).cobro.borrador, true);
+  assert.deepEqual([e.recursos.luego, e.firmeza.luego, e.cobro.luego], Array(3).fill('Después de la decisión'));
+  assert.equal(e.remisiones.luego, '');
+  e = etapas({}, [{ TIPO: 'Acta de ejecutoria', FECHA: '01/02/2020' }, { TIPO: 'Nulidad', FECHA: '03/02/2020' }]);
+  assert.equal(e.firmeza.luego, '');
+  assert.match(e.firmeza.texto, /01\/02\/2020/);
+  assert.match(e.otros.texto, /Nulidad/);
+  e = etapas({ DECISION: 'Archivo', FECHA_DECISION: '01/12/2026' }, []);
+  assert.equal(e.cobro.luego, 'La decisión no trae multa');
+  assert.match(e.decision.texto, /^Archivo/);
+});
+
+test('procFiltrar: «Audiencia sin resultado» trae también las viejas', () => {
+  const v = (id, fecha, resultado) => Object.assign(L.procVista({ ID: id, TIPO: 'Proceso', CARPETA: id }, [{ TIPO: 'Audiencia', FECHA: fecha, RESULTADO: resultado }], [], HOY));
+  assert.deepEqual(L.procFiltrar([v('1', '10/01/2020', ''), v('2', '10/01/2020', 'Se realizó')], { audiencia: true }, HOY).map(x => x.id), ['1']);
+});

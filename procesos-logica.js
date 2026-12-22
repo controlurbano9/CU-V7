@@ -1031,6 +1031,7 @@ function procFiltrar(vistas, filtros, hoy) {
     if (tipo && v.tipo !== tipo) return false;
     if (estado && v.estado !== estado) return false;
     if (o.aviso && !procAvisos(v, hoy).length) return false;
+    if (o.audiencia && !procAvisos(v, hoy).some(function (a) { return a.tipo === 'audienciaSinResultado'; })) return false;
     if (o.revisar && !(v.revisar > 0)) return false;
     if (sus && !procMismaPersona(v.sus, o.sus)) return false;
     if (carp && v.carpetaEn !== carp) return false;
@@ -1039,6 +1040,122 @@ function procFiltrar(vistas, filtros, hoy) {
       if (_norm(h).indexOf(q) < 0) return false;
     }
     return true;
+  });
+}
+
+// El aviso que merece la tarjeta de la lista (2026-12-22): lo que tiene plazo o dinero pendiente. Una
+// audiencia sin resultado solo si es reciente y el caso sigue vivo: en lo importado del Excel sale en
+// casi todos y no dice nada (el filtro «Audiencia sin resultado» las trae todas).
+var DIAS_AUDIENCIA_RECIENTE = 30;
+function procAvisoLista(v, alerts, today) {
+  var H = procPd(today);
+  return (alerts || []).find(function (a) {
+    if (a.tipo !== 'audienciaSinResultado') return true;
+    var f = procPd(a.fecha);
+    return v.estado !== 'Cerrado' && !!f && !!H && (H - f) / 864e5 <= DIAS_AUDIENCIA_RECIENTE;
+  }) || null;
+}
+
+// Orden de la lista. Con texto: primero el expediente exacto, luego el radicado u orden exactos y después
+// lo parcial (buscar «1» ponía el expediente 1 entre miles). Sin texto: el último expediente arriba o,
+// con 'plazo', la fecha límite más cercana a hoy — lo recién vencido y lo que está por vencer antes que
+// las deudas de hace años.
+function _numeroExpediente(v) { var m = /\d+/.exec(_str(v.carpeta)); return m ? +m[0] : -1; }
+function procOrdenar(list, opts, today) {
+  var o = opts || {}, q = _norm(o.q), H = procPd(today), alerts = o.alerts || new Map();
+  function exact(v) {
+    if (!q) return 0;
+    if (_norm(v.carpeta) === q) return 2;
+    return [v.rad, v.numOrden].concat(v.radAd || []).some(function (x) { return _norm(x) === q; }) ? 1 : 0;
+  }
+  function distance(v) {
+    if (q || o.orden !== 'plazo' || !H) return 0;
+    var d = Infinity;
+    (alerts.get(v.id) || []).forEach(function (a) {
+      var f = a.tipo !== 'audienciaSinResultado' && procPd(a.fecha);
+      if (f) d = Math.min(d, Math.abs(f - H));
+    });
+    return d;
+  }
+  return (list || []).map(function (v) { return { v: v, e: exact(v), d: distance(v), n: _numeroExpediente(v) }; })
+    .sort(function (a, b) { return b.e - a.e || (a.d === b.d ? 0 : a.d - b.d) || b.n - a.n; })
+    .map(function (x) { return x.v; });
+}
+
+// ── Las etapas de la ficha en un renglón (2026-12-22) ──
+// id de la sección · nombre · prefijos de sus claves en el borrador
+var procETAPAS = [
+  ['agenda', 'Audiencias', ['a']], ['licencia', 'Licencia', ['lic', 'dc_licAp']], ['decision', 'Decisión', ['dec']],
+  ['recursos', 'Recursos', ['ape', 'rem', 'seg', 'not2']], ['firmeza', 'Ejecutoria', ['eje', 'ver']],
+  ['cobro', 'Multa y cobro', ['dc_pago', 'dc_pagoValor', 'dc_pagoFecha', 'dup', 'notd', 'per', 'coa']],
+  ['remisiones', 'Remisiones', ['sscc', 'fis', 'rnmc']], ['otros', 'Otros actos', ['otros']]
+];
+var _ACTOS_ETAPA = {
+  agenda: ['Visita técnica', 'Inspección al lugar', 'Audiencia', 'Citación'],
+  licencia: ['Licencia aportada'],
+  decision: ['Acta de audiencia', 'Corrección de la decisión'],
+  recursos: ['Apelación', 'Remisión al superior', 'Resolución de segunda instancia', 'Notificación de segunda instancia'],
+  firmeza: ['Acta de ejecutoria', 'Verificación de cumplimiento'],
+  cobro: ['Duplicidad de la multa', 'Notificación de la duplicidad', 'Cobro persuasivo', 'Remisión a cobro coactivo'],
+  remisiones: ['Remisión SSCC (demolición)', 'Remisión a Fiscalía', 'Cargue RNMC']
+};
+var _ACTOS_SIN_ETAPA = ['Radicado', 'Radicado adicional', 'Concesión del término de 60 días', 'Movimiento de carpeta', 'Apertura del proceso'];
+function procActosEtapa(v, id) {
+  var todos = _ACTOS_SIN_ETAPA.concat.apply(_ACTOS_SIN_ETAPA, Object.keys(_ACTOS_ETAPA).map(function (k) { return _ACTOS_ETAPA[k]; }));
+  return (v.rec || []).filter(function (r) {
+    return id === 'otros' ? todos.indexOf(r.tipo) < 0 : (_ACTOS_ETAPA[id] || []).indexOf(r.tipo) >= 0;
+  });
+}
+// ¿El borrador tiene algo escrito en esa etapa? («Sin guardar» en su renglón)
+function _etapaConBorrador(b, prefixes) {
+  return Object.keys(b || {}).some(function (k) {
+    var val = b[k];
+    if (Array.isArray(val) ? !val.length : !_str(val)) return false;
+    return prefixes.some(function (p) { return p === 'otros' || p.indexOf('dc_') === 0 ? k === p : k.indexOf(p + '_') === 0; });
+  });
+}
+// → [{ id, nombre, punto: 'ambar'|'rojo'|'hecho'|'', texto, alerta, luego, borrador }]
+// `alerta` va resaltada antes del texto. `luego` = todavía no aplica y no hay nada que consultar: la
+// pantalla junta en un solo renglón las etapas con el mismo motivo.
+function procResumenEtapas(v, form, draft, today) {
+  var alerts = procSortedAlerts(v, today), H = procPd(today);
+  return procETAPAS.map(function (def) {
+    var id = def[0], recs = procActosEtapa(v, id), last = recs[recs.length - 1];
+    var out = { id: id, nombre: def[1], punto: '', texto: '', alerta: '', luego: '', borrador: _etapaConBorrador(draft, def[2]) };
+    var alert = alerts.find(function (a) { return id === 'licencia' ? a.tipo === 'termino60' : a.tipo !== 'termino60' && a.seccion === id; });
+    if (alert) { out.punto = alert.c; out.alerta = alert.corto; }
+    if (id === 'agenda') {
+      var pend = recs.filter(function (r) { return r.tipo === 'Audiencia' && r.pend; });
+      var next = recs.find(function (r) { return r.prox; });
+      var past = recs.filter(function (r) { return !r.pend && !r.prox; }).pop();
+      if (pend.length) { out.punto = 'ambar'; out.alerta = pend.length > 1 ? pend.length + ' audiencias sin resultado' : 'Sin resultado: ' + pend[0].fecha; }
+      else { out.alerta = ''; out.punto = past ? 'hecho' : ''; }
+      out.texto = next ? 'Próxima: ' + next.fecha + (next.hora ? ' · ' + next.hora : '')
+        : pend.length ? '' : past ? [past.fecha, past.tipo, past.resultado || past.detalle].filter(Boolean).join(' · ') : 'Sin audiencias ni visitas';
+    } else if (id === 'licencia') {
+      var conc = (v.rec || []).find(function (r) { return r.tipo === 'Concesión del término de 60 días'; });
+      if (last) { out.punto = 'hecho'; out.alerta = ''; out.texto = ['Aportada', last.fecha, last.detalle].filter(Boolean).join(' · '); }
+      else if (!alert && conc && procFechaOk(conc.fecha)) {
+        var until = procMasHabiles(procPd(conc.fecha), 60);
+        out.texto = 'Término de 60 días ' + (H && _dia(until) < _dia(H) ? 'vencido el ' : 'hasta el ') + procDmy(until);
+      } else out.texto = alert ? '' : 'Sin licencia registrada';
+    } else if (id === 'decision') {
+      var decided = (v.decision || []).length > 0;
+      out.punto = decided ? 'hecho' : ''; out.alerta = '';
+      out.texto = decided ? [procTextoDec(v), v.fechaDec].filter(Boolean).join(' · ') : 'Sin decisión';
+    } else {
+      if (last && !alert) out.punto = 'hecho';
+      if (last) out.texto = [last.tipo, last.fecha].filter(Boolean).join(' · ');
+      var reason = id === 'recursos' ? form.missing : id === 'firmeza' ? (form.missing || form.blocked.eje) : id === 'cobro' ? form.noFine : '';
+      if (reason && !last) out.luego = reason === form.missing ? 'Después de la decisión' : reason.replace(/\.$/, '');
+      if (!last && !reason) out.texto = { recursos: 'Sin recursos', firmeza: 'Sin acta de ejecutoria', cobro: '', remisiones: 'Sin remisiones', otros: 'Sin otros actos' }[id];
+      if (id === 'cobro' && !reason) {
+        var paid = (procPAGO_OPS.find(function (o) { return o[0] && o[0] === v.pago; }) || [])[1];
+        out.texto = [paid || (v.valorMulta ? 'Multa de ' + v.valorMulta : 'Sin pago registrado'), out.texto].filter(Boolean).join(' · ');
+        if (!alert) out.punto = v.pago === 'TOTAL' || last ? 'hecho' : '';
+      }
+    }
+    return out;
   });
 }
 
@@ -1456,6 +1573,7 @@ var _procFront = {
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar,
+  procAvisoLista: procAvisoLista, procOrdenar: procOrdenar, procETAPAS: procETAPAS, procActosEtapa: procActosEtapa, procResumenEtapas: procResumenEtapas,
   procEtiquetaCampo: procEtiquetaCampo, procPendientesVista: procPendientesVista,
   avisosSustanciador: avisosSustanciador,
   // plan

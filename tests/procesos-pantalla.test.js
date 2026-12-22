@@ -42,7 +42,7 @@ function screen(overrides = {}) {
   }
   const button = text => nodes.find(n => n.type === 'button' && (n.text === text || n.props['aria-label'] === text))?.props;
   const input = id => nodes.find(n => n.props.id === id)?.props;
-  return { draw, button, input, effects, all: () => nodes };
+  return { draw, button, input, effects, state, all: () => nodes };
 }
 
 test('Sin coincidencias desaparece Guardar. Limpiar recupera el borrador, incluso un barrio borrado', async () => {
@@ -52,29 +52,36 @@ test('Sin coincidencias desaparece Guardar. Limpiar recupera el borrador, inclus
   const { draw, input, button, all } = screen({ listarProcesos: async () => fail ? { ok: false } : data });
   draw();
   await button('Volver a cargar').onClick();
-  assert.match(draw(), /No hay licencia registrada/);
+  assert.match(draw(), /Sin licencia registrada/);
+  assert.equal(button('Guardar'), undefined, 'sin cambios no hay barra de guardar');
+  assert.match(draw(), /^Procesos.*102.*101/, 'el último expediente va primero');
+  button('Editar Lugar') && all().find(n => n.props.className === 'prc-fila' && n.text.startsWith('101')).props.onClick();
+  draw();
   assert.equal(input('prc_dc_barrio'), undefined);
   button('Editar Lugar').onClick();
   draw();
   input('prc_dc_barrio').onChange({ target: { value: '' } });
-  assert.match(draw(), /Exp. 101 · Sin guardar/);
+  assert.match(draw(), /Expediente 101/);
   assert.ok(button('Descartar'));
   const search = value => all().find(n => n.props.className === 'prc-buscar').props.onChange({ target: { value } });
   search('Sur');
-  assert.match(draw(), /Exp. 102 · Sin cambios/);
-  assert.equal(button('Guardar').disabled, true);
+  assert.match(draw(), /Expediente 102/);
+  assert.equal(button('Guardar'), undefined);
   search('inexistente');
   assert.match(draw(), /Ningún caso coincide/);
   assert.equal(button('Guardar'), undefined);
   button('Limpiar búsqueda y filtros').onClick();
-  assert.match(draw(), /Exp. 101 · Sin guardar/);
+  assert.match(draw(), /101Sin direcciónCentroSin guardar/, 'el borrador sigue marcado en la lista');
+  all().find(n => n.props.className === 'prc-fila' && n.text.startsWith('101')).props.onClick();
+  draw();
   assert.equal(button('Guardar').disabled, false);
   fail = true;
   await button('Volver a cargar').onClick();
   assert.match(draw(), /No se pudo actualizar/);
   assert.ok(button('Reintentar'));
   button('Descartar').onClick();
-  assert.match(draw(), /Exp. 101 · Sin cambios/);
+  assert.match(draw(), /Expediente 101/);
+  assert.equal(button('Guardar'), undefined);
 });
 
 test('Nuevo expediente empieza sin fecha, ofrece Hoy y distingue consulta fallida de radicado ausente', async () => {
@@ -152,15 +159,18 @@ test('La apertura confirma la orden devuelta por el servidor aunque difiera de l
 });
 
 test('Los títulos identifican la notificación pendiente y el cobro que vence hoy', () => {
-  const { draw, input } = screen();
+  const { draw, input, state } = screen();
   const hoy = new Date(2026, 11, 14);
-  const render = records => {
+  const render = (records, etapaInicial) => {
     const v = logic.procVista({ TIPO: 'Proceso', CARPETA: '200', DECISION: 'Multa', FECHA_DECISION: '20/08/2026' }, records, [], hoy);
-    return draw('FormularioPRC', { v, b: {}, plan: logic.procPlan(v, {}, hoy), hoy, tocados: new Set(), sustanciadores: [] });
+    return draw('FormularioPRC', { v, etapaInicial, manage: true, b: {}, plan: logic.procPlan(v, {}, hoy), hoy, tocados: new Set(), sustanciadores: [] });
   };
   assert.match(render([]), /Multa y cobroCobro coactivo · vence hoy/);
+  state.length = 0;
+  render([], 'cobro');
   assert.ok(input('prc_coa_doc'));
-  const text = render([{ TIPO: 'Apelación', FECHA: '02/12/2026' }, { TIPO: 'Resolución de segunda instancia', FECHA: '10/12/2026' }]);
+  state.length = 0;
+  const text = render([{ TIPO: 'Apelación', FECHA: '02/12/2026' }, { TIPO: 'Resolución de segunda instancia', FECHA: '10/12/2026' }], 'recursos');
   assert.match(text, /RecursosSegunda instancia sin notificación/);
   assert.doesNotMatch(text, /Remitir apelación/);
   assert.ok(input('prc_not2_fecha'));
@@ -173,25 +183,25 @@ test('Datos del Excel por revisar: el bloque va arriba con el conteo, «Ya lo re
       { ID: 'n2', PROCESO: 'a', CAMPO: 'OTRO', MOTIVO: '', ORIGINAL: '' }] } };
   let resolver = null;
   const pedidos = [];
-  const { draw, button } = screen({ listarProcesos: async () => data,
+  const { draw, button, all } = screen({ listarProcesos: async () => data,
     marcarPendienteRevisado: id => { pedidos.push(id); return new Promise(r => { resolver = r; }); } });
+  const opcion = txt => all().find(n => n.type === 'option' && n.text === txt);
+  const mas = () => all().find(n => n.props['aria-label'] === 'Más filtros').props;
   draw();
   await button('Volver a cargar').onClick();
+  // El filtro (en «Más») deja solo los que tienen datos por revisar.
   let text = draw();
-  assert.ok(text.indexOf('Datos del Excel por revisar') < text.indexOf('Datos del caso'), 'arriba de las secciones');
-  assert.match(text, /2 por revisar/);
+  assert.ok(opcion('Con datos por revisar (1)'), 'el filtro con el conteo de casos');
+  mas().onChange({ target: { value: 'revisar:' } });
+  text = draw();
+  assert.match(text, /1 de 2/);
+  assert.doesNotMatch(text, /102/);
+  assert.ok(text.indexOf('2 datos del Excel por revisar') < text.indexOf('Queja'), 'arriba del caso');
   assert.match(text, /Fecha de radicado/);
   assert.match(text, /Fila 88 de PROCESOS/);
   assert.match(text, /En el Excel decía: 32\/13\/2026/);
   assert.match(text, /no es una fecha/);
   assert.match(text, /OTRO/, 'el campo sin tabla sale tal cual');
-  assert.match(text, /2 datos del Excel por revisar/, 'la marca discreta de la lista');
-  assert.ok(button('Con datos por revisar (1)'), 'el filtro con el conteo de casos');
-  // El filtro deja solo los que tienen datos por revisar.
-  button('Con datos por revisar (1)').onClick();
-  text = draw();
-  assert.match(text, /1 de 2 casos/);
-  assert.doesNotMatch(text, /Exp\. 102/);
   // Mientras va: «Guardando…», deshabilitado, y el otro renglón sigue disponible.
   const p1 = button('Ya revisé Fecha de radicado').onClick();
   text = draw();
@@ -206,7 +216,7 @@ test('Datos del Excel por revisar: el bloque va arriba con el conteo, «Ya lo re
   assert.match(text, /Sin permiso: Gestionar procesos\./);
   assert.match(text, /Fecha de radicado/);
   assert.equal(button('Ya revisé Fecha de radicado').disabled, false);
-  assert.match(text, /2 por revisar/);
+  assert.match(text, /2 datos del Excel por revisar/);
   // Al volver bien: el renglón sale y baja el conteo (sin aviso flotante).
   const p2 = button('Ya revisé Fecha de radicado').onClick();
   draw();
@@ -215,13 +225,12 @@ test('Datos del Excel por revisar: el bloque va arriba con el conteo, «Ya lo re
   await p2;
   text = draw();
   assert.doesNotMatch(text, /Fecha de radicado/);
-  assert.match(text, /1 por revisar/);
   assert.match(text, /1 dato del Excel por revisar/);
   assert.doesNotMatch(text, /guardado/i);
   // Plegable.
   button('Ocultar').onClick();
   text = draw();
-  assert.match(text, /Datos del Excel por revisar/);
+  assert.match(text, /1 dato del Excel por revisar/);
   assert.doesNotMatch(text, /OTRO/);
   button('Ver').onClick();
   assert.match(draw(), /OTRO/);
@@ -230,10 +239,10 @@ test('Datos del Excel por revisar: el bloque va arriba con el conteo, «Ya lo re
   resolver({ ok: true, yaEstaba: true });   // otra persona lo revisó antes: también sale
   await p3;
   text = draw();
-  assert.doesNotMatch(text, /Datos del Excel por revisar/);
-  assert.equal(button('Con datos por revisar (1)'), undefined);
-  // El arnés pinta {0} como vacío (String(0 || '')): «0 de 2 casos» sale como « de 2 casos».
-  assert.match(text, / de 2 casos/, 'el filtro seguía puesto y ya no queda ninguno');
+  assert.doesNotMatch(text, /del Excel por revisar/);
+  assert.equal(opcion('Con datos por revisar (1)'), undefined);
+  // El arnés pinta {0} como vacío (String(0 || '')): «0 de 2» sale como « de 2».
+  assert.match(text, / de 2/, 'el filtro seguía puesto y ya no queda ninguno');
   assert.match(text, /Ningún caso coincide/);
   assert.deepEqual(pedidos, ['n1', 'n1', 'n2']);
 });
@@ -241,13 +250,39 @@ test('Datos del Excel por revisar: el bloque va arriba con el conteo, «Ya lo re
 test('Datos del Excel por revisar sin permiso de gestionar: se ven en la ficha y en el filtro, sin el botón', { timeout: 5000 }, async () => {
   const data = { procesos: [{ ID: 'a', TIPO: 'Proceso', CARPETA: '101' }],
     pendientes: { a: [{ ID: 'n1', PROCESO: 'a', CAMPO: 'CARPETA', MOTIVO: 'ilegible', ORIGINAL: '1O1' }] } };
-  const { draw, button } = screen({ puede: () => false, listarProcesos: async () => data });
+  const { draw, button, all } = screen({ puede: () => false, listarProcesos: async () => data });
   draw();
   await button('Volver a cargar').onClick();
   const text = draw();
-  assert.match(text, /Datos del Excel por revisar/);
+  assert.match(text, /1 dato del Excel por revisar/);
   assert.match(text, /Carpeta/);
   assert.match(text, /En el Excel decía: 1O1/);
   assert.equal(button('Ya lo revisé'), undefined, 'sin procesosGestionar no hay botón');
-  assert.ok(button('Con datos por revisar (1)'), 'el filtro sí: es de la lista');
+  assert.ok(all().find(n => n.type === 'option' && n.text === 'Con datos por revisar (1)'), 'el filtro sí: es de la lista');
+});
+
+test('Se entra en Procesos; Remitidos y Sin infracción son otra consulta y se vuelve a lo que había', async () => {
+  const data = { procesos: [{ ID: 'a', TIPO: 'Proceso', CARPETA: '101' }, { ID: 'r', TIPO: 'Remitido', RADICADO: '20261000009' }] };
+  const { draw, button, all } = screen({ listarProcesos: async () => data, requestAnimationFrame: () => {} });
+  draw();
+  await button('Volver a cargar').onClick();
+  assert.doesNotMatch(draw(), /20261000009/);
+  // Al buscar en Procesos algo que está en otra consulta, la lista lo dice.
+  all().find(n => n.props.className === 'prc-buscar').props.onChange({ target: { value: '20261000009' } });
+  assert.match(draw(), /Ver 1 en Remitidos/);
+  button('Ver 1 en Remitidos').onClick();
+  assert.match(draw(), /^Remitidos.*20261000009/);
+  assert.equal(button('Abrir expediente'), undefined);
+  assert.equal(button('Guardar'), undefined);
+  button('Volver a Procesos').onClick();
+  assert.match(draw(), /^Procesos/);
+});
+
+test('Cada botón de la cabecera dice una acción y dónde está la carpeta va como texto', () => {
+  const { draw, button } = screen();
+  const v = logic.procVista({ TIPO: 'Proceso', CARPETA: '200', CARPETA_UBICACION: 'Archivo' }, [], [], new Date(2026, 11, 14));
+  assert.match(draw('CabeceraPRC', { v: { ...v, carpetaEn: 'Víctor' }, onFolder() {} }), /La tiene VíctorMover carpeta/);
+  assert.ok(button('Mover carpeta'));
+  assert.match(draw('CabeceraPRC', { v: { ...v, carpetaEn: 'Archivo' } }), /En Archivo$/);
+  assert.equal(button('Mover carpeta'), undefined, 'sin permiso no se mueve');
 });
