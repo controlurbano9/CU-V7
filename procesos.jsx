@@ -128,13 +128,15 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
       const copia = primera && typeof copiaProcesos === 'function' ? await copiaProcesos() : null;
       if (request !== requestId.current) return;
       if (copia) { setDatos(copia.r); setCopiaTs(copia.ts); }
-      const r = await listarProcesos(copia ? { copia } : {});
+      const r = await listarProcesos();
       if (request !== requestId.current) return;
       if (!r || r.ok === false || !r.procesos) throw new Error((r && r.error) || 'No se pudieron leer los procesos.');
       setDatos(r); setConfirmado(true);
-      setError('');
+      setError(''); setCargando(false);
+      return r;
     } catch (e) { if (request === requestId.current) setError(e.message || String(e)); }
     if (request === requestId.current) setCargando(false);
+    return null;
   }
   useEffectPRC(() => { cargar(true); }, []);   // «true»: la primera vez enseña la copia
   useEffectPRC(() => {
@@ -267,8 +269,11 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
         // El borrador pasa a la versión nueva. Quejosos e infractores viajan como lista completa:
         // lo editado ahí se quita, para no borrar a quien otra persona agregó.
         const id = actual.id, tocoPer = !!b.per;
-        setBorr(prev => { const cur = prev[id]; if (!cur) return prev; const n = Object.assign({}, cur); if (n.per) n.perAnterior = n.per; delete n.per; delete n.removed; delete n._base; return Object.assign({}, prev, { [id]: n }); });
-        await cargar();
+        setBorr(prev => { const cur = prev[id]; if (!cur) return prev; const n = Object.assign({}, cur); if (n.per) n.perAnterior = n.per; delete n.per; delete n.removed; return Object.assign({}, prev, { [id]: n }); });
+        // Desde aquí el borrador va sobre la versión que se acaba de leer. Si no se pudo leer, conserva la vieja y
+        // el servidor vuelve a frenar.
+        const nueva = await cargar(), v = nueva && procViews(nueva, hoy).find(x => x.id === id);
+        if (v) setBorr(prev => (prev[id] ? Object.assign({}, prev, { [id]: Object.assign({}, prev[id], { _base: v.conocido }) }) : prev));
         await appAlert((r.error || 'Otra persona cambió este proceso.') + (tocoPer ? '\n\nLo que cambiaste en quejosos e infractores quedó copiado en «Personas»: vuelve a hacerlo sobre la versión nueva.' : ''),
           { titulo: 'El proceso cambió', tono: 'aviso' });
         setGuardando(false); return;

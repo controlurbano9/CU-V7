@@ -56,7 +56,11 @@ function useHomeProcesses(enabled, today, visitas) {
     if (!enabled) return;
     let active = true;
     setError('');
+    // La copia del equipo primero; el servidor la confirma por detrás.
+    let fresh = false;
+    copiaProcesos().then(copy => { if (active && copy && !fresh) setData(copy.r); }).catch(() => {});
     listarProcesos({}).then(result => {
+      fresh = true;
       if (!active) return;
       if (!result || result.ok === false) throw new Error(result && result.error);
       setData(result);
@@ -166,10 +170,15 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     if (Date.now() - audLeidaRef.current < HOME_AUD_TTL) return undefined;
     let vivo = true;
     setCargandoAud(true);
-    agendaAudiencias({ incluirPasadas: true })
+    // La misma copia de la pestaña Audiencias: se ve al instante y se confirma por detrás.
+    const clave = hearingCacheKey(usuario), copia = _auLeerCopia(clave);
+    if (copia && copia.cupos) { setCupos(copia.cupos); setObservaciones(copia.observaciones || {}); setCargandoAud(false); }
+    agendaAudiencias({ incluirPasadas: true, firma: copia && copia.firma })
       .then((r) => {
         if (!vivo) return;
         if (!r || r.ok === false) throw new Error(r && r.error);
+        if (r.sinCambios) { setErrorAud(''); audLeidaRef.current = Date.now(); return; }
+        _auGuardarCopia(clave, r);
         setCupos(r.cupos || []);
         setObservaciones(r.observaciones || {});
         setErrorAud('');

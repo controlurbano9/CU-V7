@@ -19,9 +19,13 @@ function useIndiceCitasLA(usuario, hoyTxt) {
     if (!ve) return undefined;
     let vivo = true;
     // Si la lectura falla, las filas quedan sin el resultado: se dice, para que no parezca que no hay.
+    // La copia del equipo se ve mientras llega lo confirmado.
+    let llego = false;
+    copiaProcesos().then(function (c) { if (vivo && c && !llego) setDatos(c.r); }).catch(function () {});
     function leer() {
       _auProcesosAsociables().then(function (r) {
         if (!vivo) return;
+        llego = true;
         if (r && r.procesos) { setDatos(r); setFallo(false); } else setFallo(true);
       }).catch(function () { if (vivo) setFallo(true); });
     }
@@ -77,9 +81,16 @@ function ObsFilaLA({ id, radicado, valor, onGuardado, onCerrar }) {
   const [texto, setTexto] = useStateLA(actual);
   const [guardando, setGuardando] = useStateLA(false);
   const cancelarRef = useRefLA(false);
+  const inicialRef = useRefLA(actual);
+  const editadaRef = useRefLA(false);   // la agenda puede actualizarse con la casilla abierta: sin escribir no se guarda
   async function guardar() {
     const t = texto.trim();
-    if (cancelarRef.current || t === actual.trim()) { onCerrar(); return; }
+    if (cancelarRef.current || !editadaRef.current || t === actual.trim()) { onCerrar(); return; }
+    if (actual.trim() !== inicialRef.current.trim()) {
+      const ok = await appConfirm('Otra persona cambió esta observación mientras escribías:\n\n«' + (actual || 'vacía') + '»\n\n¿Guardar la tuya en su lugar?',
+        { titulo: 'La observación cambió', btnOk: 'Guardar la mía', btnCancel: 'Dejar la otra' });
+      if (!ok) { onCerrar(); return; }
+    }
     setGuardando(true);
     try {
       const r = await guardarObservacionAudiencia(id, t, radicado);
@@ -98,7 +109,7 @@ function ObsFilaLA({ id, radicado, valor, onGuardado, onCerrar }) {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
         else if (e.key === 'Escape') { e.preventDefault(); cancelarRef.current = true; e.currentTarget.blur(); }
       }}
-      onChange={function (e) { setTexto(e.target.value); }} onBlur={guardar} />
+      onChange={function (e) { editadaRef.current = true; setTexto(e.target.value); }} onBlur={guardar} />
     {guardando && <p className="la-nota" role="status">Guardando…</p>}
   </>);
 }

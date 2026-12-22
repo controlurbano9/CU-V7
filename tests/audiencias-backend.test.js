@@ -245,7 +245,7 @@ test('reprogramar: pasa la cita al cupo nuevo bajo un solo paso', opts, () => {
   assert.equal(viejo.RADICADO, '');
   assert.equal(m.citacion('V-2'), '13/04/2027 · 9:00 AM');
   // La agenda lo muestra con su nota.
-  const a = m.post({ accion: 'agendaAudiencias', ...m.ses.admin });
+  const a = m.post({ accion: 'agendaAudiencias', conExcel: true, ...m.ses.admin });
   const enAgenda = a.cupos.find(c => c.idCupo === '20270413-0900-PATRICIA');
   assert.equal(enAgenda.estado, 'RESERVADO');
   assert.equal(enAgenda.cupoAnterior, '20270412-0900-VICTOR');
@@ -346,8 +346,9 @@ test('agenda: la segunda lectura sale de la caché y una escritura la renueva', 
   assert.ok(bd.lecturas > lecturas, 'tras escribir vuelve a armarla');
   assert.equal(a3.cupos.find(c => c.idCupo === '20270414-0900-PATRICIA').estado, 'RESERVADO');
   // El admin y el inspector no comparten la entrada (el admin recibe completadas).
-  const adm = m.post({ accion: 'agendaAudiencias', incluirPasadas: true, ...m.ses.admin });
+  const adm = m.post({ accion: 'agendaAudiencias', incluirPasadas: true, conExcel: true, ...m.ses.admin });
   assert.ok(Array.isArray(adm.completadas));
+  assert.equal(m.post({ accion: 'agendaAudiencias', incluirPasadas: true, ...m.ses.admin }).completadas, null, 'solo si se pide');
   assert.equal(a3.completadas, null);
 });
 
@@ -370,12 +371,12 @@ test('pegadas: marcar, repetir sin duplicar, desmarcar; solo el admin', opts, ()
   const marcar = (ids, pegada, s) => m.post({ accion: 'marcarPegadasExcel', ids, pegada, ...(s || m.ses.admin) });
   assert.equal(marcar(['20270412-0900-VICTOR', 'visita-V-9']).cambios, 2);
   assert.equal(marcar(['20270412-0900-VICTOR']).cambios, 0);
-  let a = m.post({ accion: 'agendaAudiencias', ...m.ses.admin });
+  let a = m.post({ accion: 'agendaAudiencias', conExcel: true, ...m.ses.admin });
   assert.deepEqual(Object.keys(a.pegadas).sort(), ['20270412-0900-VICTOR', 'visita-V-9']);
   assert.equal(a.pegadas['visita-V-9'].por, 'DANIEL PEDRAZA');
   assert.equal(a.pegadas['visita-V-9'].en, '05/04/2027 10:00');
   assert.equal(marcar(['visita-V-9'], false).cambios, 1);
-  a = m.post({ accion: 'agendaAudiencias', ...m.ses.admin });
+  a = m.post({ accion: 'agendaAudiencias', conExcel: true, ...m.ses.admin });
   assert.deepEqual(Object.keys(a.pegadas), ['20270412-0900-VICTOR']);
   const insp = marcar(['20270412-0900-VICTOR'], true, m.ses.insp);
   assert.equal(insp.ok, false);
@@ -653,4 +654,86 @@ test('citas por dirección: orden y cita, y guardar la visita toma la fecha de s
   assert.equal(fecha(LUG_A), '12/04/2027 · 9:00 AM');
   assert.equal(fecha(LUG_B), '14/04/2027 · 9:00 AM');
   assert.equal(fecha('CL 77 # 1-1'), '', 'una tercera dirección no hereda la cita');
+});
+
+// ── Cupos que se crean solos cada mes (2026-12-22) ──
+test('cupos automáticos: un año por delante, de lunes a jueves, sin festivos, y seguir no repite ni revive', opts, () => {
+  const m = mundo(), P = {}, antes = m.aud._v.length;
+  m.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => P[k] || null, setProperty: (k, v) => { P[k] = v; } }) };
+  const n = m.ctx.crearCuposAutomaticos();                 // hoy: 05/04/2027 → hasta el 30/04/2028
+  assert.equal(P.CUPOS_HASTA, '30/04/2028'); assert.equal(m.aud._v.length, antes + n);
+  const f = m.aud._v.slice(antes), col = h => AUD.indexOf(h);
+  assert.deepEqual([...new Set(f.map(x => x[col('DIA')]))].sort(), ['jueves', 'lunes', 'martes', 'miércoles']);
+  const dias = new Set(f.map(x => x[col('FECHA')]));
+  assert.equal(n, dias.size * 5);
+  assert.ok(dias.has('03/01/2028') && dias.has('27/04/2028') && !dias.has('10/01/2028') && !dias.has('13/04/2028')); // Reyes y Jueves Santo
+  assert.ok([...dias].every(d => d.endsWith('/2028')), 'no toca 2027');
+  m.aud._v.splice(antes, 1);                               // el administrador elimina uno
+  assert.equal(m.ctx.crearCuposAutomaticos(), 0); assert.equal(m.aud._v.length, antes + n - 1);
+  P.CUPOS_HASTA = 'ayer'; assert.throws(() => m.ctx.crearCuposAutomaticos(), /CUPOS_HASTA/);
+});
+
+test('liberar: si el cupo ya es de otra reserva, no se toca', opts, () => {
+  const m = mundo(), lib = o => m.post({ accion: 'liberarCupo', idCupo: '20270412-0900-VICTOR', ...o, ...m.ses.admin });
+  assert.equal(lib({ reservadoEn: '01/02/2027 09:00' }).conflicto, true);
+  assert.equal(m.cupo('20270412-0900-VICTOR').ESTADO, 'RESERVADO');
+  assert.equal(lib({ reservadoEn: '29/03/2027 11:40' }).ok, true);
+});
+
+// ── Lecturas rápidas (2026-12-22) ──
+// Values.batchGet falso: rangos «'HOJA'!C2:C» o «HOJA», recortados al final como los da Google.
+function conSheets(m, fechas) {
+  m.lotesLeidos = 0;
+  const recorta = f => { const g = f.map(v => String(v == null ? '' : v)); while (g.length && g[g.length - 1] === '') g.pop(); return g; };
+  m.ctx.Sheets = Object.assign({}, m.ctx.Sheets);
+  m.ctx.Sheets.Spreadsheets = Object.assign({}, m.ctx.Sheets.Spreadsheets, { Values: { batchGet: (id, o) => {
+    m.lotesLeidos++;
+    return { valueRanges: o.ranges.map(r => {
+      const p = /^'?(.*?)'?(?:!([A-Z]+)2:[A-Z]+)?$/.exec(r);
+      let v = m.hojas[p[1]]._v;
+      if (p[2]) { let c = 0; for (const l of p[2]) c = c * 26 + l.charCodeAt(0) - 64; v = v.slice(1).map(f => [f[c - 1]]); }
+      v = v.map(recorta); while (v.length && !v[v.length - 1].length) v.pop();
+      return v.length ? { values: v } : {};
+    }) };
+  } } });
+  if (fechas) m.ctx.Drive = { Files: { get: id => ({ modifiedTime: fechas[id] || 'x' }) } };
+  Object.keys(m.hojas).forEach(n => { m.hojas[n].getName = () => n; });
+  m.ss.getId = () => 'x';
+}
+
+test('agenda: leída en un solo pedido da lo mismo que columna por columna', opts, () => {
+  const lento = mundo(), rapido = mundo();
+  conSheets(rapido);
+  const pide = m => m.post({ accion: 'agendaAudiencias', incluirPasadas: true, conExcel: true, ...m.ses.admin });
+  const a = pide(lento), b = pide(rapido);
+  assert.equal(a.ok, true, a.error);
+  assert.deepEqual(b, a);
+  assert.equal(rapido.lotesLeidos, 1);
+});
+
+test('procesos: compacto, la app arma los mismos objetos; «sin cambios» no abre las hojas; guardar lo renueva', opts, () => {
+  const m = mundoOrden({ procesos: [{ ID: 'P1', RADICADO: '20271110002', TIPO: 'Proceso', CARPETA: '10' }, { ID: 'P2', RADICADO: '20271110001', TIPO: 'Proceso' }],
+    actuaciones: [{ ID: 'A1', PROCESO: 'P1', TIPO: 'Audiencia', FECHA: '01/04/2027' }, { ID: 'A2', TIPO: 'Suspensión en campo', NUMERO: '7' }] });
+  const pide = o => m.post({ accion: 'listarProcesos', ...o, ...m.ses.sup });
+  const lento = pide({});
+  assert.equal(lento.ok, true, lento.error);
+  const fechas = {};
+  conSheets(m, fechas);
+  const c = pide({ compacto: 1 });
+  assert.equal(c.ok, true, c.error); assert.equal(c.procesos, undefined); assert.equal(c.firma, lento.firma, 'la firma no depende de cómo se leyó');
+  const w = {}; const src = fs.readFileSync(path.join(__dirname, '..', 'api.js'), 'utf8');
+  const i = src.indexOf('function _expandirProcesos'), j = src.indexOf('// → { r, ts } o null');
+  vm.runInNewContext(src.slice(i, j) + ';this.f = _expandirProcesos;', w);
+  const { ok, ...igual } = JSON.parse(JSON.stringify(w.f(c))); const { ok: ok2, ...antes } = lento;
+  assert.deepEqual(igual, antes);
+  const n = m.lotesLeidos, abre = m.ctx._procHojas; m.ctx._procHojas = () => { throw new Error('no debía abrir'); };
+  assert.equal(pide({ compacto: 1, firma: c.firma }).sinCambios, true); assert.equal(m.lotesLeidos, n);
+  m.ctx._procHojas = abre;
+  // Una edición a mano en la hoja mueve la fecha de cambio: se vuelve a leer.
+  fechas.x = 'y'; m.hojas.PROCESOS._v[1][Array.from(m.ctx.PROC_ENC_PROCESOS).indexOf('CARPETA')] = '11';
+  const mano = pide({ compacto: 1, firma: c.firma });
+  assert.notEqual(mano.sinCambios, true); assert.equal(w.f(mano).procesos[0].CARPETA, '11');
+  assert.equal(m.pedir({ radicado: '20271110003', idCupo: CUPO_A, requestId: 'v-1' }, m.ses.sup).ok, true);
+  const d = pide({ compacto: 1, firma: c.firma });
+  assert.notEqual(d.sinCambios, true); assert.notEqual(d.firma, c.firma);
 });
