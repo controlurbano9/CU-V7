@@ -450,6 +450,42 @@ function procVista(proceso, actuaciones, personas, hoy, citas) {
   };
 }
 
+// Recorrido para mostrar, de lo más nuevo a lo más viejo (2026-12-22). El Excel no tenía fecha para la
+// suspensión (solo «SI» y el número): sale de la orden con ese mismo número en el expediente y, si no,
+// de la visita del caso que dio ese número (`visitas`: [{ fecha, orden, suspension }] del radicado). Sin
+// número, solo si una única visita suspendió la obra. Si nada lo dice, sigue sin fecha: no se supone.
+// La orden que solo repite la suspensión (mismo número y fecha) no sale dos veces. No cambia `rec`.
+function procRecorrido(rec, visitas) {
+  var igual = function (a, b) {
+    var n = function (x) { return _str(x).toUpperCase().split('-').map(function (t) { return t.trim().replace(/^0+(?=\d)/, ''); }).join('-'); };
+    return !!_str(a) && n(a) === n(b);
+  };
+  var vis = (visitas || []).filter(function (x) { return procPd(x.fecha); });
+  var repetidas = [];
+  var out = (rec || []).map(function (r) {
+    if (procTIPOS_SUSPENSION.indexOf(r.tipo) < 0) return r;
+    var orden = (rec || []).filter(function (o) { return o.tipo === 'Orden de policía' && procPd(o.fecha) && igual(o.numero, r.numero); })[0];
+    var fecha = r.fecha, nota = '';
+    if (!procPd(fecha)) {
+      var suyas = r.numero ? vis.filter(function (x) { return igual(x.orden, r.numero); })
+        : vis.filter(function (x) { return x.suspension; });
+      // El mismo número en varias visitas: lo dio la primera.
+      suyas.sort(function (a, b) { return procPd(a.fecha) - procPd(b.fecha); });
+      if (orden) fecha = orden.fecha;
+      else if (suyas.length && (r.numero || suyas.length === 1)) { fecha = suyas[0].fecha; nota = 'fecha de la visita'; }
+    }
+    if (orden && orden.fecha === fecha && (!orden.detalle || /suspen/i.test(orden.detalle)) && !orden.resultado) repetidas.push(orden);
+    if (fecha === r.fecha) return r;
+    var c = {}; for (var k in r) c[k] = r[k];
+    c.fecha = fecha; if (nota) c.detalle = [r.detalle, nota].filter(Boolean).join(' · ');
+    return c;
+  }).filter(function (r) { return repetidas.indexOf(r) < 0 && !r.prox && !r.pend; });
+  return out.map(function (r, i) { return { r: r, i: i, f: procPd(r.fecha) }; }).sort(function (a, b) {
+    if (!a.f || !b.f) return (!a.f && !b.f) ? b.i - a.i : (a.f ? -1 : 1);
+    return (b.f - a.f) || (b.i - a.i);
+  }).map(function (x) { return x.r; });
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 5) Del caso
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1617,6 +1653,7 @@ function procPlan(v, b, hoy) {
 // ─────────────────────────────────────────────────────────────────────────────
 var _procFront = {
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
+  procRecorrido: procRecorrido,
   procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
   PROC_SUSTANCIADORES: PROC_SUSTANCIADORES, procOpcionesSustanciador: procOpcionesSustanciador,
   procSupervisorNames: procSupervisorNames, procSelectedName: procSelectedName, procNombreCorto: procNombreCorto, procMismaPersona: procMismaPersona,

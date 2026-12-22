@@ -13,6 +13,27 @@ const vm = require('node:vm');
 const L = require('../procesos-logica.js');
 const HOY = new Date(2026, 11, 14);   // lunes 14/12/2026
 
+test('Recorrido: la suspensión importada sin fecha la toma de su orden o de la visita que dio el número', () => {
+  const susp = { id: 's', tipo: 'Suspensión de obra', fecha: '', numero: '2026-09-360', detalle: '', resultado: '' };
+  const orden = { id: 'o', tipo: 'Orden de policía', fecha: '08/09/2026', numero: '2026-09-360', detalle: 'SUSPENSÓN DE OBRA', resultado: '' };
+  const acta = { id: 'a', tipo: 'Audiencia', fecha: '09/12/2026', numero: '', detalle: '', resultado: '' };
+  const ver = (rec, vis) => L.procRecorrido(rec, vis).map(r => [r.id, r.fecha].join(' '));
+  // La orden que solo repite la suspensión no sale dos veces.
+  assert.deepEqual(ver([orden, acta, susp]), ['a 09/12/2026', 's 08/09/2026']);
+  assert.equal(susp.fecha, '');
+  // Una orden con otro contenido se conserva.
+  assert.deepEqual(ver([{ ...orden, detalle: 'OPERATIVO' }, susp]), ['s 08/09/2026', 'o 08/09/2026']);
+  // Sin orden: la primera visita con ese número (con o sin ceros).
+  const vis = [{ fecha: '10/10/2026', orden: '2026-9-360' }, { fecha: '07/09/2026', orden: '2026-09-360' }];
+  assert.deepEqual(ver([acta, susp], vis), ['a 09/12/2026', 's 07/09/2026']);
+  // Otro número: no se supone y va al final.
+  assert.deepEqual(ver([acta, susp], [{ fecha: '07/09/2026', orden: '2026-09-361', suspension: true }]), ['a 09/12/2026', 's ']);
+  // Sin número: solo si una única visita suspendió.
+  const sinN = { ...susp, numero: '' }, s1 = { fecha: '07/09/2026', orden: '', suspension: true };
+  assert.deepEqual(ver([sinN], [s1]), ['s 07/09/2026']);
+  assert.deepEqual(ver([sinN], [s1, { ...s1, fecha: '08/10/2026' }]), ['s ']);
+});
+
 test('Inicio compara históricos y directorio sin confundir dos nombres completos', () => {
   assert.equal(L.procMatchesSupervisor('VICTOR HUGO QUIROZ PORTILLA', 'Víctor Quiroz'), true);
   assert.equal(L.procMatchesSupervisor('Juanse Pinzón', 'JUAN SEBASTIAN PINZON GAONA'), true);

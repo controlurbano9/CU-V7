@@ -432,9 +432,21 @@ function EtapaPRC({ e, open, onToggle, onAnotar, falta, children }) {
 
 // Todo lo fechado, lo último arriba: contesta «en qué va» sin abrir nada.
 const PRC_RECORRIDO = 6;
-function RecorridoPRC({ rec }) {
+function RecorridoPRC({ rec, rad }) {
   const [todo, setTodo] = useStatePRC(false);
-  const l = rec.filter(r => !r.prox && !r.pend).slice().reverse();
+  const [visitas, setVisitas] = useStatePRC(null);
+  // La base de visitas solo se lee si falta la fecha de una suspensión (normalmente ya está en el equipo).
+  const falta = !!rad && rec.some(r => procTIPOS_SUSPENSION.includes(r.tipo) && !r.fecha);
+  useEffectPRC(() => {
+    if (!falta) return undefined;
+    let vivo = true;
+    leerVisitas().then(x => { if (vivo && x && Array.isArray(x.datos)) setVisitas(x.datos); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [falta]);
+  const l = useMemoPRC(() => procRecorrido(rec, (falta && visitas ? visitas : [])
+    .filter(f => esRadicadoDeCaso(rad) && claveRadicado(f['RADICADO']) === claveRadicado(rad))
+    .map(f => ({ fecha: formatearFecha(f['FECHA DE VISITA']), orden: ordenPoliciaDe(f),
+      suspension: /^s[ií]$/i.test(String(f['SUSPENSION DE LA OBRA'] || '').trim()) }))), [rec, rad, falta, visitas]);
   if (!l.length) return null;
   const largo = l.some(r => _prcDetalleRec(r).length > 60);
   return (
@@ -1005,7 +1017,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
               onAnotar={manage && e.id === 'agenda' && pendA.length > 0 ? () => jump('agenda', 'a_' + pendA[0].id + '_res') : null}>
               {manage ? contenido[e.id]() : lectura(e.id)}</EtapaPRC>;
           })}
-          <RecorridoPRC rec={v.rec} />
+          <RecorridoPRC rec={v.rec} rad={v.rad} />
         </div>
       </div>
 
