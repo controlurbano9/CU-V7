@@ -346,7 +346,7 @@ function ordenDelCaso(filas, caso) {
   if (!k) return '';
   let mejor = '', idx = -1;
   (filas || []).forEach(function (f) {
-    if (claveRadicado(f && f['RADICADO']) !== k) return;
+    if (claveRadicado(f && f['RADICADO']) !== k || otroLugar(caso.direccion, _direccionDeFila(f))) return;
     const o = ordenPoliciaDe(f);
     if (normOrdenAudiencias(o) && (f._idx || 0) > idx) { mejor = o; idx = f._idx || 0; }
   });
@@ -6493,10 +6493,11 @@ function normOrdenAudiencias(v) {
 // ¿La cita `c` es del caso {radicado, ordenPolicia}?
 function mismoCasoAudiencias(c, caso) {
   if (!c || !caso) return false;
-  var ra = claveRadicado(c.radicado), rb = claveRadicado(caso.radicado);
-  if (ra && rb && ra === rb) return true;
   var oa = normOrdenAudiencias(c.ordenPolicia), ob = normOrdenAudiencias(caso.ordenPolicia);
-  return !!(oa && ob && oa === ob);
+  if (oa && ob && oa === ob) return true;
+  // Un radicado puede denunciar varias direcciones: cada una es su caso y tiene su cita (2026-12-22).
+  var ra = claveRadicado(c.radicado), rb = claveRadicado(caso.radicado);
+  return !!(ra && rb && ra === rb) && !otroLugar(c.direccion, caso.direccion);
 }
 
 // Las `n` primeras opciones de cupo, tal como vienen (por fecha y hora, y en la
@@ -6614,9 +6615,10 @@ function sugerirCasosAudiencias(filas, texto, max) {
     var porOrd = qOrd ? normOrdenAudiencias(c.ordenPolicia) === qOrd
       : (c.ordenPolicia && c.ordenPolicia.indexOf(q) >= 0);
     if (!porRad && !porOrd) return;
+    // Uno por dirección si el radicado tiene varias.
     var k = claveRadicado(c.radicado) || normOrdenAudiencias(c.ordenPolicia);
-    if (vistos[k]) return;
-    vistos[k] = 1;
+    if ((vistos[k] || []).some(function (d) { return !otroLugar(d, c.direccion); })) return;
+    (vistos[k] = vistos[k] || []).push(c.direccion);
     out.push(c);
   });
   return out;
@@ -6645,7 +6647,7 @@ function visitaDeCitaAudiencias(filas, cita) {
     var porId = (filas || []).filter(function (f) { return String(f['ID_VISITA'] || '').trim() === idv; });
     if (porId.length) return porId[0];
   }
-  var caso = { radicado: cita.radicado, ordenPolicia: cita.ordenPolicia };
+  var caso = { radicado: cita.radicado, ordenPolicia: cita.ordenPolicia, direccion: cita.direccion };
   var delCaso = (filas || []).filter(function (f) { return mismoCasoAudiencias(casoDeVisitaAudiencias(f), caso); });
   if (!delCaso.length) return null;
   return delCaso.slice().sort(function (a, b) { return (b._idx || 0) - (a._idx || 0); })[0];
@@ -6713,6 +6715,10 @@ function _cuposBloqueFiltrados(cupos, opts) {
 function _mismaCitaBloqueVisita(c, f) {
   var idv = String((f && f['ID_VISITA']) || '').trim();
   if (idv && String(c.idVisita || '').trim() === idv) return true;
+  // La misma cita anotada en la visita de otra dirección (antes la fecha se ponía por radicado): no se repite.
+  var t = String((f && f['FECHA CITACION']) || ''), fc = parsearFecha(t), fb = parsearFecha(c.fecha), i = t.indexOf(' · ');
+  if (fc && fb && +fc === +fb && i > 0 && horaAudienciasMin(t.slice(i + 3)) === horaAudienciasMin(c.hora) &&
+      claveRadicado(c.radicado) && claveRadicado(c.radicado) === claveRadicado(f['RADICADO'])) return true;
   return mismoCasoAudiencias(c, casoDeVisitaAudiencias(f));
 }
 
@@ -9682,7 +9688,7 @@ var _cuUtilsExports = {
   audienciaAMano: audienciaAMano,
   cuposOtroDiaPedirCita: cuposOtroDiaPedirCita,
   esErrorSinRed: esErrorSinRed,
-  casosAgendaHoyAudiencias: casosAgendaHoyAudiencias,
+  casosAgendaHoyAudiencias: casosAgendaHoyAudiencias, casoDeVisitaAudiencias: casoDeVisitaAudiencias,
   sugerirCasosAudiencias: sugerirCasosAudiencias,
   citaVigenteDelCaso: citaVigenteDelCaso,
   pedidasHoyAudiencias: pedidasHoyAudiencias,

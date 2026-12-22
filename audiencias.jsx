@@ -286,11 +286,16 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   const agendaHoy = useMemoAU(function () {
     return casosAgendaHoyAudiencias(filas, String(usuario.usuario || '').toUpperCase(), hoyD);
   }, [filas]);
-  const sugerencias = useMemoAU(function () { return sugerirCasosAudiencias(filas, texto, 5); }, [filas, texto]);
+  const sugerencias = useMemoAU(function () { return sugerirCasosAudiencias(filas, texto, 40); }, [filas, texto]);
   const casoEscrito = !caso && texto.trim()
     ? (normOrdenAudiencias(texto) ? { radicado: '', ordenPolicia: texto.trim() } : { radicado: texto.trim(), ordenPolicia: '' })
     : null;
   const casoFinal = caso || casoEscrito;
+  // Un radicado con visitas en varias direcciones: cada una es su caso y hay que decir cuál.
+  const lugares = useMemoAU(function () {
+    const k = !casoInicial && casoEscrito && claveRadicado(casoEscrito.radicado);
+    return k ? procLugares(filas.filter(function (f) { return claveRadicado(f['RADICADO']) === k; })) : [];
+  }, [filas, texto, caso]);
   // Pedida desde un caso (la cita, la ficha, la visita, «Pedir cita para…»):
   // el caso queda fijo, sin la agenda de hoy ni «Otro caso» (2026-12-10,
   // decisión del usuario). Dirección y barrio salen de su visita.
@@ -301,7 +306,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     const ord = normOrdenAudiencias(casoInicial.ordenPolicia || '');
     let f = null;
     filas.forEach(function (x) {
-      if (rad ? claveRadicado(x['RADICADO'] || '') === rad : ord && normOrdenAudiencias(ordenPoliciaDe(x)) === ord) f = x;
+      if (rad ? claveRadicado(x['RADICADO'] || '') === rad && !otroLugar(casoInicial.direccion, x['DIRECCION INFRACCION'] || x['DIRECCION']) : ord && normOrdenAudiencias(ordenPoliciaDe(x)) === ord) f = x;
     });
     return _auCasoConVisita(casoInicial, f);
   }, [filas, casoInicial]);
@@ -337,7 +342,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   // La casilla solo sale con un radicado completo: es a quien se le puede dar número.
   const preguntaOrden = puedeOrden && !!casoFinal && !oficio && !ordenCaso && formaRadicadoValida(casoFinal.radicado);
   const plan = planOrdenCita({ puedeOrden: puedeOrden, oficio: oficio, suspende: preguntaOrden && suspende && !sinSenal, ordenCaso: ordenCaso,
-    sinCita: sinCita, yaTiene: !!yaTiene, sinSenal: sinSenal, caso: !!casoFinal, cupo: !!pedido });
+    sinCita: sinCita, yaTiene: !!yaTiene, sinSenal: sinSenal, caso: !!casoFinal && !lugares.length, cupo: !!pedido });
   const noEnBase = !caso && texto.trim().length >= 5 && !sugerencias.length;
 
   // La cita de origen: qué pasó (obligatorio) y, si aún no llega, si se libera su cupo.
@@ -376,7 +381,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   }
 
   async function pedirConOrden() {
-    const clave = oficio ? 'oficio' : claveRadicado(casoFinal.radicado);
+    const clave = oficio ? 'oficio' : claveRadicado(casoFinal.radicado) + (casoFinal.direccion || '');
     if (!pedidoRef.current || pedidoRef.current.clave !== clave) pedidoRef.current = { clave: clave, id: _nuevoRequestId() };
     const datos = oficio ? { oficio: true } : { radicado: casoFinal.radicado, direccion: (fijo && casoInicial.direccion) || casoFinal.direccion || '' };
     datos.requestId = pedidoRef.current.id;
@@ -411,7 +416,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
     if (!hecha || !hecha.orden || hecha.oficio || fijo) return null;
     const k = claveRadicado(hecha.caso.radicado);
     return filas.filter(function (f) {
-      return claveRadicado(f['RADICADO']) === k && ['iniciar', 'continuar'].indexOf(accionVisita(f, usuario, [], new Date()).accion) >= 0;
+      return claveRadicado(f['RADICADO']) === k && !otroLugar(hecha.caso.direccion, f['DIRECCION INFRACCION'] || f['DIRECCION']) && ['iniciar', 'continuar'].indexOf(accionVisita(f, usuario, [], new Date()).accion) >= 0;
     }).sort(function (a, b) { return b._idx - a._idx; })[0] || null;
   }, [hecha, filas]);
 
@@ -466,10 +471,10 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
         <fieldset className="au-pgrupo">
           <legend>Caso</legend>
           {agendaHoy.map(function (c) {
-            const on = caso && caso.radicado === c.radicado && caso.ordenPolicia === c.ordenPolicia;
+            const on = caso && caso.radicado === c.radicado && caso.ordenPolicia === c.ordenPolicia && caso.direccion === c.direccion;
             const cita = citaVigenteDelCaso(agenda, c, hoyTxt);
             return (
-              <button type="button" key={c.radicado + c.ordenPolicia} className={'au-pcaso' + (on ? ' on' : '')}
+              <button type="button" key={c.radicado + c.ordenPolicia + c.direccion} className={'au-pcaso' + (on ? ' on' : '')}
                 aria-pressed={on ? 'true' : 'false'}
                 onClick={function () { setCaso(on ? null : c); setTexto(''); }}>
                 <span className="t">{c.direccion || etiquetaCaso(c)}
@@ -490,15 +495,17 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
             <input type="text" value={texto} autoComplete="off" placeholder="Radicado o N° de orden" aria-label="Radicado o N° de orden"
               onChange={function (e) { setTexto(e.target.value); setCaso(null); }} />
           </label>
+          {lugares.length > 0 && <p className="au-res-nota" role="status">Este radicado tiene varias direcciones: elige una.</p>}
           {!caso && sugerencias.length > 0 && (
             <div className="au-psugs">
-              {sugerencias.map(function (c) {
-                return <button type="button" key={c.radicado + c.ordenPolicia} className="au-chip"
+              {sugerencias.slice(0, lugares.length ? 40 : 5).map(function (c) {
+                return <button type="button" key={c.radicado + c.ordenPolicia + c.direccion} className="au-chip"
                   onClick={function () { setCaso(c); setTexto(c.radicado || c.ordenPolicia); }}>
-                  {c.radicado || c.ordenPolicia}</button>;
+                  {lugares.length > 0 && c.direccion ? c.direccion : c.radicado || c.ordenPolicia}</button>;
               })}
             </div>
           )}
+          {caso && !oficio && texto && caso.direccion && <FichaCasoAU caso={caso} />}
           {noEnBase && <p className="au-sindoc">No está en la base</p>}
         </fieldset>
         )}

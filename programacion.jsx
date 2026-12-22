@@ -679,10 +679,16 @@ function HojaAudiencias(p) {
           <p>Ninguna audiencia con «{q.trim()}».</p>
           <div className="ph-pedir-caso" role="region" aria-label="Pedir cita para un caso">
             <span className="ph-gris">Pedir cita para:</span>
-            {casosPedir.slice(0, 3).map(function (c) {
-              const caso = casoDeVisitaAudiencias(c.ultima);
+            {/* Un radicado con varias direcciones ofrece una por cada una. */}
+            {casosPedir.slice(0, 3).reduce(function (l, c) {
+              const lug = procLugares(c.visitas);
+              return l.concat(lug.length ? lug.map(function (x) {
+                return { c: c, v: procVisitasDelLugar(c.visitas, x.direccion).filter(function (f) { return claveDireccionCatastro(f['DIRECCION INFRACCION'] || f['DIRECCION']); }).pop() };
+              }) : [{ c: c, v: c.ultima }]);
+            }, []).map(function (o) {
+              const c = o.c, caso = casoDeVisitaAudiencias(o.v);
               return (
-                <button type="button" key={c.clave} className="btn-neutro btn-chico" aria-haspopup="dialog"
+                <button type="button" key={c.clave + caso.direccion} className="btn-neutro btn-chico" aria-haspopup="dialog"
                   title={'Pedir cita para ' + c.radicado + (caso.direccion ? ' · ' + caso.direccion : '')}
                   onClick={function () { onPedirCita(caso); }}>
                   {c.radicado}{caso.direccion ? <small> · {caso.direccion}</small> : null}</button>

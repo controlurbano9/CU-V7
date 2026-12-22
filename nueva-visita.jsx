@@ -4154,14 +4154,16 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   // reserva del caso (citaVuelta) para fijar la fecha y la hora del cupo.
   const [pidiendoCitaNV, setPidiendoCitaNV] = React.useState(false);
   const [citaVuelta, setCitaVuelta] = React.useState(0);
+  // El radicado puede tener varias direcciones, cada una con su cita: cambia la placa, se vuelve a buscar.
+  const _placaVisita = (claveDireccionCatastro(d.direccion) || {}).base || '';
   React.useEffect(() => {
-    const caso = { radicado: d.radicado || '', ordenPolicia: normOrdenAudiencias(d.orden) ? d.orden : '' };
+    const caso = { radicado: d.radicado || '', ordenPolicia: normOrdenAudiencias(d.orden) ? d.orden : '', direccion: d.direccion || '' };
     if (!caso.radicado && !caso.ordenPolicia) { setCitaReservada(null); return; }
     let vivo = true;
     // Pedida sin señal y aún en la cola: se muestra «En cola» (o «No se pudo»)
     // aunque el servidor todavía no la tenga.
     const pendiente = () => citasPendientes().then(l => {
-      const p = l.find(x => mismoCasoAudiencias({ radicado: x.caso.radicado, ordenPolicia: x.caso.ordenPolicia }, caso));
+      const p = l.find(x => mismoCasoAudiencias(x.caso, caso));
       return p ? Object.assign({}, p.cupo, { estadoCita: p.estado, reservadoPor: usuario.usuario }) : null;
     }).catch(() => null);
     const t = setTimeout(async () => {
@@ -4183,7 +4185,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       }).catch(() => {});
     }, 800);
     return () => { vivo = false; clearTimeout(t); };
-  }, [d.radicado, d.orden, citaVuelta]);
+  }, [d.radicado, d.orden, _placaVisita, citaVuelta]);
   // Acta ↔ informe cambia qué se revisa (con informe no hay conclusiones): una
   // revisión abierta deja de valer y se cierra. Antes, pasar a informe sin
   // elegir las conclusiones dejaba «Aplicar» deshabilitado para siempre

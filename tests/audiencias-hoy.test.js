@@ -158,3 +158,15 @@ test('audienciasDelDia: dos casos V2 distintos («QUEJA VERBAL») a la misma hor
   const r = audienciasDelDia(filas, [], '05/04/2027');
   assert.deepEqual(r.map(x => x.citado).sort(), ['Ana', 'Beto']);
 });
+
+test('Un radicado con varias direcciones: cada una es su caso al buscar cita, visita y orden', () => {
+  const U = require('../utils.js'), R = '20272041228';
+  const a = visita({ RADICADO: R, _idx: 2, ID_VISITA: 'A', 'N° ORDEN DE POLICIA': '2027-09-001' }), b = visita({ RADICADO: R, _idx: 3, ID_VISITA: 'B', 'DIRECCION INFRACCION': 'CR 48 # 63-21' });
+  const cita = cupo({ fecha: '05/04/2030' });
+  assert.equal(U.citaVigenteDelCaso([cita], U.casoDeVisitaAudiencias(a), '01/04/2030'), null);
+  assert.equal(U.citaVigenteDelCaso([cita], U.casoDeVisitaAudiencias(b), '01/04/2030').idCupo, cita.idCupo);
+  assert.equal(U.citaVigenteDelCaso([cita], { radicado: R }, '01/04/2030').idCupo, cita.idCupo, 'sin dirección, por radicado');
+  assert.equal(U.visitaDeCitaAudiencias([b, a], cita).ID_VISITA, 'B');
+  assert.deepEqual(U.sugerirCasosAudiencias([a, b, b], R, 5).map(c => c.direccion), ['CL 50 # 32-10', 'CR 48 # 63-21']);
+  assert.equal(U.ordenDelCaso([a, b], U.casoDeVisitaAudiencias(b)), '');
+});

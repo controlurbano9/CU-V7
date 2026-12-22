@@ -36,7 +36,7 @@ function cargarBackend(stubs = {}) {
     '_diasHabilesEntre', '_apartadoVencido', '_venceApartado', '_validarDatosCitado',
     '_visitaEstaCompletada',
     // TASK 3b: cita pedida en campo por radicado u orden, fila del Excel.
-    '_normOrdenPolicia', '_cupoDelCaso', '_reservaVigenteDelCaso',
+    '_normOrdenPolicia', '_cupoDelCaso', '_cuposDelCaso', '_direccionDeCupo', '_procPlaca', '_procOtroLugar', '_reservaVigenteDelCaso',
     '_direccionConBarrio', '_filaExcelCitacion', '_visitaDeCupo', '_documentoDelCitado',
     // TASK 3a: estado del cupo para la pestaña «Audiencias».
     '_estadoCupoAgenda',

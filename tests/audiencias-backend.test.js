@@ -606,3 +606,51 @@ test('orden y cita a mano: la orden y la fila nueva van en el mismo lote', opts,
   const no = m.pedir({ radicado: '20271110009', cupoManual: MANO, requestId: 'mano-2' }, m.ses.sup);
   assert.equal(no.ok, false); assert.equal(m.actos().length, 1, 'sin cita no se gasta número');
 });
+
+// ── Un radicado con varias direcciones: una cita por dirección (2026-12-22) ──
+const LUG_A = 'CR 48 # 63-21', LUG_B = 'CL 10 # 20-30', CUPO_C = '20270419-0900-VICTOR';
+function dosLugares(m) { m.hojas['BD VISITAS']._v.push(['20271110002', 'V-9', 'INICIADO', LUG_B, '', '']); return m; }
+const dirDe = (m, id) => { const h = m.aud._v[0], f = m.aud._v.find(r => r[0] === id); return f[h.indexOf('DIRECCION')] || ''; };
+
+test('citas por dirección: la otra dirección pide la suya; la misma no pide dos', opts, () => {
+  const m = dosLugares(mundo());
+  const pedir = (idCupo, direccion) => m.post({ accion: 'reservarCupo', idCupo, radicado: '20271110002', direccion, ...m.ses.insp });
+  // La cita del 12/04 no tiene DIRECCION: vale la de su visita (V-2).
+  assert.equal(pedir(CUPO_A, 'CARRERA 48 63 21 APTO 2').motivo, 'yaCitado');
+  const b = pedir(CUPO_A, LUG_B);
+  assert.equal(b.ok, true, b.error);
+  assert.deepEqual([m.cupo(CUPO_A).ID_VISITA, dirDe(m, CUPO_A)], ['V-9', LUG_B]);
+  assert.deepEqual([m.citacion('V-2'), m.citacion('V-9')], ['12/04/2027 · 9:00 AM', '14/04/2027 · 9:00 AM'], 'cada visita con la suya');
+  assert.equal(pedir(CUPO_C, LUG_B).motivo, 'yaCitado');
+  assert.equal(pedir(CUPO_A, LUG_A).ok, false, 'el cupo de la otra dirección no es suyo');
+  const propias = d => m.post({ accion: 'listarCupos', radicado: '20271110002', direccion: d, ...m.ses.insp }).propias.map(c => c.idCupo);
+  assert.deepEqual([propias(LUG_A), propias(LUG_B)], [['20270412-0900-VICTOR'], [CUPO_A]]);
+});
+
+test('citas por dirección: sin decir la dirección, el radicado sigue con una sola', opts, () => {
+  const m = dosLugares(mundo());
+  assert.equal(m.post({ accion: 'reservarCupo', idCupo: CUPO_A, radicado: '20271110002', ...m.ses.insp }).motivo, 'yaCitado');
+});
+
+test('citas por dirección: liberar y reprogramar una no toca la otra', opts, () => {
+  const m = dosLugares(mundo());
+  assert.equal(m.post({ accion: 'reservarCupo', idCupo: CUPO_A, radicado: '20271110002', direccion: LUG_B, ...m.ses.insp }).ok, true);
+  const rp = m.post({ accion: 'reprogramarCupo', idCupo: CUPO_A, idCupoNuevo: CUPO_C, ...m.ses.admin });
+  assert.equal(rp.ok, true, rp.error);
+  assert.deepEqual([dirDe(m, CUPO_A), dirDe(m, CUPO_C)], ['', LUG_B]);
+  assert.equal(m.citacion('V-9'), '19/04/2027 · 9:00 AM');
+  assert.equal(m.post({ accion: 'liberarCupo', idCupo: CUPO_C, ...m.ses.admin }).ok, true);
+  assert.deepEqual([m.citacion('V-2'), m.citacion('V-9')], ['12/04/2027 · 9:00 AM', ''], 'se borra la fecha de la suya');
+});
+
+test('citas por dirección: orden y cita, y guardar la visita toma la fecha de su dirección', opts, () => {
+  const m = dosLugares(mundoOrden());
+  const r = m.pedir({ radicado: '20271110002', direccion: LUG_B, idCupo: CUPO_A, requestId: 'r1' });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(dirDe(m, CUPO_A), LUG_B);
+  const H = ['ATENCION PQR', 'RADICADO', 'DIRECCION INFRACCION', 'FECHA CITACION'];
+  const fecha = dir => { const v = ['20271110002', dir, '']; m.ctx._aplicarCitacionReservada(m.ss, H, v); return v[2]; };
+  assert.equal(fecha(LUG_A), '12/04/2027 · 9:00 AM');
+  assert.equal(fecha(LUG_B), '14/04/2027 · 9:00 AM');
+  assert.equal(fecha('CL 77 # 1-1'), '', 'una tercera dirección no hereda la cita');
+});

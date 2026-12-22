@@ -27,7 +27,7 @@ function trozos(vars, fns) {
 }
 const HELPERS = () => trozos([
   /var HOJA_AUDIENCIAS\s*=\s*'AUDIENCIAS';/, /var _ssAudRemoto = null;/, /var AUD_BASE = \[[^\]]*\];/,
-  /var AUD_ENCABEZADOS = AUD_BASE\.concat\(\[[\s\S]*?\]\);/, /var ESTADO_CUPO_RESERVADO = 'RESERVADO';/
+  /var AUD_ENCABEZADOS = AUD_BASE\.concat\(\[[\s\S]*?\]\);/, /var ESTADO_CUPO_RESERVADO = 'RESERVADO';/, /var AUD_COL_DIRECCION = 'DIRECCION';/
 ], ['_colIndex', 'parsearFechaVisita', '_fechaRadicadoComoDate', '_normNombre', '_minutosHora', '_fechaTextoCupo',
   '_claveCupoAS', '_invalidarAgendaAudiencias', '_ssAud', '_hojaAudiencias', '_leerCupos']);
 
@@ -81,7 +81,7 @@ function sheetFalso(hojas, fmt) {
 // Mundo: la carpeta de Drive con los CSV, la hoja AUDIENCIAS con cupos ya puestos y las propiedades.
 function cargar(archivos, cupos, opts = {}) {
   const hojas = {}, fmt = [];
-  if (cupos !== null) hojas.AUDIENCIAS = [(opts.encHoja || AUD)].concat((cupos || []).map(filaCupo));
+  if (cupos !== null) hojas.AUDIENCIAS = [(opts.encHoja || AUD).slice()].concat((cupos || []).map(filaCupo));
   const sh = sheetFalso(hojas, fmt);
   const props = Object.assign({ PROCESOS_SHEET_ID: 'x', PROCESOS_CARGA_CARPETA: 'c', AUDIENCIAS_EN_PROCESOS: 'SI' }, opts.props || {});
   const cache = [], log = [];
@@ -184,7 +184,7 @@ T('cargarAudienciasImportadas: el ensayo no escribe; la carga agrega al final co
   assert.equal(fila[enc.indexOf('DIA')], 'jueves');
   assert.equal(fila[enc.indexOf('HORA')], '9:00AM');
   assert.equal(fila[enc.indexOf('CITADO')], 'Luis Pérez');
-  assert.equal(fila.length, 19, 'las 19 columnas de AUD_ENCABEZADOS');
+  assert.equal(fila.length, 20, 'las 19 columnas de AUD_ENCABEZADOS y DIRECCION');
   assert.deepEqual(fmt, ['8:@', '9:@'], 'las filas nuevas con formato de texto');
   assert.deepEqual(cache, ['aud_ver'], 'invalida la caché de la agenda');
   assert.ok(log.some(l => /^IMPORTACIÓN \| Procesos: Carga: AUDIENCIAS_FUTURAS: 6 cupos ya en la hoja · 2 a cargar · cargadas 2/.test(l)), log.join('\n'));
@@ -264,7 +264,7 @@ T('cargarAudienciasImportadas: escribe por nombre de columna aunque la hoja las 
   const b = cargar(ARCHIVOS(), null);
   const texto = b.fn('cargarAudienciasImportadas')();
   assert.match(texto, /^Carga: AUDIENCIAS_FUTURAS: 0 cupos ya en la hoja · 8 a cargar · cargadas 8/);
-  assert.deepEqual(b.hojas.AUDIENCIAS[0], AUD);
+  assert.deepEqual(b.hojas.AUDIENCIAS[0].slice(0, 19), AUD);
   assert.equal(b.hojas.AUDIENCIAS.length, 1 + 8);
 });
 

@@ -1198,6 +1198,7 @@ async function listarCuposAudiencias(caso, originSlotId) {
   if (originSlotId) p.originSlotId = originSlotId;
   if (caso && caso.radicado) p.radicado = caso.radicado;
   if (caso && caso.ordenPolicia) p.ordenPolicia = caso.ordenPolicia;
+  if (caso && caso.direccion) p.direccion = caso.direccion;
   return gasPost(p);
 }
 
@@ -1296,6 +1297,7 @@ async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
   }
   if (caso.radicado) body.radicado = caso.radicado;
   if (caso.ordenPolicia) body.ordenPolicia = caso.ordenPolicia;
+  if (caso.direccion) body.direccion = caso.direccion;
   try {
     return await gasPost(body);
   } catch (e) {
