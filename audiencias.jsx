@@ -1164,6 +1164,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
     setResGuardando(false);
     if (e) setResError(e);
   }
+  const acc = accionanteAudiencia(fila, R.vista, usuario);
   const aviso = R.vista ? (procSortedAlerts(R.vista, dH) || [])[0] : null;
   const anotado = R.estado === 'anotado' && R.rec;
   const realizada = anotado && R.rec.resultado === 'Se realizó';
@@ -1183,7 +1184,8 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
         {c.sustanciador && <p className="s"><b>{titleCaseNombre(c.sustanciador)}</b></p>}
       </div>
       <FichaCasoAU caso={casoC}>
-        {c.citado && <span className="au-ficha-cit">Citado: {c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}
+        {acc && <span className="au-ficha-cit">Accionante: {acc}</span>}
+        {c.citado && <span className="au-ficha-cit">Accionado: {c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}
       </FichaCasoAU>
       {c.nota && <p className="au-cnota">{c.nota}</p>}
 

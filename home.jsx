@@ -271,15 +271,18 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
 
   // La semana visible (para repartir las audiencias por día).
   const diasSemana = useMemoH(() => rangoSemana(new Date(), offsetSemana).dias, [offsetSemana]);
-  const audienciasPorDia = useMemoH(() => procSupervisorWeek(datos, cupos, diasSemana, processes.views, sustanciador),
-    [datos, cupos, diasSemana, processes.views, sustanciador]);
+  const indiceAud = useMemoH(() => (enAudiencias && !processes.loading && !processes.error ? procIndiceCitas(processes.views) : null),
+    [enAudiencias, processes.views, processes.loading, processes.error]);
+  const audienciasPorDia = useMemoH(() => {
+    const accionante = accionantesAudiencias(datos, indiceAud, usuario);
+    return procSupervisorWeek(datos, cupos, diasSemana, processes.views, sustanciador)
+      .map(dia => dia.map(r => ({ ...r, accionante: enAudiencias ? accionante(r) : '' })));
+  }, [datos, cupos, diasSemana, processes.views, sustanciador, indiceAud, enAudiencias, usuario]);
 
   // Audiencias › Lista: la semana elegida con los renglones de la pestaña Audiencias.
   const filasAud = useMemoH(() => (enAudiencias ? conExpedienteDelCaso(datos) : []), [enAudiencias, datos]);
   const rowsAud = useMemoH(() => _renglonesHojaAudiencias(diasSemana.map((d, i) => ({ fecha: formatearFecha(d), citas: audienciasPorDia[i] }))),
     [diasSemana, audienciasPorDia]);
-  const indiceAud = useMemoH(() => (enAudiencias && !processes.loading && !processes.error ? procIndiceCitas(processes.views) : null),
-    [enAudiencias, processes.views, processes.loading, processes.error]);
 
   // Los que tienen cita y los sustanciadores de hoy, no los nombres viejos de los procesos.
   const otherOwners = useMemoH(() => {

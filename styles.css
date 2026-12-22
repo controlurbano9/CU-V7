@@ -7564,6 +7564,7 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
 .case-title { all: unset; display: block; font-family: var(--font-sans); font-weight: 600; font-size: var(--fs-2);
   line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; cursor: pointer; }
 .case-title:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+.case-accionante { display: block; font-size: var(--fs-1); font-weight: 500; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
 .case-place, .case-ref { display: block; font-size: var(--fs-1); font-weight: 500; line-height: 1.4; color: var(--ink-3);
   overflow-wrap: anywhere; }
 .case-ref b { font-weight: 600; color: var(--ink-2); }
@@ -7590,9 +7591,10 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 
 /* Renglón (vista Día de Inicio): las mismas piezas en columnas. */
 .case-renglon { display: grid; grid-template-columns: 72px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.4fr);
-  grid-template-areas: "when title place ref foot"; align-items: center; column-gap: 12px; min-height: 48px; padding: 10px 12px; }
+  grid-template-areas: "when title place ref foot" "when acc place ref foot"; align-items: center; column-gap: 12px; min-height: 48px; padding: 10px 12px; }
 .case-renglon .case-when { grid-area: when; }
 .case-renglon .case-title { grid-area: title; }
+.case-renglon .case-accionante { grid-area: acc; }
 .case-renglon .case-place { grid-area: place; }
 .case-renglon .case-ref { grid-area: ref; }
 .case-renglon .case-foot { grid-area: foot; margin-top: 0; justify-content: flex-end; }
@@ -7757,6 +7759,7 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .la-hora small { display: inline; font-family: var(--font-sans); }
 .la-tit { font: 600 var(--fs-2)/1.35 var(--font-sans); color: var(--ink); }
 button.la-tit { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; }
+.la-acc { display: block; color: var(--ink); } .la-acc small { display: inline; margin-right: 3px; }
 .la-exp b { font: 700 var(--fs-3)/1.2 var(--font-cond); }
 .la-sus { display: flex; align-items: center; gap: 7px; }
 .la-enl { border: 0; background: none; padding: 0; font: 600 var(--fs-2)/1.35 var(--font-sans); color: var(--ink); text-align: left; cursor: pointer;

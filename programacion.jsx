@@ -470,7 +470,10 @@ function HojaAudiencias(p) {
   }
 
   const cupos = datos.cupos || [];
-  const filters = useMemoPR(() => hearingFilters(filtroSus, includeInspections), [filtroSus, includeInspections]);
+  const indice = useIndiceCitasLA(usuario, hoyTxt);
+  // El accionante de cada audiencia: en la fila, en la tarjeta y en el buscador.
+  const accionante = useMemoPR(() => accionantesAudiencias(filas, indice, usuario), [filas, indice, usuario]);
+  const filters = useMemoPR(() => ({ ...hearingFilters(filtroSus, includeInspections), accionante }), [filtroSus, includeInspections, accionante]);
   const soloInsp = filters.soloInspecciones;
   const sus = filtroSus;
   const mias = soySus && filtroSus === yo;
@@ -490,7 +493,6 @@ function HojaAudiencias(p) {
   const rowsAgenda = useMemoPR(function () { return tablaHojaAudiencias(filas, cupos, { ...filters, q }); },
     [filas, cupos, filters, q]);
   const observaciones = useMemoPR(function () { return Object.assign({}, datos.observaciones || {}, obsLocal); }, [datos, obsLocal]);
-  const indice = useIndiceCitasLA(usuario, hoyTxt);
   const anota = puede('procesosGestionar', usuario);
   const enAgenda = modo === 'tabla' && vista === 'agenda';
   // «Hoy»: la primera fila de hoy (o del siguiente día con algo) justo bajo la
@@ -643,7 +645,7 @@ function HojaAudiencias(p) {
         <h1>Audiencias</h1>
         <span className="sp"></span>
         <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); }}
-          placeholder="Buscar citado, radicado, expediente o dirección" aria-label="Buscar en las audiencias" />
+          placeholder="Buscar persona, radicado, expediente o dirección" aria-label="Buscar en las audiencias" />
         <MenuMasLA opciones={[
           cuposEl ? { texto: canManageSlots ? 'Administrar cupos' : 'Ver cupos', on: function () { setModo('tabla'); setVista('cupos'); } } : null,
           canManageSlots ? { texto: 'Citas pedidas hoy' + (pedidas.length ? ' · ' + pedidas.length : ''), on: function () { setModo('tabla'); setVista('pedidas'); } } : null,

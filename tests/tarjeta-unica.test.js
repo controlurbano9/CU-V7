@@ -45,10 +45,10 @@ test('caseCardLines — quien mira no se ve como responsable; con el filtro pues
   assert.equal(caseCardLines(visita(), { hideOwner: true }).person, '');
 });
 
-test('caseCardLines — sin faltantes ni avisos: la tarjeta solo trae sus siete piezas', () => {
+test('caseCardLines — sin faltantes ni avisos: la tarjeta solo trae sus piezas', () => {
   const l = caseCardLines(visita({ 'ESTADO VISITA': 'INICIADO' }));
   assert.deepEqual(Object.keys(l).sort(),
-    ['inspection', 'label', 'owner', 'person', 'place', 'reference', 'status', 'time', 'title']);
+    ['complainant', 'inspection', 'label', 'owner', 'person', 'place', 'reference', 'status', 'time', 'title']);
 });
 
 test('caseCardLines — por agendar: sin persona ni hora', () => {

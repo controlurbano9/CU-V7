@@ -98,7 +98,6 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
   const exp = caso.expediente || (estado && estado.view && estado.view.carpeta) || '';
   const hora = /^(\S+)\s+(.*)$/.exec(r.hora ? horaBonitaAudiencias(r.hora) : '');
   const accionado = nombrePropio(String(r.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
-  const quejoso = insp ? '' : nombrePropio((fila && (fila['DENUNCIANTE/REMITENTE'] || fila['DENUNCIANTE'])) || '');
   const barrio = nombrePropio((fila && (fila['BARRIO/VEREDA'] || fila['BARRIO'])) || '');
   const quien = insp ? r.inspector : r.sustanciador;
   const titulo = insp ? 'Inspección al lugar' : accionado || 'Citado sin registrar';
@@ -112,7 +111,8 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
       <div className="la-hora">{hora ? <>{hora[1]} <small>{hora[2]}</small></> : r.hora || '—'}</div>
       <div className="la-quien">
         {onAbrir ? <button type="button" className="la-tit" onClick={onAbrir}>{titulo}</button> : <span className="la-tit">{titulo}</span>}
-        {quejoso && <small>Quejoso: {quejoso}</small>}
+        {r.accionante ? <span className="la-acc"><small>Accionante</small> {r.accionante}</span>
+          : !insp && estado && <small>Accionante sin registrar</small>}
       </div>
       <div className="la-dir">{direccionVisible(r.direccion || '')}{barrio && <small>{barrio}</small>}</div>
       <div className="la-exp">
@@ -192,7 +192,7 @@ function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, ho
     <React.Fragment>
       <div className={'la' + (cajaRef ? ' la-caja' : '')} ref={cajaRef || undefined}
         onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
-        <div className="la-cab" aria-hidden="true"><span>Hora</span><span>Accionado</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span><span>Resultado</span></div>
+        <div className="la-cab" aria-hidden="true"><span>Hora</span><span>Accionado y accionante</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span><span>Resultado</span></div>
         {dias.map(function (d, i) {
           const esHoy = d.fecha === hoyTxt;
           const f = parsearFecha(d.fecha);

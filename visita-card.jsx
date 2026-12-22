@@ -91,6 +91,7 @@ function CaseCard({ item, options, density = 'bloque', people, onOpen, onAssign,
       {(time || type) && <span className="case-when">{time}{type}</span>}
       <button type="button" className="case-title" disabled={!onOpen}
         onClick={e => { e.stopPropagation(); onOpen(); }}>{line.title}</button>
+      {line.complainant && <span className="case-accionante">Accionante: {line.complainant}</span>}
       {line.place && <span className="case-place">{line.place}</span>}
       {ref}
       {(person || onAssign || line.status || action) && (

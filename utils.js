@@ -1876,6 +1876,7 @@ function caseCardLines(item, opts = {}) {
     time: opts.chip ? time.replace(/\s*[ap]\.\s*m\.$/i, '') : time.replace(/\s*a\.\s*m\.$/i, ''),
     inspection,
     title: cited || address || 'Sin dirección',
+    complainant: hearing && !inspection ? String(item.accionante || '') : '',
     place,
     reference: opts.reference || caseReference(row, info),
     owner: visible ? owner : '',
@@ -6240,7 +6241,7 @@ function coincideTextoAudiencias(campos, q) {
 // en la visita o de una inspección al lugar.
 function coincideRenglonAudiencias(r, q) {
   var c = r.caso || {}, cupo = r.cupo || {};
-  return coincideTextoAudiencias([r.citado, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
+  return coincideTextoAudiencias([r.citado, r.accionante, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
     cupo.documentoCitado, r.direccion, r.barrio, r.nota, r.sustanciador, r.inspector,
     r.fuente === 'inspeccion' ? 'inspeccion al lugar' : ''], q);
 }
@@ -6619,6 +6620,32 @@ function visitaDeCitaAudiencias(filas, cita) {
   return delCaso.slice().sort(function (a, b) { return (b._idx || 0) - (a._idx || 0); })[0];
 }
 
+// Quién puso la queja, para saber a quiénes se cita (2026-12-22, decisión del
+// usuario). Sale de la visita y, si no lo trae, del expediente (`vista` de
+// procViews). De oficio no hay accionante.
+function accionanteAudiencia(fila, vista, usuario) {
+  var f = fila || {}, v = vista || {};
+  var nombre = denuncianteFicha(f, usuario) || (v.quejoso && v.quejoso !== '—' ? v.quejoso : '');
+  if (v.deOficio || /^OFICIO-/i.test(String(f['RADICADO'] || '').trim()) || /^inspecci[oó]n de control urbano$/i.test(nombre.trim())) return 'De oficio';
+  return nombrePropio(nombre);
+}
+
+// → (renglón) → accionante. `indice` = procIndiceCitas(...) o null. Cada cita
+// se busca una sola vez mientras no cambien los datos.
+function accionantesAudiencias(filas, indice, usuario) {
+  var vistos = new Map();
+  return function (r) {
+    if (!r || r.fuente === 'inspeccion' || r.tipo === 'inspeccion') return '';
+    var k = r.cupo || r.fila;
+    if (!k) return '';
+    if (!vistos.has(k)) {
+      var x = r.cupo && indice ? indice(r.cupo, r.cupo.fecha) : null;
+      vistos.set(k, accionanteAudiencia(r.fila || visitaDeCitaAudiencias(filas, r.cupo), x && x.view, usuario));
+    }
+    return vistos.get(k);
+  };
+}
+
 // «Pedidas hoy»: lo que reservaron hoy todos los inspectores (RESERVADO_EN
 // empieza por la fecha de hoy), la más reciente primero.
 function pedidasHoyAudiencias(cupos, hoyTxt) {
@@ -6785,6 +6812,11 @@ function agendaAudienciasDias(filas, cupos, desdeTxt, opts) {
       (porFecha[r.fechaTxt] = porFecha[r.fechaTxt] || []).push(r);
     });
   }
+  if (opts.accionante) {
+    Object.keys(porFecha).forEach(function (f) {
+      porFecha[f] = porFecha[f].map(function (r) { return Object.assign({}, r, { accionante: opts.accionante(r) }); });
+    });
+  }
   var porMin = function (x) { return x.minutos == null ? 24 * 60 : x.minutos; };
   return Object.keys(porFecha).sort(function (a, b) { return parsearFecha(a) - parsearFecha(b); })
     .map(function (f) {
@@ -6869,7 +6901,7 @@ function _renglonesHojaAudiencias(grupos) {
       out.push({
         fecha: g.fecha, hora: String(r.hora || ''), minutos: r.minutos == null ? null : r.minutos,
         tipo: r.fuente === 'inspeccion' ? 'inspeccion' : 'cita',
-        sustanciador: r.sustanciador || '', citado: r.citado || '', caso: r.caso || {},
+        sustanciador: r.sustanciador || '', citado: r.citado || '', accionante: r.accionante || '', caso: r.caso || {},
         direccion: r.direccion || '', inspector: r.inspector || '',
         cupo: r.fuente === 'bloque' ? r.cupo : null, fila: r.fila || null, nota: r.nota || ''
       });
@@ -6903,7 +6935,7 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
   var soloInsp = !!opts.soloInspecciones;
   if (!opts.soloLibres) {
     _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0],
-      { sustanciador: soloInsp ? '' : sus, q: opts.q || '', inspecciones: !sus || soloInsp || opts.inspecciones, soloInspecciones: soloInsp }))
+      { sustanciador: soloInsp ? '' : sus, q: opts.q || '', inspecciones: !sus || soloInsp || opts.inspecciones, soloInspecciones: soloInsp, accionante: opts.accionante }))
       .forEach(function (r) { if (enDias[r.fecha]) out.push(r); });
   }
   if ((opts.conCupos || opts.soloLibres) && !soloInsp) {
@@ -6943,7 +6975,7 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
 function tablaHojaAudiencias(filas, cupos, opts) {
   opts = opts || {};
   return _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, '',
-    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: !opts.sustanciador || opts.inspecciones, soloInspecciones: !!opts.soloInspecciones }));
+    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: !opts.sustanciador || opts.inspecciones, soloInspecciones: !!opts.soloInspecciones, accionante: opts.accionante }));
 }
 
 // Nombres con el mismo formato en la tabla de Audiencias (2026-12-03, decisión
@@ -9502,6 +9534,7 @@ var _cuUtilsExports = {
   inspeccionesAgendaAudiencias: inspeccionesAgendaAudiencias,
   coincideTextoAudiencias: coincideTextoAudiencias,
   coincideRenglonAudiencias: coincideRenglonAudiencias,
+  accionanteAudiencia: accionanteAudiencia, accionantesAudiencias: accionantesAudiencias,
   partirListaAudiencias: partirListaAudiencias,
   citaVisitaTexto: citaVisitaTexto,
   esInspeccionLugar: esInspeccionLugar,
