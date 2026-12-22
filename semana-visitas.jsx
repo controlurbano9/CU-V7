@@ -610,7 +610,7 @@ function BloqueVisita({ f, options, inspectores, onReasignar, rows, rules, onAbr
       {puedeReasignar && reasignando && (
         <div className="svi-pie" onClick={SVI_PARAR}>
           <PanelSeleccionInspector rows={rows} rules={rules} f={f} busy={ocupada} abierto={reasignando}
-            inspectores={inspectores.map(x => ({ nombre: x }))} accion="asignar" conFecha onAsignar={reasignar} />
+            inspectores={inspectores.map(x => ({ nombre: x, recibeVisitas: true }))} accion="asignar" conFecha onAsignar={reasignar} />
         </div>
       )}
     </CaseCard>

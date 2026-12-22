@@ -100,7 +100,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const enAudiencias = modo === 'audiencias';
   const supervisorAgenda = supervisor && enAudiencias;
   const today = formatearFecha(new Date());
-  const processes = useHomeProcesses(supervisorAgenda && acceso.procesos, today);
+  const processes = useHomeProcesses(enAudiencias && acceso.procesos, today);
   const [cupos, setCupos] = useStateH([]);
   const [cargandoAud, setCargandoAud] = useStateH(supervisor);
   const [errorAud, setErrorAud] = useStateH('');
@@ -246,20 +246,23 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   useEffectH(() => {
     if (!veTodo) return;
     listarInspectoresActivos()
-      // Sin nombre (fila de USUARIOS incompleta) no hay opción: salía en blanco.
-      .then(l => setInspectores((l || []).map(u => u.nombre).filter(n => String(n || '').trim())))
+      // Solo quienes hacen visitas («Recibe visitas» en Equipo), como la Agenda y
+      // «Asignar a». Un filtro guardado de alguien que ya no está se quita.
+      .then(l => {
+        const nombres = inspectoresAsignables(l).map(u => u.nombre);
+        setInspectores(nombres);
+        setInspector(actual => !actual || !nombres.length || nombres.includes(actual) ? actual : '');
+      })
       .catch(() => {});
   }, [veTodo]);
-  // Con Audiencias, el selector filtra por sustanciador: los que tienen cita
-  // en el bloque (mismo criterio que la pestaña Audiencias).
-  const sustanciadores = useMemoH(() => sustanciadoresDeCupos(cupos), [cupos]);
+  // Con Audiencias, el selector filtra por sustanciador: los tres del
+  // despacho, tengan o no citas.
+  const sustanciadores = useMemoH(() => procSustanciadoresAudiencias(cupos), [cupos]);
 
   // La semana visible (para repartir las audiencias por día).
   const diasSemana = useMemoH(() => rangoSemana(new Date(), offsetSemana).dias, [offsetSemana]);
-  const audienciasPorDia = useMemoH(() => supervisorAgenda
-    ? procSupervisorWeek(datos, cupos, diasSemana, processes.views, sustanciador)
-    : audienciasSemana(datos, cupos, diasSemana, sustanciador ? { sustanciador } : {}),
-    [supervisorAgenda, datos, cupos, diasSemana, processes.views, sustanciador]);
+  const audienciasPorDia = useMemoH(() => procSupervisorWeek(datos, cupos, diasSemana, processes.views, sustanciador),
+    [datos, cupos, diasSemana, processes.views, sustanciador]);
 
   // Los que tienen cita y los sustanciadores de hoy, no los nombres viejos de los procesos.
   const otherOwners = useMemoH(() => {

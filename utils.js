@@ -6633,7 +6633,9 @@ function _cuposBloqueFiltrados(cupos, opts) {
   var sus = (opts && opts.sustanciador) || '';
   return (cupos || []).filter(function (c) {
     if (c.estado !== 'RESERVADO') return false;
-    if (sus && normNombreAudiencias(c.sustanciador) !== sus) return false;
+    // La misma persona puede venir como «Juanse» y como «Juanse Pinzon».
+    if (sus && normNombreAudiencias(c.sustanciador) !== normNombreAudiencias(sus) &&
+      !(typeof procMatchesSupervisor === 'function' && procMatchesSupervisor(sus, c.sustanciador))) return false;
     if (solo && normNombreAudiencias(c.reservadoPor) !== solo) return false;
     return true;
   });

@@ -2164,17 +2164,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
 
   const hoyTxt = formatearFecha(_auHoy());
 
-  const sustanciadores = useMemoAU(() => {
-    const vistos = {}; const out = [];
-    ((datos && datos.cupos) || []).forEach(function (c) {
-      const s = String(c.sustanciador || '').trim();
-      const n = normNombreAudiencias(s);
-      if (!s || vistos[n]) return;
-      vistos[n] = 1;
-      out.push({ nombre: s, norm: n });
-    });
-    return out;
-  }, [datos]);
+  const sustanciadores = useMemoAU(() => procSustanciadoresAudiencias((datos && datos.cupos) || []), [datos]);
 
   const decretadas = useMemoAU(function () { return inspeccionesDecretadas(filas); }, [filas]);
   const programadas = useMemoAU(function () { return inspeccionesProgramadasCaso(filas); }, [filas]);

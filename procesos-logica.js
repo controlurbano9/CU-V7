@@ -834,18 +834,15 @@ function _conSustanciador(entry, lookup) {
   return view && view.sus ? Object.assign({}, entry, { sustanciador: view.sus }) : entry;
 }
 
-// Los sustanciadores para filtrar audiencias: siempre los del despacho, tengan o no citas cargadas, más
-// cualquier otro que aparezca en ellas. Con el nombre que traen las citas. → [{ nombre, norm }]
+// Los sustanciadores para filtrar audiencias: los tres del despacho siempre, tengan o no citas cargadas,
+// con el nombre que traen las citas (completo o solo «Juanse»). Los eventuales no salen en los filtros.
 function procSustanciadoresAudiencias(slots) {
-  var enCitas = _utils.sustanciadoresDeCupos(slots), out = [];
-  PROC_SUSTANCIADORES.forEach(function (fijo) {
-    var s = enCitas.find(function (x) { return procMatchesSupervisor(x.nombre, fijo); });
-    out.push(s || { nombre: fijo, norm: _utils.normNombreAudiencias(fijo) });
+  var enCitas = _utils.sustanciadoresDeCupos(slots);
+  return PROC_SUSTANCIADORES.map(function (fijo) {
+    return enCitas.find(function (x) { return procMatchesSupervisor(x.nombre, fijo); }) ||
+      enCitas.find(function (x) { return x.norm === _utils.normNombreAudiencias(fijo.split(' ')[0]); }) ||
+      { nombre: fijo, norm: _utils.normNombreAudiencias(fijo) };
   });
-  enCitas.forEach(function (s) {
-    if (!out.some(function (x) { return x === s || procMatchesSupervisor(x.nombre, s.nombre); })) out.push(s);
-  });
-  return out.sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
 }
 
 // procesos = vistas de procVista, audiencias = cupos de agendaAudiencias,

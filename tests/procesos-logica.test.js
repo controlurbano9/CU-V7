@@ -1536,8 +1536,8 @@ test('procFiltrar: «Audiencia sin resultado» trae también las viejas', () => 
 
 test('Inicio › Audiencias: los tres sustanciadores siempre se pueden elegir, sin repetir a quien ya tiene citas', () => {
   assert.deepEqual(L.procSustanciadoresAudiencias([]).map(s => s.nombre), ['Juanse Pinzon', 'Patricia Lopez', 'Victor Quiroz']);
-  const con = L.procSustanciadoresAudiencias([{ sustanciador: 'VICTOR QUIROZ' }, { sustanciador: 'ANA MARIA RUIZ' }]);
-  assert.deepEqual(con.map(s => s.nombre), ['ANA MARIA RUIZ', 'Juanse Pinzon', 'Patricia Lopez', 'VICTOR QUIROZ']);
+  const con = L.procSustanciadoresAudiencias([{ sustanciador: 'VICTOR QUIROZ' }, { sustanciador: 'JUANSE' }, { sustanciador: 'CARLOS MEJIA' }]);
+  assert.deepEqual(con.map(s => s.nombre), ['JUANSE', 'Patricia Lopez', 'VICTOR QUIROZ']);
 });
 
 test('procSupervisorWeek: la cita anotada en una visita toma el sustanciador del expediente del caso', () => {
