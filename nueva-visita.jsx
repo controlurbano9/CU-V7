@@ -3523,11 +3523,15 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     _extraerAnioOrden((datosIniciales || {})['N° ORDEN DE POLICIA'] || (datosIniciales || {})['N ORDEN DE POLICIA'] || '')
   );
   // N° de orden pedido desde la visita (2026-12-16): el visitador lo pide en campo, con señal, para la
-  // suspensión en campo (en oficio, siempre). Hasta terminar la migración de procesos el campo también
-  // se escribe a mano: hay consecutivos que dio el sistema viejo (decisión del usuario, 2026-12-21).
-  // Pedido a la app, queda fijo: el número ya es suyo.
+  // suspensión en campo (en oficio, siempre). Con fecha de visita anterior al 22/12/2026 el campo
+  // se escribe a mano (esos números ya se dieron en papel); desde ese día solo los da la app
+  // (ordenSoloPorApp, utils.js). Pedido a la app, queda fijo: el número ya es suyo.
   const [pidiendoOrden, setPidiendoOrden] = React.useState(false);
   const [ordenPedida, setOrdenPedida] = React.useState(false);
+  // Escrito a mano en esta sesión: si después la fecha pasa al corte, no vale y hay que pedirlo.
+  const [ordenAMano, setOrdenAMano] = React.useState(false);
+  const _ordenAManoRef = React.useRef(false);
+  _ordenAManoRef.current = ordenAMano;
   // Referencia estable al recognition de voz (debe estar ANTES del early return de fase=modal,
   // de lo contrario React lanza error #310 al cambiar de modal a formulario).
   const recognitionRef = React.useRef(null);
@@ -3770,6 +3774,8 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       if (_guardandoRef.current || _generandoActaRef.current || _generandoRFRef.current) return;
       const snap = JSON.stringify({ d: _snapshotLimpia(_dRef.current), b: _bOtroRef.current });
       if (snap === _lastSavedRef.current) return; // sin cambios
+      // N° de orden a mano en una visita desde el corte: no se guarda (igual que «Guardar»).
+      if (_ordenAManoRef.current && _dRef.current.orden && ordenSoloPorApp(_dRef.current.fechaVisita)) return;
       try {
         const dCur = _dRef.current;
         const bCur = _bOtroRef.current;
@@ -4311,6 +4317,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       if (previa) {
         setOrdenAnio(_extraerAnioOrden(previa));
         setOrdenConsecutivo(_extraerConsecutivoOrden(previa));
+        setOrdenAMano(false);
         await appAlert('Este caso ya tiene la orden N° ' + previa + ' de una visita anterior. Se usa ese número: un caso lleva uno solo.',
           { tono: 'aviso', titulo: 'Este caso ya tiene número' });
         return;
@@ -4333,6 +4340,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       setOrdenAnio(_extraerAnioOrden(res.numero));
       setOrdenConsecutivo(_extraerConsecutivoOrden(res.numero));
       setOrdenPedida(true);
+      setOrdenAMano(false);
       const aviso = avisoOrdenVisita(res);
       if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: 'Este caso ya tiene número' });
     } catch (e) {
@@ -4341,6 +4349,8 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
       setPidiendoOrden(false);
     }
   };
+  const _ordenSoloApp = ordenSoloPorApp(d.fechaVisita);
+  const _ordenManoNoVale = _ordenSoloApp && ordenAMano && !!ordenConsecutivo;
   const _campoOrdenPolicia = () => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', alignItems: 'center', flex: '1 1 140px', minWidth: 0 }}>
@@ -4356,17 +4366,22 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
           style={{ borderRadius: '0 8px 8px 0', flex: 1, minWidth: 0 }}
           inputMode="numeric"
           value={ordenConsecutivo}
-          readOnly={ordenPedida}
-          aria-label="N° de orden de policía"
-          onChange={e => setOrdenConsecutivo(e.target.value.replace(/\D/g, '').slice(0, 4))}
-          placeholder="001"
+          readOnly={ordenPedida || _ordenSoloApp}
+          aria-label={_ordenSoloApp ? 'N° de orden de policía (lo da la app)' : 'N° de orden de policía'}
+          onChange={e => { setOrdenConsecutivo(e.target.value.replace(/\D/g, '').slice(0, 4)); setOrdenAMano(true); }}
+          placeholder={_ordenSoloApp ? '—' : '001'}
         />
       </div>
-      {!ordenConsecutivo && !_oficioSeguimiento(d) && (
+      {(!ordenConsecutivo || _ordenManoNoVale) && !_oficioSeguimiento(d) && (
         <button type="button" className="btn-accion" style={{ flex: 'none' }} onClick={pedirOrdenDesdeVisita} disabled={pidiendoOrden}>
           {pidiendoOrden ? 'Pidiendo…' : 'Pedir número'}
         </button>
       )}
+      {_ordenManoNoVale ? (
+        <div style={{ flex: '1 0 100%', fontSize: 13, color: 'var(--texto-suave)' }}>Desde el 22/12/2026 el número lo da la app: pídelo aquí o corrige la fecha de visita.</div>
+      ) : (!d.fechaVisita && !ordenConsecutivo && (
+        <div style={{ flex: '1 0 100%', fontSize: 13, color: 'var(--texto-suave)' }}>Para escribir un número ya dado, pon primero la fecha de visita (anterior al 22/12/2026).</div>
+      ))}
     </div>
   );
 
@@ -5639,6 +5654,7 @@ function NuevaVisitaScreen({ usuario, filaInicial, datosIniciales, onSalir, busq
     if (!d.direccion)      errs.push('Dirección');
     if (!d.comuna)         errs.push('Comuna');
     if (!d.fechaVisita)    errs.push('Fecha de visita');
+    if (_ordenManoNoVale)  errs.push('N° de orden escrito a mano: desde el 22/12/2026 se pide con «Pedir número»');
     if (!d.visitador)      errs.push('Visitador');
     // Validaciones duras sobre la fecha de visita — capturan errores de tipeo
     // típicos cuando el inspector diligencia días después.

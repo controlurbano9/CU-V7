@@ -8,7 +8,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { avisoOrdenVisita, ordenAnteriorDelCaso } = require('../utils.js');
+const { avisoOrdenVisita, ordenAnteriorDelCaso, ordenSoloPorApp } = require('../utils.js');
 
 test('número nuevo: sin aviso', () => {
   assert.equal(avisoOrdenVisita({ ok: true, numero: '2026-09-451' }), '');
@@ -47,4 +47,13 @@ test('ordenAnteriorDelCaso: primera visita, sin orden previa o «N/A» → vací
   assert.equal(ordenAnteriorDelCaso({ nVisita: 2, radicado: '20261000003', fila: 21 }, datos), '');
   assert.equal(ordenAnteriorDelCaso({ nVisita: 1, radicado: '20261000003', fila: 20 }, datos), '');
   assert.equal(ordenAnteriorDelCaso({ nVisita: 2, radicado: '20261000003' }, null), '');
+});
+
+test('ordenSoloPorApp: a mano solo con fecha de visita anterior al 22/12/2026', () => {
+  assert.equal(ordenSoloPorApp('2026-12-21'), false);
+  assert.equal(ordenSoloPorApp('2025-03-04'), false);
+  assert.equal(ordenSoloPorApp('2026-12-22'), true);
+  assert.equal(ordenSoloPorApp('2027-01-05'), true);
+  assert.equal(ordenSoloPorApp(''), true);
+  assert.equal(ordenSoloPorApp(null), true);
 });

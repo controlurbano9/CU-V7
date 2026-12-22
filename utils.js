@@ -339,6 +339,15 @@ function avisoOrdenVisita(res) {
   return 'Este caso ya tiene la orden N° ' + res.numero + ' (' + tipo + (res.fecha ? ' del ' + res.fecha : '') + ').' + fin;
 }
 
+// Desde el corte del Excel (2026-12-22) solo la app reparte números de orden. Las visitas con fecha
+// anterior llevan números que ya se dieron en papel: esos se siguen escribiendo a mano (decisión del
+// usuario). El corte es fijo, no «hoy». Sin fecha de visita (o sin entenderla) cuenta como nueva.
+const FECHA_ORDEN_SOLO_APP = '2026-12-22';
+function ordenSoloPorApp(fechaVisitaIso) {
+  const v = String(fechaVisitaIso || '').trim();
+  return !(/^\d{4}-\d{2}-\d{2}$/.test(v) && v < FECHA_ORDEN_SOLO_APP);
+}
+
 function radicadoDeOficio(radicadoBD, orden, nVisita) {
   var bd = String(radicadoBD == null ? '' : radicadoBD).trim().toUpperCase();
   if ((parseInt(nVisita, 10) || 1) > 1 && /^OFICIO-/.test(bd)) return bd;
@@ -9838,6 +9847,7 @@ var _cuUtilsExports = {
   esRadicadoDeCaso: esRadicadoDeCaso,
   radicadoDeOficio: radicadoDeOficio,
   avisoOrdenVisita: avisoOrdenVisita,
+  ordenSoloPorApp: ordenSoloPorApp,
   ordenAnteriorDelCaso: ordenAnteriorDelCaso,
   textoReiterados: textoReiterados,
   radicadosReiterados: radicadosReiterados,
