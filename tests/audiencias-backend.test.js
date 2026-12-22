@@ -606,3 +606,20 @@ test('orden y cita a mano: la orden y la fila nueva van en el mismo lote', opts,
   const no = m.pedir({ radicado: '20271110009', cupoManual: MANO, requestId: 'mano-2' }, m.ses.sup);
   assert.equal(no.ok, false); assert.equal(m.actos().length, 1, 'sin cita no se gasta número');
 });
+
+// ── Cupos que se crean solos cada mes (2026-12-22) ──
+test('cupos automáticos: un año por delante, de lunes a jueves, sin festivos, y seguir no repite ni revive', opts, () => {
+  const m = mundo(), P = {}, antes = m.aud._v.length;
+  m.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => P[k] || null, setProperty: (k, v) => { P[k] = v; } }) };
+  const n = m.ctx.crearCuposAutomaticos();                 // hoy: 05/04/2027 → hasta el 30/04/2028
+  assert.equal(P.CUPOS_HASTA, '30/04/2028'); assert.equal(m.aud._v.length, antes + n);
+  const f = m.aud._v.slice(antes), col = h => AUD.indexOf(h);
+  assert.deepEqual([...new Set(f.map(x => x[col('DIA')]))].sort(), ['jueves', 'lunes', 'martes', 'miércoles']);
+  const dias = new Set(f.map(x => x[col('FECHA')]));
+  assert.equal(n, dias.size * 5);
+  assert.ok(dias.has('03/01/2028') && dias.has('27/04/2028') && !dias.has('10/01/2028') && !dias.has('13/04/2028')); // Reyes y Jueves Santo
+  assert.ok([...dias].every(d => d.endsWith('/2028')), 'no toca 2027');
+  m.aud._v.splice(antes, 1);                               // el administrador elimina uno
+  assert.equal(m.ctx.crearCuposAutomaticos(), 0); assert.equal(m.aud._v.length, antes + n - 1);
+  P.CUPOS_HASTA = 'ayer'; assert.throws(() => m.ctx.crearCuposAutomaticos(), /CUPOS_HASTA/);
+});
