@@ -3852,7 +3852,7 @@ function avisoGestor(e, ahora) {
   var desde = e.ultimaCompleta || e.vigilaDesde;
   if (desde && hoy - desde > 4 * 86400000) {
     return { alerta: true, texto: (e.ultimaCompleta ? 'La última descarga de PQR completa fue el ' + formatearFecha(new Date(desde))
-      : 'Ninguna descarga de PQR ha terminado desde el ' + formatearFecha(new Date(desde))) + '. Hay que revisar el descargador en GitHub.', boton: '' };
+      : 'Ninguna descarga de PQR ha terminado desde el ' + formatearFecha(new Date(desde))) + '. Hay que revisar la descarga.', boton: '' };
   }
   if (e.resultado === 'ok') {
     return { alerta: false, texto: 'Clave aceptada el ' + e.probadaEn + (e.por ? ' · la escribió ' + nombrePropio(e.por) : ''), boton: 'Cambiar la clave' };
@@ -3860,7 +3860,7 @@ function avisoGestor(e, ahora) {
   if (e.usuario) {
     return { alerta: false, texto: 'Clave guardada el ' + e.en + '. Se prueba en la próxima descarga (lunes a viernes, 6 a. m.).', boton: 'Cambiar la clave' };
   }
-  return { alerta: false, texto: 'Se usa la clave puesta en GitHub. Escríbela aquí para cambiarla desde la app.', boton: 'Escribir la clave' };
+  return { alerta: false, texto: 'Escribe aquí el usuario y la clave con que se descargan las PQR.', boton: 'Escribir la clave' };
 }
 
 function parsearFechaHora(valor) {
