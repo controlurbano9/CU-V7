@@ -1131,16 +1131,22 @@ function HojaSueltoPRC({ vistas, sueltas, usuario, hoy, onCerrar, onDado, visita
   const r = casos.principal.get(claveRadicado(rTxt)) || rTxt;
   const radOk = /^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/.test(r);
   // Un caso lleva un solo número: con expediente o con suspensión ya dada, no se pide otro.
-  const p = radOk ? procExistingCase(vistas, r, 'Proceso') : null;
-  const previa = radOk && !p ? procNumeroParaAbrir(r, sueltas, '') : { numero: '' };
+  // Si el radicado tiene visitas en varias direcciones, el número es de una.
+  const lugares = useMemoPRC(() => procLugares(casos.filas.get(claveRadicado(r))), [casos, r]);
+  const [lugar, setLugar] = useStatePRC('');
+  const dir = (lugares.find(x => x.placa === lugar) || {}).direccion || '';
+  const faltaDir = lugares.length > 0 && !dir;
+  const p = radOk && !faltaDir ? procExistingCase(vistas, r, 'Proceso', dir) : null;
+  const previa = radOk && !p && !faltaDir ? procNumeroParaAbrir(r, sueltas, '', dir) : { numero: '' };
   const motivoS = !r ? 'Escribe el radicado.' : !radOk ? 'El radicado debe tener 11 dígitos (o la forma AAAA-NNNNNN u OFICIO-AAAA-09-NNN).'
+    : faltaDir ? 'Elige la dirección.'
     : p ? 'Ese radicado ya tiene expediente (' + procTitulo(p) + (p.numOrden ? ', N° de orden ' + p.numOrden : '') + ').'
       : previa.numero ? 'Ese radicado ya tiene la orden N° ' + previa.numero + ' (' + previa.tipo.toLowerCase() + ').' : '';
   async function pedir() {
     if (enviando || motivoS) return;
     setEnviando(true); setError('');
     try {
-      const res = await pedirNumeroSuelto({ tipo, referencia: r, detalle: det.trim() });
+      const res = await pedirNumeroSuelto({ tipo, referencia: r, detalle: det.trim(), direccion: dir });
       if (!res || res.ok === false) setError((res && res.error) || 'No se pudo pedir el número.');
       else { setDado(res.numero); onDado && onDado(); }
     } catch (e) { setError('Sin conexión: el número no se pidió. Intenta de nuevo cuando vuelva la señal.'); }
@@ -1155,6 +1161,9 @@ function HojaSueltoPRC({ vistas, sueltas, usuario, hoy, onCerrar, onDado, visita
       <div className={'prc-campo' + (r && motivoS ? ' err' : '')}><label htmlFor="prc_sRef">Radicado</label>
         <input id="prc_sRef" value={ref} onChange={e => setRef(e.target.value)} placeholder="Ej. 20261071234" inputMode="numeric" />
         <span className="ayuda">{r !== rTxt ? rTxt + ' es reiterado de ' + r + ': la orden queda en ' + r + '. ' : ''}{tipo === 'Suspensión preventiva' ? 'Se envía para que el quejoso la notifique al presunto infractor.' : 'La notifica el visitador en la visita.'}</span></div>
+      {radOk && lugares.length > 0 && <div className="prc-campo"><label htmlFor="prc_sDir">Dirección</label>
+        <select id="prc_sDir" value={dir ? lugar : ''} onChange={e => setLugar(e.target.value)}><option value="">Elige…</option>
+          {lugares.map(x => <option key={x.placa} value={x.placa}>{x.direccion}</option>)}</select></div>}
       <div className="prc-campo"><label htmlFor="prc_sDet">Detalle</label><input id="prc_sDet" value={det} onChange={e => setDet(e.target.value)} placeholder="Opcional" /></div>
       <div className="prc-campo ayuda">Queda a tu nombre y no se borra ni se anula.</div>
     </>}
@@ -1305,8 +1314,21 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
   // Lo que se propone de la visita y quien abre puede quitar.
   const [sinNum, setSinNum] = useStatePRC(false);
   const [sinTel, setSinTel] = useStatePRC(false);
-  const dv = useMemoPRC(() => _prcDatosVisita(filas), [filas]);
-  const ya = procExistingCase(vistas, r, tipo);
+  // Un radicado puede denunciar varias direcciones y cada una lleva su expediente (2026-12-22): con visitas en
+  // varias se elige; y se puede abrir por una que no está en la base. '' = sin elegir · 'otra' = se escribe.
+  const lugares = useMemoPRC(() => procLugares(filas), [filas]);
+  const [lugar, setLugar] = useStatePRC('');
+  const [otraDir, setOtraDir] = useStatePRC('');
+  useEffectPRC(() => { setLugar(''); setOtraDir(''); }, [r]);
+  const otra = lugar === 'otra', elegido = lugares.find(x => x.placa === lugar);
+  const dv = useMemoPRC(() => {
+    const x = _prcDatosVisita(elegido ? procVisitasDelLugar(filas, elegido.direccion) : filas);
+    // De otra dirección solo sirve la queja: la visita, el citado y la orden son de la primera.
+    return x && otra ? Object.assign({}, x, { direccion: normalizarDireccion(otraDir), barrio: '', comuna: '', idVisita: '', fechaVisita: '',
+      ordenPolicia: '', numerales: '', infractores: [], _visita: null }) : x;
+  }, [filas, lugar, otraDir]);
+  const faltaLugar = otra ? (otraDir.trim() ? '' : 'Escribe la otra dirección.') : lugares.length && !elegido ? 'Elige la dirección.' : '';
+  const ya = faltaLugar ? null : procExistingCase(vistas, r, tipo, dv && dv.direccion, otra);
   const status = !/^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/.test(r)
     ? 'El radicado debe tener 11 dígitos (o la forma AAAA-NNNNNN u OFICIO-AAAA-09-NNN).'
     : failed ? 'No se pudo consultar la base de visitas.' : visitas === null ? 'Buscando el radicado en la base de visitas…' : '';
@@ -1314,15 +1336,15 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
   const c = carpeta.trim().toUpperCase();
   const carpUsada = tipo === 'Proceso' && c && vistas.some(v => (v.carpeta || '').toUpperCase() === c);
   const motivo = !r ? 'Escribe el radicado.'
-    : ya ? 'Ese radicado ya está en Procesos.'
-      : status || (!dv ? 'El radicado no está en la base de visitas.'
+    : ya ? (lugares.length || otra ? 'Esa dirección ya está en Procesos.' : 'Ese radicado ya está en Procesos.')
+      : status || (!dv ? 'El radicado no está en la base de visitas.' : faltaLugar ? faltaLugar
             : tipo === 'Proceso' && !/^\d{1,5}[A-Z]?$/.test(c) ? 'Escribe el número de carpeta.'
               : faMal ? 'Escribe la fecha de la primera audiencia (dd/mm/aaaa, no después de hoy).'
               : carpUsada ? 'Esa carpeta ya está usada.'
                 : tipo === 'Proceso' && !sus ? 'Elige el sustanciador.'
                   : tipo === 'Remitido' && !dep ? 'Elige la dependencia.' : '');
   const ti = PRC_TIPO_ABRIR.find(x => x[0] === tipo);
-  const motivoCaso = !!ya || !!status;
+  const motivoCaso = !!ya || !!status || !!faltaLugar;
   const contacto = dv && dv.infractores[0] ? [dv.infractores[0].TELEFONO, dv.infractores[0].CORREO].filter(Boolean).join(' · ') : '';
   async function abrir() {
     if (motivo || enviando) return;
@@ -1332,7 +1354,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
     if (sinTel) datosVisita.infractores = datosVisita.infractores.map(x => Object.assign({}, x, { TELEFONO: '', CORREO: '' }));
     try {
       const res = await abrirProceso({ radicado: r, tipo, carpeta: tipo === 'Proceso' ? c : '', sustanciador: sus, dependencia: tipo === 'Remitido' ? dep : '',
-        fechaAudiencia: tipo === 'Proceso' ? fa : '', datosVisita });
+        fechaAudiencia: tipo === 'Proceso' ? fa : '', datosVisita, otraDireccion: otra });
       if (!res || res.ok === false) setError((res && res.error) || 'No se pudo abrir.');
       else onHecho(res.proceso && res.proceso.ID, tipo === 'Proceso'
         ? 'Exp. ' + c + ' abierto' + (res.proceso && res.proceso.NUMERO_ORDEN ? ' con el N° de orden ' + res.proceso.NUMERO_ORDEN : '') +
@@ -1350,8 +1372,21 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
     {!cita && <div className="prc-campo"><label htmlFor="prc_aRad">Radicado</label>
       <input id="prc_aRad" value={rad} onChange={e => setRad(e.target.value)} inputMode="numeric" aria-describedby="prc_aRadAy" />
       <span className="ayuda" id="prc_aRadAy">{ya ? <>Ya está en Procesos: {procTitulo(ya)} · {ya.dir}. <button type="button" className="prc-enl" onClick={() => onVer(ya.id)}>Ver</button></>
+        : lugares.length || otra ? ''
         : dv ? [dv.direccion, dv.barrio, dv.fechaVisita ? 'visita del ' + dv.fechaVisita : ''].filter(Boolean).join(' · ') : ''}</span></div>}
     {reiterado && <div className="prc-note" role="status">{reiterado} es reiterado de {r}: el expediente se abre con {r}.</div>}
+    {!status && dv && (lugares.length > 0 || otra || ya) && <div className="prc-campo"><span className="lbl" id="prc_lDir">Dirección</span>
+      {(lugares.length > 0 || otra) && <div role="radiogroup" aria-labelledby="prc_lDir">
+        {(lugares.length ? lugares : [{ placa: '', direccion: (procExistingCase(vistas, r, tipo) || {}).dir || _prcDatosVisita(filas).direccion || 'La de la visita' }]).map(x => {
+          const exp = procExistingCase(vistas, r, tipo, x.direccion);
+          return <label key={x.placa} className={'prc-opc' + (lugar === x.placa ? ' on' : '')}><input type="radio" name="prc_dir" checked={lugar === x.placa} onChange={() => setLugar(x.placa)} />
+            <span>{x.direccion}{exp && <span className="por">Ya está en Procesos: {procTitulo(exp)}</span>}</span></label>;
+        })}
+        <label className={'prc-opc' + (otra ? ' on' : '')}><input type="radio" name="prc_dir" checked={otra} onChange={() => setLugar('otra')} />
+          <span>Otra dirección del mismo radicado</span></label></div>}
+      {otra && <input id="prc_aDir" aria-label="Otra dirección" value={otraDir} onChange={e => setOtraDir(e.target.value)} placeholder="Ej. CL 50 # 32-10" />}
+      {!lugares.length && !otra && <button type="button" className="prc-enl" onClick={() => setLugar('otra')}>Abrir por otra dirección del mismo radicado</button>}
+    </div>}
     {tipo === 'Proceso' && !motivoCaso && dv && (dv.numerales || contacto) && <fieldset className="prc-traer"><legend>Se trae de la visita{dv.fechaVisita ? ' del ' + dv.fechaVisita : ''}</legend>
       {dv.numerales && <label><input type="checkbox" checked={!sinNum} onChange={e => setSinNum(!e.target.checked)} />
         <span>Numerales {dv.numerales}</span></label>}

@@ -157,7 +157,7 @@ function ProcesoFV({ f, usuario }) {
   const rel = relacion({ idVisita: f['ID_VISITA'], radicado: f['RADICADO'], ordenPolicia: ordenPoliciaDe(f), expediente: expedienteDe(f) });
   return rel.views.slice(0, 3).map(v => (
     <div className="fv-caso-l" key={v.id}>
-      <span>Proceso <b>{procTitulo(v)}</b> · {procResumenCaso(v, hoy)}</span>
+      <span>Proceso <b>{procTitulo(v)}</b>{rel.views.length > 1 && v.dir ? ' · ' + v.dir : ''} · {procResumenCaso(v, hoy)}</span>
       <button type="button" className="fv-lnk fv-lnk-proc" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-proceso', { detail: { id: v.id } }))}>Ver proceso</button>
     </div>));
 }
@@ -395,7 +395,7 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
     <div className={'fv' + (conGestion ? ' fv-con-gestion' : '') + (ladoFijo ? ' fv-lado-fijo' : '')} ref={raizRef}>
       {puedePedirCita && pidiendoCita && (
         <PedirCitaGlobal usuario={usuario}
-          casoInicial={{ radicado: rad, ordenPolicia: normOrdenAudiencias(ordenCita) ? ordenCita : '' }}
+          casoInicial={{ radicado: rad, ordenPolicia: normOrdenAudiencias(ordenCita) ? ordenCita : '', direccion: String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '') }}
           onCerrar={() => setPidiendoCita(false)} />
       )}
 

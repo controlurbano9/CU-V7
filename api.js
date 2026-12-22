@@ -1094,7 +1094,7 @@ async function pedirOrdenVisita(datos) {
 // lo repite si no llegó la respuesta: el servidor devuelve el mismo número.
 async function pedirOrdenYCita(datos) {
   const r = await gasPost(Object.assign({ accion: 'pedirOrdenYCita' }, datos));
-  const nueva = { numero: r.numero, radicado: r.radicado, oficio: !!datos.oficio, fecha: r.fecha || '' };
+  const nueva = { numero: r.numero, radicado: r.radicado, oficio: !!datos.oficio, fecha: r.fecha || '', direccion: datos.direccion || '' };
   _ordenesSV = { u: _usuarioOrdenesSV(), ts: Date.now(),
     lista: ((_ordenesSV && _ordenesSV.u === _usuarioOrdenesSV() && _ordenesSV.lista) || []).filter(function (o) { return o.numero !== nueva.numero; }).concat([nueva]),
     parcial: !_ordenesSV };

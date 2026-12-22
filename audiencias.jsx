@@ -378,7 +378,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   async function pedirConOrden() {
     const clave = oficio ? 'oficio' : claveRadicado(casoFinal.radicado);
     if (!pedidoRef.current || pedidoRef.current.clave !== clave) pedidoRef.current = { clave: clave, id: _nuevoRequestId() };
-    const datos = oficio ? { oficio: true } : { radicado: casoFinal.radicado };
+    const datos = oficio ? { oficio: true } : { radicado: casoFinal.radicado, direccion: (fijo && casoInicial.direccion) || casoFinal.direccion || '' };
     datos.requestId = pedidoRef.current.id;
     if (plan.cita && pedido.manual) datos.cupoManual = { fecha: pedido.fecha, hora: pedido.hora, sustanciador: pedido.sustanciador };
     else if (plan.cita) datos.idCupo = pedido.idCupo;
@@ -1145,7 +1145,7 @@ function ElegirProcesoAU({ R }) {
       <p className="au-res-nota">Este caso está en {R.procs.length} expedientes. ¿A cuál corresponde la audiencia?</p>
       <div className="au-res-ops" role="group" aria-label="Expediente de la audiencia">
         {R.procs.map(function (v) {
-          return <button type="button" key={v.id} className="btn-neutro" onClick={function () { R.elegir(v.id); }}>{procTitulo(v)}{v.estado ? ' · ' + v.estado : ''}</button>;
+          return <button type="button" key={v.id} className="btn-neutro" onClick={function () { R.elegir(v.id); }}>{[procTitulo(v), v.dir, v.estado].filter(Boolean).join(' · ')}</button>;
         })}
       </div>
     </div>
@@ -1288,7 +1288,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
           {matches.length === 1 && <button className="btn-neutro" type="button" onClick={() => onNavegar('procesos', matches[0].id)}>Ver proceso</button>}
           {matches.length > 1 && <select aria-label="Ver proceso" style={{minHeight:44}} value="" onChange={e => onNavegar('procesos', e.target.value)}>
             <option value="" disabled>Ver proceso…</option>
-            {matches.map(p => <option key={p.id} value={p.id}>{procTitulo(p)} · {p.rad}</option>)}
+            {matches.map(p => <option key={p.id} value={p.id}>{[procTitulo(p), p.dir || p.rad].filter(Boolean).join(' · ')}</option>)}
           </select>}
           {!c.sinVisita && <button type="button" className="btn-neutro" disabled={!!abriendoVisita} onClick={onVerVisita}>{abriendoVisita ? 'Abriendo…' : 'Ver visita'}</button>}
         </div>

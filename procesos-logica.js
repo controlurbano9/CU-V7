@@ -846,13 +846,40 @@ function procCasosVisitas(filas) {
   return out;
 }
 
+function _placa(dir) { return (_utils.claveDireccionCatastro(dir) || {}).base || ''; }
+function _dirVisita(f) { return _str(f['DIRECCION INFRACCION'] || f.DIRECCION); }
+// Las direcciones distintas de las visitas de un radicado, solo si son varias (con placa reconocida). Un mismo
+// radicado puede denunciar varias y cada una lleva su expediente (2026-12-22, regla del despacho).
+// → [{ placa, direccion }]
+function procLugares(filas) {
+  var out = [];
+  (filas || []).forEach(function (f) {
+    var p = _placa(_dirVisita(f));
+    if (p && !out.some(function (x) { return x.placa === p; })) out.push({ placa: p, direccion: _dirVisita(f) });
+  });
+  return out.length > 1 ? out : [];
+}
+// De esas visitas, las de la dirección `dir`. Una sin placa se queda; y si ninguna es de `dir`, se quedan las
+// que no son de otro proceso del radicado (`ajenas`: sus placas): puede ser la misma dirección mal escrita.
+function procVisitasDelLugar(filas, dir, ajenas) {
+  var p = _placa(dir);
+  if (!p) return filas || [];
+  var hay = (filas || []).some(function (f) { return _placa(_dirVisita(f)) === p; });
+  return (filas || []).filter(function (f) {
+    var x = _placa(_dirVisita(f));
+    return !x || x === p || (!hay && (ajenas || []).indexOf(x) < 0);
+  });
+}
+
 // Una sola regla para saber de qué proceso es una cita o una visita (2026-12-22). Manda el primer dato que
 // calce: el cupo ya anotado en sus actuaciones, la visita, el radicado (o uno adicional), el caso del que es
 // reiterado y, con menos certeza, el N° de orden y la carpeta. Un proceso va antes que «Sin infracción» o
-// «Remitido». El servidor usa la misma (_procIndiceCitas): si cambia aquí, se cambia allá.
+// «Remitido». Con varios procesos en el radicado (varias direcciones), una visita va al de su dirección, y una
+// cita se elige: la visita que guarda la cita es la última del radicado, no la de esa dirección.
+// El servidor usa la misma (_procIndiceCitas): si cambia aquí, se cambia allá.
 // → funcion(c) → { views: [..], seguro } (seguro = no salió del N° de orden ni de la carpeta).
 function procRelacion(vistas) {
-  var anotados = new Map(), agenda = new Map(), visitas = new Map(), radicados = new Map(), reits = new Map(), ordenes = new Map(), expedientes = new Map();
+  var anotados = new Map(), agenda = new Map(), visitas = new Map(), radicados = new Map(), reits = new Map(), ordenes = new Map(), expedientes = new Map(), lugares = new Map();
   function meter(m, k, v) { if (!k) return; var l = m.get(k); if (!l) m.set(k, [v]); else if (l.indexOf(v) < 0) l.push(v); }
   (vistas || []).forEach(function (v) {
     (v.rec || []).forEach(function (r) { if (r.idCupo) meter(r.deAgenda ? agenda : anotados, r.idCupo, v); });
@@ -860,20 +887,34 @@ function procRelacion(vistas) {
     [v.rad].concat(v.radAd || []).forEach(function (rad) {
       if (_utils.esRadicadoDeCaso(rad)) meter(radicados, _utils.claveRadicado(rad), v);
     });
-    (v.visitas || []).forEach(function (f) { meter(reits, 'v:' + _str(f.ID_VISITA), v); });
+    (v.visitas || []).forEach(function (f) { if (_str(f.ID_VISITA)) meter(reits, 'v:' + _str(f.ID_VISITA), v); });
+    (v.delRadicado || []).forEach(function (f) { if (_str(f.ID_VISITA)) lugares.set(_str(f.ID_VISITA), _placa(_dirVisita(f))); });
     (v.reits || []).forEach(function (r) { meter(reits, r, v); });
     meter(ordenes, _utils.normOrdenAudiencias(v.numOrden), v);
     meter(expedientes, _str(v.carpeta).toUpperCase(), v);
   });
   return function (c) {
     var rad = _utils.esRadicadoDeCaso(c.radicado) ? _utils.claveRadicado(c.radicado) : '', id = _str(c.idVisita);
-    var l = (c.idCupo && anotados.get(c.idCupo)) || (id && visitas.get(id)) || radicados.get(rad) || (id && reits.get('v:' + id)) ||
+    var delRad = radicados.get(rad) || [];
+    var varios = delRad.filter(function (v) { return v.tipo === 'Proceso'; }).length > 1;
+    var l = (c.idCupo && anotados.get(c.idCupo)) || (!(c.idCupo && varios) && id && visitas.get(id)) || (delRad.length && delRad) || (id && reits.get('v:' + id)) ||
       reits.get(rad) || (c.idCupo && agenda.get(c.idCupo));
     var seguro = !!l;
     if (!l) l = ordenes.get(_utils.normOrdenAudiencias(c.ordenPolicia)) || expedientes.get(_str(c.expediente).toUpperCase()) || [];
+    if (!c.idCupo && id && lugares.get(id)) l = _delLugar(l, lugares.get(id), id);
     var solo = l.filter(function (v) { return v.tipo === 'Proceso'; });
     return { views: solo.length ? solo : l, seguro: seguro };
   };
+}
+// Los procesos de la dirección de una visita: los de su placa; si no hay, los que no son de otra dirección
+// conocida del radicado (otra visita suya la tiene).
+function _delLugar(l, placa, id) {
+  var mismos = l.filter(function (v) { return _placa(v.dir) === placa; });
+  if (mismos.length) return mismos;
+  return l.filter(function (v) {
+    var p = _placa(v.dir);
+    return v.idVisita === id || !p || !(v.delRadicado || []).some(function (f) { return _placa(_dirVisita(f)) === p; });
+  });
 }
 // Para lo que necesita uno solo (avisos, sustanciador de una cita): el último de los suyos.
 function _indiceProcesos(vistas) {
@@ -959,7 +1000,11 @@ function procPendientesVista(filas) {
 // Con `data.visitas` (BD VISITAS), cada caso lleva además sus visitas (`visitas`) y sus reiterados (`reits`).
 function procViews(data, today) {
   if (!data || !data.procesos) return [];
-  var casos = procCasosVisitas(data.visitas);
+  var casos = procCasosVisitas(data.visitas), placas = new Map();
+  if (data.visitas) data.procesos.forEach(function (p) {
+    var k = _utils.claveRadicado(p.RADICADO), x = _placa(p.DIRECCION_OBRA);
+    if (x && _str(p.TIPO) === 'Proceso') placas.set(k, (placas.get(k) || []).concat(x));
+  });
   var actions = data.actuaciones || {}, people = data.personas || {}, slots = data.citas || {}, pend = data.pendientes || {};
   return data.procesos.map(function (p) {
     var v = procVista(p, actions[p.ID] || [], people[p.ID] || [], today, slots[p.ID] || []);
@@ -968,7 +1013,8 @@ function procViews(data, today) {
     if (porRevisar) v.revisar = porRevisar;
     if (!data.visitas) return v;
     var k = _utils.esRadicadoDeCaso(v.rad) ? _utils.claveRadicado(v.rad) : casos.radDeVisita.get(v.idVisita);
-    v.visitas = casos.filas.get(k) || [];
+    v.delRadicado = casos.filas.get(k) || [];
+    v.visitas = procVisitasDelLugar(v.delRadicado, v.dir, placas.get(k));
     v.reits = casos.reits.get(k) || [];
     return v;
   });
@@ -1142,11 +1188,12 @@ function procSupervisorNames(team, views) {
 // N° de orden que tomará un expediente al abrirse (igual que _procNumeroApertura del backend):
 // la suspensión del libro sin proceso de ese radicado, la más antigua; si no, el N° de orden de la
 // visita; si no, uno nuevo. → { numero, de: 'suspension' | 'visita' | '' , tipo }.
-function procNumeroParaAbrir(rad, sueltas, ordenVisita) {
+function procNumeroParaAbrir(rad, sueltas, ordenVisita, dir) {
   var r = _str(rad).toUpperCase().replace(/\s+/g, ''), mejor = null, fm = null;
   (sueltas || []).forEach(function (a) {
     if (_str(a.PROCESO) || !_str(a.NUMERO_ACTO) || procTIPOS_SUSPENSION.indexOf(_str(a.TIPO)) < 0) return;
     if (_str(a.RADICADO).toUpperCase().replace(/\s+/g, '') !== r) return;
+    if (_utils.otroLugar(dir, _str(a.DETALLE).split(' · ').pop())) return;   // pedida para otra dirección
     var f = procPd(a.FECHA);
     if (!mejor || (f && (!fm || f < fm))) { mejor = a; fm = f; }
   });
@@ -1160,16 +1207,20 @@ function procNumeroParaAbrir(rad, sueltas, ordenVisita) {
 function procOrderPreview(rad, existing, loose, visit, status) {
   if (!_str(rad)) return 'Escribe el radicado para comprobar la orden';
   if (existing) return existing.numOrden ? existing.numOrden + ' · ' + procTitulo(existing) : 'Ya existe el expediente';
-  var order = procNumeroParaAbrir(rad, loose, visit && visit.ordenPolicia);
+  var order = procNumeroParaAbrir(rad, loose, visit && visit.ordenPolicia, visit && visit.direccion);
   if (!order.numero && status) return status;
   if (!order.numero && !visit) return 'El radicado no está en la base de visitas.';
   if (!order.numero) return 'Se asignará al abrir';
   return order.numero + ' · ' + (order.de === 'visita' ? 'De la visita' : order.tipo + (order.fecha ? ' del ' + order.fecha : ''));
 }
-function procExistingCase(views, rad, type) {
+// ¿Ya está en Procesos? Uno de otra dirección no cuenta: con placa se compara; sin ella (rural), lo dice quien
+// abre (`otra`) y el texto debe ser distinto. La misma regla de _procMotivoNoAbrir (servidor).
+function procExistingCase(views, rad, type, dir, otra) {
+  var txt = function (s) { return _str(s).toUpperCase().replace(/\s+/g, ''); };
   var key = _str(rad).toUpperCase().replace(/\s+/g, '');
   if (!key) return null;
   return views.find(function (v) {
+    if (_utils.otroLugar(dir, v.dir) || (otra && txt(dir) && !(_placa(dir) && _placa(v.dir)) && txt(dir) !== txt(v.dir))) return false;
     return (v.tipo === 'Proceso' || v.tipo === type) && [v.rad].concat(v.radAd || [], v.reits || []).some(function (x) {
       return _str(x).toUpperCase().replace(/\s+/g, '') === key;
     });
@@ -1764,6 +1815,7 @@ function procPlan(v, b, hoy) {
 var _procFront = {
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
   procRecorrido: procRecorrido, procVisitasRecorrido: procVisitasRecorrido, procCasosVisitas: procCasosVisitas, procRelacion: procRelacion,
+  procLugares: procLugares, procVisitasDelLugar: procVisitasDelLugar,
   procNumeralesDeVisita: procNumeralesDeVisita, procResumenCaso: procResumenCaso,
   procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
   PROC_SUSTANCIADORES: PROC_SUSTANCIADORES, PROC_SUSTANCIADORES_EVENTUALES: PROC_SUSTANCIADORES_EVENTUALES, procOpcionesSustanciador: procOpcionesSustanciador,

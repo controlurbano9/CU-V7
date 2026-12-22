@@ -4365,7 +4365,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       let previa = '';
       try {
         const r = await leerVisitas();
-        previa = ordenAnteriorDelCaso({ nVisita: d.nVisita, radicado: rad, fila: filaEditando }, (r && r.datos) || []);
+        previa = ordenAnteriorDelCaso({ nVisita: d.nVisita, radicado: rad, fila: filaEditando, direccion: d.direccion }, (r && r.datos) || []);
       } catch (e) { /* sin la lista, se pide al servidor, que también devuelve la del caso */ }
       setPidiendoOrden(false);
       if (previa) {
@@ -4386,7 +4386,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (!ok) return;
     setPidiendoOrden(true);
     try {
-      const res = await pedirOrdenVisita(d.esOficio ? { oficio: true } : { radicado: rad });
+      const res = await pedirOrdenVisita(d.esOficio ? { oficio: true } : { radicado: rad, direccion: String(d.direccion || '').trim() });
       if (!res || res.ok === false) {
         await appAlert((res && res.error) || 'No se pudo pedir el número. Intenta otra vez.', { tono: 'error', titulo: 'Sin número' });
         return;
@@ -4410,7 +4410,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     let vivo = true;
     const t = setTimeout(async () => {
       const l = await ordenesSinVisita().catch(() => []);
-      const o = l.find(x => !x.oficio && claveRadicado(x.radicado) === claveRadicado(d.radicado));
+      const o = l.find(x => !x.oficio && claveRadicado(x.radicado) === claveRadicado(d.radicado) && !otroLugar(x.direccion, d.direccion));
       if (!vivo || !o) return;
       setOrdenAnio(_extraerAnioOrden(o.numero));
       setOrdenConsecutivo(_extraerConsecutivoOrden(o.numero));
@@ -6914,7 +6914,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
 
       {puede('pedirCita', usuario) && pidiendoCitaNV && (
         <PedirCitaGlobal usuario={usuario}
-          casoInicial={{ radicado: d.radicado || '', ordenPolicia: normOrdenAudiencias(d.orden) ? d.orden : '' }}
+          casoInicial={{ radicado: d.radicado || '', ordenPolicia: normOrdenAudiencias(d.orden) ? d.orden : '', direccion: d.direccion || '' }}
           onCerrar={() => { setPidiendoCitaNV(false); setCitaVuelta(n => n + 1); }} />
       )}
 

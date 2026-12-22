@@ -1645,3 +1645,28 @@ test('Numerales de la visita y resumen del caso para la ficha', () => {
   assert.equal(L.procResumenCaso(v([{ TIPO: 'Audiencia', FECHA: '12/11/2030' }]), HOY), 'Abierto · audiencia el 12/11/2030');
   assert.equal(L.procResumenCaso(v([]), HOY), 'Abierto');
 });
+
+test('Un radicado con varias direcciones: cada visita va a su expediente y el recorrido no las mezcla', () => {
+  const d1 = 'CL 50 # 32-10', d2 = 'CR 61 # 47-30';
+  const V = (id, dir, x) => Object.assign({ RADICADO: CASO_A, ID_VISITA: id, 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': '01/10/2026', 'DIRECCION INFRACCION': dir }, x);
+  const P = (id, dir) => ({ ID: id, TIPO: 'Proceso', CARPETA: id, RADICADO: CASO_A, DIRECCION_OBRA: dir });
+  const visitas = [V('v1', d1), V('v2', d2)];
+  const dos = L.procViews({ procesos: [P('1', d1), P('2', d2)], visitas }, HOY);
+  assert.deepEqual(dos.map(v => v.visitas.map(f => f.ID_VISITA)), [['v1'], ['v2']]);
+  const de = id => L.procRelacion(dos)({ idVisita: id, radicado: CASO_A }).views.map(v => v.id);
+  assert.deepEqual([de('v1'), de('v2')], [['1'], ['2']]);
+  const cita = { idCupo: 'c1', fecha: '14/12/2026', hora: '9:00AM', radicado: CASO_A, idVisita: 'v2' };
+  assert.equal(L.procIndiceCitas(dos)(cita, '14/12/2026').estado, 'varios', 'una cita se elige');
+  const uno = L.procViews({ procesos: [P('1', d1)], visitas }, HOY);
+  assert.deepEqual(L.procRelacion(uno)({ idVisita: 'v2', radicado: CASO_A }).views, [], 'la otra dirección aún no tiene');
+  assert.equal(L.procExistingCase(uno, CASO_A, 'Proceso', d2), null);
+  assert.equal(L.procExistingCase(uno, CASO_A, 'Proceso', 'CALLE 50 32 10').id, '1');
+  assert.equal(L.procExistingCase(uno, CASO_A, 'Proceso', 'Finca El Roble').id, '1');
+  assert.equal(L.procExistingCase(uno, CASO_A, 'Proceso', 'Finca El Roble', true), null);
+  assert.deepEqual(L.procLugares(visitas).map(x => x.direccion), [d1, d2]);
+  assert.deepEqual(L.procLugares([V('v1', d1), V('v3', d1 + ' AP 301')]), []);
+  const mal = L.procViews({ procesos: [P('1', 'CL 50 # 32-12')], visitas: [V('v1', d1)] }, HOY);
+  assert.deepEqual(mal[0].visitas.length, 1, 'una sola dirección mal escrita sigue siendo el caso');
+  const { conExpedienteDelCaso } = require('../utils.js');
+  assert.deepEqual(conExpedienteDelCaso([V('v1', d1, { EXPEDIENTE: '10' }), V('v2', d2), V('v3', d1)]).map(f => f.EXPEDIENTE || ''), ['10', '', '10']);
+});

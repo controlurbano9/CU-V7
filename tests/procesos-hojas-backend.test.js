@@ -67,7 +67,7 @@ function sheetFalso() {
   };
 }
 
-const BD = ['ATENCION PQR', 'RADICADO', 'ID_VISITA', 'EXPEDIENTE', 'RADICADOS REITERADOS', 'ESTADO VISITA', 'N° ORDEN DE POLICIA'];
+const BD = ['ATENCION PQR', 'RADICADO', 'ID_VISITA', 'EXPEDIENTE', 'RADICADOS REITERADOS', 'ESTADO VISITA', 'N° ORDEN DE POLICIA', 'DIRECCION INFRACCION'];
 function ayudas() {
   const s = fs.readFileSync(PF.UNIFICADO, 'utf8');
   return ['_colIndex', '_normRadicadoFila', '_esRadicadoCasoBD', '_tokensReiterados', '_expedienteValido', '_escribirExpediente', '_normOrdenPolicia', '_procMinutosHoraAud']
@@ -605,4 +605,53 @@ T('_procCitasSinAnotar: dos audiencias el mismo día son dos', () => {
   assert.deepEqual(faltan([c1, c2], [A({})]), ['c1', 'c2'], 'sin hora no se sabe cuál');
   assert.deepEqual(faltan([c1], [A({})]), []);
   assert.deepEqual(faltan([c1], []), ['c1']);
+});
+
+// ── Un radicado, varias direcciones: un expediente por dirección (2026-12-22) ──
+const D1 = 'CL 50 # 32-10', D2 = 'CARRERA 61 N 47-030 INT 201';
+
+T('_procPlaca es la misma base de claveDireccionCatastro', () => {
+  const { fn } = cargar(), { claveDireccionCatastro } = require('../utils.js');
+  [D1, D2, 'CALLE 54 A # 45-085', 'CL 54A N 45-85 AP 402', 'CR 66BB 55-51', 'DG 55 No. 33-12', 'Cra. 50 A N° 32 - 10', '12 - CR 50 # 32-10', 'CL 20 BIS # 10A-05',
+    'VEREDA LA UNION FINCA 3', '6.33, -75.55', '', 'CL 50', 'CL 50 # 32'].forEach(d =>
+    assert.equal(fn('_procPlaca')(d), (claveDireccionCatastro(d) || {}).base || '', d));
+});
+
+T('el segundo expediente del radicado se abre por otra dirección, con su número y su carpeta', () => {
+  const { fn, sh } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' }, visitas: [
+    { RADICADO: RA, 'DIRECCION INFRACCION': D1 }, { RADICADO: RA, 'DIRECCION INFRACCION': D2 }] });
+  const abrir = (carpeta, direccion, x) => json(fn('abrirProceso')(Object.assign({ radicado: RA, tipo: 'Proceso', carpeta, sustanciador: 'Víctor',
+    datosVisita: Object.assign({}, VISITA, { direccion }) }, x), AUTH));
+  const a = abrir('10', D1), b = abrir('11', D2);
+  assert.equal(b.ok, true, b.error);
+  assert.notEqual(a.proceso.NUMERO_ORDEN, b.proceso.NUMERO_ORDEN);
+  assert.deepEqual([a.visitasAnotadas, b.visitasAnotadas], [1, 1]);
+  assert.deepEqual(sh.hojas['BD VISITAS'].slice(1).map(f => f[3]), ['10', '11']);
+  assert.match(abrir('12', 'CALLE 50 32 10 APTO 3').error, /ya tiene proceso \(Exp\. 10\)/, 'la misma placa no');
+  assert.match(abrir('12', 'Finca El Roble').error, /ya tiene proceso/, 'sin placa, solo si lo dice quien abre');
+  assert.equal(abrir('12', 'Finca El Roble', { otraDireccion: true }).ok, true);
+  assert.match(abrir('13', 'FINCA EL ROBLE', { otraDireccion: true }).error, /Exp\. 12/);
+});
+
+T('el número de orden es de la dirección: el de otra no se reutiliza', () => {
+  const { fn } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' }, visitas: [{ RADICADO: RB, 'N° ORDEN DE POLICIA': '2026-09-120', 'DIRECCION INFRACCION': D1 }] });
+  const pedir = (radicado, direccion) => json(fn('pedirOrdenVisita')({ radicado, direccion }, AUTH));
+  assert.equal(pedir(RB, D1).numero, '2026-09-120');
+  assert.equal(pedir(RB, D2).existente, undefined);
+  const n1 = pedir(RA, D1), n2 = pedir(RA, D2);
+  assert.notEqual(n1.numero, n2.numero);
+  assert.equal(pedir(RA, D2).numero, n2.numero);
+  const ab = json(fn('abrirProceso')({ radicado: RA, tipo: 'Proceso', carpeta: '10', sustanciador: 'Víctor', datosVisita: Object.assign({}, VISITA, { direccion: D2 }) }, AUTH));
+  assert.equal(ab.proceso.NUMERO_ORDEN, n2.numero, 'toma la suspensión de su dirección');
+  assert.equal(pedir(RA, D1).numero, n1.numero, 'la otra sigue libre para la suya');
+});
+
+T('_procPlanCarpetas por dirección', () => {
+  const { fn } = cargar();
+  const P = (c, d) => ({ RADICADO: RA, CARPETA: c, TIPO: 'Proceso', DIRECCION_OBRA: d });
+  const v = (fila, direccion) => ({ fila, radicado: RA, expediente: '', direccion });
+  const plan = (ps, vs) => { const r = json(fn('_procPlanCarpetas')(ps, vs)); return [r.escribir.map(x => [x.fila, x.carpeta]), r.varios.length]; };
+  assert.deepEqual(plan([P('10', D1), P('11', D2)], [v(2, D1), v(3, D2), v(4, 'CL 1 # 2-3')]), [[[2, '10'], [3, '11']], 1]);
+  assert.deepEqual(plan([P('10', D1)], [v(2, D1), v(3, D2)]), [[[2, '10']], 0], 'la visita de la otra dirección queda sin expediente');
+  assert.deepEqual(plan([P('10', D1)], [v(2, 'CL 50 # 32-12')]), [[[2, '10']], 0], 'una sola dirección, escrita distinto');
 });

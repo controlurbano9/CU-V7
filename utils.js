@@ -2419,7 +2419,7 @@ function faltaOrdenEscaneada(v, datos) {
 
 // Orden de policía que ya tenía una visita anterior del mismo caso (2026-12-17): solo la app reparte
 // números y un caso lleva uno solo, así que una visita de seguimiento usa esa en vez de pedir otro.
-// La más nueva gana. '' si no hay. tests/orden-visita.test.js.
+// La más nueva gana; la de otra dirección no cuenta. '' si no hay. tests/orden-visita.test.js.
 function ordenAnteriorDelCaso(v, datos) {
   var n = parseInt(v && v.nVisita, 10) || 1;
   if (n <= 1 || !Array.isArray(datos)) return '';
@@ -2428,7 +2428,7 @@ function ordenAnteriorDelCaso(v, datos) {
   visitasDelCaso(datos, esta).forEach(function (x) {
     if (x === esta) return;
     var nx = parseInt(x['N° VISITA'] || x['N VISITA'], 10) || 1;
-    if (nx >= n) return;
+    if (nx >= n || otroLugar(v.direccion, _direccionDeFila(x))) return;
     var o = ordenPoliciaDe(x);
     if (o && nx > nMejor) { mejor = o; nMejor = nx; }
   });
@@ -2458,14 +2458,22 @@ function conExpedienteDelCaso(filas) {
     if (!exp || !esRadicadoDeCaso(rad)) return;
     var k = claveRadicado(rad);
     var orden = f._idx != null ? Number(f._idx) : i;
-    if (!porCaso[k] || orden > porCaso[k].orden) porCaso[k] = { exp: exp, orden: orden };
+    (porCaso[k] = porCaso[k] || []).push({ exp: exp, orden: orden, dir: _direccionDeFila(f) });
   });
+  Object.keys(porCaso).forEach(function (k) { porCaso[k].sort(function (a, b) { return b.orden - a.orden; }); });
   return (filas || []).map(function (f) {
     if (!f || expedienteDe(f)) return f;
     var rad = String(f['RADICADO'] || '').trim();
-    var x = esRadicadoDeCaso(rad) ? porCaso[claveRadicado(rad)] : null;
+    var x = esRadicadoDeCaso(rad) ? (porCaso[claveRadicado(rad)] || []).filter(function (o) { return !otroLugar(o.dir, _direccionDeFila(f)); })[0] : null;
     return x ? Object.assign({}, f, { EXPEDIENTE: x.exp }) : f;
   });
+}
+
+// Un radicado puede denunciar varias direcciones y cada una lleva su expediente y su N° de orden (2026-12-22,
+// regla del despacho). Son lugares distintos solo si las dos placas se reconocen; si no, no se separa.
+function otroLugar(a, b) {
+  var x = claveDireccionCatastro(a), y = claveDireccionCatastro(b);
+  return !!x && !!y && x.base !== y.base;
 }
 
 // Cómo se identifica la visita en pantalla (decisión del usuario 2026-10-19):
@@ -9852,7 +9860,7 @@ var _cuUtilsExports = {
   puede: puede,
   screenAccess: screenAccess,
   radicadoDisponible: radicadoDisponible,
-  ownHearings, hearingCacheKey, limpiarExpediente,
+  ownHearings, hearingCacheKey, limpiarExpediente, otroLugar,
   accionVisita, visitAction: accionVisita, textoAccionFormulario, canViewContact, denuncianteFicha,
   puedeDiligenciar: puedeDiligenciar,
   visitaSinIniciar: visitaSinIniciar,
