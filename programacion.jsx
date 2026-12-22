@@ -196,14 +196,6 @@ function _prDiaMes(fechaTxt) {
   return _AU_DIAS_CORTO[d.getDay()] + ' ' + d.getDate() + ' ' + _AU_MESES[d.getMonth()].slice(0, 3) +
     (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
 }
-// 'Diciembre de 2026': renglón al cambiar de mes en la Lista.
-function _prMesAnio(fechaTxt) {
-  const d = parsearFecha(fechaTxt);
-  if (!d) return '';
-  const m = _AU_MESES[d.getMonth()];
-  return m.charAt(0).toUpperCase() + m.slice(1) + ' de ' + d.getFullYear();
-}
-// 'Lun 05/04/2027': en «Todas» las filas cruzan meses y años, y «Lun 5» no basta.
 function _prFechaCompleta(fechaTxt) {
   const d = parsearFecha(fechaTxt);
   return d ? _AU_DIAS_CORTO[d.getDay()] + ' ' + formatearFecha(d) : fechaTxt;
@@ -717,35 +709,6 @@ function HojaAudiencias(p) {
 }
 
 
-// ── Las pestañas de hoja y el modo, iguales en las dos hojas ─────────────
-// Agenda y Audiencias son pestañas aparte (2026-12-09): aquí queda solo el modo.
-// Lista · Semana · Mes en la Agenda (Audiencias lo lleva en su barra).
-function HojasFilaPR({ modo, setModo }) {
-  const modos = [['tabla', 'Lista'], ['semana', 'Semana'], ['mes', 'Mes']];
-  return (
-    <div className="ph-hojas-fila">
-      <div className="ag-seg ph-modo" role="group" aria-label="Forma de ver">
-        {modos.map(function (m) {
-          return <button type="button" key={m[0]} aria-pressed={modo === m[0] ? 'true' : 'false'} onClick={function () { setModo(m[0]); }}>{m[1]}</button>;
-        })}
-      </div>
-    </div>
-  );
-}
-
-// El caso como se ubica el proceso (2026-12-02, decisión del usuario):
-// expediente arriba si lo hay; debajo el radicado y su fecha de radicación
-// (casoHoja, utils.js). Igual en las dos hojas.
-function CasoPR({ f, extra }) {
-  const c = casoHoja(f, extra);
-  if (!c.arriba) return <span className="ph-gris">—</span>;
-  return (
-    <span className="ph-caso">
-      {c.expediente ? <span className="exp-tag">Exp. {c.expediente}</span> : <b>{c.arriba}</b>}
-      {c.abajo && <small>{c.abajo}</small>}
-    </span>
-  );
-}
 // En una línea (tarjetas, lista, panel): «Exp. 2201 · 20251096000 · rad. 22/01/2025».
 function _prCasoLinea(f, extra, sinFecha) {
   const c = casoHoja(f, extra);
@@ -794,48 +757,6 @@ function _prTactil() {
 }
 
 function _prAbrirFicha(f) { if (f && window.abrirVisitaDetail) window.abrirVisitaDetail(f); }
-
-// `extra` (opcional) añade al renglón la fila ancla de la caja de la Lista
-// (`data-ancla`) y clases extra (hoy resaltado, raya al cambiar de día).
-function _prFilaAbrible(f, contenido, key, extra) {
-  const abrir = function () { _prAbrirFicha(f); };
-  const puede = !!(f && window.abrirVisitaDetail);
-  const x = extra || null;
-  return (
-    <tr key={key} className={(puede ? 'ph-abrible' : '') + (x && x.clase ? ' ' + x.clase : '')}
-      tabIndex={puede ? 0 : undefined} data-ancla={x && x.ancla ? 'hoy' : undefined}
-      onClick={puede ? abrir : undefined}
-      onKeyDown={puede ? function (e) { if (e.key === 'Enter') { e.preventDefault(); abrir(); } } : undefined}>
-      {contenido}
-    </tr>
-  );
-}
-
-// ── Celda editable (paso 3) ────────────────────────────────────
-// Se ve como celda, no como formulario. Enter o clic abre su menú; ↑ ↓ pasan a
-// la misma columna de la fila de arriba o de abajo. No abre la ficha de la fila.
-function _prMoverEntreCeldas(e) {
-  const t = e.currentTarget;
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault(); e.stopPropagation();
-    const todas = Array.prototype.slice.call(document.querySelectorAll('.ph-celda[data-col="' + t.getAttribute('data-col') + '"]'));
-    const i = todas.indexOf(t);
-    const otra = todas[i + (e.key === 'ArrowDown' ? 1 : -1)];
-    if (otra) otra.focus();
-  } else if (e.key === 'Enter' || e.key === ' ') {
-    e.stopPropagation();
-  }
-}
-function CeldaPR({ texto, prefix, vacio, falta, prop, editable, motivo, col, etiqueta, onAbrir }) {
-  if (!editable) return <span className={texto ? '' : 'ph-gris'} title={motivo || ''}>{prefix}{texto || '—'}</span>;
-  return (
-    <button type="button" className={'ph-celda' + (texto ? '' : ' vacia') + (falta ? ' falta' : '') + (prop ? ' prop' : '')}
-      data-col={col} aria-haspopup="listbox" aria-label={etiqueta + ': ' + (texto || (falta ? 'falta' : 'vacía'))}
-      onClick={function (e) { e.stopPropagation(); onAbrir(e); }} onKeyDown={_prMoverEntreCeldas}>
-      <span>{prefix}{texto || (falta ? 'Falta' : vacio)}</span><span className="ph-flecha" aria-hidden="true"><Icon.Chevron size={14} /></span>
-    </button>
-  );
-}
 
 // Panel flotante anclado a un elemento (mover / agendar desde la Semana).
 // Se abre debajo del ancla o encima si no cabe; Esc o clic fuera lo cierran y
@@ -908,8 +829,16 @@ function MenuCeldaPR({ menu, opciones, onElegir, onCerrar }) {
     </div>, document.body);
 }
 
-// ── La hoja Visitas ────────────────────────────────────────────
-function HojaVisitas({ usuario, onNavegar, onHoja }) {
+// 'Comunas 7, 8 y 9' · 'Rural'.
+function _avZona(zona) { return textoZonaDia(zona, false).replace(/ · /g, ', ').replace(/, (\d+)$/, ' y $1'); }
+// 'Rad. 2026…' cuando la referencia es el número pelado (el expediente ya dice «Exp.»).
+function _avRef(t) { return /^\d/.test(t || '') ? 'Rad. ' + t : t; }
+// Casos de «Por agendar» que se ven de entrada.
+const AV_MAX = 12;
+
+// ── Agenda de visitas ──────────────────────────────────────────
+// Rehecha el 2026-12-22 (docs/PROPUESTA_2026-12-22_agenda-visitas.md).
+function HojaVisitas({ usuario }) {
   const overview = veTodasLasVisitas(usuario);
   const canAssign = puede('asignar', usuario);
   const canInspect = puede('inspecciones', usuario);
@@ -936,7 +865,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // agregar un tramo.
   const [nAntes, setNAntes] = useStatePR(200);
   const altoAntesRef = useRefPR(null);
-  // «Casos de» en «Por agendar» (2026-12-09): 'dia' | 'mas' (+ extra) | 'todas'.
+  // «Casos de» en «Por agendar» (2026-12-09): 'dia' | 'mas' (+ extra) | 'todas' | 'vencidas'.
   // No se guarda entre sesiones.
   const [casosDe, setCasosDe] = useStatePR({ modo: 'dia', extra: [] });
   // Filtros de estado e inspector (Lista, Semana y Mes); se recuerdan en la sesión.
@@ -952,12 +881,16 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     });
   };
   const [menuCasos, setMenuCasos] = useStatePR(null);
-  // Lista (2026-12-09, decisión del usuario): «Agendar aquí» abre bajo ese día
-  // su «Por agendar»; uno a la vez. `verTodosDia`: más allá de los 8 primeros.
+  // Lista: «Agendar» abre bajo ese día su «Por agendar»; uno a la vez.
+  // `verTodosDia`: más allá de los primeros AV_MAX.
   const [diaAbierto, setDiaAbierto] = useStatePR('');
   const [verTodosDia, setVerTodosDia] = useStatePR(false);
-  const casosMontadoRef = useRefPR(false);
-  const soloZona = casosDe.modo === 'dia';
+  // En el celular la Semana es una tira de días y lo del día tocado (`diaVer`).
+  const [angosto, setAngosto] = useStatePR(_prAngosto);
+  const [diaVer, setDiaVer] = useStatePR('');
+  // «Programar inspección al lugar» de «Más opciones»: el buscador pide el caso.
+  const [buscaInsp, setBuscaInsp] = useStatePR(false);
+  const buscarRef = useRefPR(null), masRef = useRefPR(null);
   const [q, setQ] = useStatePR('');
   // El día a planear: de entrada el siguiente hábil, pero se elige (‹ ›,
   // por días hábiles, desde hoy). «Proponer», «Por agendar» (la zona de ese
@@ -970,15 +903,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const [diaMesV, setDiaMesV] = useStatePR('');
   // Edición en la celda (paso 3): lo que se está cambiando por fila (ov: fecha,
   // inspector, hora y estado 'medias' | 'guardando' | 'ok' | 'error' | 'prop'),
-  // las filas tocadas que se quedan a la vista aunque ya no estén por agendar,
-  // el menú abierto, el aviso de abajo y las filas marcadas.
+  // el menú de horas abierto y el aviso de abajo.
   const [ov, setOv] = useStatePR({});
-  const [retenidas, setRetenidas] = useStatePR({});
   const [menu, setMenu] = useStatePR(null);
   const [aviso, setAviso] = useStatePR(null);
-  const [sel, setSel] = useStatePR({});
-  const [selIns, setSelIns] = useStatePR('');
-  const [selDia, setSelDia] = useStatePR('');
   // Panel «Mover» / «Agendar» de la Semana: la tarjeta y lo elegido en él.
   const [panelMov, setPanelMov] = useStatePR(null);
   // Panel «Bloquear día» (admin) y el de un bloqueo ya puesto (ver / quitar).
@@ -1006,6 +934,9 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
 
   function setModo(m) {
     setModoSt(m);
+    // Cada vista abre arriba.
+    const c = document.getElementById('content-desktop');
+    if (c) c.scrollTop = 0;
     try { sessionStorage.setItem(_prClaveModo('visitas'), m); } catch (e) { /* sin sessionStorage */ }
   }
 
@@ -1118,6 +1049,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       if (m.inspeccion) {
         const d = parsearFecha(m.inspeccion.fecha || '');
         if (d && m.inspeccion.fila != null) {
+          setQ(''); setFiltroAgRaw({ estado: '', inspector: '' });
           setLunes(lunesInspecciones(d)); setModo('semana');
           marcaInspRef.current = { fila: m.inspeccion.fila, en: Date.now() };
           setMarcaN(function (n) { return n + 1; });
@@ -1140,14 +1072,15 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const m = marcaInspRef.current;
     if (!m || !datos || modo !== 'semana') return undefined;
     const t = setTimeout(function () {
-      const el = document.querySelector('.ph-tv[data-fila="' + m.fila + '"]');
+      const el = document.querySelector('.av-v[data-fila="' + m.fila + '"]');
       if (!el) { if (Date.now() - m.en > 20000) marcaInspRef.current = null; return; }
       marcaInspRef.current = null;
       try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { /* navegador viejo */ }
-      if (el.classList.contains('mov')) { el.click(); return; }
-      el.classList.add('ph-tv-marca');
-      el.focus();
-      setTimeout(function () { el.classList.remove('ph-tv-marca'); }, 2500);
+      const mover = el.querySelector('.av-mover');
+      if (mover) { mover.click(); return; }
+      el.classList.add('marca');
+      el.querySelector('.av-tit').focus();
+      setTimeout(function () { el.classList.remove('marca'); }, 2500);
     }, 120);
     return function () { clearTimeout(t); };
   }, [datos, modo, lunes, marcaN]);
@@ -1168,6 +1101,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     return kw && kw.length ? inspectores.filter(function (n) { return esInspectorAgenda(n, kw); }) : inspectores;
   }, [activos, inspectores, cfg]);
   const meta = (cfg && cfg.visitasPorInspector) || AGENDA_CONFIG_FABRICA.visitasPorInspector;
+  // El filtro de inspector rige también los cupos, la propuesta y los botones.
+  const quienes = useMemoPR(function () {
+    return filtroAg.inspector ? visitadores.filter(function (n) { return n.toUpperCase() === filtroAg.inspector.toUpperCase(); }) : visitadores;
+  }, [visitadores, filtroAg.inspector]);
   // Días bloqueados (2026-12-09): llegan con las reglas de la Agenda.
   const bloqueos = (cfg && cfg.bloqueos) || [];
   const d0 = datos || [];
@@ -1203,34 +1140,33 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const kPlan = (function () { const d = diaPlan.getDay(); return d >= 1 && d <= 5 ? d - 1 : 0; })();
   // Las comunas del día que se planea (la zona del día; rural = ['RURAL']).
   const comunasDiaPlan = comunasDeZonaDia(zonaDelDia(diaPlan));
-  // «Por agendar» bajo la Semana: admin y supervisores.
-  const verPend = overview || canAssign || canInspect;
+  // Quien solo programa inspecciones ve las decretadas, de cualquier zona.
+  const verPend = canAssign || canInspect;
   // 'dia' sigue con soloZona (las inspecciones de la zona primero, como la
   // Agenda); 'mas' filtra todas las zonas por las comunas elegidas.
   const rowsPend = useMemoPR(function () {
+    if (!canAssign) return filasPorAgendarHoja(visibleRows, candidatas, { soloZona: false }).filter(function (x) { return x.grupo === 'insp'; });
     if (casosDe.modo === 'dia') return filasPorAgendarHoja(visibleRows, candidatas, { fecha: diaPlan, soloZona: true });
     const rs = filasPorAgendarHoja(visibleRows, candidatas, { soloZona: false });
+    if (casosDe.modo === 'vencidas') return rs.filter(function (x) { return x.grupo === 'vencida'; });
     return casosDe.modo === 'mas' ? filtrarPorAgendarComunas(rs, 'mas', comunasDeZonaDia(zonaDelDia(diaPlan)), casosDe.extra) : rs;
-  }, [datos, candidatas, diaPlan, casosDe]);
-  // Al cambiar «Casos de»: las tocadas dejan de quedarse a la vista, la
-  // propuesta se quita y las marcas que ya no se ven se sueltan (con aviso).
+  }, [datos, candidatas, diaPlan, casosDe, canAssign]);
+  // La propuesta es de un día, una persona y unas comunas: al cambiar algo, se quita.
+  useEffectPR(function () { quitarPropuesta(); setVerTodosDia(false); }, [diaPlan, casosDe, filtroAg.inspector, modo, diaAbierto]);
+  // En la Semana, el día que se agenda es uno de los que se ven (de hoy en adelante).
   useEffectPR(function () {
-    if (!casosMontadoRef.current) { casosMontadoRef.current = true; return; }
-    setRetenidas({});
-    const vis = {};
-    rowsPend.forEach(function (rw) { if (rw.f) vis[rw.f._idx] = true; });
-    let n = 0;
-    const nsel = {};
-    Object.keys(sel).forEach(function (k) { if (!sel[k]) return; if (vis[k]) nsel[k] = true; else n++; });
-    if (n) setSel(nsel);
-    const hayProp = Object.keys(ov).some(function (k) { return ov[k].estado === 'prop'; });
-    if (hayProp) quitarPropuesta();
-    const t = [hayProp ? 'Se quitó la propuesta: cambiaste las comunas.' : '',
-      n ? 'Se quitaron ' + n + (n === 1 ? ' marca que ya no se ve.' : ' marcas que ya no se ven.') : ''].filter(Boolean).join(' ');
-    if (t) setAviso({ texto: t });
-  }, [casosDe]);
-  // Vencidas de todas las zonas y, de ellas, las de la zona de mañana (la
-  // tabla arranca filtrada por zona: sin el desglose la frase no cuadraba).
+    if (modo !== 'semana') return;
+    const h = new Date(), hoy0 = new Date(h.getFullYear(), h.getMonth(), h.getDate());
+    const dias = [0, 1, 2, 3, 4].map(function (k) { return new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + k); })
+      .filter(function (d) { return d >= hoy0 && esDiaHabil(d); });
+    if (dias.length && !dias.some(function (d) { return d.getTime() === diaPlan.getTime(); })) setDiaPlan(dias[0]);
+  }, [modo, lunes]);
+  useEffectPR(function () {
+    const f = function () { setAngosto(_prAngosto()); };
+    window.addEventListener('resize', f);
+    return function () { window.removeEventListener('resize', f); };
+  }, []);
+  // Vencidas de todas las zonas y, de ellas, las de la zona del día.
   const nVencidas = useMemoPR(function () {
     const venc = function (r) { return r.grupo === 'vencida'; };
     if (!overview) return { todas: 0, zona: 0 };
@@ -1247,11 +1183,11 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   // Con filtro, el Mes cuenta lo filtrado pero el cupo de cada día sigue
   // siendo la carga real del equipo (es capacidad, no un conteo de la vista).
   const mes = useMemoPR(function () {
-    const real = mesHojaVisitas(capacityRows, mesRef.anio, mesRef.mes, inspectores, visitadores, meta, bloqueos);
+    const real = mesHojaVisitas(capacityRows, mesRef.anio, mesRef.mes, inspectores, quienes, meta, bloqueos);
     if (!conFiltro && overview && capacityRows.length === datosVista.length) return real;
-    const fil = mesHojaVisitas(datosVista.filter(pasaF), mesRef.anio, mesRef.mes, inspectores, visitadores, meta, bloqueos);
+    const fil = mesHojaVisitas(datosVista.filter(pasaF), mesRef.anio, mesRef.mes, inspectores, quienes, meta, bloqueos);
     return fil.map(function (sem, i) { return sem.map(function (d, k) { return Object.assign({}, d, { cupos: real[i][k].cupos }); }); });
-  }, [capacityRows, datosVista, overview, mesRef, inspectores, visitadores, meta, filtroAg, cfg]);
+  }, [capacityRows, datosVista, overview, mesRef, inspectores, quienes, meta, filtroAg, cfg]);
   // Lo programado del día abierto en el Mes, con los mismos renglones (y la
   // misma edición en la celda) que la Tabla.
   const rowsDiaMesV = useMemoPR(function () {
@@ -1296,27 +1232,23 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const anclaTxt = anclaFecha || formatearFecha(new Date());
   // Con todos los días (también los vacíos) salvo al filtrar.
   const rowsListDias = useMemoPR(function () {
-    // Con filtro no van los días vacíos: «Nada programado» no sería cierto.
-    return conFiltro ? rowsList : conDiasVaciosLista(rowsList, formatearFecha(new Date()), anclaFecha);
-  }, [rowsList, conFiltro, anclaFecha]);
+    // Filtrando por estado no van los días vacíos.
+    return filtroAg.estado ? rowsList : conDiasVaciosLista(rowsList, formatearFecha(new Date()), anclaFecha);
+  }, [rowsList, filtroAg.estado, anclaFecha]);
   const anclaIdx = indiceHoyListaAgenda(rowsListDias, anclaTxt);
   // Tramos: solo los `nAntes` renglones anteriores al ancla se ven de entrada.
-  const desdeList = Math.max(0, anclaIdx - nAntes);
+  let desdeList = Math.max(0, anclaIdx - nAntes);
+  // Sin partir un día en dos.
+  while (desdeList > 0 && rowsListDias[desdeList - 1].fecha === rowsListDias[desdeList].fecha) desdeList--;
   const visList = rowsListDias.slice(desdeList);
-  const anclaVis = anclaIdx >= 0 ? anclaIdx - desdeList : -1;
-  const faltanAntes = Math.max(0, anclaIdx - nAntes);
   // Llevar la caja al ancla (hoy salvo marca): la primera fila del ancla justo
-  // bajo la cabecera; si no hay, al final. Quien ya la movió no pierde su sitio.
+  // arriba; si no hay, al final. Quien ya la movió no pierde su sitio.
   function irAncla() {
     tocoRef.current = false;
     const el = cajaRef.current;
     if (!el) return;
-    const tr = el.querySelector('tr[data-ancla="hoy"]');
-    if (!tr) { el.scrollTop = el.scrollHeight; return; }
-    const th = el.querySelector('thead');
-    // El renglón del mes queda fijo bajo la cabecera: sin descontarlo, tapaba el primero de hoy.
-    const mesF = el.querySelector('tr.ph-mes-fila');
-    el.scrollTop += tr.getBoundingClientRect().top - el.getBoundingClientRect().top - (th ? th.offsetHeight : 0) - (mesF ? mesF.offsetHeight : 0);
+    const dia = el.querySelector('[data-ancla="hoy"]');
+    el.scrollTop = dia ? el.scrollTop + dia.getBoundingClientRect().top - el.getBoundingClientRect().top : el.scrollHeight;
   }
   // Fijar el ancla en un día (marca de otra pantalla, «Planear este día» del
   // Mes) o volver a hoy ('') con el botón «Hoy» de la barra.
@@ -1345,11 +1277,13 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       const el = cajaRef.current;
       if (!el) return;
       const nav = document.querySelector('.nav-inferior');
-      const abajo = (nav && nav.offsetParent ? nav.offsetHeight : 0) + 16;
-      el.style.maxHeight = Math.max(320, Math.floor(window.innerHeight - el.getBoundingClientRect().top - abajo)) + 'px';
-      // El renglón del mes queda fijo justo bajo la cabecera (en el celular no hay cabecera).
-      const th = el.querySelector('thead');
-      el.style.setProperty('--ph-lista-thead', (th ? th.offsetHeight : 0) + 'px');
+      // En escritorio desplaza #content-desktop: la caja llega hasta su relleno
+      // para que la página no tenga una segunda barra.
+      const zona = document.getElementById('content-desktop');
+      const piso = nav && nav.offsetParent ? window.innerHeight - nav.offsetHeight - 16
+        : zona ? Math.min(window.innerHeight, zona.getBoundingClientRect().bottom) - (parseFloat(getComputedStyle(zona).paddingBottom) || 0) - 1
+          : window.innerHeight - 41;
+      el.style.maxHeight = Math.max(320, Math.floor(piso - el.getBoundingClientRect().top)) + 'px';
     }
     // `buscando` en las deps: sin la caja no hay nada que medir, pero al
     // volver se monta de nuevo y recupera su alto (el efecto re-corre).
@@ -1386,25 +1320,27 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const cabecera = (
     <header className="ph-cab">
       <h1>Agenda de visitas</h1>
-      <span className="sp"></span>
-      <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); setRegistrando(false); }}
-        placeholder="Buscar caso o dirección" aria-label="Buscar por radicado, expediente, orden o dirección" />
-      {canSetRules && activos && (
-        <span className="ph-reglas-ancla">
-          <button type="button" className="btn-neutro btn-chico" aria-expanded={reglas ? 'true' : 'false'}
-            onClick={function () { setReglas(!reglas); }}><Icon.Admin size={14} /> Reglas</button>
-          {reglas && (
-            <PanelReglasAgenda activos={activos} cfg={cfg}
-              onCerrar={function () { setReglas(false); }}
-              onGuardado={function (c) { setCfg({ ...cfg, ...c }); setReglas(false); setAviso({ texto: 'Reglas guardadas.' }); }} />
-          )}
-        </span>
-      )}
+      <input className="ph-buscar" type="search" value={q} ref={buscarRef}
+        onChange={function (e) { setQ(e.target.value); setRegistrando(false); }} onBlur={function () { if (!q.trim()) setBuscaInsp(false); }}
+        placeholder={buscaInsp ? 'Radicado o dirección del caso a inspeccionar' : 'Buscar radicado, expediente o dirección'}
+        aria-label="Buscar por radicado, expediente, orden o dirección" />
+      <span className="ph-reglas-ancla" ref={masRef}>
+        <MenuMasLA opciones={[
+          canSetRules ? { texto: 'Bloquear días', on: abrirBloqueo } : null,
+          canSetRules && activos ? { texto: 'Cambiar reglas', on: function () { setReglas(true); } } : null,
+          canInspect ? { texto: 'Programar inspección al lugar', on: function () { setQ(''); setBuscaInsp(true); if (buscarRef.current) buscarRef.current.focus(); } } : null
+        ].filter(Boolean)} />
+        {reglas && activos && (
+          <PanelReglasAgenda activos={activos} cfg={cfg}
+            onCerrar={function () { setReglas(false); }}
+            onGuardado={function (c) { setCfg({ ...cfg, ...c }); setReglas(false); setAviso({ texto: 'Reglas guardadas.' }); }} />
+        )}
+      </span>
     </header>
   );
   if (cargando && !datos) {
     return (
-      <div className="ph-pantalla" aria-busy="true">
+      <div className="ph-pantalla av" aria-busy="true">
         {cabecera}
         <AvisoEspera escalon={escalon} que="las visitas" />
         <Esqueleto tipo="renglon" n={6} />
@@ -1413,7 +1349,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   }
   if (error && !datos) {
     return (
-      <div className="ph-pantalla">
+      <div className="ph-pantalla av">
         {cabecera}
         <ErrorCarga titulo="No se pudieron cargar las visitas." detalle={error} onReintentar={function () { setCargando(true); cargar(); }} />
       </div>
@@ -1421,29 +1357,17 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   }
 
   const planTxt = _AU_DIAS_CORTO[diaPlan.getDay()] + ' ' + diaPlan.getDate();
-  const zonaPlan = textoZonaDia(zonaDelDia(diaPlan), false);
+  const zonaPlan = _avZona(zonaDelDia(diaPlan));
   // «Mañana» solo cuando de verdad es el siguiente hábil; «Hoy» si es hoy.
   const hoyD = (function () { const h = new Date(); return new Date(h.getFullYear(), h.getMonth(), h.getDate()); })();
   const esPlanManana = diaPlan.getTime() === diaManana.getTime();
   const esPlanHoy = diaPlan.getTime() === hoyD.getTime();
-  const diaEtq = esPlanHoy ? 'Hoy' : esPlanManana ? 'Mañana' : planTxt;
   const delDia = esPlanHoy ? 'de hoy' : esPlanManana ? 'de mañana' : 'del ' + planTxt.toLowerCase();
-  const diaAnterior = moverDiaHabil(diaPlan, -1);
-  const puedeAtras = diaAnterior.getTime() >= hoyD.getTime();
-  const moverDiaPlan = function (k) { setDiaPlan(function (d) { const n = moverDiaHabil(d, k); return n.getTime() < hoyD.getTime() ? d : n; }); };
   function teamLabel(slots) {
-    if (!slots.total) return 'Sin disponibilidad';
-    return slots.libres ? _prPlural(slots.libres, 'cupo libre', 'cupos libres') : 'Completo';
+    if (!slots.total) return 'Sin cupos';
+    return slots.libres ? _prPlural(slots.libres, 'cupo', 'cupos') : 'Completo';
   }
-  const cuposPlan = cuposDiaEquipo(semanaPlan, kPlan, visitadores, meta, bloqueos);
-  const totSemana = semana.filas.reduce(function (t, f) { return t + f.dias.reduce(function (a, d) { return a + d.total; }, 0); }, 0);
-  const hechasSemana = semana.filas.reduce(function (t, f) { return t + f.dias.reduce(function (a, d) { return a + d.hechas; }, 0); }, 0);
-  const frase = 'Esta semana van ' + hechasSemana + ' de ' + totSemana + ' hechas' +
-    (nVencidas.todas ? '; ' + nVencidas.todas + (nVencidas.todas === 1 ? ' vencida sigue' : ' vencidas siguen') + ' sin agendar' +
-      ' (' + (nVencidas.zona || 'ninguna') + ' en la zona ' + delDia + ')' : '') +
-    '. ' + (esPlanHoy ? 'Hoy' : esPlanManana ? 'Mañana, ' + planTxt.toLowerCase() : 'El ' + planTxt.toLowerCase()) +
-    ' · ' + teamLabel(cuposPlan) + '.';
-
+  const cuposPlan = cuposDiaEquipo(semanaPlan, kPlan, quienes, meta, bloqueos);
   const moverSemana = function (k) { setLunes(function (l) { return new Date(l.getFullYear(), l.getMonth(), l.getDate() + 7 * k); }); };
   const moverMes = function (k) { setDiaMesV(''); setMesRef(function (m) { const d = new Date(m.anio, m.mes + k, 1); return { anio: d.getFullYear(), mes: d.getMonth() }; }); };
   const irADia = function (fechaTxt) { const d = parsearFecha(fechaTxt); if (!d) return; setLunes(lunesInspecciones(d)); setModo('semana'); };
@@ -1482,12 +1406,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       return n;
     });
   }
-  function retener(f) {
-    setRetenidas(function (r0) {
-      if (r0[f._idx]) return r0;
-      const n = Object.assign({}, r0); n[f._idx] = true; return n;
-    });
-  }
   function encolar(fila, tarea) {
     const previa = colaRef.current[fila] || Promise.resolve();
     const sig = previa.catch(function () {}).then(tarea);
@@ -1524,7 +1442,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   }
   // Guarda la fila. «Guardado» y «Deshacer» solo cuando el servidor confirma.
   function guardarFila(f, cambio, plan, silencioso, texto) {
-    retener(f);
     const item = plan.payload.accion === 'programarInspecciones' && plan.payload.items[0];
     const createsRow = item && item.modo === 'nueva';
     ponerOv(f._idx, Object.assign({}, cambio, { estado: 'guardando', createsRow }));
@@ -1618,7 +1535,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
           rect: ancla.getBoundingClientRect(), ancla: ancla, etiqueta: 'Hora de ' + dirDe(ff) });
         return;
       }
-      retener(ff);
       ponerOv(ff._idx, Object.assign({}, cambio, { estado: 'medias', falta: plan.falta }));
       return;
     }
@@ -1905,12 +1821,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     });
   }
 
-  // El menú de cada celda.
-  function abrirMenu(e, f, campo) {
-    const ff = fresca(f);
-    setMenu({ f: ff, campo: campo, rect: e.currentTarget.getBoundingClientRect(), ancla: e.currentTarget,
-      etiqueta: { fecha: 'Fecha', inspector: 'Inspector', hora: 'Hora', mover: 'Mover' }[campo] + ' de ' + dirDe(ff) });
-  }
+  // El menú de horas: sale al soltar una inspección donde su hora está ocupada.
   function cerrarMenu(devolverFoco) {
     const a = menu && menu.ancla;
     setMenu(null);
@@ -1918,38 +1829,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   }
   function opcionesDe(m) {
     const f = m.f, v = Object.assign({}, valoresDe(f), m.base || {});
-    if (m.campo === 'fecha') {
-      const ops = opcionesFechaHoja(f, new Date(), 10);
-      const out = [];
-      if (ops.some(function (o) { return o.suZona; })) out.push({ rotulo: 'Su zona' });
-      ops.forEach(function (o, i) {
-        if (i > 0 && ops[i - 1].suZona && !o.suZona) out.push({ rotulo: 'Otros días hábiles' });
-        const slot = slotFor(o.fecha, v.inspector, f);
-        out.push({ valor: o.fecha, texto: o.dia, disabled: !!slot.reason,
-          nota: slot.reason || slot.aviso ? capacityLabel(slot) : o.zona + (o.fecha === v.fecha ? ' · actual' : '') });
-      });
-      // Una fecha más lejana se elige en el calendario del panel (2026-12-15).
-      out.push({ accion: 'otro', texto: 'Otro día…', nota: 'calendario' });
-      if (canInspect && esInspeccionLugar(f) && planDevolverInspeccionHoja(f)) out.push({ accion: 'devolver', texto: 'Devolver a «Por programar»' });
-      else if (v.inspector && canAssign && !esInspeccionHoja(f)) out.push({ accion: 'quitar', texto: 'Quitar la asignación (vuelve a «Por agendar»)' });
-      return out;
-    }
-    if (m.campo === 'inspector') {
-      const insp = esInspeccionHoja(f);
-      const lista = insp ? inspLugar : visitadores;
-      const ref = v.fecha || planFecha;
-      let anterior = '';
-      if (insp) {
-        const pl = esInspeccionLugar(f) ? null : inspeccionDelCaso(visitasDelCaso(d0, f), usuario);
-        anterior = pl && pl.inspector ? normNombreAudiencias(pl.inspector) : '';
-      }
-      return [{ rotulo: _prDiaCorto(ref) + (insp ? '' : ' · solo quienes reciben visitas') }].concat(lista.map(function (n) {
-        const slot = slotFor(ref, n, f);
-        const prev = anterior && normNombreAudiencias(n).indexOf(anterior.split(' ')[0]) === 0;
-        return { valor: n, texto: nombreCorto(n) + (prev ? ' · hizo la primera visita' : ''),
-          nota: capacityLabel(slot), disabled: !!slot.reason };
-      }));
-    }
     const reason = v.fecha && v.inspector && slotFor(v.fecha, v.inspector, f).reason;
     const ocupadas = v.fecha && v.inspector ? horasOcupadasHoja(d0, v.fecha, v.inspector, f) : {};
     return [{ rotulo: v.fecha && v.inspector ? 'Horas de ' + nombrePila(v.inspector) + ' el ' + _prDiaCorto(v.fecha).toLowerCase() : 'Horas' }]
@@ -1961,21 +1840,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   function elegir(o) {
     const m = menu;
     cerrarMenu(true);
-    if (o.accion === 'devolver') { devolver(m.f); return; }
-    if (o.accion === 'quitar') { quitarAsignacion(m.f); return; }
-    // «Otro día…»: el panel Agendar/Mover, con el foco en su calendario.
-    if (o.accion === 'otro') {
-      abrirPanelMov({ currentTarget: m.ancla }, m.f, !valoresDe(fresca(m.f)).fecha);
-      setTimeout(function () { const el = document.getElementById('ph-mov-otro'); if (el) el.focus(); }, 60);
-      return;
-    }
-    if (m.base) { ponerCambio(m.f, Object.assign({}, m.base, { hora: o.valor })); return; }
-    poner(m.f, m.campo, o.valor);
+    ponerCambio(m.f, Object.assign({}, m.base, { hora: o.valor }));
   }
 
-  // «Llenar mañana»: la misma propuesta de la Agenda (vencidas primero, la zona
-  // del día, un barrio por inspector hasta el máximo), en amarillo pálido hasta
-  // que se confirme. Solo visitas: las inspecciones piden hora.
+  // «Proponer»: la misma propuesta de la Agenda (vencidas primero, la zona
+  // del día, un barrio por inspector hasta el máximo), sin
+  // guardar hasta «Asignar». Solo visitas: las inspecciones piden hora.
   function llenar() {
     // Mismo orden que «Proponer» de la Agenda: las vencidas primero (gruposUrgenciaAgenda).
     const gu = gruposUrgenciaAgenda(porAgendarDia(d0, candidatas, diaPlan).visitas);
@@ -1990,7 +1860,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     // Ni quien tiene el día bloqueado (2026-12-09).
     const bqEq = bloqueoDelDia(bloqueos, diaPlan, '');
     if (bqEq) { setAviso({ texto: 'El ' + planTxt.toLowerCase() + ' está bloqueado: ' + bqEq.motivo + '.' }); return; }
-    const elegibles = visitadores.filter(function (n) { return !choqueZonaDia(d0, n, diaPlan) && !bloqueoDelDia(bloqueos, diaPlan, n); });
+    const elegibles = quienes.filter(function (n) { return !choqueZonaDia(d0, n, diaPlan) && !bloqueoDelDia(bloqueos, diaPlan, n); });
     const props = proponerDiaAgenda(pa, ocupados, elegibles, meta);
     if (!props.length) {
       setAviso({ texto: pa.length ? 'No hay visitadores disponibles ' + delDia + '. Revisa los cupos, bloqueos y zonas.' : 'No quedan visitas por agendar en la zona ' + delDia + '.' });
@@ -2009,6 +1879,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
   const propuestas = Object.keys(ov).filter(function (k) { return ov[k].estado === 'prop' && porIdx[k]; });
   function quitarPropuesta() {
     setOv(function (o) {
+      if (!Object.keys(o).some(function (k) { return o[k].estado === 'prop'; })) return o;
       const n = {};
       Object.keys(o).forEach(function (k) { if (o[k].estado !== 'prop') n[k] = o[k]; });
       return n;
@@ -2031,10 +1902,10 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       ? 'Se guardaron ' + ok.length + ' de ' + res.length + '. ' + (conflictos.length === 1
         ? conflictos[0].motivo : [...new Set(conflictos.map(x => x.motivo))].join(' '))
       : !ok.length
-      ? (res.length === 1 ? 'No se pudo asignar: el motivo queda en la fila.' : 'No se pudo asignar ninguna: el motivo queda en cada fila.')
-      : (!mal ? (ok.length === 1 ? 'Se asignó la fila.' : 'Se asignaron las ' + ok.length + '.')
+      ? (res.length === 1 ? 'No se pudo asignar: el motivo queda en el caso.' : 'No se pudo asignar ninguna: el motivo queda en cada caso.')
+      : (!mal ? (ok.length === 1 ? 'Se asignó la visita.' : 'Se asignaron las ' + ok.length + '.')
         : 'Se ' + (ok.length === 1 ? 'asignó ' : 'asignaron ') + ok.length + ' de ' + res.length + '.' +
-          (mal === 1 ? ' Una no se pudo: queda marcada en la tabla con el motivo.' : ' ' + mal + ' no se pudieron: quedan marcadas en la tabla con el motivo.'));
+          (mal === 1 ? ' Una no se pudo: queda con el motivo.' : ' ' + mal + ' no se pudieron: quedan con el motivo.'));
     setAviso({ fijo: true, texto: texto,
       deshacerTexto: reversibles.length > 1 ? 'Deshacer las ' + reversibles.length : 'Deshacer',
       deshacer: reversibles.length ? function () { deshacerFilas(reversibles); } : null });
@@ -2057,17 +1928,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     if (proposalReason) { setAviso({ texto: proposalReason }); return; }
     guardarVarias(propuestas.map(function (k) { return { f: porIdx[k], cambio: { fecha: ov[k].fecha, inspector: ov[k].inspector } }; }));
   }
-  const marcadas = Object.keys(sel).filter(function (k) { return sel[k] && porIdx[k]; });
-  const marcadasVisitas = marcadas.filter(function (k) { return !esInspeccionHoja(porIdx[k]); });
-  const diaLote = selDia || planFecha;
-  const insLote = selIns || visitadores[0] || '';
-  const selectionReason = batchReason(marcadasVisitas.map(() => ({ fecha: diaLote, inspector: insLote })));
-  function asignarMarcadas() {
-    if (selectionReason) { setAviso({ texto: selectionReason }); return; }
-    guardarVarias(marcadasVisitas.map(function (k) { return { f: porIdx[k], cambio: { fecha: diaLote, inspector: insLote } }; }));
-    setSel({});
-  }
-
   // Estado de la fila mientras se edita, con su palabra.
   function estadoFila(f, tipo, estadoGuardado) {
     const o = ov[f._idx];
@@ -2092,169 +1952,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     const est = e === 'ASIGNADO' || e === 'ASIGNADA' ? 'asignada' : e === 'INICIADO' ? 'iniciada' : (e === 'COMPLETADO' || e === 'COMPLETADA') ? 'completada' : '';
     return _prEstadoVisita(est, tipo);
   }
-  // Las tres celdas de una fila. `celdasPartes` da su contenido sin el <td>
-  // (la Lista las pone en otro orden y con la fecha larga en el primero del día).
-  function celdas(f) {
-    const p = celdasPartes(f);
-    return (
-      <React.Fragment>
-        <td className="pc-fecha">{p.fecha}</td>
-        <td className="pc-ins">{p.ins}</td>
-        <td className="pc-hora">{p.hora}</td>
-      </React.Fragment>
-    );
-  }
-  function celdasPartes(f, opt) {
-    const ff = fresca(f);
-    // Una decretada que el caso no deja programar (otra visita iniciada…) se
-    // dice de entrada, no después de llenar las tres celdas.
-    const pl = esInspeccionHoja(ff) && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelCaso(d0, ff), usuario) : null;
-    const bloqueo = bloqueoEdicionHoja(ff, usuario) || (pl && pl.puede === false ? (pl.motivo || 'No se puede programar.') : '');
-    const editable = !bloqueo;
-    const v = valoresDe(ff);
-    const o = ov[ff._idx] || {};
-    const insp = esInspeccionHoja(ff);
-    const prop = o.estado === 'prop';
-    const larga = !!(opt && opt.fechaLarga);
-    return {
-      fecha: <CeldaPR col="fecha" etiqueta="Fecha" editable={editable} motivo={bloqueo} prop={prop}
-          texto={(function () {
-            // En la Lista, una iniciada o completada va en el día de su visita.
-            const fx = !editable && opt && opt.fechaFila ? opt.fechaFila : v.fecha;
-            return fx ? (larga ? _prDiaMes(fx) : _prDiaCorto(fx)) : '';
-          })()} vacio="Elegir día" falta={o.falta === 'fecha'}
-          onAbrir={function (e) { abrirMenu(e, ff, 'fecha'); }} />,
-      ins: <CeldaPR prefix={<PersonDot name={v.inspector} people={inspectores} />} col="inspector" etiqueta="Inspector" editable={editable} motivo={bloqueo} prop={prop}
-          texto={v.inspector ? nombreCorto(v.inspector) : ''} vacio="Elegir" falta={o.falta === 'inspector'}
-          onAbrir={function (e) { abrirMenu(e, ff, 'inspector'); }} />,
-      hora: insp
-          ? <CeldaPR col="hora" etiqueta="Hora" editable={editable} motivo={bloqueo}
-              texto={v.hora ? horaCortaInspeccion(v.hora) : ''} vacio="Hora" falta={o.falta === 'hora'}
-              onAbrir={function (e) { abrirMenu(e, ff, 'hora'); }} />
-          : <span className="ph-gris">—</span>
-    };
-  }
-  // «Por agendar» con las filas tocadas, que se quedan a la vista hasta
-  // cambiar la zona (así se puede deshacer lo recién asignado).
-  const enPend = {};
-  rowsPend.forEach(function (r0) { if (r0.f) enPend[r0.f._idx] = true; });
-  // Lo recién agendado ya sale en la Lista de arriba: no se repite abajo.
-  const enArriba = {};
-  rowsList.forEach(function (r0) { if (r0.f) enArriba[r0.f._idx] = true; });
-  const tocadas = Object.keys(retenidas).filter(function (k) { return !enPend[k] && !enArriba[k] && porIdx[k]; }).map(function (k) {
-    const f = porIdx[k], caso = casoDeVisitaAudiencias(f);
-    return { grupo: 'tocadas', tipo: esInspeccionHoja(f) ? 'inspeccion' : 'visita', f: f, direccion: caso.direccion,
-      barrio: caso.barrio, comuna: claveComunaAgenda(f['COMUNA']), nivel: '', porque: '', espera: '' };
-  });
-  const filasPendTodas = rowsPend.concat(tocadas);
-  const puedeMarcar = canAssign;
-
-  // Dirección con el barrio y la comuna debajo, y la etiqueta «Inspección»:
-  // así cabe la columna «Caso» sin ensanchar la tabla.
-  const celdaDir = function (r) {
-    return (
-      <td className="ph-dir pc-dir">
-        <span className="ph-dir-l" data-state={r.estado}>{r.direccion}{r.tipo === 'inspeccion' && <span className="ph-tipo-tag">Inspección</span>}</span>
-        <small>{[nombrePropio(r.barrio), r.comuna ? (r.comuna === 'RURAL' ? 'Rural' : 'C' + r.comuna) : ''].filter(Boolean).join(' · ')}</small>
-      </td>
-    );
-  };
-
-  // Las dos tablas (lo programado y «Por agendar») con las mismas columnas y
-  // anchos, para que se lean como una sola hoja.
-  const colsAlin = (
-    <colgroup>
-      {puedeMarcar && <col className="pv-ck" />}<col className="pv-caso" /><col className="pv-dir" /><col className="pv-prio" />
-      <col className="pv-est" /><col className="pv-fecha" /><col className="pv-ins" /><col className="pv-hora" />
-    </colgroup>
-  );
-  const tablaPend = (
-    filasPendTodas.length ? (
-      <div className="ph-hoja ph-hoja-ed">
-        <table className={'ph-tabla ph-ed ph-alin' + (puedeMarcar ? ' con-ck' : '')}>
-          {colsAlin}
-          <thead><tr>{puedeMarcar && <th className="ph-ck"><span className="sr-only">Marcar</span></th>}<th>Caso</th><th>Dirección</th>
-            <th>Prioridad · espera</th><th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
-          <tbody>
-            {[['insp', 'Inspecciones por programar · decretadas en audiencia'], ['vencida', 'Vencidas · pasaron el plazo de su prioridad'],
-              ['antiguedad', 'Por antigüedad'], ['tocadas', 'Cambiadas en esta sesión']].map(function (g) {
-              const fs = filasPendTodas.filter(function (r) { return r.grupo === g[0]; });
-              if (!fs.length) return null;
-              return (
-                <React.Fragment key={g[0]}>
-                  <tr className="ph-grupo"><td colSpan={puedeMarcar ? 8 : 7}>{g[1]}<span>{fs.length}</span></td></tr>
-                  {fs.map(function (r, i) {
-                    const k = r.f ? r.f._idx : null;
-                    const marcable = puedeMarcar && r.f && !esInspeccionHoja(r.f) && !bloqueoEdicionHoja(fresca(r.f), usuario);
-                    return _prFilaAbrible(r.f, (
-                      <React.Fragment>
-                        {puedeMarcar && <td className="ph-ck pc-ck" onClick={function (e) { e.stopPropagation(); }}>
-                          {marcable && <input type="checkbox" checked={!!sel[k]} aria-label={'Marcar ' + r.direccion}
-                            onChange={function (e) { const on = e.target.checked; setSel(function (s0) { const n = Object.assign({}, s0); n[k] = on; return n; }); }} />}
-                        </td>}
-                        <td className="pc-caso"><CaseReference text={caseReference(r.f, { radicado: r.radicado })} /></td>
-                        {celdaDir(r)}
-                        <td className="ph-wrap pc-prio">{overview && r.nivel ? <b>{r.nivel}</b> : null}{overview && r.porque ? ' · ' + r.porque : ''}
-                          {r.espera && <small className="ph-esp">{r.espera}</small>}</td>
-                        <td className="pc-est">{r.f ? estadoFila(fresca(r.f), r.tipo) : null}</td>
-                        {r.f ? celdas(r.f) : <React.Fragment><td></td><td></td><td></td></React.Fragment>}
-                      </React.Fragment>
-                    ), g[0] + i);
-                  })}
-                </React.Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    ) : <p className="ph-vacio">No hay nada por agendar{soloZona ? ' en la zona ' + delDia + '.' : '.'}</p>
-  );
-  // `alin`: con las columnas de «Por agendar» (vistas del día y de la semana):
-  // casilla vacía para alinear y la prioridad de la PQR. `caja`: la tabla de la
-  // Lista vive en una caja con su propio desplazamiento (encabezado fijo, hoy
-  // resaltado, raya al cambiar de día, tramos de anteriores).
-  const tablaProg = function (rows, conFecha, vacio, alin, caja) {
-    if (!rows.length) return <p className="ph-vacio">{vacio}</p>;
-    if (caja) return tablaLista(rows, caja);
-    const c = caja || null;
-    const onToco = c ? c.onToco : undefined;
-    const masN = c ? c.masN : 0;
-    return (
-      <div className={'ph-hoja ph-hoja-ed' + (c ? ' ph-caja' : '')} ref={c ? c.cajaRef : undefined}
-        onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
-        {masN > 0 && (
-          <div className="ph-mas-ant">
-            <button type="button" className="ph-enlace-osc" onClick={c.mas}>Ver {masN} anteriores</button>
-          </div>
-        )}
-        <table className={'ph-tabla ph-ed' + (alin ? ' ph-alin' : '')}>
-          {alin && colsAlin}
-          <thead><tr>{alin && puedeMarcar && <th className="ph-ck" aria-hidden="true"></th>}<th>Caso</th><th>Dirección</th>
-            {alin && <th>Prioridad</th>}<th>Estado</th><th>Fecha</th><th>Inspector</th><th>Hora</th></tr></thead>
-          <tbody>{rows.map(function (r, i) {
-            const np = overview && alin && r.tipo !== 'inspeccion' ? nivelPrioridad(parseInt(String(r.f['PRIORIDAD'] || ''), 10)) : null;
-            const esHoy = !!(c && c.hoyTxt && r.fecha === c.hoyTxt);
-            const iniDia = !!(c && c.porDias && i > 0 && rows[i - 1].fecha !== r.fecha);
-            return _prFilaAbrible(r.f, (
-              <React.Fragment>
-                {alin && puedeMarcar && <td className="ph-ck pc-ck"></td>}
-                <td className="pc-caso"><CaseReference text={caseReference(r.f)} /></td>
-                {celdaDir(r)}
-                {alin && <td className="ph-wrap pc-prio">{np ? <b>{np.nivel}</b> : <span className="ph-gris">—</span>}</td>}
-                <td className="pc-est">{estadoFila(fresca(r.f), r.tipo, ov[r.f._idx] ? null : r.estado)}</td>
-                {celdas(r.f)}
-              </React.Fragment>
-            ), (conFecha ? r.fecha : '') + r.f._idx + '-' + i,
-              c ? { ancla: i === c.anclaIdx, clase: [esHoy ? 'ph-hoy-fila' : '', iniDia ? 'ph-dia-ini' : ''].filter(Boolean).join(' ') } : null);
-          })}</tbody>
-        </table>
-      </div>
-    );
-  };
-
-  // Cabecera del día en la Lista (primer renglón de cada día de hoy en adelante):
-  // «Hoy», la carga de cada visitador («Alejandro 1/2 · Mauricio Completo») y
-  // «Agendar aquí», que fija ese día como el que se planea en «Por agendar».
   // ── Días bloqueados (2026-12-09, decisiones del usuario) ──
   // Etiqueta por bloqueo del día (del equipo primero); tocarla abre el detalle.
   const etiquetasBloq = function (fecha) {
@@ -2268,18 +1965,14 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       );
     });
   };
-  const botonBloquear = function (fecha) {
-    const d = parsearFecha(fecha);
-    if (!canSetRules || !d || d.getTime() < hoyD.getTime() || !esDiaHabil(d) || bloqueoDelDia(bloqueos, fecha, '')) return null;
-    return (
-      <button type="button" className="ph-bloq-b" title="Bloquear este día para el equipo o para una persona"
-        onClick={function (e) {
-          e.stopPropagation();
-          setPanelBloq({ modo: 'nuevo', rect: e.currentTarget.getBoundingClientRect(), ancla: e.currentTarget,
-            desde: fecha, hasta: fecha, inspector: '', motivo: '', enviando: false, error: '' });
-        }}>Bloquear</button>
-    );
-  };
+  // «Bloquear días» (Más opciones): arranca en el día que se está viendo.
+  function abrirBloqueo() {
+    const el = masRef.current && masRef.current.querySelector('button');
+    if (!el) return;
+    const dm = modo === 'mes' && diaMesV ? parsearFecha(diaMesV) : null;
+    const f = dm && dm >= hoyD ? diaMesV : planFecha;
+    setPanelBloq({ modo: 'nuevo', rect: el.getBoundingClientRect(), ancla: el, desde: f, hasta: f, inspector: '', motivo: '', enviando: false, error: '' });
+  }
   // 'DD/MM/YYYY' ↔ 'YYYY-MM-DD' (el input de fecha).
   const aIso = function (t) { const d = parsearFecha(t); return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : ''; };
   const deIso = function (t) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
@@ -2410,186 +2103,264 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       </PopoverPR>
     );
   }
-  const cabDiaLista = function (fecha) {
-    const d = parsearFecha(fecha);
-    if (!d || d.getTime() < hoyD.getTime()) return null;
-    const habil = esDiaHabil(d);
-    const esHoy = fecha === hoyTxt;
-    const aqui = fecha === diaAbierto;
-    const bqEq = bloqueoDelDia(bloqueos, fecha, '');
+  const recibeDia = function (fecha) { const d = parsearFecha(fecha); return !!d && d >= hoyD && esDiaHabil(d) && !bloqueoDelDia(bloqueos, fecha, ''); };
+  const cargaDe = function (fecha, n) {
+    if (bloqueoDelDia(bloqueos, fecha, n)) return 'Bloqueado';
+    const u = slotFor(fecha, n).used;
+    return u >= meta ? 'Completo' : u + ' de ' + meta;
+  };
+  // Estado de lo que se está guardando, en palabras (nada si ya quedó).
+  const avisoFila = function (f) {
+    const o = ov[f._idx];
+    if (!o) return null;
+    if (o.estado === 'guardando') return <span role="status" className="av-nota">Guardando…</span>;
+    if (o.estado === 'error') return <span role="alert" className="av-nota mal">No se guardó: {o.motivo}</span>;
+    return null;
+  };
+  const botonMover = function (f, clase) {
+    if (!movible(f)) return null;
     return (
-      <div className="ph-dia-cab">
-        {esHoy && <span className="ph-hoy">Hoy</span>}
-        {etiquetasBloq(fecha)}
-        {habil && !bqEq && visitadores.length > 0 && (
-          <span className="ph-dia-carga" title={'Máximo de ' + meta + ' por inspector y día. Incluye inspecciones.'}>
-            {visitadores.filter(function (n) { return !bloqueoDelDia(bloqueos, fecha, n); }).map(function (n, k) {
-              const slot = slotFor(fecha, n);
-              return <React.Fragment key={n}>{k > 0 ? ' · ' : ''}<span className="ph-dc"
-                title={slot.reason || nombrePila(n) + ' · ' + capacityLabel(slot)}>{nombrePila(n)} {slot.free ? slot.used + '/' + meta : 'Completo'}</span></React.Fragment>;
-            })}
-          </span>
-        )}
-        {habil && verPend && !bqEq && (
-          <button type="button" className={'ph-ag-aqui' + (aqui ? ' on' : '')} aria-expanded={aqui ? 'true' : 'false'}
-            onClick={function (e) {
-              e.stopPropagation();
-              if (aqui) { setDiaAbierto(''); return; }
-              setDiaPlan(d); setDiaAbierto(fecha); setVerTodosDia(false);
-            }}>{aqui ? 'Agendando aquí' : 'Agendar aquí'}</button>
-        )}
-        {botonBloquear(fecha)}
-      </div>
+      <button type="button" className={'av-mover ' + clase} aria-label={'Mover ' + dirDe(f)} aria-haspopup="dialog"
+        onClick={function (e) { e.stopPropagation(); abrirPanelMov(e, f, false); }}>Mover</button>
     );
   };
-  // «Por agendar» dentro del día abierto (2026-12-09, decisión del usuario): la
-  // zona del día (o lo que diga «Casos de»), lo más urgente primero, 8 y «Ver
-  // todos». Visita: «+ Nombre» la agenda ese día con ese visitador (se guarda
-  // sola, con «Deshacer», y sube a lo programado). Inspección: el panel, por la hora.
-  const LISTA_DIA_MAX = 8;
-  const bandaAgendar = function (fecha) {
-    const d = parsearFecha(fecha);
-    const pend = rowsPend.filter(function (rw) {
-      if (!rw.f) return false;
-      const oo = ov[rw.f._idx];
-      return !(oo && (oo.estado === 'guardando' || oo.estado === 'ok') && oo.inspector);
-    });
-    const vis = verTodosDia ? pend : pend.slice(0, LISTA_DIA_MAX);
-    const zona = textoZonaDia(zonaDelDia(d), false);
+  // Una visita en la Semana. La completada va en un renglón.
+  const tarjeta = function (f, fecha) {
+    const c = caseCardLines(f, { hideOwner: true });
+    const hecha = c.status === 'COMPLETADO';
+    const mueve = movible(f);
+    const enBloqueo = !hecha && bloqueoDelDia(bloqueos, fecha, primerVisitador(visitadoresBD(f)));
     return (
-      <div className="ph-agd" onClick={function (e) { e.stopPropagation(); }}>
-        <div className="ph-agd-cab">
-          <h3>Por agendar para el {_prDiaMes(fecha).toLowerCase()}<span>{pend.length}</span></h3>
-          {botonCasosDe}
+      <article key={f._idx} className={'av-v' + (hecha ? ' hecha' : '')} data-fila={f._idx} title={[c.label, c.place, _avRef(c.reference)].filter(Boolean).join(' · ')}
+        onClick={function () { _prAbrirFicha(f); }} draggable={mueve && !_prTactil()}
+        onDragStart={function (e) { arrastreRef.current = f; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dirDe(f)); }}
+        onDragEnd={function () { arrastreRef.current = null; setDropCelda(''); }}>
+        <button type="button" className="av-tit" onClick={function (e) { e.stopPropagation(); _prAbrirFicha(f); }}>
+          <EstadoAnillo estado={c.status} /><span className="sr-only">{c.label}: </span><span>{c.title}</span></button>
+        {!hecha && <small>{c.inspection && <b>Inspección{c.time ? ' ' + c.time : ''}</b>}{c.inspection && c.place ? ' · ' : ''}{c.place}</small>}
+        {!hecha && <small>{_avRef(c.reference)}</small>}
+        {enBloqueo && <small className="av-nota">Día bloqueado</small>}
+        {avisoFila(f)}
+        {botonMover(f, 'enc')}
+      </article>
+    );
+  };
+  // Un renglón de la Lista y del día abierto en el Mes.
+  const renglon = function (r) {
+    const f = fresca(r.f), c = caseCardLines(r.f, {});
+    const enBloqueo = r.estado !== 'completada' && bloqueoDelDia(bloqueos, r.fecha, r.inspector);
+    return (
+      <li key={r.f._idx} className="av-f" onClick={function (e) { if (!e.target.closest('button')) _prAbrirFicha(r.f); }}>
+        <span className="av-est"><EstadoAnillo estado={c.status} />{c.label}</span>
+        <span><button type="button" className="av-tit" onClick={function () { _prAbrirFicha(r.f); }}>{c.title}</button><small>{c.place}</small>
+          {enBloqueo && <small className="av-nota">Día bloqueado</small>}{avisoFila(r.f)}</span>
+        <span>{_avRef(c.reference)}</span>
+        <span>{c.inspection && <>Inspección<small>{c.time ? horaBonitaAudiencias(r.hora) : 'Sin hora'}</small></>}</span>
+        <span className="av-est">{r.inspector && <><PersonDot name={r.inspector} people={inspectores} />{nombrePila(r.inspector)}</>}</span>
+        {botonMover(f, 'btn-neutro')}
+      </li>
+    );
+  };
+  // ── «Por agendar» de un día: bajo la Semana o dentro del día en la Lista ──
+  const nPend = rowsPend.length;
+  const porAgendar = function (enLista) {
+    const pend = rowsPend.filter(function (rw) {
+      const o = rw.f && ov[rw.f._idx];
+      return rw.f && !(o && (o.estado === 'guardando' || o.estado === 'ok') && o.inspector);
+    });
+    const vis = pend.filter(function (rw, i) { return verTodosDia || i < AV_MAX || (ov[rw.f._idx] || {}).estado === 'prop'; });
+    const fuera = canAssign && casosDe.modo === 'dia' ? nVencidas.todas - nVencidas.zona : 0;
+    const diasSem = enLista || !canAssign ? [] : semana.dias.filter(function (d) { return recibeDia(d.fecha); });
+    return (
+      <section className={'av-por' + (enLista ? ' en-lista' : '')} style={{ '--av-acc': Math.max(2, quienes.length) * 92 + 66 + 'px' }} aria-label={'Por agendar para el ' + planTxt.toLowerCase()}>
+        <div className="av-por-cab">
+          <h2>{canAssign ? 'Por agendar' : 'Inspecciones por programar'}</h2>
+          {diasSem.length > 1 && <SegPR etiqueta="Día que se agenda" valor={planFecha} onCambio={function (v) { setDiaPlan(parsearFecha(v)); setDiaVer(v); }}
+            opciones={diasSem.map(function (d) { return { k: d.fecha, texto: d.fecha === hoyTxt ? 'Hoy' : _prDiaCorto(d.fecha) }; })} />}
+          {canAssign && <div className="av-cupos">{quienes.map(function (n) {
+            return <span key={n}><PersonDot name={n} people={inspectores} />{nombrePila(n)} <b>{cargaDe(planFecha, n)}</b></span>;
+          })}</div>}
           <span className="sp"></span>
-          {canAssign && <button type="button" className="btn-neutro btn-chico" onClick={llenar} disabled={!cuposPlan.libres}
-            title={!cuposPlan.libres ? 'No quedan cupos para visitas ese día.' : 'Llena el ' + _prDiaCorto(fecha).toLowerCase() + ' con la propuesta: vencidas primero, solo ' + zona.toLowerCase() + ', un barrio por visitador, hasta el máximo diario. No guarda hasta «Asignar».'}>Proponer</button>}
-          <button type="button" className="ph-agd-x" aria-label="Cerrar «Por agendar»" onClick={function () { setDiaAbierto(''); }}><Icon.Close size={16} /></button>
+          {canAssign && botonCasosDe}
+          {canAssign && !propuestas.length && casosDe.modo !== 'vencidas' && cuposPlan.libres > 0 && pend.some(function (x) { return x.tipo !== 'inspeccion'; }) && (
+            <button type="button" className="btn-neutro" onClick={llenar}>Proponer</button>)}
         </div>
         {propuestas.length > 0 && (
-          <div className="ph-lote ph-agd-lote" role="region" aria-label="Propuesta">
-            <div><b>{propuestas.length} {propuestas.length === 1 ? 'caso propuesto' : 'casos propuestos'}</b>
-              <span>{proposalReason || 'Vencidas primero, solo su zona, un barrio por visitador. Tocar otro nombre agenda ese caso ya, con esa persona.'}</span></div>
-            <span className="sp"></span>
-            <button type="button" className="btn-neutro btn-chico" onClick={quitarPropuesta}>Quitar la propuesta</button>
-            <button type="button" className="btn-principal btn-chico" onClick={asignarPropuestas} disabled={!!proposalReason}>Asignar {propuestas.length === 1 ? 'el caso' : 'los ' + propuestas.length}</button>
+          <div className="av-prop" role="region" aria-label="Propuesta">
+            <span>{proposalReason || <><b>{_prPlural(propuestas.length, 'visita propuesta', 'visitas propuestas')}</b> para el {fechaLargaAgenda(diaPlan).toLowerCase()}</>}</span>
+            <button type="button" className="btn-neutro" onClick={quitarPropuesta}>Quitar propuesta</button>
+            <button type="button" className="btn-principal" onClick={asignarPropuestas} disabled={!!proposalReason}>Asignar {propuestas.length === 1 ? 'la visita' : 'las ' + propuestas.length}</button>
           </div>
         )}
-        {vis.length ? (
-          <ul className="ph-agd-l">
-            {vis.map(function (rw) {
-              const ff = fresca(rw.f);
-              const insp = rw.tipo === 'inspeccion';
-              const pl = insp && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelCaso(d0, ff), usuario) : null;
-              const bloqueo = bloqueoEdicionHoja(ff, usuario) || (pl && pl.puede === false ? (pl.motivo || 'No se puede programar.') : '');
-              const o = ov[ff._idx] || {};
-              return (
-                <li key={ff._idx} className={'ph-agd-i' + (o.estado === 'prop' ? ' prop' : '')}>
-                  <CaseCard item={ff} options={{ pending: true }} onOpen={() => _prAbrirFicha(ff)} />
-                  {overview && rw.nivel && <span className="ph-agd-urg">{rw.nivel}</span>}
-                  <span className="ph-agd-acc">
-                    {o.estado === 'guardando' ? <span className="ph-estv e-guarda"><i aria-hidden="true"></i>Guardando…</span>
-                      : o.estado === 'error' ? <span className="ph-estv e-error"><i aria-hidden="true"></i>{o.motivo || 'No se guardó'}</span>
-                      : bloqueo ? <span className="ph-gris ph-agd-mot">{bloqueo}</span>
-                      : insp ? (
-                        <button type="button" className="ph-agd-b" onClick={function (e) { abrirPanelMov(e, ff, true, fecha); }}>Elegir inspector y hora</button>
-                      ) : canAssign ? visitadores.map(function (n) {
-                        const slot = slotFor(fecha, n, ff);
-                        const u = slot.used;
-                        const prop = o.estado === 'prop' && normNombreAudiencias(o.inspector) === normNombreAudiencias(n);
-                        const bqN = bloqueoDelDia(bloqueos, fecha, n);
-                        if (bqN) return <span key={n} className="ph-agd-b bloq" title={'Bloqueado: ' + bqN.motivo}>{nombrePila(n)}<small>bloqueado</small></span>;
-                        if (slot.reason) return <span key={n} className="ph-agd-b full" title={slot.reason}>{nombrePila(n)}<small>Completo · {u}/{meta}</small></span>;
-                        return (
-                          <button type="button" key={n} className={'ph-agd-b' + (prop ? ' on' : '')}
-                            title={nombrePila(n) + ' lleva ' + u + ' de ' + meta + ' ese día' + (prop ? ' · propuesta' : '')}
-                            onClick={function (e) { moverA(ff, fecha, n, e.currentTarget); }}>
-                            + {nombrePila(n)}<small>{u}/{meta}</small>
-                          </button>
-                        );
-                      }) : <span className="ph-gris ph-agd-mot">Las visitas las agenda el admin.</span>}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        ) : <p className="ph-gris ph-agd-vacio">Nada por agendar{casosDe.modo === 'dia' ? ' en ' + zona.toLowerCase() + '.' : '.'}</p>}
-        {pend.length > LISTA_DIA_MAX && (
-          <button type="button" className="ph-enlace-osc ph-agd-mas" onClick={function () { setVerTodosDia(!verTodosDia); }}>
-            {verTodosDia ? 'Ver solo los ' + LISTA_DIA_MAX + ' más urgentes' : 'Ver todos (' + pend.length + ')'}</button>
+        {[['insp', 'Inspecciones decretadas'], ['vencida', 'Vencidas'], ['antiguedad', 'Por antigüedad']].map(function (g) {
+          const fs = vis.filter(function (x) { return x.grupo === g[0]; });
+          if (!fs.length) return null;
+          return <div key={g[0]}>{canAssign && <h3 className="av-gr">{g[1]}</h3>}<ul>{fs.map(filaPend)}</ul></div>;
+        })}
+        {!pend.length && <p className="av-vacio">{canAssign ? 'No queda nada por agendar' + (casosDe.modo === 'dia' ? ' en ' + zonaPlan.toLowerCase() : '') + '.' : 'No hay inspecciones decretadas por programar.'}</p>}
+        {(vis.length < pend.length || (verTodosDia && nPend > AV_MAX) || fuera > 0) && (
+          <div className="av-por-pie">
+            {vis.length < pend.length && <button type="button" className="la-enl" onClick={function () { setVerTodosDia(true); }}>Ver los {pend.length} casos</button>}
+            {verTodosDia && pend.length > AV_MAX && <button type="button" className="la-enl" onClick={function () { setVerTodosDia(false); }}>Ver menos</button>}
+            {fuera > 0 && <button type="button" className="la-enl" onClick={function () { setCasosDe({ modo: 'vencidas', extra: [] }); }}>Ver {_prPlural(fuera, 'vencida', 'vencidas')} de otras comunas</button>}
+          </div>
         )}
+      </section>
+    );
+  };
+  function filaPend(rw) {
+    const ff = fresca(rw.f);
+    const insp = rw.tipo === 'inspeccion';
+    const pl = insp && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelCaso(d0, ff), usuario) : null;
+    const bloqueo = bloqueoEdicionHoja(ff, usuario) || (pl && pl.puede === false ? (pl.motivo || 'No se puede programar.') : '');
+    const o = ov[ff._idx] || {};
+    const enProp = o.estado === 'prop';
+    const c = caseCardLines(ff, { pending: true });
+    const disp = quienes.filter(function (n) { return !bloqueoDelDia(bloqueos, planFecha, n); });
+    return (
+      <li key={ff._idx} className="av-r" onClick={function (e) { if (!e.target.closest('button')) _prAbrirFicha(ff); }}>
+        <span><button type="button" className="av-tit" onClick={function () { _prAbrirFicha(ff); }}>{c.title}</button><small>{c.place}</small></span>
+        <span>{_avRef(c.reference)}</span>
+        <span>{insp ? 'Inspección decretada' : overview ? rw.nivel : ''}
+          <small className={rw.vencida ? 'ven' : ''}>{insp ? rw.espera.replace(/^decretada /, '') : overview && rw.vencida ? rw.porque.replace(/^vencida/, 'plazo vencido') : rw.espera}</small></span>
+        <span className="av-acc">
+          {avisoFila(ff)}
+          {bloqueo ? <small>{bloqueo}</small>
+            : insp ? <button type="button" className="btn-neutro" aria-haspopup="dialog" onClick={function (e) { abrirPanelMov(e, ff, true, canAssign ? planFecha : undefined); }}>Elegir inspector y hora</button>
+            : enProp ? <>
+              {(filtroAg.inspector ? quienes : disp).map(function (n) {
+                return <button type="button" key={n} className="btn-neutro" aria-pressed={normNombreAudiencias(o.inspector) === normNombreAudiencias(n)}
+                  onClick={function () { ponerOv(ff._idx, Object.assign({}, o, { inspector: n })); }}>{nombrePila(n)}</button>;
+              })}
+              <button type="button" className="btn-neutro x" aria-label={'Quitar ' + c.title + ' de la propuesta'} onClick={function () { ponerOv(ff._idx, null); }}><Icon.Close size={16} /></button>
+            </>
+            : disp.map(function (n) {
+              return <button type="button" key={n} className="btn-neutro" aria-label={'Agendar ' + c.title + ' a ' + nombrePila(n)}
+                title={nombrePila(n) + ': ' + cargaDe(planFecha, n).toLowerCase()} onClick={function (e) { moverA(ff, planFecha, n, e.currentTarget); }}>+ {nombrePila(n)}</button>;
+            })}
+        </span>
+      </li>
+    );
+  }
+  // Lo que dice cada día junto a su fecha.
+  const resumenDia = function (fecha, total) {
+    const d = parsearFecha(fecha);
+    if (!esDiaHabil(d)) return 'Festivo';
+    if (d < hoyD) return total ? _prPlural(total, 'visita', 'visitas') : 'Sin visitas';
+    if (bloqueoDelDia(bloqueos, fecha, '')) return '';
+    const libres = quienes.reduce(function (a, n) { return a + slotFor(fecha, n).free; }, 0);
+    return libres ? _prPlural(libres, 'cupo', 'cupos') : 'Completo';
+  };
+  // ── La Lista: un bloque por día, como en Audiencias ──
+  const lista = function () {
+    const dias = [];
+    visList.forEach(function (r) {
+      const u = dias[dias.length - 1];
+      const g = u && u.fecha === r.fecha ? u : null;
+      if (!g) dias.push({ fecha: r.fecha, rows: r.vacio ? [] : [r] }); else if (!r.vacio) g.rows.push(r);
+    });
+    if (!dias.length) return <p className="ph-vacio">Ninguna visita con ese filtro.</p>;
+    const anclaF = anclaIdx >= 0 ? rowsListDias[anclaIdx].fecha : '';
+    return (
+      <div className="av-hoja av-lista" ref={cajaRef} onWheel={tocoCaja} onTouchStart={tocoCaja} onPointerDown={tocoCaja} onKeyDown={tocoCaja}>
+        {desdeList > 0 && <div className="av-por-pie"><button type="button" className="la-enl" onClick={verMas}>Ver más antiguas</button></div>}
+        {dias.map(function (d) {
+          const f = parsearFecha(d.fecha), recibeD = recibeDia(d.fecha), abierto = diaAbierto === d.fecha;
+          return (
+            <section key={d.fecha} className={'av-dia' + (f < hoyD ? ' pas' : '')} data-ancla={d.fecha === anclaF ? 'hoy' : undefined}>
+              <h2>{d.fecha === hoyTxt && <b className="la-hoy">Hoy</b>}<span>{_laFecha(d.fecha, hoyD)}</span>
+                <small>{[_avZona(zonaDelDia(f)), resumenDia(d.fecha, d.rows.length)].filter(Boolean).join(' · ')}</small>
+                {etiquetasBloq(d.fecha)}<span className="sp"></span>
+                {verPend && recibeD && <button type="button" className="btn-neutro" aria-expanded={abierto}
+                  onClick={function () { if (abierto) { setDiaAbierto(''); return; } tocoRef.current = true; setDiaPlan(f); setDiaAbierto(d.fecha); }}>{abierto ? 'Cerrar' : 'Agendar'}</button>}
+              </h2>
+              {d.rows.length > 0 && <ul>{d.rows.map(renglon)}</ul>}
+              {abierto && recibeD && porAgendar(true)}
+            </section>
+          );
+        })}
       </div>
     );
   };
-  // La Lista (2026-12-09, maqueta propuesta-programacion-v2.html): Fecha y Hora
-  // primero; la fecha larga en el primer renglón de cada día y en gris en los
-  // demás; raya y carril lateral por día (dos grises alternos, amarillo hoy).
-  // Columnas propias: ya no se alinea con «Por agendar».
-  const tablaLista = function (rows, c) {
-    let nd = -1;
-    const diaIdx = rows.map(function (r, i) { if (i === 0 || rows[i - 1].fecha !== r.fecha) nd++; return nd; });
+  // ── La Semana ──
+  const semanaAv = function () {
+    const conPor = verPend && semana.dias.some(function (d) { return recibeDia(d.fecha); });
+    const verF = semana.dias.some(function (d) { return d.fecha === diaVer; }) ? diaVer
+      : semana.dias.some(function (d) { return d.fecha === planFecha; }) ? planFecha : semana.dias[0].fecha;
+    const cab = semana.dias.map(function (d, k) {
+      const recibeD = recibeDia(d.fecha);
+      const total = filasSemana.reduce(function (t, f) { return t + f.dias[k].total; }, 0);
+      const sel = angosto ? d.fecha === verF : conPor && d.fecha === planFecha;
+      const txt = <><b>{d.fecha === hoyTxt && <span className="la-hoy">Hoy</span>}{_prDiaCorto(d.fecha)}</b>
+        {!angosto && <small>{_avZona(d.zona)}</small>}<small>{resumenDia(d.fecha, total)}</small></>;
+      return (
+        <div key={d.fecha} role="columnheader" className={'av-dh' + (sel ? ' sel' : '') + (recibeD ? '' : ' no')}>
+          {angosto || (recibeD && conPor)
+            ? <button type="button" aria-pressed={sel} onClick={function () { setDiaVer(d.fecha); if (recibeD) setDiaPlan(parsearFecha(d.fecha)); }}>{txt}</button>
+            : <div>{txt}</div>}
+          {!angosto && etiquetasBloq(d.fecha)}
+        </div>
+      );
+    });
+    const kVer = semana.dias.findIndex(function (d) { return d.fecha === verF; });
     return (
-      <div className="ph-hoja ph-hoja-ed ph-caja" ref={c.cajaRef}
-        onWheel={c.onToco} onTouchStart={c.onToco} onPointerDown={c.onToco} onKeyDown={c.onToco}>
-        {c.masN > 0 && (
-          <div className="ph-mas-ant">
-            <button type="button" className="ph-enlace-osc" onClick={c.mas}>Ver {c.masN} anteriores</button>
-          </div>
-        )}
-        <table className="ph-tabla ph-ed ph-lista">
-          <colgroup><col className="pl-fecha" /><col className="pl-hora" /><col className="pl-caso" /><col className="pl-dir" />
-            <col className="pl-prio" /><col className="pl-est" /><col className="pl-ins" /></colgroup>
-                    <thead><tr><th>Fecha</th><th>Hora</th><th>Caso</th><th>Dirección</th><th>Prioridad</th>
-            {stateHeader()}<th>Inspector</th></tr></thead>
-          <tbody>{rows.map(function (r, i) {
-            const out = [];
-            const mes = _prMesAnio(r.fecha);
-            if (mes && (i === 0 || _prMesAnio(rows[i - 1].fecha) !== mes)) {
-              out.push(<tr key={'mes' + r.fecha} className="ph-mes-fila"><td colSpan={7}>{mes}</td></tr>);
-            }
-            out.push(filaLista(r, i));
-            if (r.fecha === diaAbierto && !(i + 1 < rows.length && rows[i + 1].fecha === r.fecha)) {
-              out.push(<tr key={'agd' + r.fecha} className="ph-agd-fila"><td colSpan={7}>{bandaAgendar(r.fecha)}</td></tr>);
-            }
-            return out;
-          })}</tbody>
-        </table>
-      </div>
+      <React.Fragment>
+        <div className="av-hoja">
+          {angosto ? (
+            <React.Fragment>
+              <div className="av-tira">{cab}</div>
+              <div className="av-dia-cel">
+                {etiquetasBloq(verF)}
+                {filasSemana.map(function (f) {
+                  const its = f.dias[kVer].items.filter(function (it) { return pasaF(it.f); });
+                  return <div key={f.inspector}><h3><PersonDot name={f.inspector} people={inspectores} />{nombrePila(f.inspector)}
+                    {recibeDia(verF) && <small>{cargaDe(verF, f.inspector)}</small>}</h3>
+                    {its.length ? its.map(function (it) { return tarjeta(it.f, verF); }) : <small>Sin visitas</small>}</div>;
+                })}
+              </div>
+            </React.Fragment>
+          ) : (
+            <div className="av-sem" role="grid" aria-label="Semana de visitas por inspector">
+              <div role="columnheader"><span className="sr-only">Inspector</span></div>{cab}
+              {filasSemana.map(function (f) {
+                return (
+                  <React.Fragment key={f.inspector}>
+                    <div className="av-ih" role="rowheader"><PersonDot name={f.inspector} people={inspectores} />{nombrePila(f.inspector)}</div>
+                    {f.dias.map(function (dia, k) {
+                      const dSem = semana.dias[k];
+                      const kc = f.inspector + '|' + dSem.fecha;
+                      const bqC = bloqueoDelDia(bloqueos, dSem.fecha, f.inspector);
+                      // ¿Esta celda recibe la tarjeta que se arrastra? (visita: solo visitadores)
+                      const puedeSoltar = function () {
+                        const a = arrastreRef.current;
+                        return !!a && recibe(dSem) && !bqC && (esInspeccionHoja(a) || visitadores.indexOf(f.inspector) !== -1);
+                      };
+                      return (
+                        <div key={k} role="gridcell" className={'av-c' + (dropCelda === kc ? ' drop' : '') + (bqC ? ' bloq' : '')}
+                          aria-label={nombreCorto(f.inspector) + ', ' + _prDiaCorto(dSem.fecha) + ': ' + dia.total}
+                          onDragOver={function (e) { if (puedeSoltar()) { e.preventDefault(); if (dropCelda !== kc) setDropCelda(kc); } }}
+                          onDragLeave={function () { if (dropCelda === kc) setDropCelda(''); }}
+                          onDrop={function (e) {
+                            e.preventDefault(); setDropCelda('');
+                            const a = arrastreRef.current;
+                            const ok = a && puedeSoltar();
+                            arrastreRef.current = null;
+                            if (ok) moverA(a, dSem.fecha, f.inspector, e.currentTarget);
+                          }}>
+                          {recibeDia(dSem.fecha) && !bqC && <small>{cargaDe(dSem.fecha, f.inspector)}</small>}
+                          {dia.items.filter(function (it) { return pasaF(it.f); }).map(function (it) { return tarjeta(it.f, dSem.fecha); })}
+                        </div>
+                      );
+                    })}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        {conPor && porAgendar(false)}
+      </React.Fragment>
     );
-    function filaLista(r, i) {
-            if (r.vacio) {
-              const cabV = r.festivo ? null : cabDiaLista(r.fecha);
-              const claseV = ['ph-dia-vacio', r.fecha === c.hoyTxt ? 'ph-hoy-fila' : '', 'ph-dia-1', i > 0 ? 'ph-dia-ini' : '',
-                diaIdx[i] % 2 ? 'ph-dia-b' : 'ph-dia-a'].filter(Boolean).join(' ');
-              return (
-                <tr key={'v' + r.fecha} className={claseV} data-ancla={i === c.anclaIdx ? 'hoy' : undefined}>
-                  <td className="pc-fecha pc-dia-1"><span>{_prDiaMes(r.fecha)}</span>{cabV && <div className="ph-dia-cab-in">{cabV}</div>}</td>
-                  <td className="pc-vacio" colSpan={6}><div className="ph-vacio-l"><span className="ph-gris">{r.festivo ? 'Festivo' : bloqueoDelDia(bloqueos, r.fecha, '') ? 'Sin visitas: día bloqueado' : 'Nada programado'}</span>
-                    {cabV && <div className="ph-dia-cab-m">{cabV}</div>}</div></td>
-                </tr>
-              );
-            }
-            const primera = i === 0 || rows[i - 1].fecha !== r.fecha;
-            const np = overview && r.tipo !== 'inspeccion' ? nivelPrioridad(parseInt(String(r.f['PRIORIDAD'] || ''), 10)) : null;
-            const pt = celdasPartes(r.f, { fechaLarga: primera, fechaFila: r.fecha });
-            const cab = primera ? cabDiaLista(r.fecha) : null;
-            const clase = [r.fecha === c.hoyTxt ? 'ph-hoy-fila' : '', primera ? 'ph-dia-1' : '', primera && i > 0 ? 'ph-dia-ini' : '',
-              diaIdx[i] % 2 ? 'ph-dia-b' : 'ph-dia-a'].filter(Boolean).join(' ');
-            return _prFilaAbrible(r.f, (
-              <React.Fragment>
-                {primera && <td className="pc-diacab"><b className="ph-dia-tit">{_prDiaMes(r.fecha)}</b>{cab}</td>}
-                <td className={'pc-fecha ' + (primera ? 'pc-dia-1' : 'pc-dia-n')}>{pt.fecha}{cab && <div className="ph-dia-cab-in">{cab}</div>}</td>
-                <td className="pc-hora">{pt.hora}</td>
-                <td className="pc-caso"><CaseReference text={caseReference(r.f)} /></td>
-                {celdaDir(r)}
-                <td className="ph-wrap pc-prio">{np ? <b>{np.nivel}</b> : <span className="ph-gris">—</span>}</td>
-                <td className="pc-est">{estadoFila(fresca(r.f), r.tipo, ov[r.f._idx] ? null : r.estado)}
-                  {r.estado !== 'completada' && bloqueoDelDia(bloqueos, r.fecha, r.inspector) && (
-                    <span className="ph-bloq-fila" title={'Día bloqueado: ' + bloqueoDelDia(bloqueos, r.fecha, r.inspector).motivo}>Día bloqueado · muévela</span>)}</td>
-                <td className="pc-ins">{pt.ins}</td>
-              </React.Fragment>
-            ), r.fecha + r.f._idx + '-' + i, { ancla: i === c.anclaIdx, clase: clase });
-    }
   };
 
   // Casos con lo buscado (2026-12-10, decisión del usuario): toda la base, de
@@ -2623,7 +2394,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
               const caso = casoDeVisitaAudiencias(f);
               const insp = esInspeccionHoja(f);
               const puedeAcc = !!acc.accion && movible(f);
-              const pl = !puedeAcc && canInspect ? inspeccionDelCaso(visitasDelCaso(d0, f), usuario) : null;
+              const pl = (buscaInsp || !puedeAcc) && canInspect ? inspeccionDelCaso(visitasDelCaso(d0, f), usuario) : null;
               const v = valoresDe(f);
               const comuna = claveComunaAgenda(f['COMUNA']);
               const motivo = puedeAcc || (pl && pl.puede) ? '' : (pl && pl.motivo) || acc.motivo;
@@ -2641,7 +2412,7 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
                     )}
                   </span>
                   <span className="ph-otros-acc">
-                    {puedeAcc && (
+                    {puedeAcc && !(buscaInsp && !insp) && (
                       <button type="button" className="btn-accion btn-chico" aria-haspopup="dialog"
                         onClick={function (e) { abrirPanelMov(e, f, acc.accion === 'agendar', planFecha); }}>
                         {acc.accion === 'mover' ? 'Mover' : 'Agendar'}</button>
@@ -2677,44 +2448,13 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     </section>
   ) : null;
 
-  // «Planear el ‹ día ›»: elige el día a planear y con él la zona de «Por
-  // agendar» y de «Proponer»; a la derecha, los cupos de cada visitador.
-  const subbarraPlan = (
-          <div className="ph-subbarra" id="ph-planear">
-            <span className="ph-dia-sel">
-              <span>Planear el</span>
-              <span className="ph-nav ph-nav-dia">
-                <button type="button" className="ph-nav-b" disabled={!puedeAtras} onClick={function () { moverDiaPlan(-1); }}
-                  aria-label="Día hábil anterior"><Icon.ChevronLeft size={16} /></button>
-                <b aria-live="polite">{planTxt}{esPlanHoy || esPlanManana ? <small> · {diaEtq.toLowerCase()}</small> : null}</b>
-                <button type="button" className="ph-nav-b" onClick={function () { moverDiaPlan(1); }}
-                  aria-label="Día hábil siguiente"><Icon.ChevronRight size={16} /></button>
-              </span>
-              <span>{zonaPlan}</span>
-              {!esPlanManana && <React.Fragment>{' · '}<button type="button" className="ph-enlace-osc" onClick={function () { setDiaPlan(diaManana); }}>Volver a mañana</button></React.Fragment>}
-            </span>
-            <span className="ph-cupos-dia" title={'Máximo de ' + meta + ' por inspector y día. Incluye inspecciones.'}>
-              {semanaPlan.filas.filter(function (f) { return visitadores.indexOf(f.inspector) !== -1; }).map(function (f) {
-                const u = f.dias[kPlan] ? f.dias[kPlan].total : 0;
-                return (
-                  <span key={f.inspector} className="ph-cupo" title={slotFor(planFecha, f.inspector).reason}>
-                    {nombrePila(f.inspector)} <b>{bloqueoDelDia(bloqueos, planFecha, f.inspector) ? 'Bloqueado' : u >= meta ? 'Completo' : u + ' de ' + meta}</b>
-                    <i aria-hidden="true"><i style={{ width: Math.min(100, Math.round(u / Math.max(1, meta) * 100)) + '%' }}></i></i>
-                  </span>
-                );
-              })}
-            </span>
-          </div>
-  );
   // «Casos de [Comunas 7 · 8 · 9 ▾]» (2026-12-09): de qué comunas salen los
   // casos de «Por agendar». Las inspecciones decretadas salen siempre.
   const etqComuna = function (c) { return c === 'RURAL' ? 'Rural' : c; };
-  const textoCasosDe = casosDe.modo === 'todas' ? 'Todas las zonas'
+  const textoCasosDe = casosDe.modo === 'todas' ? 'Todas las comunas' : casosDe.modo === 'vencidas' ? 'Todas las vencidas'
     : zonaPlan + (casosDe.modo === 'mas' && casosDe.extra.length ? ' + ' + casosDe.extra.map(etqComuna).join(' · ') : '');
   const botonCasosDe = (
-    <span className="ph-casos">
-      <span className="ph-gris">Casos de</span>
-      <button type="button" className="ph-casos-b" aria-haspopup="dialog" aria-expanded={menuCasos ? 'true' : 'false'}
+      <button type="button" className="av-sel" aria-label={'Casos de: ' + textoCasosDe} aria-haspopup="dialog" aria-expanded={menuCasos ? 'true' : 'false'}
         onClick={function (e) {
           if (menuCasos) { setMenuCasos(null); return; }
           const bt = e.currentTarget;
@@ -2724,13 +2464,12 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
         }}>
         <span>{textoCasosDe}</span><Icon.Chevron size={14} />
       </button>
-    </span>
   );
   const menuCasosDe = menuCasos && (
     <PopoverPR rect={menuCasos} etiqueta="De qué comunas salen los casos" onCerrar={function () { setMenuCasos(null); }}>
       <div className="ph-cd" role="radiogroup" aria-label="Casos de">
-        {[['dia', 'Las ' + delDia + ' · ' + zonaPlan, 'El día es de su zona'], ['mas', 'Las ' + delDia + ' y otras comunas', ''],
-          ['todas', 'Todas las zonas', '']].map(function (op) {
+        {[['dia', zonaPlan, 'Las ' + delDia], ['mas', 'Con otras comunas', ''],
+          ['vencidas', 'Todas las vencidas', ''], ['todas', 'Todas las comunas', '']].map(function (op) {
           const on = casosDe.modo === op[0];
           return (
             <button type="button" key={op[0]} role="radio" aria-checked={on ? 'true' : 'false'} aria-pressed={on ? 'true' : 'false'}
@@ -2763,34 +2502,6 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
       </div>
     </PopoverPR>
   );
-  // El panel de programación tiene su propio botón para que toda la
-  // superficie restante abra la ficha, incluso con permiso de mover.
-  function scheduleCard(f, pending) {
-    const move = movible(f);
-    const edit = ov[f._idx];
-    const label = pending ? 'Agendar' : 'Mover';
-    return (
-      <React.Fragment key={f._idx}>
-        <CaseCard item={f} className="ph-tv" data-fila={f._idx} options={{ hideOwner: true, pending }}
-          onOpen={() => _prAbrirFicha(f)} draggable={move && !_prTactil()}
-          onDragStart={e => {
-            arrastreRef.current = f;
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', dirDe(f));
-          }}
-          onDragEnd={() => { arrastreRef.current = null; setDropCelda(''); }}
-          action={move && (
-            <button type="button" className="case-move" aria-label={label + ' ' + dirDe(f)} aria-haspopup="dialog"
-              onClick={e => { e.stopPropagation(); abrirPanelMov(e, f, pending, pending ? planFecha : undefined); }}>
-              {label}
-            </button>
-          )} />
-        {edit && edit.estado === 'guardando' && <span role="status" className="ph-estv e-guarda">Guardando…</span>}
-        {edit && edit.estado === 'error' && <span role="alert" className="ph-estv e-error">No se guardó</span>}
-      </React.Fragment>
-    );
-  }
-
   // Filtros de estado e inspector (a la derecha de la barra).
   const insFiltro = (function () {
     const vistos = {};
@@ -2801,268 +2512,87 @@ function HojaVisitas({ usuario, onNavegar, onHoja }) {
     });
     return out;
   })();
-  // [valor, opción del menú, texto corto del encabezado]
-  const estadosFiltroAg = [['asignada', 'Asignadas y programadas', 'Asignadas'], ['iniciada', 'Iniciadas', 'Iniciadas'],
-    ['completada', 'Completadas', 'Completadas'], ['inspeccion', 'Inspecciones al lugar', 'Inspecciones']];
-  const stateOptions = estadosFiltroAg.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>);
-  const changeState = e => setFiltroAg({ estado: e.target.value });
-  function stateHeader() {
-    const v = filtroAg.estado;
-    const short = (estadosFiltroAg.find(o => o[0] === v) || [])[2] || v;
-    return (
-      <th className={'ph-th-f' + (v ? ' on' : '')}>
-        <span className="ph-th-f-t">Estado{v && <b>: {short}</b>}</span>
-        <select value={v} onChange={changeState} aria-label="Filtrar por estado">
-          <option value="">Todos los estados</option>
-          {stateOptions}
-        </select>
-      </th>
-    );
-  }
-  const filtrosAg = (
-    <div className={'ph-filtros' + (modo === 'tabla' ? ' ph-filtros-lista' : '')} role="group" aria-label="Filtrar">
-      <label className={'ph-filtro' + (filtroAg.estado ? ' on' : '')}><span>Estado</span>
-        <select value={filtroAg.estado} onChange={changeState}>
-          <option value="">Todos</option>
-          {stateOptions}
-        </select></label>
-      {overview && (
-        <PersonFilter label="Filtrar por inspector" value={filtroAg.inspector} people={inspectores}
-          onChange={inspector => setFiltroAg({ inspector })}
-          options={[{ key: '', text: 'Todo el equipo' }, ...insFiltro.map(name => ({ key: name, name }))]} />
-      )}
-      {conFiltro && (
-        <button type="button" className="btn-texto btn-chico" onClick={function () { setFiltroAg({ estado: '', inspector: '' }); }}>Quitar filtros</button>
-      )}
-    </div>
-  );
-  // Cabecera de «Por agendar»: cuántas y de qué comunas.
-  const cabPend = (
-    <div className="ph-sub-fila">
-      <h2 className="ph-sub">Por agendar<span>{rowsPend.length}</span></h2>
-      {botonCasosDe}
-    </div>
-  );
+  const estadosFiltroAg = [['asignada', 'Asignadas'], ['iniciada', 'Iniciadas'], ['completada', 'Completadas'], ['inspeccion', 'Inspecciones al lugar']];
+  const irHoy = function () {
+    if (modo === 'tabla') { anclarLista(''); return; }
+    setDiaMesV(''); setDiaVer(hoyTxt);
+    setLunes(lunesInspecciones(hoyD));
+    if (recibeDia(hoyTxt)) setDiaPlan(hoyD);
+    setMesRef({ anio: hoyD.getFullYear(), mes: hoyD.getMonth() });
+  };
 
   return (
-    <div className="ph-pantalla">
+    <div className="ph-pantalla av">
       {cabecera}
-      <p className="ph-frase">{frase}</p>
-      <HojasFilaPR modo={modo} setModo={setModo} />
-      {/* Buscando, la barra (semana/mes, «Hoy», filtros) no aplica a los resultados. */}
+      {/* Buscando, la barra (vista, fechas, filtros) no aplica a los resultados. */}
       {!buscando && <div className="ph-barra">
+        <SegPR etiqueta="Forma de ver" valor={modo} onCambio={setModo}
+          opciones={[{ k: 'tabla', texto: 'Lista' }, { k: 'semana', texto: 'Semana' }, { k: 'mes', texto: 'Mes' }]} />
         {modo === 'semana' && _prNavPR(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
-        {modo === 'mes' && _prNavPR(_AU_MESES[mesRef.mes] + ' de ' + mesRef.anio, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
-        {modo === 'tabla' && rowsListDias.length > 0 && (
-          <button type="button" className="btn-neutro btn-chico" onClick={function () { anclarLista(''); }}
-            title="Volver a hoy en la lista">Hoy</button>
-        )}
+        {modo === 'mes' && _prNavPR(_auMayus(_AU_MESES[mesRef.mes]) + ' de ' + mesRef.anio, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
+        <button type="button" className="btn-neutro" onClick={irHoy}>Ir a hoy</button>
         <span className="sp"></span>
-        {filtrosAg}
+        <select className="av-sel" value={filtroAg.estado} onChange={function (e) { setFiltroAg({ estado: e.target.value }); }} aria-label="Filtrar por estado">
+          <option value="">Estado: todos</option>
+          {estadosFiltroAg.map(function (o) { return <option key={o[0]} value={o[0]}>{o[1]}</option>; })}
+        </select>
+        {overview && (
+          <PersonFilter label="Filtrar por inspector" value={filtroAg.inspector} people={inspectores}
+            onChange={inspector => setFiltroAg({ inspector })}
+            options={[{ key: '', text: 'Todos' }, ...insFiltro.map(name => ({ key: name, name }))]} />
+        )}
       </div>}
+
       {otrosCasos}
 
-      {/* Buscando, los resultados reemplazan la vista: la Lista, la Semana y
-          el Mes no se pintan (las hojas modales, sí). Al borrar, vuelve tal cual. */}
-      {!buscando && modo === 'tabla' && propuestas.length > 0 && !diaAbierto && (
-        <div className="ph-lote" role="region" aria-label="Propuesta">
-          <div><b>{propuestas.length} {propuestas.length === 1 ? 'fila llenada' : 'filas llenadas'} con la propuesta</b>
-            <span>{proposalReason || 'Para el ' + planTxt.toLowerCase() + ', vencidas primero, solo su zona y un barrio por visitador.'}</span></div>
-          <span className="sp"></span>
-          <button type="button" className="btn-neutro btn-chico" onClick={quitarPropuesta}>Quitar la propuesta</button>
-          <button type="button" className="btn-principal btn-chico" onClick={asignarPropuestas} disabled={!!proposalReason}>Asignar {propuestas.length === 1 ? 'la fila' : 'las ' + propuestas.length}</button>
-        </div>
-      )}
-      {!buscando && modo === 'tabla' && marcadas.length > 0 && propuestas.length === 0 && (
-        <div className="ph-lote" role="region" aria-label="Filas marcadas">
-          <div><b>{marcadas.length} {marcadas.length === 1 ? 'marcada' : 'marcadas'}</b>
-            <span>{selectionReason || capacityLabel(slotFor(diaLote, insLote)) + ' para ' + nombrePila(insLote) + ' el ' + _prDiaCorto(diaLote).toLowerCase()}</span></div>
-          <span className="sp"></span>
-          <label className="ph-lote-campo">Asignar a
-            <select value={insLote} onChange={function (e) { setSelIns(e.target.value); }}>
-              {visitadores.map(function (n) {
-                const slot = slotFor(diaLote, n);
-                return <option key={n} value={n} disabled={!!slot.reason}>{nombreCorto(n)} · {capacityLabel(slot)}</option>;
-              })}
-            </select></label>
-          <label className="ph-lote-campo">para el
-            <select value={diaLote} onChange={function (e) { setSelDia(e.target.value); }}>
-              {opcionesFechaHoja(null, new Date(), 10).map(function (o) { return <option key={o.fecha} value={o.fecha}>{o.dia} · {o.zona}</option>; })}
-            </select></label>
-          <button type="button" className="btn-principal btn-chico" disabled={!marcadasVisitas.length || !insLote || !!selectionReason} onClick={asignarMarcadas}>
-            Asignar {marcadasVisitas.length}</button>
-          <button type="button" className="btn-neutro btn-chico" onClick={function () { setSel({}); }} aria-label="Quitar la marca">Quitar marca</button>
-        </div>
-      )}
-
-      {!buscando && modo === 'tabla' && (
-        <React.Fragment>
-          {tablaProg(visList, true, 'No hay nada programado.', true,
-            { cajaRef: cajaRef, onToco: tocoCaja, anclaIdx: anclaVis, hoyTxt: hoyTxt, porDias: true,
-              mas: verMas, masN: Math.min(200, faltanAntes) })}
-        </React.Fragment>
-      )}
+      {/* Al borrar lo buscado, la vista vuelve tal cual. */}
+      {!buscando && modo === 'tabla' && lista()}
       {programarDe && (
         <DecretarHoja fila={programarDe} visitas={d0} usuario={usuario} soloProgramar
           onCerrar={function () { setProgramarDe(null); }}
           onListo={function () { invalidarCache('visitas'); cargar(); }} />
       )}
 
-      {!buscando && modo === 'semana' && (canAssign || canInspect) && (
-        <p className="ph-meta">{canAssign
-          ? (_prTactil() ? 'Usa «Mover» para cambiar la programación.' : 'Arrastra la tarjeta o usa «Mover».')
-          : 'Usa «Mover» para cambiar el día, inspector u hora de la inspección. Las visitas las agenda el admin.'}</p>
-      )}
-      {!buscando && modo === 'semana' && (
-        <div className="ph-semv-con">
-        <div className="ph-hoja">
-          <div className="ph-semv" role="grid" aria-label="Semana de visitas por inspector"
-            style={{ gridTemplateColumns: '120px repeat(5, minmax(120px, 1fr))' }}>
-            <div className="ph-sem-h esq" role="columnheader"></div>
-            {semana.dias.map(function (d, k) {
-              const c = cuposDiaEquipo(capacityWeek, k, visitadores, meta, bloqueos);
-              const hoy = d.fecha === hoyTxt;
-              return (
-                <div key={d.fecha} role="columnheader" className={'ph-sem-h' + (hoy ? ' hoy' : '') + (verPend && d.fecha === planFecha ? ' sel' : '')}>
-                  {verPend && d.habil && parsearFecha(d.fecha).getTime() >= hoyD.getTime() ? (
-                    <button type="button" className="ph-sem-hb" aria-pressed={d.fecha === planFecha ? 'true' : 'false'}
-                      title="Ver lo que hay por agendar para este día"
-                      onClick={function () { setDiaPlan(parsearFecha(d.fecha)); }}>
-                      <b>{_prDiaCorto(d.fecha)}{hoy && <span className="ph-hoy">Hoy</span>}</b>
-                      <span>{textoZonaDia(d.zona, true)} · {teamLabel(c)}</span>
-                    </button>
-                  ) : (
-                    <React.Fragment>
-                      <b>{_prDiaCorto(d.fecha)}{hoy && <span className="ph-hoy">Hoy</span>}</b>
-                      <span>{textoZonaDia(d.zona, true)}{!d.habil ? ' · festivo' : bloqueoDelDia(bloqueos, d.fecha, '') && !c.usados ? '' : ' · ' + teamLabel(c)}</span>
-                    </React.Fragment>
-                  )}
-                  {(bloqueosDelDia(bloqueos, d.fecha).length > 0 || (d.habil && canSetRules)) && (
-                    <span className="ph-sem-bloq">{etiquetasBloq(d.fecha)}{botonBloquear(d.fecha)}</span>
-                  )}
-                </div>
-              );
-            })}
-            {filasSemana.map(function (f) {
-              return (
-                <React.Fragment key={f.inspector}>
-                  <div className="ph-sem-hr" role="rowheader"><PersonDot name={f.inspector} people={inspectores} />{nombreCorto(f.inspector)}
-                    <small>{visitadores.indexOf(f.inspector) !== -1 ? 'máximo ' + meta + ' por día' : 'inspecciones'}</small></div>
-                  {f.dias.map(function (dia, k) {
-                    const dSem = semana.dias[k];
-                    const kc = f.inspector + '|' + dSem.fecha;
-                    // ¿Esta celda recibe la tarjeta que se arrastra? (visita: solo visitadores)
-                    const bqC = bloqueoDelDia(bloqueos, dSem.fecha, f.inspector);
-                    const slot = slotFor(dSem.fecha, f.inspector);
-                    const puedeSoltar = function () {
-                      const a = arrastreRef.current;
-                      if (!a || !recibe(dSem) || bqC) return false;
-                      return esInspeccionHoja(a) || visitadores.indexOf(f.inspector) !== -1;
-                    };
-                    return (
-                      <div key={k} role="gridcell" className={'ph-sem-c' + (dSem.fecha === hoyTxt ? ' hoy' : '') + (dropCelda === kc ? ' drop' : '') + (bqC ? ' bloq' : '')}
-                        title={slot.reason || undefined}
-                        aria-label={nombreCorto(f.inspector) + ', ' + _prDiaCorto(dSem.fecha) + ': ' + dia.total}
-                        onDragOver={function (e) { if (puedeSoltar()) { e.preventDefault(); if (dropCelda !== kc) setDropCelda(kc); } }}
-                        onDragLeave={function () { if (dropCelda === kc) setDropCelda(''); }}
-                        onDrop={function (e) {
-                          e.preventDefault(); setDropCelda('');
-                          const a = arrastreRef.current;
-                          const ok = a && puedeSoltar();
-                          arrastreRef.current = null;
-                          if (ok) moverA(a, dSem.fecha, f.inspector, e.currentTarget);
-                        }}>
-                        {!bqC && dSem.habil && <small className="ph-gris">{slot.free ? slot.used + ' de ' + meta : 'Completo · ' + slot.used + '/' + meta}</small>}
-                        {dia.items.filter(it => pasaF(it.f)).map(it => scheduleCard(it.f, false))}
-                      </div>
-                    );
-                  })}
-                </React.Fragment>
-              );
-            })}
-          </div>
-        </div>
-        {verPend && (
-          <section className="ph-semv-pend" aria-label={'Por agendar para el ' + planTxt}>
-            <div className="ph-semv-pend-cab">
-              <h2>Por agendar para el {planTxt.toLowerCase()}{esPlanHoy || esPlanManana ? <small> · {diaEtq.toLowerCase()}</small> : null}<span>{rowsPend.length}</span></h2>
-              {botonCasosDe}
-              <span className="ph-gris ph-semv-pend-ayuda">Toca otro día de la semana para ver sus casos.</span>
-            </div>
-            <div className="ph-semv-pend-l">
-              {rowsPend.length ? rowsPend.map(function (rw) {
-                if (!rw.f) return null;
-                // Lo que se está agendando ya se ve en la semana: sale de la lista.
-                const oo = ov[rw.f._idx];
-                if (oo && (oo.estado === 'guardando' || oo.estado === 'ok') && oo.inspector) return null;
-                return scheduleCard(rw.f, true);
-              }) : <p className="ph-gris">Nada por agendar.</p>}
-            </div>
-          </section>
-        )}
-        </div>
-      )}
+      {!buscando && modo === 'semana' && semanaAv()}
 
       {!buscando && modo === 'mes' && (
         <MesGrillaPR etiqueta="Mes de visitas" semanas={mes} hoyTxt={hoyTxt} diaSel={diaMesV}
           onDia={function (f) { setDiaMesV(diaMesV === f ? '' : f); }}
-          etiquetaDia={function (d) { return _prDiaCorto(d.fecha) + ': ' + (d.habil ? teamLabel(d.cupos) : 'festivo'); }}
+          etiquetaDia={function (d) { return _prDiaCorto(d.fecha) + ': ' + [_prPlural(d.total, 'visita', 'visitas'), resumenDia(d.fecha, d.total)].join(', '); }}
           contenido={function (d) {
+            const futuro = parsearFecha(d.fecha) >= hoyD;
             return (
               <React.Fragment>
-                <span className="ph-mes-l">{d.zona}</span>
-                {(d.bloqueos || []).map(function (b) {
-                  return <span key={b.id} className={'ph-mes-l ph-mes-bloq' + (b.inspector ? ' pers' : '')} title={b.motivo}>{textoBloqueoDia(b)}</span>;
-                })}
-                {d.items.length > 0 && (
-                  <span className="ph-mes-ev">
-                    {d.items.slice(0, _PR_MES_MAX).map(it => (
-                      <CaseCard key={it.f._idx} item={it.f} density="chip" people={inspectores}
-                        options={{ self: usuario.usuario, hideOwner: !!filtroAg.inspector }}
-                        onOpen={() => _prAbrirFicha(it.f)} />
-                    ))}
-                    {d.items.length > _PR_MES_MAX && <span className="ph-mes-mas">+ {d.items.length - _PR_MES_MAX} más</span>}
-                  </span>
-                )}
-                {d.habil && (d.bloqueos || []).some(function (b) { return !b.inspector; }) && !d.total ? null : d.habil ? (
-                  <React.Fragment>
-                    <span className="ph-mes-l"><b>{teamLabel(d.cupos)}</b></span>
-                    <span className="ph-medida" aria-hidden="true"><i style={{ width: Math.min(100, d.cupos.total ? (d.cupos.total - d.cupos.libres) / d.cupos.total * 100 : 0) + '%' }}></i></span>
-                    {/* Cómo está repartido el día (2026-12-03, decisión del usuario). */}
-                    {(d.porInspector || []).length > 0 && (
-                      <span className="ph-mes-rep ph-mes-cnt">{d.porInspector.map(function (x) {
-                        return <span key={x.inspector} title={titleCaseNombre(x.inspector) + ': ' + x.total}>{_prPrimerNombre(x.inspector)} <b>{slotFor(d.fecha, x.inspector).used >= meta ? 'Completo' : x.total}</b></span>;
-                      })}</span>
-                    )}
-                    {d.hechas > 0 && <span className="ph-mes-l libre">{d.hechas} {d.hechas === 1 ? 'hecha' : 'hechas'}</span>}
-                    {d.inspecciones > 0 && <span className="ph-mes-l insp">{_prPlural(d.inspecciones, 'inspección', 'inspecciones')}</span>}
-                  </React.Fragment>
-                ) : <span className="ph-mes-l desp">Festivo</span>}
+                {(!d.habil || futuro) && <small className="av-md-c">{resumenDia(d.fecha, d.total)}</small>}
+                {(d.bloqueos || []).map(function (b) { return <small key={b.id} className="av-md-b">{textoBloqueoDia(b)}</small>; })}
+                {d.total > 0 && <small className="av-md-n">{_prPlural(d.total, 'visita', 'visitas')}</small>}
+                <span className="av-md">
+                  {d.items.slice(0, _PR_MES_MAX).map(function (it) {
+                    const c = caseCardLines(it.f, {});
+                    return (
+                      <button type="button" key={it.f._idx} title={[c.label, c.title, c.place, nombrePila(c.owner)].filter(Boolean).join(' · ')}
+                        onClick={function (e) { e.stopPropagation(); _prAbrirFicha(it.f); }}>
+                        <EstadoAnillo estado={c.status} /><span>{c.title}</span><PersonDot name={c.owner} people={inspectores} /></button>
+                    );
+                  })}
+                  {d.items.length > _PR_MES_MAX && <small>{d.items.length - _PR_MES_MAX} más</small>}
+                </span>
               </React.Fragment>
             );
           }}
-          franja={diaMesV ? (function () {
-            const dMes = mes.reduce(function (a, s) { return a.concat(s); }, []).filter(function (d) { return d.fecha === diaMesV; })[0] || null;
-            const dd = parsearFecha(diaMesV);
-            const planeable = canAssign && dd && dMes && dMes.habil && dd.getTime() >= hoyD.getTime();
-            const resumen = dMes ? (dMes.habil ? [dMes.zona, teamLabel(dMes.cupos),
-              dMes.inspecciones ? _prPlural(dMes.inspecciones, 'inspección', 'inspecciones') : ''].filter(Boolean).join(' · ') : 'Festivo') : '';
-            return (
-              <DiaFranjaPR fechaTxt={diaMesV} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMesV(''); }}
-                acciones={<React.Fragment>
-                  {etiquetasBloq(diaMesV)}
-                  {botonBloquear(diaMesV)}
-                  {planeable && <button type="button" className="ph-enlace-osc" onClick={function () {
-                    setDiaPlan(dd); setModo('tabla'); setDiaMesV('');
-                    anclarLista(formatearFecha(dd));
-                  }}>Planear este día</button>}
-                  <button type="button" className="ph-enlace-osc" onClick={function () { irADia(diaMesV); }}>Ver la semana</button>
-                </React.Fragment>}>
-                {tablaProg(rowsDiaMesV, false, dMes && !dMes.habil ? 'Festivo: no se programan visitas.'
-                  : 'Ese día no tiene nada programado.', false)}
-              </DiaFranjaPR>
-            );
-          })() : null} />
+          franja={diaMesV ? (
+            <DiaFranjaPR fechaTxt={diaMesV} hoyTxt={hoyTxt} onCerrar={function () { setDiaMesV(''); }}
+              resumen={[_avZona(zonaDelDia(diaMesV)), resumenDia(diaMesV, rowsDiaMesV.length)].filter(Boolean).join(' · ')}
+              acciones={<React.Fragment>
+                {etiquetasBloq(diaMesV)}
+                {verPend && recibeDia(diaMesV) && <button type="button" className="btn-neutro" onClick={function () {
+                  setFiltroAg({ estado: '' }); setModo('tabla'); setDiaPlan(parsearFecha(diaMesV)); setDiaAbierto(diaMesV); anclarLista(diaMesV); setDiaMesV('');
+                }}>Agendar</button>}
+                <button type="button" className="btn-neutro" onClick={function () { setDiaVer(diaMesV); irADia(diaMesV); }}>Ver la semana</button>
+              </React.Fragment>}>
+              {rowsDiaMesV.length > 0 && <ul className="av-dia">{rowsDiaMesV.map(renglon)}</ul>}
+            </DiaFranjaPR>
+          ) : null} />
       )}
 
       {menu && <MenuCeldaPR menu={menu} opciones={opcionesDe(menu)} onElegir={elegir} onCerrar={cerrarMenu} />}

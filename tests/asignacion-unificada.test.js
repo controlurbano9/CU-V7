@@ -193,19 +193,16 @@ test('Semana de Inicio mueve a un día que ya pasa el máximo sin frenar', async
   assert.equal(pedidos[0].fechaAsignacion, cambio.fecha);
 });
 
-test('Agenda muestra «Completo» en la celda de fecha pero no frena el cambio ni la propuesta', () => {
+test('Agenda muestra «Completo» pero no frena el cambio ni la propuesta', () => {
   const assigned = { ...fila, 'ESTADO VISITA': 'ASIGNADO' };
   const destination = { ...assigned, _idx: 8, 'FECHA ASIGNACION VISITA': cambio.fecha };
   const ctx = vm.createContext({ ...ui, cfg: { visitasPorInspector: 1 }, meta: 1, ov: {}, bloqueos: [],
     rowsByDay: { [cambio.fecha]: [destination], [antes.fecha]: [assigned] },
-    opcionesFechaHoja: () => [{ fecha: cambio.fecha }, { fecha: antes.fecha }], canInspect: false,
-    canAssign: true, nombrePila: name => name });
-  vm.runInContext(funciones('programacion.jsx', ['slotFor', 'capacityLabel', 'valoresDe', 'opcionesDe',
-    'batchReason']), ctx);
-  const menu = ctx.opcionesDe({ f: assigned, campo: 'fecha' });
-  assert.equal(menu[0].disabled, false);
-  assert.match(menu[0].nota, /Completo/);
-  assert.equal(menu[1].disabled, false);
+  });
+  vm.runInContext(funciones('programacion.jsx', ['slotFor', 'capacityLabel', 'batchReason']), ctx);
+  const slot = ctx.slotFor(cambio.fecha, 'LUIS', assigned);
+  assert.equal(slot.reason, '');
+  assert.match(ctx.capacityLabel(slot), /Completo/);
   const change = { fecha: cambio.fecha, inspector: 'LUIS' };
   assert.equal(ctx.batchReason([change, change, change]), '');
   // Un día bloqueado sí frena.
