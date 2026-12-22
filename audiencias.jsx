@@ -428,7 +428,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
             <p className="f">{_auMayus(_auFechaLarga(hecha.cupo.fecha))}</p>
             <p className="h">{horaBonitaAudiencias(hecha.cupo.hora)}</p>
           </>)}
-          {hecha.cupo && hecha.cupo.sustanciador && <p className="s">Ante <b>{titleCaseNombre(hecha.cupo.sustanciador)}</b></p>}
+          {hecha.cupo && hecha.cupo.sustanciador && <p className="s"><b>{titleCaseNombre(hecha.cupo.sustanciador)}</b></p>}
           {/* Lo que se promete depende de hasta cuándo está garantizado el
               cupo apartado (F04, 2026-12-16): sin esa fecha, no se promete. */}
           {hecha.encolado && (hecha.cupo.venceApartado
@@ -1180,7 +1180,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
         {pasada && <p className="est">Ya pasó</p>}
         <p className="f">{_auMayus(_auFechaLarga(c.fecha))}</p>
         <p className="h">{horaBonitaAudiencias(c.hora)}</p>
-        {c.sustanciador && <p className="s">Ante <b>{titleCaseNombre(c.sustanciador)}</b></p>}
+        {c.sustanciador && <p className="s"><b>{titleCaseNombre(c.sustanciador)}</b></p>}
       </div>
       <FichaCasoAU caso={casoC}>
         {c.citado && <span className="au-ficha-cit">Citado: {c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}

@@ -1879,7 +1879,7 @@ function caseCardLines(item, opts = {}) {
     place,
     reference: opts.reference || caseReference(row, info),
     owner: visible ? owner : '',
-    person: !name ? '' : opts.chip ? name : hearing ? (inspection ? name : 'Ante ' + name) : nombreCortoVisita(row, owner),
+    person: !name ? '' : opts.chip || hearing ? name : nombreCortoVisita(row, owner),
     status,
     label: opts.pending ? 'Por agendar' : _TV_ESTADO_TXT[status] || ''
   };

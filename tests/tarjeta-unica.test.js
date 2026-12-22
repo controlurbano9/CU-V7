@@ -57,14 +57,14 @@ test('caseCardLines — por agendar: sin persona ni hora', () => {
   assert.equal(l.label, 'Por agendar');
 });
 
-test('caseCardLines — audiencia: el citado de título, la dirección debajo, «Ante» el sustanciador y sin estado', () => {
+test('caseCardLines — audiencia: el citado de título, la dirección debajo, solo el nombre del sustanciador y sin estado', () => {
   const cita = { citado: 'Carlos Ramírez', direccion: 'CL 50 # 32-10', hora: '9:00 a. m.',
     sustanciador: 'PATRICIA LOPEZ', caso: { radicado: '20272041228', expediente: '2201' } };
   const l = caseCardLines(cita, { hearing: true });
   assert.equal(l.title, 'Carlos Ramírez');
   assert.equal(l.place, 'CL 50 # 32-10');
   assert.equal(l.status, '');
-  assert.match(l.person, /^Ante /);
+  assert.equal(l.person, 'Patricia');
   assert.equal(l.time, '9:00');
 });
 

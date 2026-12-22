@@ -7415,7 +7415,8 @@ strong.svi-total, .svi-total strong {
 .svi-al-motivo:focus-visible,
 .svi-dueno button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: var(--r-ctl); }
 
-/* Cabecera de días: «Lun 14 · 3 visitas». Hoy en amarillo pálido; el día
+/* Cabecera de días: «Lun 14 · 3 visitas». Hoy con etiqueta de tinta, sin fondo
+   (decisión del usuario, 2026-12-22); el día
    elegido (vista Día) con filete de tinta. Fija al bajar, debajo del título. */
 .svi-fechas {
   position: sticky; top: calc(var(--home-cab-h, 46px) - var(--content-pad-top)); z-index: 3;
@@ -7432,7 +7433,7 @@ strong.svi-total, .svi-total strong {
 .svi-fecha-n { font-size: var(--fs-1); color: var(--ink-3); }
 .svi-fecha-n.vacio { color: var(--ink-4); }
 @media (hover: hover) and (pointer: fine) { .svi-fecha:hover { background: var(--surface-2); } }
-.svi-fecha.hoy, .svi-fecha.hoy:hover { background: var(--valla-bg); }
+.svi-hoy, .svi .sv-dia.hoy .sv-dia-rot { padding: 2px 7px 3px; border-radius: 4px; background: var(--ink); color: #fff; font-weight: 700; }
 .svi-fecha[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ink); }
 
 /* Vista «Semana»: solo la cabecera marca hoy. El espacio separa las visitas
@@ -7440,6 +7441,7 @@ strong.svi-total, .svi-total strong {
 .svi-carriles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .svi-carril { display: flex; flex-direction: column; min-width: 0; padding: 0 0 8px; border-left: 1px solid var(--line); }
 .svi-carril:first-child { border-left: 0; }
+.svi-carril > .case-card { width: auto; margin: 6px 6px 0; }
 .svi-carril .sv-ruta { width: auto; height: 28px; margin: 4px 8px 0; padding: 0 8px; background: transparent; color: var(--ink-3); }
 @media (hover: hover) and (pointer: fine) { .svi-carril .sv-ruta:hover { background: var(--surface-2); color: var(--ink); } }
 .svi-carril .sv-vacio { padding: 12px; }
@@ -7542,10 +7544,9 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
   .svi-salto { width: var(--tap); height: var(--tap); }
   .svi .sv-tira { gap: 0; margin: 0; border-bottom: 1px solid var(--line); }
   .svi .sv-dia { border-radius: 0; background: var(--surface); }
-  .svi .sv-dia.hoy { background: var(--valla-bg); }
   .svi .sv-dia.hoy:not(.activo) { box-shadow: none; }
   .svi .sv-dia.activo { box-shadow: inset 0 -2px var(--ink); }
-  .svi .sv-dia.activo span { color: var(--ink); }
+  .svi .sv-dia.activo:not(.hoy) span, .svi .sv-dia.activo .sv-dia-num { color: var(--ink); }
   .svi .sv-lista { gap: 0; }
   .svi .sv-lista .sv-dia-acc { padding: 8px 8px 0; }
   .svi .sv-dia-acc .sv-ruta:hover { background: var(--surface-2); }

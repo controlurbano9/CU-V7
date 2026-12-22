@@ -698,7 +698,8 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
             aria-pressed={!enSemana && i === sel}
             aria-label={tituloDiaSemana(d) + ', ' + (cargandoVer ? 'cargando' : pluralEs(n, que[0], que[1]))}
             onClick={() => verDia(i)}>
-            <span className="svi-fecha-rot">{i === hoyIdx ? 'Hoy' : DIAS_ROTULO_SEMANA[i]} <b>{d.getDate()}</b></span>
+            {i === hoyIdx && <span className="svi-hoy">Hoy</span>}
+            <span className="svi-fecha-rot">{DIAS_ROTULO_SEMANA[i]} <b>{d.getDate()}</b></span>
             <span className={'svi-fecha-n' + (n && !cargandoVer ? '' : ' vacio')}>{cargandoVer ? '—' : pluralEs(n, que[0], que[1])}</span>
           </button>
         );
