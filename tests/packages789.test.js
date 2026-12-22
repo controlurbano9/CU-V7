@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { visitAction, canViewContact, relatedProcesses, ownHearings, hearingCacheKey } = require('../utils.js');
+const { visitAction, canViewContact, ownHearings, hearingCacheKey } = require('../utils.js');
 const user = { usuario:'ANA', rol:'INSPECTOR', permisos:[] };
 const row = { RADICADO:'20261094702', _idx:1, 'VISITADOR(ES)':'ANA', 'ESTADO VISITA':'INICIADO' };
 test('apertura por estado, fecha, permisos y cambio de dueño', () => {
@@ -35,8 +35,9 @@ test('citaciones propias sin visita y en cola separadas por persona', () => {
   assert.deepEqual(ownHearings(slots,queue,user).map(c=>c.idCupo),['ANA','ANA2']);
 });
 test('proceso por visita o radicado, nunca por expediente solo', () => {
-  const list = ['1','2'].map(ID=>({ID,ID_VISITA:ID,RADICADO:row.RADICADO,CARPETA:'A'}));
-  assert.equal(relatedProcesses({expediente:'A'},list).length,0);
-  assert.equal(relatedProcesses({idVisita:'1'},list).length,1);
-  assert.equal(relatedProcesses({radicado:row.RADICADO},list).length,2);
+  const { procRelacion } = require('../procesos-logica.js');
+  const de = procRelacion(['1','2'].map(id=>({id,idVisita:id,rad:row.RADICADO,carpeta:'A',tipo:'Proceso'})));
+  assert.equal(de({expediente:'A'}).seguro,false);
+  assert.equal(de({idVisita:'1'}).views.length,1);
+  assert.equal(de({radicado:row.RADICADO}).views.length,2);
 });

@@ -78,6 +78,13 @@ function _prcProp(s) { return typeof nombrePropio === 'function' ? nombrePropio(
 // ─────────────────────────────────────────────────────────────
 // Pantalla
 // ─────────────────────────────────────────────────────────────
+// La respuesta de listarProcesos con las visitas de la base (las de más de 3 años incluidas): de ahí salen los
+// reiterados, las visitas y las inspecciones de cada caso. Si no se pueden leer, el resto sigue igual.
+async function procesosConVisitas(pedido) {
+  const [r, bd] = await Promise.all([pedido, leerVisitas().catch(() => null)]);
+  return bd && Array.isArray(bd.datos) ? Object.assign({}, r, { visitas: bd.datos.concat(bd.noCompetencia || []) }) : r;
+}
+
 function ProcesosScreen({ usuario, target, onNavegar }) {
   const manage = puede('procesosGestionar', usuario);
   const openSlot = screenAccess(usuario).audiencias && onNavegar
@@ -137,7 +144,16 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
   }, []);
   useEffectPRC(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 3500); return () => clearTimeout(t); }, [aviso]);
 
-  const vistas = useMemoPRC(() => procViews(datos, hoy), [datos, hoy]);
+  // null = leyendo · false = no se pudieron leer (la ficha lo dice).
+  const [visitas, setVisitas] = useStatePRC(null);
+  function leerBase() {
+    leerVisitas().then(x => {
+      if (!x || !Array.isArray(x.datos)) throw new Error();
+      setVisitas(x.datos.concat(x.noCompetencia || []));
+    }).catch(() => setVisitas(v => v || false));
+  }
+  useEffectPRC(() => { leerBase(); return suscribirVisitas(leerBase); }, []);
+  const vistas = useMemoPRC(() => procViews(datos && Object.assign({}, datos, { visitas: visitas || [] }), hoy), [datos, visitas, hoy]);
   // Números del libro sin expediente (las suspensiones, sobre todo): los da listarProcesos con clave ''.
   const sueltas = useMemoPRC(() => (datos && datos.actuaciones && datos.actuaciones['']) || [], [datos]);
   const sustanciadores = useMemoPRC(() => PROC_SUSTANCIADORES.map(_prcProp), []);
@@ -372,7 +388,8 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
               ? <FormularioPRC etapaInicial={etapaInicial?.id === actual.id ? etapaInicial.etapa : ''} siguiente={siguiente} openSlot={openSlot} key={actual.id} v={actual} b={b} plan={plans.get(actual.id) || procPlan(actual, b, hoy)} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
                   cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando}
                   citasError={!!(datos && datos.citasError)} onMover={() => setHoja({ tipo: 'mover', v: actual })}
-                  pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente} />
+                  pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente}
+                  base={visitas} onBase={() => { setVisitas(null); leerBase(); }} />
               : <FichaSimplePRC openSlot={openSlot} v={actual} hoy={hoy} pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente} />)
             : <div className="prc-empty" role="status">{filters.length || deLaVista
               ? <><h2>Ningún caso coincide</h2><button type="button" className="prc-btn" onClick={clearFilters}>Limpiar búsqueda y filtros</button></>
@@ -381,7 +398,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
       </div>}
 
       {hoja && <HojaPRC onCerrar={() => setHoja(null)}>
-        {hoja.tipo === 'suelto' && <HojaSueltoPRC vistas={vistas} sueltas={sueltas} usuario={usuario} hoy={hoy} onCerrar={() => setHoja(null)} onDado={() => cargar()} />}
+        {hoja.tipo === 'suelto' && <HojaSueltoPRC visitas={visitas || []} vistas={vistas} sueltas={sueltas} usuario={usuario} hoy={hoy} onCerrar={() => setHoja(null)} onDado={() => cargar()} />}
         {hoja.tipo === 'mover' && <HojaMoverPRC v={hoja.v} personas={personasEquipo} usuario={usuario} onCerrar={() => setHoja(null)}
           onHecho={async txt => { setHoja(null); await cargar(); setAviso(txt); }} />}
         {hoja.tipo === 'abrir' && <HojaAbrirPRC vistas={vistas} sueltas={sueltas} hoy={hoy} sustanciadores={procOpcionesSustanciador('').map(_prcProp)} onCerrar={() => setHoja(null)}
@@ -446,23 +463,12 @@ function EtapaPRC({ e, open, onToggle, onAnotar, falta, children }) {
     </section>);
 }
 
-// Todo lo fechado, lo último arriba: contesta «en qué va» sin abrir nada.
+// Todo lo fechado, lo último arriba: contesta «en qué va» sin abrir nada. Las visitas y las inspecciones al
+// lugar se leen de la base de visitas (2026-12-22): no se copian a Procesos.
 const PRC_RECORRIDO = 6;
-function RecorridoPRC({ rec, rad }) {
+function RecorridoPRC({ v, base, onBase }) {
   const [todo, setTodo] = useStatePRC(false);
-  const [visitas, setVisitas] = useStatePRC(null);
-  // La base de visitas solo se lee si falta la fecha de una suspensión (normalmente ya está en el equipo).
-  const falta = !!rad && rec.some(r => procTIPOS_SUSPENSION.includes(r.tipo) && !r.fecha);
-  useEffectPRC(() => {
-    if (!falta) return undefined;
-    let vivo = true;
-    leerVisitas().then(x => { if (vivo && x && Array.isArray(x.datos)) setVisitas(x.datos); }).catch(() => {});
-    return () => { vivo = false; };
-  }, [falta]);
-  const l = useMemoPRC(() => procRecorrido(rec, (falta && visitas ? visitas : [])
-    .filter(f => esRadicadoDeCaso(rad) && claveRadicado(f['RADICADO']) === claveRadicado(rad))
-    .map(f => ({ fecha: formatearFecha(f['FECHA DE VISITA']), orden: ordenPoliciaDe(f),
-      suspension: /^s[ií]$/i.test(String(f['SUSPENSION DE LA OBRA'] || '').trim()) }))), [rec, rad, falta, visitas]);
+  const l = useMemoPRC(() => procRecorrido(v.rec, procVisitasRecorrido(v.visitas)), [v]);
   if (!l.length) return null;
   const largo = l.some(r => _prcDetalleRec(r).length > 60);
   return (
@@ -470,7 +476,11 @@ function RecorridoPRC({ rec, rad }) {
       {(l.length > PRC_RECORRIDO || largo) && <button type="button" className="prc-enl" aria-expanded={todo} onClick={() => setTodo(x => !x)}>{todo ? 'Ver menos' : 'Ver completo'}</button>}</header>
       <ol>{(todo ? l : l.slice(0, PRC_RECORRIDO)).map((r, i) => (
         <li key={r.id || i}><span className="r-f">{r.fecha || 'Sin fecha'}</span>
-          <span className="r-t"><b>{r.tipo}</b>{r.numero && <> N° {r.numero}</>}<small>{_prcDetalleRec(r)}</small></span></li>))}</ol>
+          <span className="r-t"><b>{r.tipo}</b>{r.numero && <> N° {r.numero}</>}<small>{_prcDetalleRec(r)}</small>
+            {(r.acta || r.informe) && <small className="r-docs">{r.acta && <a href={r.acta} target="_blank" rel="noopener noreferrer">Acta</a>}
+              {r.informe && <a href={r.informe} target="_blank" rel="noopener noreferrer">Informe</a>}</small>}</span></li>))}</ol>
+      {base === null && <p className="prc-sub" role="status">Buscando las visitas del caso…</p>}
+      {base === false && <p className="prc-sub" role="alert">No se pudieron leer las visitas del caso. <button type="button" className="prc-enl" onClick={onBase}>Reintentar</button></p>}
     </section>);
 }
 
@@ -701,7 +711,7 @@ function ResultadoAudPRC({ c, r }) {
   </>;
 }
 
-function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, citasError, onMover, pendientes, manage, onRevisar }) {
+function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, citasError, onMover, pendientes, manage, onRevisar, base, onBase }) {
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
   const [editing, setEditing] = useStatePRC({});
@@ -1033,7 +1043,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
               onAnotar={manage && e.id === 'agenda' && pendA.length > 0 ? () => jump('agenda', 'a_' + pendA[0].id + '_res') : null}>
               {manage ? contenido[e.id]() : lectura(e.id)}</EtapaPRC>;
           })}
-          <RecorridoPRC rec={v.rec} rad={v.rad} />
+          <RecorridoPRC v={v} base={base} onBase={onBase} />
         </div>
       </div>
 
@@ -1108,14 +1118,17 @@ function BotonCopiarPRC({ texto }) {
   return <button type="button" className="prc-btn tinte" onClick={() => { _prcCopiar(texto); setOk(true); }}>{ok ? 'Copiado' : 'Copiar'}</button>;
 }
 
-function HojaSueltoPRC({ vistas, sueltas, usuario, hoy, onCerrar, onDado }) {
+function HojaSueltoPRC({ vistas, sueltas, usuario, hoy, onCerrar, onDado, visitas }) {
   const [tipo, setTipo] = useStatePRC(procTIPOS_SUELTO[0]);
   const [ref, setRef] = useStatePRC('');
   const [det, setDet] = useStatePRC('');
   const [dado, setDado] = useStatePRC(null);
   const [enviando, setEnviando] = useStatePRC(false);
   const [error, setError] = useStatePRC('');
-  const r = ref.trim().toUpperCase().replace(/\s+/g, '');
+  const rTxt = ref.trim().toUpperCase().replace(/\s+/g, '');
+  // La orden de un reiterado es la del caso principal.
+  const casos = useMemoPRC(() => procCasosVisitas(visitas || []), [visitas]);
+  const r = casos.principal.get(claveRadicado(rTxt)) || rTxt;
   const radOk = /^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/.test(r);
   // Un caso lleva un solo número: con expediente o con suspensión ya dada, no se pide otro.
   const p = radOk ? procExistingCase(vistas, r, 'Proceso') : null;
@@ -1141,7 +1154,7 @@ function HojaSueltoPRC({ vistas, sueltas, usuario, hoy, onCerrar, onDado }) {
         <select id="prc_sTipo" value={tipo} onChange={e => setTipo(e.target.value)}>{procTIPOS_SUELTO.map(t => <option key={t}>{t}</option>)}</select></div>
       <div className={'prc-campo' + (r && motivoS ? ' err' : '')}><label htmlFor="prc_sRef">Radicado</label>
         <input id="prc_sRef" value={ref} onChange={e => setRef(e.target.value)} placeholder="Ej. 20261071234" inputMode="numeric" />
-        <span className="ayuda">{tipo === 'Suspensión preventiva' ? 'Se envía para que el quejoso la notifique al presunto infractor.' : 'La notifica el visitador en la visita.'}</span></div>
+        <span className="ayuda">{r !== rTxt ? rTxt + ' es reiterado de ' + r + ': la orden queda en ' + r + '. ' : ''}{tipo === 'Suspensión preventiva' ? 'Se envía para que el quejoso la notifique al presunto infractor.' : 'La notifica el visitador en la visita.'}</span></div>
       <div className="prc-campo"><label htmlFor="prc_sDet">Detalle</label><input id="prc_sDet" value={det} onChange={e => setDet(e.target.value)} placeholder="Opcional" /></div>
       <div className="prc-campo ayuda">Queda a tu nombre y no se borra ni se anula.</div>
     </>}
@@ -1199,14 +1212,21 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
 function _prcDatosVisita(filas) {
   if (!filas.length) return null;
   const nv = f => parseInt(f['N° VISITA'] || f['N VISITA'] || '1', 10) || 1;
-  const f = filas.slice().sort((a, b) => nv(b) - nv(a))[0];
+  // Los hechos salen de la última visita que se hizo; una pendiente o asignada aún no dice nada (2026-12-22).
+  const hechas = filas.filter(x => ['INICIADO', 'COMPLETADO'].includes(estadoBuscarDe(x)) && x['FECHA DE VISITA']);
+  const f = (hechas.length ? hechas : filas).slice().sort((a, b) => nv(b) - nv(a))[0];
   const primera = filas.slice().sort((a, b) => nv(a) - nv(b))[0];
   const fmt = x => (typeof formatearFecha === 'function' ? formatearFecha(x) : String(x || ''));
   const den = String(f['DENUNCIANTE/REMITENTE'] || f['DENUNCIANTE'] || '').trim();
+  const dato = k => String(f[k] || '').trim().replace(/^no (se atiende|aport).*$/i, '');
+  const atiende = dato('NOMBRE PERSONA ATIENDE');
   let citado = String(f['CITADO'] || '').trim(), doc = '';
   if (citado) doc = String(f['DOCUMENTO_CITADO'] || '').trim();
-  else citado = String(f['NOMBRE PERSONA ATIENDE'] || '').trim().replace(/^no se atiende.*$/i, '');
+  else citado = atiende;
   if (doc === 'NO APORTA') doc = '';
+  // El teléfono y el correo son de quien atendió: solo sirven si es la misma persona citada.
+  const mismo = !!atiende && normNombreAudiencias(atiende) === normNombreAudiencias(citado);
+  if (mismo && !doc) doc = dato('ID PERSONA ATIENDE');
   return {
     idVisita: String(f['ID_VISITA'] || '').trim(),
     fechaRadicado: fmt(primera['FECHA RADICADO']),
@@ -1216,7 +1236,9 @@ function _prcDatosVisita(filas) {
     comuna: String(f['COMUNA'] || '').trim(),
     hechos: '',
     quejosos: den ? [{ NOMBRE: den }] : [],
-    infractores: citado ? [{ NOMBRE: citado, DOCUMENTO: doc }] : [],
+    infractores: citado ? [Object.assign({ NOMBRE: citado, DOCUMENTO: doc },
+      mismo ? { TELEFONO: dato('TELEFONO PERSONA ATIENDE'), CORREO: dato('CORREO ELECTRONICO') } : {})] : [],
+    numerales: procNumeralesDeVisita(f['TIPO DE INFRACCION']),
     // N° de orden de la visita (la suspensión en campo dada antes): el de la primera visita que lo tenga.
     ordenPolicia: filas.slice().sort((a, b) => nv(a) - nv(b)).map(x => (typeof ordenPoliciaDe === 'function' ? ordenPoliciaDe(x) : '').trim())
       .find(o => /^\d{4}-09-\d{1,6}\s*[A-Za-z]*$/.test(o)) || '',
@@ -1233,7 +1255,7 @@ function AbrirExpedienteCitaPRC({ cita, hoyTxt, onCerrar, onHecho }) {
   const hoy = parsearFecha(hoyTxt);
   function leer() {
     setError('');
-    listarProcesos({}).then(r => { if (!r || r.ok === false || !r.procesos) throw new Error((r && r.error) || ''); setDatos(r); })
+    procesosConVisitas(listarProcesos({})).then(r => { if (!r || r.ok === false || !r.procesos) throw new Error((r && r.error) || ''); setDatos(r); })
       .catch(e => setError(e.message || 'No se pudo leer Procesos.'));
   }
   useEffectPRC(() => { leer(); }, []);
@@ -1274,8 +1296,15 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
   }
   useEffectPRC(() => { loadVisits(); }, []);
   const clave = s => (typeof claveRadicado === 'function' ? claveRadicado(s) : String(s || '').trim().toUpperCase());
-  const r = rad.trim().toUpperCase().replace(/\s+/g, '');
+  const rTxt = rad.trim().toUpperCase().replace(/\s+/g, '');
+  // Un reiterado no abre expediente propio: el caso es el principal (`reiterado` = el que se escribió).
+  const casos = useMemoPRC(() => procCasosVisitas(visitas || []), [visitas]);
+  const reiterado = casos.principal.has(clave(rTxt)) ? rTxt : '';
+  const r = reiterado ? casos.principal.get(clave(rTxt)) : rTxt;
   const filas = useMemoPRC(() => (visitas && r ? visitas.filter(f => clave(f['RADICADO']) === clave(r)) : []), [visitas, r]);
+  // Lo que se propone de la visita y quien abre puede quitar.
+  const [sinNum, setSinNum] = useStatePRC(false);
+  const [sinTel, setSinTel] = useStatePRC(false);
   const dv = useMemoPRC(() => _prcDatosVisita(filas), [filas]);
   const ya = procExistingCase(vistas, r, tipo);
   const status = !/^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/.test(r)
@@ -1293,16 +1322,21 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
                 : tipo === 'Proceso' && !sus ? 'Elige el sustanciador.'
                   : tipo === 'Remitido' && !dep ? 'Elige la dependencia.' : '');
   const ti = PRC_TIPO_ABRIR.find(x => x[0] === tipo);
+  const motivoCaso = !!ya || !!status;
+  const contacto = dv && dv.infractores[0] ? [dv.infractores[0].TELEFONO, dv.infractores[0].CORREO].filter(Boolean).join(' · ') : '';
   async function abrir() {
     if (motivo || enviando) return;
     setEnviando(true); setError('');
     const datosVisita = Object.assign({}, dv); delete datosVisita._visita;
+    if (sinNum || tipo !== 'Proceso') datosVisita.numerales = '';
+    if (sinTel) datosVisita.infractores = datosVisita.infractores.map(x => Object.assign({}, x, { TELEFONO: '', CORREO: '' }));
     try {
       const res = await abrirProceso({ radicado: r, tipo, carpeta: tipo === 'Proceso' ? c : '', sustanciador: sus, dependencia: tipo === 'Remitido' ? dep : '',
         fechaAudiencia: tipo === 'Proceso' ? fa : '', datosVisita });
       if (!res || res.ok === false) setError((res && res.error) || 'No se pudo abrir.');
       else onHecho(res.proceso && res.proceso.ID, tipo === 'Proceso'
-        ? 'Exp. ' + c + ' abierto' + (res.proceso && res.proceso.NUMERO_ORDEN ? ' con el N° de orden ' + res.proceso.NUMERO_ORDEN : '') + (cita ? '.' : '. Completa los datos del caso.')
+        ? 'Exp. ' + c + ' abierto' + (res.proceso && res.proceso.NUMERO_ORDEN ? ' con el N° de orden ' + res.proceso.NUMERO_ORDEN : '') +
+          (res.visitasAnotadas === null ? '. No se pudo anotar en la visita: avisa al administrador.' : cita ? '.' : '. Completa los datos del caso.')
         : tipo === 'Remitido' ? 'Registrado: se remite a ' + dep + '. Falta el memorando.' : 'Registrado sin infracción. Falta responder al quejoso.',
         tipo === 'Proceso' && !res.proceso?.NUMERO_ORDEN);
     } catch (e) { setError('Sin conexión: no se abrió. Intenta de nuevo.'); }
@@ -1317,6 +1351,12 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
       <input id="prc_aRad" value={rad} onChange={e => setRad(e.target.value)} inputMode="numeric" aria-describedby="prc_aRadAy" />
       <span className="ayuda" id="prc_aRadAy">{ya ? <>Ya está en Procesos: {procTitulo(ya)} · {ya.dir}. <button type="button" className="prc-enl" onClick={() => onVer(ya.id)}>Ver</button></>
         : dv ? [dv.direccion, dv.barrio, dv.fechaVisita ? 'visita del ' + dv.fechaVisita : ''].filter(Boolean).join(' · ') : ''}</span></div>}
+    {reiterado && <div className="prc-note" role="status">{reiterado} es reiterado de {r}: el expediente se abre con {r}.</div>}
+    {tipo === 'Proceso' && !motivoCaso && dv && (dv.numerales || contacto) && <fieldset className="prc-traer"><legend>Se trae de la visita{dv.fechaVisita ? ' del ' + dv.fechaVisita : ''}</legend>
+      {dv.numerales && <label><input type="checkbox" checked={!sinNum} onChange={e => setSinNum(!e.target.checked)} />
+        <span>Numerales {dv.numerales}</span></label>}
+      {contacto && <label><input type="checkbox" checked={!sinTel} onChange={e => setSinTel(!e.target.checked)} />
+        <span>Contacto de {_prcProp(dv.infractores[0].NOMBRE)}: {contacto}</span></label>}</fieldset>}
     {tipo === 'Proceso' && <div className="prc-order" role="status"><b>N° de orden</b>
       <span>{procOrderPreview(r, ya, sueltas, dv, status)}</span></div>}
     {failed && !ya && <div className="prc-note prc-err" role="alert">Falló la consulta de visitas ·

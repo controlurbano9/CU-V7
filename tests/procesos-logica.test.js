@@ -1596,3 +1596,52 @@ test('procIndiceCitas: qué le falta a cada audiencia en la lista', () => {
   assert.equal(L.procExpedienteDelCaso(views, { radicado: '20261000009' }), '');
   assert.equal(L.procExpedienteDelCaso([], {}), '');
 });
+
+// ── Cruce con las visitas (2026-12-22, bloque 3) ──
+const CASO_A = '20261000001', CASO_B = '20261000002';
+const VIS = [
+  { RADICADO: CASO_A, ID_VISITA: 'v1', 'N° VISITA': '1', 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': '01/10/2026', 'VISITADOR(ES)': 'ANA RUIZ / LUIS', LINK_PDF_ACTA: 'acta1', 'RADICADOS REITERADOS': CASO_B },
+  { RADICADO: CASO_A, ID_VISITA: 'v2', 'N° VISITA': '2', 'ESTADO VISITA': 'COMPLETADO', 'FECHA DE VISITA': '10/11/2026', 'VISITADOR(ES)': 'LUIS', DILIGENCIA: 'INSPECCION AL LUGAR', LINK_DOCX_INFORME: 'inf2' },
+  { RADICADO: CASO_A, ID_VISITA: 'v3', 'N° VISITA': '3', 'ESTADO VISITA': 'ASIGNADO', 'FECHA ASIGNACION VISITA': '20/12/2026', HORA_PROGRAMADA: '9:00AM', 'VISITADOR(ES)': 'LUIS', DILIGENCIA: 'INSPECCION AL LUGAR' },
+];
+const datosCaso = visitas => ({ procesos: [{ ID: 'p1', TIPO: 'Proceso', CARPETA: '71', ESTADO: 'Abierto', RADICADO: CASO_A, ID_VISITA: 'v1' }],
+  actuaciones: { p1: [{ ID: 'a1', TIPO: 'Visita técnica', FECHA: '01/10/2026' }] }, visitas });
+
+test('El recorrido lee las visitas del caso: no repite la anotada, agrega las demás y la programada', () => {
+  const v = L.procViews(datosCaso(VIS), HOY)[0];
+  const r = L.procRecorrido(v.rec, L.procVisitasRecorrido(v.visitas));
+  assert.deepEqual(r.map(x => [x.fecha, x.tipo, x.acta || x.informe || '']), [
+    ['20/12/2026', 'Inspección al lugar', ''], ['10/11/2026', 'Inspección al lugar', 'inf2'], ['01/10/2026', 'Visita técnica', 'acta1']]);
+  assert.match(r[0].detalle, /^Programada · 9:00 · Luis$/);
+  assert.equal(v.rec.length, 1, 'no cambia lo del proceso');
+  const dec = L.procVisitasRecorrido([Object.assign({}, VIS[0], { INSPECCION_DECRETADA: '05/12/2026 · Ana' })]);
+  assert.deepEqual([dec[1].tipo, dec[1].fecha], ['Inspección al lugar decretada', '05/12/2026']);
+});
+
+test('Un reiterado encuentra el caso principal, y uno con visitas propias es su propio caso', () => {
+  const views = L.procViews(datosCaso(VIS), HOY);
+  assert.deepEqual(L.procFiltrar(views, { q: CASO_B }, HOY).length, 1);
+  assert.equal(L.procExistingCase(views, CASO_B, 'Proceso').id, 'p1');
+  assert.equal(L.procRelacion(views)({ radicado: CASO_B }).views[0].id, 'p1');
+  assert.equal(L.procRelacion(views)({ idVisita: 'v2' }).views[0].id, 'p1', 'por la visita de seguimiento');
+  const propio = L.procViews(datosCaso(VIS.concat({ RADICADO: CASO_B, ID_VISITA: 'v9' })), HOY);
+  assert.equal(L.procExistingCase(propio, CASO_B, 'Proceso'), null);
+});
+
+test('procRelacion: con el radicado en dos procesos se elige; el cupo ya anotado decide', () => {
+  const c = { idCupo: 'c1', fecha: '14/12/2026', hora: '9:00AM', radicado: CASO_A };
+  const P = id => ({ ID: id, TIPO: 'Proceso', CARPETA: id, RADICADO: CASO_A });
+  const dos = [L.procVista(P('1'), [], [], HOY, [c]), L.procVista(P('2'), [], [], HOY, [c])];
+  assert.equal(L.procIndiceCitas(dos)(c, '14/12/2026').estado, 'varios');
+  dos[1] = L.procVista(P('2'), [{ ID: 'a', TIPO: 'Audiencia', FECHA: '14/12/2026', ID_CUPO: 'c1', RESULTADO: 'Se realizó' }], [], HOY, []);
+  assert.deepEqual([L.procIndiceCitas(dos)(c, '14/12/2026').estado, L.procIndiceCitas(dos)(c, '14/12/2026').view.id], ['anotado', '2']);
+});
+
+test('Numerales de la visita y resumen del caso para la ficha', () => {
+  assert.equal(L.procNumeralesDeVisita('C12: Destinación no autorizada | A4: Sin licencia o caducada'), 'A-4 · C-12');
+  assert.equal(L.procNumeralesDeVisita('No se evidencia infracción'), '');
+  const v = acts => L.procVista({ ID: 'p', TIPO: 'Proceso', ESTADO: 'Abierto' }, acts, [], HOY);
+  assert.equal(L.procResumenCaso(v([{ TIPO: 'Audiencia', FECHA: '12/11/2026', RESULTADO: 'Se realizó' }]), HOY), 'Abierto · audiencia el 12/11/2026: se realizó');
+  assert.equal(L.procResumenCaso(v([{ TIPO: 'Audiencia', FECHA: '12/11/2030' }]), HOY), 'Abierto · audiencia el 12/11/2030');
+  assert.equal(L.procResumenCaso(v([]), HOY), 'Abierto');
+});

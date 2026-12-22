@@ -131,6 +131,37 @@ function _documentosFV(f) {
   return docs;
 }
 
+// El proceso del caso (2026-12-22): en qué va, sin salir de la visita. Primero la copia del equipo y luego lo
+// del servidor. Sin proceso no dice nada; solo para quien puede ver Procesos.
+function ProcesoFV({ f, usuario }) {
+  const ve = !!usuario && screenAccess(usuario).procesos;
+  const [datos, setDatos] = useStateFV(null);
+  const [fallo, setFallo] = useStateFV(false);
+  const [vuelta, setVuelta] = useStateFV(0);
+  useEffectFV(() => {
+    if (!ve) return undefined;
+    let vivo = true, fresco = false;
+    setFallo(false);
+    copiaProcesos().then(c => c && procesosConVisitas(c.r)).then(r => { if (vivo && !fresco && r) setDatos(r); }).catch(() => {});
+    _auProcesosAsociables().then(r => { if (vivo) { fresco = true; setDatos(r); } }).catch(() => { if (vivo) setFallo(true); });
+    return () => { vivo = false; };
+  }, [ve, vuelta]);
+  const hoy = new Date();
+  const relacion = React.useMemo(() => (datos && datos.procesos ? procRelacion(procViews(datos, hoy)) : null), [datos]);
+  if (!ve) return null;
+  if (!relacion) {
+    return <div className="fv-caso-l">{fallo
+      ? <span role="alert">No se pudo consultar el proceso. <button type="button" className="fv-lnk" onClick={() => setVuelta(n => n + 1)}>Reintentar</button></span>
+      : <span role="status">Consultando el proceso…</span>}</div>;
+  }
+  const rel = relacion({ idVisita: f['ID_VISITA'], radicado: f['RADICADO'], ordenPolicia: ordenPoliciaDe(f), expediente: expedienteDe(f) });
+  return rel.views.slice(0, 3).map(v => (
+    <div className="fv-caso-l" key={v.id}>
+      <span>Proceso <b>{procTitulo(v)}</b> · {procResumenCaso(v, hoy)}</span>
+      <button type="button" className="fv-lnk fv-lnk-proc" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-proceso', { detail: { id: v.id } }))}>Ver proceso</button>
+    </div>));
+}
+
 // Reiterados del caso: el «Ver» solo si su PDF existe (un solo pedido por
 // visita, el mismo que hace ReiteradosVD). Sin PDF, solo el número.
 function useReiteradosFV(f) {
@@ -470,6 +501,7 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
             {denunciante && <span>Denunciante <b>{denunciante}</b></span>}
           </div>
         )}
+        <ProcesoFV f={f} usuario={usuario} />
       </section>
 
         {((empezada && bloques.length > 0) || (canRepeat && (reits.length > 0 || agregandoReit))) && (

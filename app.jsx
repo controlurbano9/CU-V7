@@ -562,6 +562,16 @@ function AppV6() {
     return () => window.removeEventListener('cu-ir-agenda-inspeccion', ir);
   }, []);
 
+  // «Ver proceso» desde la ficha de la visita (2026-12-22).
+  useEffectApp(() => {
+    const ir = (e) => {
+      if (window.cerrarVisitaDetail) window.cerrarVisitaDetail();
+      navegarRefApp.current('procesos', e.detail && e.detail.id);
+    };
+    window.addEventListener('cu-ir-proceso', ir);
+    return () => window.removeEventListener('cu-ir-proceso', ir);
+  }, []);
+
   // «Continuar la visita» tras pedir la orden (2026-12-22): la del caso, o un oficio nuevo con su número.
   const continuarOrdenRef = React.useRef(null);
   useEffectApp(() => {

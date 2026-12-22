@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { transformSync } = require('esbuild');
 const logic = require('../procesos-logica.js');
+const { estadoBuscarDe, claveRadicado, normNombreAudiencias } = require('../utils.js');
 const code = transformSync(fs.readFileSync(require.resolve('../procesos.jsx'), 'utf8'), { loader: 'jsx' }).code;
 
 function screen(overrides = {}) {
@@ -21,7 +22,7 @@ function screen(overrides = {}) {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } })
   };
   const context = {
-    ...logic, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Plus: 'i', Refresh: 'i' },
+    ...logic, estadoBuscarDe, claveRadicado, normNombreAudiencias, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Plus: 'i', Refresh: 'i' },
     Esqueleto: 'i', AvisoEspera: 'i', useEscalera: () => 'nada', puede: () => true, screenAccess: () => ({}), structuredClone, ...overrides
   };
   vm.runInNewContext(code, context);

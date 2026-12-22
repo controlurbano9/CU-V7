@@ -261,9 +261,10 @@ test('conExpedienteDelCaso: con dos expedientes gana el de la visita más nueva;
 // ── Fase 1 para retirar la Agenda: expediente al agendar y cancelar inspección (2026-12-02) ──
 const { planCancelarInspeccionHoja } = require('../utils.js');
 
-test('el guardado lleva el expediente (solo números; vacío no borra)', () => {
-  const p = planGuardadoHoja(V(), { fecha: '03/12/2026', inspector: MH, expediente: ' 22-43x ' }, [], 'ADMIN');
+test('el guardado lleva el expediente (números y una letra al final; vacío no borra)', () => {
+  const p = planGuardadoHoja(V(), { fecha: '03/12/2026', inspector: MH, expediente: ' 22-43 ' }, [], 'ADMIN');
   assert.equal(p.payload.expediente, '2243');
+  assert.equal(planGuardadoHoja(V(), { fecha: '03/12/2026', inspector: MH, expediente: '331a' }, [], 'ADMIN').payload.expediente, '331A');
   assert.equal(planGuardadoHoja(V(), { fecha: '03/12/2026', inspector: MH }, [], 'ADMIN').payload.expediente, '');
   const comp = V({ 'ESTADO VISITA': 'COMPLETADO', 'VISITADOR(ES)': MH, INSPECCION_DECRETADA: '01/12/2026 · X' });
   const pi = planGuardadoHoja(comp, { fecha: '07/12/2026', inspector: MH, hora: '9:00AM', expediente: '2312' }, [comp], 'ADMIN');

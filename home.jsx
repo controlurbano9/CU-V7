@@ -48,7 +48,7 @@ function _abrirProgramacionEnDia(fecha, onNavegar) {
 
 // Los procesos se leen en paralelo con la agenda. Una excepción de permisos
 // no impide consultar las citas ni los avisos que proceden de visitas.
-function useHomeProcesses(enabled, today) {
+function useHomeProcesses(enabled, today, visitas) {
   const [data, setData] = useStateH(null);
   const [error, setError] = useStateH('');
   const [attempt, setAttempt] = useStateH(0);
@@ -65,7 +65,7 @@ function useHomeProcesses(enabled, today) {
     });
     return () => { active = false; };
   }, [enabled, attempt]);
-  const views = useMemoH(() => enabled && data ? procViews(data, today) : [], [enabled, data, today]);
+  const views = useMemoH(() => enabled && data ? procViews(Object.assign({}, data, { visitas }), today) : [], [enabled, data, today, visitas]);
   return { views, error, loading: enabled && !data && !error, retry: () => setAttempt(n => n + 1) };
 }
 
@@ -100,7 +100,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const enAudiencias = modo === 'audiencias';
   const supervisorAgenda = supervisor && enAudiencias;
   const today = formatearFecha(new Date());
-  const processes = useHomeProcesses(enAudiencias && acceso.procesos, today);
+  const processes = useHomeProcesses(enAudiencias && acceso.procesos, today, datos);
   const [cupos, setCupos] = useStateH([]);
   const [observaciones, setObservaciones] = useStateH({});
   // Al guardar un resultado o abrir un expediente desde la Lista, se releen los procesos.

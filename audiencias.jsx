@@ -509,6 +509,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
             {R.estado === 'cargando' ? <div aria-busy="true"><Esqueleto tipo="renglon" n={2} /></div>
               : R.estado === 'anotado' ? <ResultadoAnotadoAU rec={R.rec} />
               : R.estado === 'pendiente' ? <FormResultadoAU R={R} nombre="au-res-origen" />
+              : R.estado === 'varios' ? <ElegirProcesoAU R={R} />
               : (<>
                 <div className="au-res-ops" role="radiogroup" aria-label="Qué pasó con la audiencia anterior">
                   {opsOrigen.map(function (o) {
@@ -977,8 +978,8 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
           </div>
           {!exige && <div className="au-cl-campo">
             <label htmlFor="au-dec-exp">Expediente</label>
-            <input id="au-dec-exp" type="text" inputMode="numeric" value={expediente} placeholder="Vacío si aún no tiene"
-              onChange={function (e) { setExpediente(e.target.value); }} />
+            <input id="au-dec-exp" type="text" value={expediente} placeholder="Vacío si aún no tiene"
+              onChange={function (e) { setExpediente(limpiarExpediente(e.target.value)); }} />
           </div>}
           {completo && (
             <p className="au-dec-resumen">{_auMayus(fechaLargaConAnio(fecha))} a las {horaLargaInspeccion(hora)}, con {titleCaseNombre(inspector)}.</p>
@@ -1007,7 +1008,7 @@ var _auProcesosCache = null;
 window.addEventListener('cu-procesos-cambio', function () { _auProcesosCache = null; });
 function _auProcesosAsociables() {
   if (_auProcesosCache && Date.now() - _auProcesosCache.t < 5 * 60 * 1000) return _auProcesosCache.p;
-  const p = listarProcesos({}).catch(e => { _auProcesosCache = null; throw e; });
+  const p = procesosConVisitas(listarProcesos({})).catch(e => { _auProcesosCache = null; throw e; });
   _auProcesosCache = { t: Date.now(), p };
   return p;
 }
@@ -1022,6 +1023,8 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
   const [datos, setDatos] = useStateAU(null);       // respuesta de listarProcesos, o {error}
   const [b, setB] = useStateAU({});
   const [vuelta, setVuelta] = useStateAU(0);
+  const [elegido, setElegido] = useStateAU('');     // el expediente, cuando el caso está en varios
+  useEffectAU(function () { setElegido(''); }, [c.idCupo]);
   useEffectAU(function () {
     let vivo = true;
     setDatos(null); setB({});
@@ -1041,12 +1044,10 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
     if (!activo) return { estado: 'sinExpediente' };
     if (!datos) return { estado: 'cargando' };
     if (datos.error) return { estado: 'error', error: datos.error };
-    const procs = relatedProcesses(c, datos.procesos || []);
-    if (!procs.length) return { estado: 'sinExpediente' };
-    if (procs.length > 1) return { estado: 'varios', procs };
-    const vistas = procViews(datos, hoyD) || [];
-    const vista = vistas.find(function (v) { return v.id === procs[0].ID; });
-    if (!vista) return { estado: 'sinExpediente' };
+    const rel = procRelacion(procViews(datos, hoyD))(c);
+    if (!rel.seguro || !rel.views.length) return { estado: 'sinExpediente' };
+    const vista = rel.views.length === 1 ? rel.views[0] : rel.views.find(function (v) { return v.id === elegido; });
+    if (!vista) return { estado: 'varios', procs: rel.views };
     const rec = (vista.rec || []).find(function (r) { return r.tipo === 'Audiencia' && r.idCupo === c.idCupo; });
     const fC = parsearFecha(c.fecha);
     const futura = !!(fC && hoyD && fC > hoyD);
@@ -1060,7 +1061,7 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
     if (rec && rec.resultado) return Object.assign(base, { estado: 'anotado' });
     if (futura || !rec) return Object.assign(base, { estado: 'futura' });
     return Object.assign(base, { estado: 'pendiente' });
-  }, [datos, activo, c.idCupo, hoyTxt]);
+  }, [datos, activo, c.idCupo, hoyTxt, elegido]);
   const k = function (s) { return 'a_' + (info.rec ? info.rec.id : '') + '_' + s; };
   const poner = function (s, v) { setB(function (p) { return Object.assign({}, p, { [k(s)]: v }); }); };
   const val = function (s) { return b[k(s)] || ''; };
@@ -1088,7 +1089,7 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
       return esErrorSinRed(e) ? 'Sin señal: el resultado no se guardó. Inténtalo con señal.' : (e.message || 'No se pudo guardar el resultado.');
     }
   }
-  return Object.assign({}, info, { val, poner, plan, guardar, recargar: function () { _auProcesosCache = null; setVuelta(function (n) { return n + 1; }); } });
+  return Object.assign({}, info, { val, poner, plan, guardar, elegir: setElegido, recargar: function () { _auProcesosCache = null; setVuelta(function (n) { return n + 1; }); } });
 }
 
 // El formulario del resultado (las mismas opciones de Procesos). `opciones` limita las de arriba.
@@ -1136,6 +1137,21 @@ function FormResultadoAU({ R, opciones, nombre }) {
   );
 }
 
+// El caso está en varios expedientes (radicado repetido en Procesos): quien anota dice en cuál va. Al
+// guardar, la audiencia queda ligada a ese y deja de salir en los demás.
+function ElegirProcesoAU({ R }) {
+  return (
+    <div className="au-res">
+      <p className="au-res-nota">Este caso está en {R.procs.length} expedientes. ¿A cuál corresponde la audiencia?</p>
+      <div className="au-res-ops" role="group" aria-label="Expediente de la audiencia">
+        {R.procs.map(function (v) {
+          return <button type="button" key={v.id} className="btn-neutro" onClick={function () { R.elegir(v.id); }}>{procTitulo(v)}{v.estado ? ' · ' + v.estado : ''}</button>;
+        })}
+      </div>
+    </div>
+  );
+}
+
 // El resultado ya anotado, en un renglón.
 function ResultadoAnotadoAU({ rec }) {
   return <div className="au-res-hecho"><span className="pt" aria-hidden="true"></span>
@@ -1153,7 +1169,8 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
     let active = true;
     setMatches([]);
     if (onNavegar && puede('procesosVer', usuario)) _auProcesosAsociables().then(r => {
-      if (active) setMatches(relatedProcesses(c, r.procesos || []));
+      const rel = procRelacion(procViews(r, parsearFecha(hoyTxt)))(c);
+      if (active) setMatches(rel.seguro ? rel.views : []);
     }).catch(() => {});
     return () => { active = false; };
   }, [c.idCupo, usuario]);
@@ -1238,6 +1255,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
       {abrirExp && <AbrirExpedienteCitaPRC cita={c} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
         onHecho={function (txt) { setAbrirExp(false); setExpTxt(txt); }} />}
 
+      {R.estado === 'varios' && !(dC && dH && dC > dH) && <section className="au-cbloque" aria-label="Expediente"><ElegirProcesoAU R={R} /></section>}
       {R.estado === 'pendiente' && anota && (
         <section className="au-cbloque" aria-label="Resultado de la audiencia">
           <p className="au-clbl">Resultado de la audiencia</p>
@@ -1267,10 +1285,10 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
           {docs.acta && <a className="btn-neutro" href={docs.acta} target="_blank" rel="noopener">Acta</a>}
           {docs.informe && <a className="btn-neutro" href={docs.informe} target="_blank" rel="noopener">Informe</a>}
           {docs.orden && <a className="btn-neutro" href={docs.orden} target="_blank" rel="noopener">Orden</a>}
-          {matches.length === 1 && <button className="btn-neutro" type="button" onClick={() => onNavegar('procesos', matches[0].ID)}>Ver proceso</button>}
+          {matches.length === 1 && <button className="btn-neutro" type="button" onClick={() => onNavegar('procesos', matches[0].id)}>Ver proceso</button>}
           {matches.length > 1 && <select aria-label="Ver proceso" style={{minHeight:44}} value="" onChange={e => onNavegar('procesos', e.target.value)}>
             <option value="" disabled>Ver proceso…</option>
-            {matches.map(p => <option key={p.ID} value={p.ID}>{p.CARPETA || p.ID} · {p.RADICADO}</option>)}
+            {matches.map(p => <option key={p.id} value={p.id}>{procTitulo(p)} · {p.rad}</option>)}
           </select>}
           {!c.sinVisita && <button type="button" className="btn-neutro" disabled={!!abriendoVisita} onClick={onVerVisita}>{abriendoVisita ? 'Abriendo…' : 'Ver visita'}</button>}
         </div>

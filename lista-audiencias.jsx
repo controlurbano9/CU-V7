@@ -47,6 +47,8 @@ function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar }) {
     if (e) setError(e); else onListo(res);
   }
   if (R.estado === 'cargando') return <p className="la-nota" role="status">Cargando el proceso…</p>;
+  if (R.estado === 'varios') return <div className="la-form"><ElegirProcesoAU R={R} />
+    <div className="la-form-pie"><button type="button" className="btn-neutro" onClick={onCerrar}>Cancelar</button></div></div>;
   if (R.estado !== 'pendiente') {
     return <div className="la-form">
       <p className="la-nota" role="alert">{R.estado === 'error' ? 'No se pudo leer Procesos: ' + R.error : R.estado === 'anotado' ? 'El resultado ya está anotado.' : 'Esta audiencia no admite resultado desde aquí. Ábrela en Procesos.'}</p>
@@ -131,7 +133,7 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
       <div className="la-sus">{quien ? <><PersonDot name={quien} people={people} />{nombrePropio(quien).split(' ')[0]}</> : <small>{insp ? 'Sin inspector' : 'Sin sustanciador'}</small>}</div>
       <div className="la-res">
         {res ? <span>{res}</span>
-          : onAnotar && estado && estado.estado === 'pendiente' ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button>
+          : onAnotar && estado && (estado.estado === 'pendiente' || estado.estado === 'varios' && estado.llego) ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button>
             : onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
       </div>
       {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar' : 'Escribir') + ' la observación de ' + (insp || accionado ? titulo : ref)}

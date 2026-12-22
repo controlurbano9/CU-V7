@@ -41,6 +41,9 @@ function sheetFalso() {
             }
             return out;
           },
+          getValues: () => r.getDisplayValues(),
+          getValue: () => r.getDisplayValues()[0][0],
+          setValue: v => r.setValues([[v]]),
           setValues: v => {
             for (let i = 0; i < v.length; i++) {
               const f = m[fila - 1 + i] || (m[fila - 1 + i] = []);
@@ -62,6 +65,13 @@ function sheetFalso() {
       insertSheet: n => { hojas[n] = []; return hoja(n); }
     }
   };
+}
+
+const BD = ['ATENCION PQR', 'RADICADO', 'ID_VISITA', 'EXPEDIENTE', 'RADICADOS REITERADOS', 'ESTADO VISITA', 'N° ORDEN DE POLICIA'];
+function ayudas() {
+  const s = fs.readFileSync(PF.UNIFICADO, 'utf8');
+  return ['_colIndex', '_normRadicadoFila', '_esRadicadoCasoBD', '_tokensReiterados', '_expedienteValido', '_escribirExpediente', '_normOrdenPolicia', '_procMinutosHoraAud']
+    .map(n => { const i = s.indexOf('\nfunction ' + n + '('); assert.ok(i > 0, n); return s.slice(i, s.indexOf('\n}', i) + 2); }).join('\n');
 }
 
 function cargar(opts) {
@@ -97,6 +107,9 @@ function cargar(opts) {
       formatDate: (d, tz, f) => f === 'dd/MM/yyyy' ? '14/12/2026' : f === 'yyyy' ? '2026' : '14/12/2026 10:00:0' + (uuid % 10)
     }
   });
+  // BD VISITAS (en el mismo libro falso) y lo del Apps Script que usa el cruce con las visitas.
+  sh.hojas['BD VISITAS'] = [BD].concat((o.visitas || []).map(v => BD.map(c => v[c] || '')));
+  vm.runInContext("var SHEETS_ID = 'x', HOJA_BD = 'BD VISITAS', ESTADO_REITERADO = 'REITERADO';\n" + ayudas(), ctx, { filename: 'ayudas.js' });
   ARCHIVOS.forEach(f => vm.runInContext(PF.fuente(f), ctx, { filename: f }));
   return { fn: n => vm.runInContext(n, ctx), sh, lotes };
 }
@@ -522,4 +535,74 @@ T('P1-05: el número suelto no toma por repetido un pedido de otro tipo', () => 
   const b = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión preventiva', referencia: '20261097731', requestId: 'R-9' }, AUTH));
   assert.equal(a.ok, true, a.error);
   assert.notEqual(b.numero, a.numero);
+});
+
+// ── Cruce con las visitas (2026-12-22, bloque 3) ──
+const RA = '20261095512', RB = '20261095599';
+
+T('abrir el expediente deja la carpeta en las visitas del caso que no la tienen, también con letra', () => {
+  const { fn, sh } = cargar({ visitas: [
+    { RADICADO: RA, ID_VISITA: 'v-1' }, { RADICADO: RA, EXPEDIENTE: 'NUEVO' }, { RADICADO: RA, EXPEDIENTE: '77' }, { RADICADO: RB }] });
+  const r = json(fn('abrirProceso')({ radicado: RA, tipo: 'Proceso', carpeta: '331A', sustanciador: 'Víctor',
+    datosVisita: Object.assign({}, VISITA, { numerales: 'A-4 · C-12' }) }, AUTH));
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.visitasAnotadas, 2);
+  assert.deepEqual(sh.hojas['BD VISITAS'].slice(1).map(f => f[3]), ['331A', '331A', '77', ''], 'la que tiene otra no se toca');
+  assert.equal(r.proceso.NUMERALES, 'A-4 · C-12');
+  const s = json(fn('abrirProceso')({ radicado: RB, tipo: 'Sin infracción', datosVisita: { numerales: 'A-4' } }, AUTH));
+  assert.equal(s.visitasAnotadas, 0);
+  assert.equal(s.proceso.NUMERALES, '');
+});
+
+T('un reiterado no abre expediente propio, salvo que tenga visitas suyas', () => {
+  const abrir = visitas => json(cargar({ visitas }).fn('abrirProceso')({ radicado: RB, tipo: 'Sin infracción' }, AUTH));
+  assert.match(abrir([{ RADICADO: RA, 'RADICADOS REITERADOS': RB }]).error, new RegExp('reiterado de ' + RA));
+  assert.match(abrir([{ RADICADO: RA, 'RADICADOS REITERADOS': RB }, { RADICADO: RB, 'ESTADO VISITA': 'REITERADO' }]).error, /reiterado de/);
+  assert.equal(abrir([{ RADICADO: RA, 'RADICADOS REITERADOS': RB }, { RADICADO: RB, 'ESTADO VISITA': 'COMPLETADO' }]).ok, true);
+});
+
+T('pedir la orden desde la visita devuelve la de otra visita del mismo caso', () => {
+  const { fn, lotes } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' }, visitas: [{ RADICADO: RA, 'N° ORDEN DE POLICIA': '2026-09-120' }] });
+  const r = json(fn('pedirOrdenVisita')({ radicado: RA }, AUTH));
+  assert.deepEqual([r.ok, r.existente, r.numero], [true, 'visita', '2026-09-120']);
+  assert.equal(lotes.length, 0, 'no se gasta número');
+});
+
+T('_procPlanCarpetas: llena lo vacío, avisa lo distinto y no decide entre varios', () => {
+  const { fn } = cargar();
+  const P = (r, c, t) => ({ RADICADO: r, CARPETA: c, TIPO: t || 'Proceso' });
+  const v = (fila, radicado, expediente) => ({ fila, radicado, expediente });
+  const r = json(fn('_procPlanCarpetas')([P(RA, '10'), P(RB, '11'), P(RB, '12'), P('20261000001', '', 'Remitido'), P('OPERATIVO', '13')],
+    [v(2, RA, ''), v(3, RA, 'NUEVO'), v(4, RA, '10'), v(5, RA, '9'), v(6, RB, ''), v(7, '20261000001', ''), v(8, 'OPERATIVO', '')]));
+  assert.deepEqual(r.escribir.map(x => [x.fila, x.carpeta]), [[2, '10'], [3, '10']]);
+  assert.deepEqual(r.distintas.map(x => [x.fila, x.tiene, x.carpeta]), [[5, '9', '10']]);
+  assert.deepEqual(r.varios, [RB]);
+});
+
+T('_procIndiceCitas: cupo anotado, visita, radicado, reiterado; un proceso va antes que un remitido', () => {
+  const { fn } = cargar();
+  const casos = fn('_procCasosBD')([
+    { radicado: RA, idVisita: 'v-1', reiterados: [RB], estado: 'COMPLETADO' }, { radicado: RA, idVisita: 'v-2', reiterados: [], estado: 'ASIGNADO' }]);
+  const P = (ID, RADICADO, x) => Object.assign({ ID, RADICADO, TIPO: 'Proceso', ID_VISITA: '' }, x);
+  const ids = (procs, acts, c) => json(fn('_procIndiceCitas')(procs, acts || [], casos)(c).map(p => p.ID));
+  const uno = [P('1', RA, { ID_VISITA: 'v-1' }), P('9', RA, { TIPO: 'Remitido' })];
+  assert.deepEqual(ids(uno, [], { radicado: RA }), ['1']);
+  assert.deepEqual(ids(uno, [], { idVisita: 'v-2' }), ['1'], 'por la visita de seguimiento');
+  assert.deepEqual(ids(uno, [], { radicado: RB }), ['1'], 'por el reiterado');
+  assert.deepEqual(ids(uno, [], { radicado: '20261000009' }), []);
+  const dos = [P('1', RA), P('2', RA)];
+  assert.deepEqual(ids(dos, [], { radicado: RA, idCupo: 'c1' }), ['1', '2'], 'nadie ha elegido');
+  assert.deepEqual(ids(dos, [{ PROCESO: '2', TIPO: 'Audiencia', ID_CUPO: 'c1' }], { radicado: RA, idCupo: 'c1' }), ['2'], 'ya se anotó en el 2');
+});
+
+T('_procCitasSinAnotar: dos audiencias el mismo día son dos', () => {
+  const { fn } = cargar();
+  const faltan = (citas, acts) => json(fn('_procCitasSinAnotar')(citas, acts).map(c => c.idCupo));
+  const c1 = { idCupo: 'c1', fecha: '11/12/2026', hora: '9:00AM' }, c2 = { idCupo: 'c2', fecha: '11/12/2026', hora: '2:00PM' };
+  const A = x => Object.assign({ TIPO: 'Audiencia', FECHA: '11/12/2026' }, x);
+  assert.deepEqual(faltan([c1, c2], [A({ ID_CUPO: 'c1' })]), ['c2']);
+  assert.deepEqual(faltan([c1, c2], [A({ HORA: '14:00' })]), ['c1']);
+  assert.deepEqual(faltan([c1, c2], [A({})]), ['c1', 'c2'], 'sin hora no se sabe cuál');
+  assert.deepEqual(faltan([c1], [A({})]), []);
+  assert.deepEqual(faltan([c1], []), ['c1']);
 });

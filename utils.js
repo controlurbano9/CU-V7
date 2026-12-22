@@ -508,11 +508,11 @@ function tipoBusquedaCaso(texto) {
 // usuario: la Agenda busca también por expediente): «Exp. 2327», «exp2327»
 // o el número solo, hasta 6 dígitos, sin ceros a la izquierda. '' si no.
 function _expedienteBuscado(texto) {
-  var m = /^(?:EXP(?:EDIENTE)?\.?)?0*(\d{1,6})$/.exec(String(texto == null ? '' : texto).toUpperCase().replace(/\s+/g, ''));
+  var m = /^(?:EXP(?:EDIENTE)?\.?)?0*(\d{1,6}[A-Z]?)$/.exec(String(texto == null ? '' : texto).toUpperCase().replace(/\s+/g, ''));
   return m ? m[1] : '';
 }
 function _expedienteComparable(f) {
-  return expedienteDe(f).replace(/\s+/g, '').replace(/^0+/, '');
+  return expedienteDe(f).toUpperCase().replace(/\s+/g, '').replace(/^0+/, '');
 }
 
 // Clave de caso de una fila: su radicado si identifica un caso; si no (V2
@@ -6246,16 +6246,6 @@ function coincideRenglonAudiencias(r, q) {
     r.fuente === 'inspeccion' ? 'inspeccion al lugar' : ''], q);
 }
 
-// Lista: lo de hoy en adelante (más próximo primero) y lo pasado (más reciente
-// primero, plegado en la pantalla salvo cuando se busca). Antes la Lista
-// arrancaba por la cita más vieja del año.
-function relatedProcesses(c, processes) {
-  const id = c.idVisita || c.ID_VISITA;
-  const byId = id && processes.filter(p => p.ID && p.ID_VISITA === id);
-  if (byId && byId.length) return byId;
-  return esRadicadoDeCaso(c.radicado) ? processes.filter(p => p.ID && claveRadicado(p.RADICADO) === claveRadicado(c.radicado)) : [];
-}
-
 function hearingCacheKey(user) {
   return encodeURIComponent(user.usuario) + '_' + user.rol + '_' + ['verTodo','cupos','observaciones','inspecciones'].map(k => Number(puede(k,user))).join('');
 }
@@ -6272,6 +6262,9 @@ function ownHearings(slots, queue, user) {
     })));
 }
 
+// Lista: lo de hoy en adelante (más próximo primero) y lo pasado (más reciente
+// primero, plegado en la pantalla salvo cuando se busca). Antes la Lista
+// arrancaba por la cita más vieja del año.
 function partirListaAudiencias(rows, hoyTxt) {
   var h = parsearFecha(hoyTxt);
   var proximas = [], pasadas = [];
@@ -7703,8 +7696,12 @@ function conDiasVaciosLista(rows, hoyTxt, anclaFecha) {
 // Expediente que acompaña un guardado (panel «Agendar / Mover», 2026-12-02):
 // solo números, hasta 6; vacío no borra el que ya tenga (el backend lo ignora).
 function _expedienteCambio(cambio) {
-  var e = String((cambio && cambio.expediente) || '').replace(/\D+/g, '').slice(0, 6);
-  return e;
+  return limpiarExpediente(cambio && cambio.expediente);
+}
+// Lo tecleado en una casilla de expediente: hasta 6 dígitos y una letra al final si la lleva (331A).
+function limpiarExpediente(txt) {
+  var m = /^\d{1,6}[A-Z]?/.exec(String(txt == null ? '' : txt).toUpperCase().replace(/[^0-9A-Z]+/g, '').replace(/^[A-Z]+/, ''));
+  return m ? m[0] : '';
 }
 
 // Devolver y cancelar solo se admiten antes de iniciar la inspección.
@@ -9855,7 +9852,7 @@ var _cuUtilsExports = {
   puede: puede,
   screenAccess: screenAccess,
   radicadoDisponible: radicadoDisponible,
-  ownHearings, hearingCacheKey, relatedProcesses,
+  ownHearings, hearingCacheKey, limpiarExpediente,
   accionVisita, visitAction: accionVisita, textoAccionFormulario, canViewContact, denuncianteFicha,
   puedeDiligenciar: puedeDiligenciar,
   visitaSinIniciar: visitaSinIniciar,

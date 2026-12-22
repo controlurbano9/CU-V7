@@ -1733,9 +1733,9 @@ function HojaVisitas({ usuario }) {
         )}
         <div className="ph-mov-g ph-mov-exp">
           <label className="ph-mov-l" htmlFor="ph-mov-exp">Expediente</label>
-          <input id="ph-mov-exp" type="text" inputMode="numeric" value={pm.expediente || ''}
+          <input id="ph-mov-exp" type="text" value={pm.expediente || ''}
             placeholder={ini.expediente ? '' : 'Vacío si aún no tiene'}
-            onChange={function (e) { const val = e.target.value.replace(/\D+/g, '').slice(0, 6); set('expediente', val); }} />
+            onChange={function (e) { set('expediente', limpiarExpediente(e.target.value)); }} />
         </div>
         <div className="ph-mov-fin">
           <p className={'ph-mov-res' + (res.aviso ? ' aviso' : '') + (res.nuevo ? ' nuevo' : '')} role="status">

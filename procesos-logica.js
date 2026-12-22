@@ -450,12 +450,60 @@ function procVista(proceso, actuaciones, personas, hoy, citas) {
   };
 }
 
+// Las visitas del caso (filas de BD VISITAS) como las necesita el recorrido (2026-12-22): las hechas, la
+// inspección al lugar programada y la decretada que espera fecha. Solo lectura: Procesos no las copia.
+function procVisitasRecorrido(filas) {
+  var out = [];
+  (filas || []).forEach(function (f) {
+    var est = _utils.estadoBuscarDe(f), insp = _utils.esInspeccionLugar(f);
+    var quien = _str(f['VISITADOR(ES)']).split('/')[0].trim();
+    var n = _str(f['N° VISITA'] || f['N VISITA']);
+    var x = { id: _str(f.ID_VISITA) || 'fila:' + f._idx, tipo: insp ? 'Inspección al lugar' : 'Visita técnica',
+      orden: _utils.ordenPoliciaDe(f), suspension: /^s[ií]$/i.test(_str(f['SUSPENSION DE LA OBRA'])),
+      acta: _str(f.LINK_PDF_ACTA || f.LINK_XLSX_ACTA), informe: _str(f.LINK_DOCX_INFORME) };
+    var de = [n ? 'Visita ' + n : '', quien ? _utils.nombrePropio(quien.split(/\s+/)[0]) : ''].filter(Boolean);
+    if (est === 'INICIADO' || est === 'COMPLETADO') {
+      x.fecha = _utils.formatearFecha(f['FECHA DE VISITA']) || '';
+      if (!procPd(x.fecha)) return;
+      x.hecha = true; x.detalle = de.join(' · ');
+      out.push(x);
+    } else if (insp && est === 'ASIGNADO') {
+      x.fecha = _utils.formatearFecha(f['FECHA ASIGNACION VISITA']) || '';
+      x.detalle = ['Programada', _utils.horaCortaInspeccion(_utils.horaProgramadaDe(f))].concat(de.slice(-1)).filter(Boolean).join(' · ');
+      out.push(x);
+    }
+    var dec = _str(f.INSPECCION_DECRETADA);
+    if (dec && !insp) out.push({ id: x.id + ':dec', tipo: 'Inspección al lugar decretada', fecha: dec.split(' · ')[0], detalle: 'Falta programarla' });
+  });
+  return out;
+}
+// La visita ya anotada en el proceso (mismo día) solo gana su acta y su informe; las demás se agregan.
+function _conVisitasDelCaso(rec, visitas) {
+  var tipos = ['Visita técnica', 'Inspección al lugar'], usadas = [];
+  var lista = (visitas || []).filter(function (x) { return x.tipo; });
+  if (!lista.length) return rec || [];
+  var out = (rec || []).map(function (r) {
+    if (tipos.indexOf(r.tipo) < 0) return r;
+    var x = lista.filter(function (y) { return y.hecha && usadas.indexOf(y) < 0 && y.fecha === r.fecha; })[0];
+    if (!x) return r;
+    usadas.push(x);
+    // Al abrir se guardaba el identificador de la visita como detalle: se muestra cuál visita fue y quién la hizo.
+    var det = !_str(r.detalle) || _str(r.detalle) === 'Visita ' + x.id ? x.detalle : r.detalle;
+    return Object.assign({}, r, { detalle: det, acta: x.acta, informe: x.informe });
+  });
+  return out.concat(lista.filter(function (x) { return usadas.indexOf(x) < 0; }).map(function (x) {
+    return { id: 'visita:' + x.id, tipo: x.tipo, fecha: x.fecha, hora: '', numero: '', detalle: x.detalle, resultado: '', por: '', deVisita: true,
+      acta: x.acta, informe: x.informe };
+  }));
+}
+
 // Recorrido para mostrar, de lo más nuevo a lo más viejo (2026-12-22). El Excel no tenía fecha para la
 // suspensión (solo «SI» y el número): sale de la orden con ese mismo número en el expediente y, si no,
 // de la visita del caso que dio ese número (`visitas`: [{ fecha, orden, suspension }] del radicado). Sin
 // número, solo si una única visita suspendió la obra. Si nada lo dice, sigue sin fecha: no se supone.
 // La orden que solo repite la suspensión (mismo número y fecha) no sale dos veces. No cambia `rec`.
 function procRecorrido(rec, visitas) {
+  rec = _conVisitasDelCaso(rec, visitas);
   var igual = function (a, b) {
     var n = function (x) { return _str(x).toUpperCase().split('-').map(function (t) { return t.trim().replace(/^0+(?=\d)/, ''); }).join('-'); };
     return !!_str(a) && n(a) === n(b);
@@ -772,51 +820,85 @@ function procPendientes(v) {
   return o;
 }
 
-// Relaciona los cupos de agenda con la vista del proceso, aun si la agenda
-// llegó después de listarProcesos. También admite los radicados adicionales.
-function _indiceProcesos(vistas) {
-  var cupos = new Map(), visitas = new Map(), radicados = new Map(), ordenes = new Map(), expedientes = new Map();
-  vistas.forEach(function (v) {
-    (v.rec || []).forEach(function (r) { if (r.idCupo) cupos.set(r.idCupo, v); });
-    if (v.idVisita) visitas.set(v.idVisita, v);
-    [v.rad].concat(v.radAd || []).forEach(function (rad) {
-      if (_utils.esRadicadoDeCaso(rad)) radicados.set(_utils.claveRadicado(rad), v);
-    });
-    var orden = _utils.normOrdenAudiencias(v.numOrden);
-    if (orden) ordenes.set(orden, v);
-    if (v.carpeta) expedientes.set(_str(v.carpeta), v);
+// ── De qué caso es cada visita (2026-12-22) ──
+// `filas` = BD VISITAS. → { principal: Map(reiterado → radicado del caso), reits: Map(radicado → [reiterados]),
+// filas: Map(radicado → visitas), radDeVisita: Map(ID_VISITA → radicado) }, con claveRadicado. Un radicado con
+// visitas propias es su propio caso, aunque esté anotado como reiterado de otro.
+function procCasosVisitas(filas) {
+  var out = { principal: new Map(), reits: new Map(), filas: new Map(), radDeVisita: new Map() };
+  if (!filas || !filas.length) return out;
+  filas.forEach(function (f) {
+    if (!f || !_utils.esRadicadoDeCaso(f.RADICADO)) return;
+    var k = _utils.claveRadicado(f.RADICADO);
+    if (out.filas.has(k)) out.filas.get(k).push(f); else out.filas.set(k, [f]);
+    if (_str(f.ID_VISITA)) out.radDeVisita.set(_str(f.ID_VISITA), k);
   });
-  return function (c) {
-    return cupos.get(c.idCupo) || visitas.get(c.idVisita) || radicados.get(_utils.claveRadicado(c.radicado)) ||
-      ordenes.get(_utils.normOrdenAudiencias(c.ordenPolicia)) || expedientes.get(_str(c.expediente));
-  };
+  out.filas.forEach(function (suyas, k) {
+    suyas.forEach(function (f) {
+      _utils.radicadosReiterados(f).forEach(function (r) {
+        if (r === k || out.filas.has(r)) return;
+        out.principal.set(r, k);
+        var l = out.reits.get(k) || [];
+        if (l.indexOf(r) < 0) out.reits.set(k, l.concat(r));
+      });
+    });
+  });
+  return out;
 }
 
-// Qué tiene cada cita en Procesos, para la lista de audiencias. La misma asociación de la hoja de la cita
-// (relatedProcesses: por visita y, si no, por radicado). procIndiceCitas(vistas) → (cupo, hoy) → { estado, view, rec }:
+// Una sola regla para saber de qué proceso es una cita o una visita (2026-12-22). Manda el primer dato que
+// calce: el cupo ya anotado en sus actuaciones, la visita, el radicado (o uno adicional), el caso del que es
+// reiterado y, con menos certeza, el N° de orden y la carpeta. Un proceso va antes que «Sin infracción» o
+// «Remitido». El servidor usa la misma (_procIndiceCitas): si cambia aquí, se cambia allá.
+// → funcion(c) → { views: [..], seguro } (seguro = no salió del N° de orden ni de la carpeta).
+function procRelacion(vistas) {
+  var anotados = new Map(), agenda = new Map(), visitas = new Map(), radicados = new Map(), reits = new Map(), ordenes = new Map(), expedientes = new Map();
+  function meter(m, k, v) { if (!k) return; var l = m.get(k); if (!l) m.set(k, [v]); else if (l.indexOf(v) < 0) l.push(v); }
+  (vistas || []).forEach(function (v) {
+    (v.rec || []).forEach(function (r) { if (r.idCupo) meter(r.deAgenda ? agenda : anotados, r.idCupo, v); });
+    meter(visitas, v.idVisita, v);
+    [v.rad].concat(v.radAd || []).forEach(function (rad) {
+      if (_utils.esRadicadoDeCaso(rad)) meter(radicados, _utils.claveRadicado(rad), v);
+    });
+    (v.visitas || []).forEach(function (f) { meter(reits, 'v:' + _str(f.ID_VISITA), v); });
+    (v.reits || []).forEach(function (r) { meter(reits, r, v); });
+    meter(ordenes, _utils.normOrdenAudiencias(v.numOrden), v);
+    meter(expedientes, _str(v.carpeta).toUpperCase(), v);
+  });
+  return function (c) {
+    var rad = _utils.esRadicadoDeCaso(c.radicado) ? _utils.claveRadicado(c.radicado) : '', id = _str(c.idVisita);
+    var l = (c.idCupo && anotados.get(c.idCupo)) || (id && visitas.get(id)) || radicados.get(rad) || (id && reits.get('v:' + id)) ||
+      reits.get(rad) || (c.idCupo && agenda.get(c.idCupo));
+    var seguro = !!l;
+    if (!l) l = ordenes.get(_utils.normOrdenAudiencias(c.ordenPolicia)) || expedientes.get(_str(c.expediente).toUpperCase()) || [];
+    var solo = l.filter(function (v) { return v.tipo === 'Proceso'; });
+    return { views: solo.length ? solo : l, seguro: seguro };
+  };
+}
+// Para lo que necesita uno solo (avisos, sustanciador de una cita): el último de los suyos.
+function _indiceProcesos(vistas) {
+  var de = procRelacion(vistas);
+  return function (c) { var l = de(c).views; return l[l.length - 1]; };
+}
+
+// Qué tiene cada cita en Procesos, para la lista de audiencias, con la regla de procRelacion.
+// procIndiceCitas(vistas) → (cupo, hoy) → { estado, view, rec }:
 //   'anotado' · 'pendiente' (ya llegó y no tiene resultado) · 'futura' · 'varios'
 //   'abrir' (ya llegó y el caso no tiene expediente: se puede abrir con su radicado) · 'sinExpediente'
 //   'otro' (el caso está en Procesos, pero no como proceso o por otra referencia)
 var _RE_RADICADO_ABRIR = /^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/;
 function procIndiceCitas(vistas) {
-  var porVisita = new Map(), porRad = new Map(), amplio = _indiceProcesos(vistas || []);
-  function meter(m, k, v) { if (m.has(k)) m.get(k).push(v); else m.set(k, [v]); }
-  (vistas || []).forEach(function (v) {
-    if (v.idVisita) meter(porVisita, v.idVisita, v);
-    if (_utils.esRadicadoDeCaso(v.rad)) meter(porRad, _utils.claveRadicado(v.rad), v);
-  });
+  var de = procRelacion(vistas);
   return function (c, hoy) {
     if (!c || !c.idCupo) return null;
     var f = procPd(c.fecha), H = procPd(hoy), llego = !!f && !!H && _dia(f) <= _dia(H);
-    var suyos = (c.idVisita && porVisita.get(c.idVisita)) ||
-      (_utils.esRadicadoDeCaso(c.radicado) && porRad.get(_utils.claveRadicado(c.radicado))) || [];
-    if (suyos.length > 1) return { estado: 'varios' };
-    var v = suyos[0] || amplio(c);
+    var rel = de(c), v = rel.views[0];
+    if (rel.views.length > 1) return { estado: 'varios', llego: llego };
     if (!v) {
       var rad = _str(c.radicado).toUpperCase().replace(/\s+/g, '');
       return { estado: llego && _RE_RADICADO_ABRIR.test(rad) ? 'abrir' : 'sinExpediente' };
     }
-    if (!suyos.length || v.tipo !== 'Proceso') return { estado: 'otro', view: v };
+    if (!rel.seguro || v.tipo !== 'Proceso') return { estado: 'otro', view: v };
     var rec = (v.rec || []).find(function (r) { return r.tipo === 'Audiencia' && r.idCupo === c.idCupo; });
     return { estado: rec && rec.resultado ? 'anotado' : rec && llego ? 'pendiente' : 'futura', view: v, rec: rec };
   };
@@ -874,14 +956,20 @@ function procPendientesVista(filas) {
 
 // La misma lectura de listarProcesos alimenta Procesos e Inicio. Las citas
 // reservadas también forman parte del recorrido de cada expediente.
+// Con `data.visitas` (BD VISITAS), cada caso lleva además sus visitas (`visitas`) y sus reiterados (`reits`).
 function procViews(data, today) {
   if (!data || !data.procesos) return [];
+  var casos = procCasosVisitas(data.visitas);
   var actions = data.actuaciones || {}, people = data.personas || {}, slots = data.citas || {}, pend = data.pendientes || {};
   return data.procesos.map(function (p) {
     var v = procVista(p, actions[p.ID] || [], people[p.ID] || [], today, slots[p.ID] || []);
     // Cuántos datos del Excel tiene por revisar (para la marca de la lista y el filtro); solo si tiene.
     var porRevisar = (pend[p.ID] || []).length;
     if (porRevisar) v.revisar = porRevisar;
+    if (!data.visitas) return v;
+    var k = _utils.esRadicadoDeCaso(v.rad) ? _utils.claveRadicado(v.rad) : casos.radDeVisita.get(v.idVisita);
+    v.visitas = casos.filas.get(k) || [];
+    v.reits = casos.reits.get(k) || [];
     return v;
   });
 }
@@ -1082,7 +1170,7 @@ function procExistingCase(views, rad, type) {
   var key = _str(rad).toUpperCase().replace(/\s+/g, '');
   if (!key) return null;
   return views.find(function (v) {
-    return (v.tipo === 'Proceso' || v.tipo === type) && [v.rad].concat(v.radAd || []).some(function (x) {
+    return (v.tipo === 'Proceso' || v.tipo === type) && [v.rad].concat(v.radAd || [], v.reits || []).some(function (x) {
       return _str(x).toUpperCase().replace(/\s+/g, '') === key;
     });
   }) || null;
@@ -1134,7 +1222,7 @@ function procFiltrar(vistas, filtros, hoy) {
     if (sus && !procMismaPersona(v.sus, o.sus)) return false;
     if (carp && v.carpetaEn !== carp) return false;
     if (q) {
-      var h = [v.carpeta, v.numOrden, v.rad].concat(v.radAd || [], [v.dir, v.barrio, v.quejoso, v.infractor], (v.rec || []).map(function (r) { return r.numero; })).join(' ');
+      var h = [v.carpeta, v.numOrden, v.rad].concat(v.radAd || [], v.reits || [], [v.dir, v.barrio, v.quejoso, v.infractor], (v.rec || []).map(function (r) { return r.numero; })).join(' ');
       if (_norm(h).indexOf(q) < 0) return false;
     }
     return true;
@@ -1164,7 +1252,7 @@ function procOrdenar(list, opts, today) {
   function exact(v) {
     if (!q) return 0;
     if (_norm(v.carpeta) === q) return 2;
-    return [v.rad, v.numOrden].concat(v.radAd || []).some(function (x) { return _norm(x) === q; }) ? 1 : 0;
+    return [v.rad, v.numOrden].concat(v.radAd || [], v.reits || []).some(function (x) { return _norm(x) === q; }) ? 1 : 0;
   }
   function distance(v) {
     if (q || o.orden !== 'plazo' || !H) return 0;
@@ -1313,6 +1401,28 @@ function _perIgual(per, v) {
   var qg = v.quejosos || [], ig = v.infractores || [];
   if (q.length !== qg.length || i.length !== ig.length) return false;
   return q.every(function (x, j) { return _personaIgual(x, qg[j]); }) && i.every(function (x, j) { return _personaIgual(x, ig[j]); });
+}
+
+// Lo que tipificó la visita («A4: Sin licencia… | C12: …») como numerales del proceso: 'A-4 · C-12'.
+function procNumeralesDeVisita(infraccion) {
+  var cods = _utils._infraccionSoloCatalogo(infraccion).split(' | ').map(function (x) {
+    var m = /^([A-D])\s*(\d{1,2})\s*:/.exec(x.trim());
+    return m ? m[1] + '-' + m[2] : '';
+  }).filter(function (c, i, a) { return !!procNOMBRE_NUM[c] && a.indexOf(c) === i; });
+  return procOrdenNum(cods).join(' · ');
+}
+
+// En qué va el proceso, en una línea, para la ficha de la visita: el estado y la audiencia que viene o, si no
+// hay, la última. → 'Abierto · audiencia el 12/11/2026: se realizó'
+function procResumenCaso(v, today) {
+  var H = procPd(today), aud = (v.rec || []).filter(function (r) { return r.tipo === 'Audiencia' && procPd(r.fecha); });
+  var prox = aud.filter(function (r) { return r.prox; })[0], ult = aud.filter(function (r) { return !r.prox; }).pop();
+  var a = prox || ult, txt = '';
+  if (a) {
+    var res = _str(a.resultado);
+    txt = 'audiencia el ' + a.fecha + (prox ? '' : ': ' + (res ? res.charAt(0).toLowerCase() + res.slice(1) : H && _dia(procPd(a.fecha)) === _dia(H) ? 'hoy' : 'sin resultado'));
+  }
+  return [v.tipo === 'Proceso' ? v.estado : v.tipo, v.decision && v.decision.length ? 'con decisión' : '', txt].filter(Boolean).join(' · ');
 }
 
 // Numerales escritos en el borrador → { codigos: ['A-4','C-12'] ordenados, mal: alguna pieza no se lee }
@@ -1653,7 +1763,8 @@ function procPlan(v, b, hoy) {
 // ─────────────────────────────────────────────────────────────────────────────
 var _procFront = {
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
-  procRecorrido: procRecorrido,
+  procRecorrido: procRecorrido, procVisitasRecorrido: procVisitasRecorrido, procCasosVisitas: procCasosVisitas, procRelacion: procRelacion,
+  procNumeralesDeVisita: procNumeralesDeVisita, procResumenCaso: procResumenCaso,
   procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
   PROC_SUSTANCIADORES: PROC_SUSTANCIADORES, PROC_SUSTANCIADORES_EVENTUALES: PROC_SUSTANCIADORES_EVENTUALES, procOpcionesSustanciador: procOpcionesSustanciador,
   procSupervisorNames: procSupervisorNames, procSelectedName: procSelectedName, procNombreCorto: procNombreCorto, procMismaPersona: procMismaPersona,

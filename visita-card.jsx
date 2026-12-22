@@ -336,13 +336,13 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
       {conFecha && aviso && <div className="psi-aviso">{aviso}</div>}
 
       {/* Expediente del caso: lo conoce quien asigna, no el visitador en
-          campo. Opcional y solo dígitos (el backend valida 1-6); vacío = NUEVO. */}
+          campo. Opcional; número con letra al final si la lleva (331A); vacío = NUEVO. */}
       {conExpediente && (
         <div className="psi-exp">
-          <label htmlFor={'psi-e-' + f._idx}>Expediente <small>(opcional, solo números)</small></label>
-          <input id={'psi-e-' + f._idx} type="text" inputMode="numeric" autoComplete="off"
-            placeholder="NUEVO" maxLength={6} value={expediente}
-            onChange={e => setExpediente(e.target.value.replace(/\D+/g, '').slice(0, 6))} />
+          <label htmlFor={'psi-e-' + f._idx}>Expediente <small>(opcional)</small></label>
+          <input id={'psi-e-' + f._idx} type="text" autoComplete="off"
+            placeholder="NUEVO" maxLength={7} value={expediente}
+            onChange={e => setExpediente(limpiarExpediente(e.target.value))} />
         </div>
       )}
 
