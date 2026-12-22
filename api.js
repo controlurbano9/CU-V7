@@ -755,6 +755,8 @@ function _olvidarVisitasLocales() {
   _snapBorrar(_SNAP_VISITAS);
   _snapBorrar(_SNAP_VISITAS_TS);
   _snapBorrar(_SNAP_PROCESOS);
+  _snapBorrar(_SNAP_PROCESOS_TS);
+  _procMem = null; _procVuelo = null; _procGen++;
 }
 
 // ── Normalizar estado (igual que app.js) ───────────────────────
@@ -1044,38 +1046,96 @@ function _duenoCopiaProcesos() {
   const s = SESSION.leer();
   return s && s.usuario ? s.usuario : '';
 }
+// Lo guardado es la respuesta tal como llega (compacta, un tercio del tamaño); la hora en que se confirmó va
+// aparte para no reescribir varios MB cada vez que el servidor dice «sin cambios».
+const _SNAP_PROCESOS_TS = 'procesos_ts';
+let _procMem = null;     // { quien, r, ts }: lo último ya armado; las pantallas comparten el mismo objeto
+let _procVuelo = null;   // { quien, gen, p }: la descarga en curso, una para todas las pantallas
+let _procGen = 0;        // sube con cada cambio: una descarga que empezó antes no se comparte
+// Las tablas compactas (_procTabla, servidor) → los objetos de siempre, con todas sus columnas.
+function _expandirProcesos(r) {
+  if (!r || !r.tablas) return r;
+  const filas = t => ((t && t.filas) || []).map(f => {
+    const o = {};
+    t.enc.forEach((k, j) => { if (k) o[k] = f[j] ? f[j] : ''; });
+    return o;
+  });
+  const porProceso = l => {
+    const out = {};
+    l.forEach(x => { const k = x.PROCESO || ''; (out[k] = out[k] || []).push(x); });
+    return out;
+  };
+  const t = r.tablas;
+  return { ok: true, firma: r.firma, citas: r.citas || {}, citasError: !!r.citasError, procesos: filas(t.procesos),
+    actuaciones: porProceso(filas(t.actuaciones)), personas: porProceso(filas(t.personas)),
+    pendientes: porProceso(filas(t.pendientes).filter(x => !String(x.REVISADO_EN || '').trim())) };
+}
 // → { r, ts } o null. `r` es la última respuesta completa de listarProcesos.
 async function copiaProcesos() {
   const quien = _duenoCopiaProcesos();
   if (!quien || !puede('procesosVer')) return null;
-  const c = await _snapLeer(_SNAP_PROCESOS);
-  return c && c.quien === quien && c.r && c.r.procesos && c.r.firma ? c : null;
+  if (_procMem && _procMem.quien === quien) return _procMem;
+  const [c, t] = await Promise.all([_snapLeer(_SNAP_PROCESOS), _snapLeer(_SNAP_PROCESOS_TS)]);
+  if (!c || c.quien !== quien || !c.r || !c.r.firma || quien !== _duenoCopiaProcesos()) return null;
+  if (_procMem && _procMem.quien === quien) return _procMem;   // llegó una más nueva mientras se leía
+  const r = _expandirProcesos(c.r);
+  if (!r.procesos) return null;
+  _procMem = { quien: quien, r: r, ts: Math.max(c.ts || 0, t && t.firma === r.firma ? t.ts : 0) };
+  return _procMem;
 }
 async function listarProcesos(opts) {
   if (!puede('procesosVer')) throw new Error('Sin permiso: Ver procesos.');
-  const p = { accion: 'listarProcesos' };
-  const propia = opts && opts.firma ? null : (opts && opts.copia) || await copiaProcesos();
-  const firma = (opts && opts.firma) || (propia && propia.r.firma) || '';
-  if (firma) p.firma = firma;
-  const quien = _duenoCopiaProcesos();
-  const r = await gasPost(p);
-  if (r && r.sinCambios && propia) {
-    _snapGuardar(_SNAP_PROCESOS, Object.assign({}, propia, { ts: Date.now() }));
+  const quien = _duenoCopiaProcesos(), gen = _procGen;
+  if (_procVuelo && _procVuelo.quien === quien && _procVuelo.gen === gen) return _procVuelo.p;
+  const vuelo = { quien: quien, gen: gen, p: _pedirProcesos(quien, gen) };
+  _procVuelo = vuelo;
+  try { return await vuelo.p; } finally { if (_procVuelo === vuelo) _procVuelo = null; }
+}
+// Lo confirmado hace menos de un minuto sirve sin volver a preguntar (abrir varias citas seguidas).
+async function procesosRecientes() {
+  const m = _procMem;
+  if (m && m.quien && m.quien === _duenoCopiaProcesos() && m.gen === _procGen && Date.now() - m.ts < 60000 && puede('procesosVer')) return m.r;
+  return listarProcesos();
+}
+function vencerProcesos() { _procGen++; }
+async function _pedirProcesos(quien, gen) {
+  const propia = await copiaProcesos();
+  const p = { accion: 'listarProcesos', compacto: 1 };
+  if (propia) p.firma = propia.r.firma;
+  const cruda = await gasPost(p);
+  if (quien !== _duenoCopiaProcesos()) throw new Error('La sesión cambió. Vuelve a entrar.');
+  // Algo se guardó mientras llegaba: esta respuesta ya puede ser vieja y taparía lo nuevo.
+  if (gen !== _procGen) return listarProcesos();
+  if (cruda && cruda.sinCambios && propia) {
+    if (_procMem === propia) {
+      _procMem = { quien: quien, r: propia.r, ts: Date.now(), gen: gen };
+      _snapGuardar(_SNAP_PROCESOS_TS, { firma: propia.r.firma, ts: _procMem.ts });
+    }
     return propia.r;
   }
-  // Si la sesión cambió mientras llegaba, no se guarda.
-  if (r && r.ok !== false && r.procesos && r.firma && quien && quien === _duenoCopiaProcesos()) {
-    _snapGuardar(_SNAP_PROCESOS, { quien: quien, r: r, ts: Date.now() });
+  const r = _expandirProcesos(cruda);
+  if (r && r.ok !== false && r.procesos && r.firma && quien) {
+    _procMem = { quien: quien, r: r, ts: Date.now(), gen: gen };
+    _snapGuardar(_SNAP_PROCESOS, { quien: quien, r: cruda, ts: _procMem.ts });
   }
   return r;
 }
-function sendProcessChange(action, data) {
+// Avisa a lo que muestra datos de Procesos (la cita, la lista de audiencias, Inicio) para que se vuelva a leer.
+function _avisarCambioProcesos() {
+  _procGen++;
+  try { window.dispatchEvent(new CustomEvent('cu-procesos-cambio')); } catch (e) { /* sin ventana (pruebas) */ }
+}
+async function sendProcessChange(action, data) {
   if (!puede('procesosGestionar')) throw new Error('Sin permiso: Gestionar procesos.');
-  return gasPost(Object.assign({ accion: action }, data)).then(function (r) {
-    // Avisa a lo que muestra datos de Procesos (la cita, la lista de audiencias, Inicio) para que se vuelva a leer.
-    if (r && r.ok !== false) { try { window.dispatchEvent(new CustomEvent('cu-procesos-cambio')); } catch (e) { /* sin ventana (pruebas) */ } }
-    return r;
-  });
+  let r;
+  try { r = await gasPost(Object.assign({ accion: action }, data)); }
+  catch (e) {
+    // gasPost lanza con ok:false. Un conflicto no es un error de conexión: quien llama lo resuelve (2026-12-22).
+    if (e && e.respuesta && e.respuesta.conflicto) { _procGen++; return e.respuesta; }
+    throw e;
+  }
+  if (r && r.ok !== false) _avisarCambioProcesos();
+  return r;
 }
 async function abrirProceso(datos) {
   return sendProcessChange('abrirProceso', datos);
@@ -1088,6 +1148,7 @@ async function guardarActuaciones(datos) {
 async function pedirOrdenVisita(datos) {
   const r = await gasPost(Object.assign({ accion: 'pedirOrdenVisita' }, datos));
   _ordenesSV = null;
+  _avisarCambioProcesos();
   return r;
 }
 // La orden y la cita en un solo paso (2026-12-22). Sin señal no se encola. `requestId` lo pone quien llama y
@@ -1098,6 +1159,7 @@ async function pedirOrdenYCita(datos) {
   _ordenesSV = { u: _usuarioOrdenesSV(), ts: Date.now(),
     lista: ((_ordenesSV && _ordenesSV.u === _usuarioOrdenesSV() && _ordenesSV.lista) || []).filter(function (o) { return o.numero !== nueva.numero; }).concat([nueva]),
     parcial: !_ordenesSV };
+  _avisarCambioProcesos();
   return r;
 }
 // Órdenes ya pedidas que ninguna visita guardada tiene todavía. Con copia de 5 minutos; sin señal o si
@@ -1159,8 +1221,11 @@ async function desactivarNovedadAudiencias(id) {
   return gasPost({ accion: 'desactivarNovedad', id });
 }
 
-async function liberarCupoAudiencias(idCupo, motivo) {
-  return gasPost({ accion: 'liberarCupo', idCupo, motivo: motivo || '' });
+async function liberarCupoAudiencias(idCupo, motivo, reservadoEn) {
+  const p = { accion: 'liberarCupo', idCupo, motivo: motivo || '' };
+  // Cuál reserva vio quien libera: el servidor no toca otra que haya tomado el mismo cupo.
+  if (typeof reservadoEn === 'string') p.reservadoEn = reservadoEn;
+  return gasPost(p);
 }
 
 // Reprogramar (2026-11-04, solo admin): la cita `idCupo` pasa al cupo
@@ -2705,7 +2770,7 @@ Object.assign(window, {
   reprogramarCupoAudiencias, guardarObservacionAudiencia,
   pedirOrdenYCita, ordenesSinVisita,
   listarCuposAudiencias, apartarCuposAudiencias, cuposApartadosGuardados, reservarCupoAudiencias,
-  citasPendientes, copiaProcesos, filaSinVerificar,
+  citasPendientes, copiaProcesos, procesosRecientes, vencerProcesos, filaSinVerificar,
   generarSolicitudVigilancia, generarPdfActaDesdeSheet,
   geocodeDireccion, crearCarpetaVisita, guardarVisita,
   mejorarTexto,

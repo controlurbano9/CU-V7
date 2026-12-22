@@ -1000,17 +1000,9 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
 // Una cita de un día ya pasado no dice «Cita confirmada»: dice que ya pasó.
 // Una audiencia pasada no se libera ni se reprograma (2026-11-04): liberar
 // borraba la fecha de citación real de la visita; el servidor también lo rechaza.
-// Procesos para «Ver proceso» en la cita: una sola descarga cada 5 minutos,
-// no una por cada cita que se abre.
-var _auProcesosCache = null;
-// Cualquier cambio en Procesos (sendProcessChange, api.js) deja vieja esa descarga.
-window.addEventListener('cu-procesos-cambio', function () { _auProcesosCache = null; });
-function _auProcesosAsociables() {
-  if (_auProcesosCache && Date.now() - _auProcesosCache.t < 5 * 60 * 1000) return _auProcesosCache.p;
-  const p = listarProcesos({}).catch(e => { _auProcesosCache = null; throw e; });
-  _auProcesosCache = { t: Date.now(), p };
-  return p;
-}
+// Procesos para «Ver proceso» en la cita: la descarga compartida (procesosRecientes, api.js), que es de quien
+// inició la sesión y se vence con cada cambio.
+function _auProcesosAsociables() { return procesosRecientes(); }
 
 // ── Resultado de la audiencia desde la cita (2026-12-21, decisión del usuario) ──
 // El mismo resultado de Procesos (procPlan → guardarActuaciones), sobre la audiencia que anota esta
@@ -1081,14 +1073,14 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
     if (p.faltas && p.faltas.length) return p.faltas[0].t;
     try {
       const r = await guardarActuaciones({ procesoId: info.vista.id, conocido: info.vista.conocido, nuevas: p.nuevas, datos: p.datos });
-      if (r && r.conflicto) { _auProcesosCache = null; setVuelta(function (n) { return n + 1; }); return r.error || 'Otra persona cambió este proceso. Revisa y vuelve a guardar.'; }
+      if (r && r.conflicto) { setVuelta(function (n) { return n + 1; }); return r.error || 'Otra persona cambió este proceso. Revisa y vuelve a guardar.'; }
       if (!r || r.ok === false) return (r && r.error) || 'No se pudo guardar el resultado.';
       return '';
     } catch (e) {
       return esErrorSinRed(e) ? 'Sin señal: el resultado no se guardó. Inténtalo con señal.' : (e.message || 'No se pudo guardar el resultado.');
     }
   }
-  return Object.assign({}, info, { val, poner, plan, guardar, recargar: function () { _auProcesosCache = null; setVuelta(function (n) { return n + 1; }); } });
+  return Object.assign({}, info, { val, poner, plan, guardar, recargar: function () { vencerProcesos(); setVuelta(function (n) { return n + 1; }); } });
 }
 
 // El formulario del resultado (las mismas opciones de Procesos). `opciones` limita las de arriba.
@@ -2246,7 +2238,12 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   // gasPost ya lanza el error cuando el backend responde ok: false.
   // `fresca` (tras una escritura): no pinta primero la copia guardada, que ya
   // es vieja; antes se veía un instante el estado anterior a lo que se hizo.
+  // Solo la última petición pinta y guarda: una vieja que llega tarde no tapa lo nuevo, ni deja la copia tras salir.
+  const pedidoRef = useRefAU(0);
+  useEffectAU(function () { return function () { pedidoRef.current = -1; }; }, []);
   async function cargar(op) {
+    if (pedidoRef.current < 0) return;
+    const pedido = ++pedidoRef.current;
     const fresca = !!(op && op.fresca);
     setLoaded(false);
     citasPendientes().then(items => setPendientes(items.filter(p => normNombreAudiencias(p.owner) === yo))).catch(() => {});
@@ -2263,12 +2260,14 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     }
     try {
       const r = await agendaAudiencias({ incluirPasadas: true, firma: copia && copia.firma });
+      if (pedido !== pedidoRef.current) return;
       if (!r.sinCambios) {
         aplicar(r);
         _auGuardarCopia(hearingCacheKey(usuario), r);
       }
       setSinConexion(''); setError('');
     } catch (e) {
+      if (pedido !== pedidoRef.current) return;
       if (copia || datos) setSinConexion('fallo');
       else setError(e.message || 'No se pudo cargar la agenda de audiencias.');
     }
@@ -2356,7 +2355,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
       { titulo: 'Liberar cita', btnOk: 'Sí, liberar', btnCancel: 'Cancelar', peligro: true });
     if (!ok) return;
     await escribir(async function () {
-      await liberarCupoAudiencias(c.idCupo, 'Liberado desde la pestaña Audiencias');
+      await liberarCupoAudiencias(c.idCupo, 'Liberado desde la pestaña Audiencias', c.reservadoEn);
       setHoja(null);
     }, 'No se pudo liberar el cupo');
   }

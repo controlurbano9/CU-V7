@@ -874,8 +874,19 @@ function procPendientesVista(filas) {
 
 // La misma lectura de listarProcesos alimenta Procesos e Inicio. Las citas
 // reservadas también forman parte del recorrido de cada expediente.
+// Armar las vistas de todos los procesos cuesta; Procesos, Inicio y Audiencias comparten la misma respuesta,
+// así que se arman una vez por respuesta y día.
+var _procVistasHechas = typeof WeakMap === 'function' ? new WeakMap() : null;
 function procViews(data, today) {
   if (!data || !data.procesos) return [];
+  var f = procPd(today), dia = f ? [f.getFullYear(), f.getMonth(), f.getDate()].join('-') : String(today);
+  var hecha = _procVistasHechas && _procVistasHechas.get(data);
+  if (hecha && hecha.dia === dia) return hecha.vistas;
+  var vistas = _procArmarVistas(data, today);
+  if (_procVistasHechas) _procVistasHechas.set(data, { dia: dia, vistas: vistas });
+  return vistas;
+}
+function _procArmarVistas(data, today) {
   var actions = data.actuaciones || {}, people = data.personas || {}, slots = data.citas || {}, pend = data.pendientes || {};
   return data.procesos.map(function (p) {
     var v = procVista(p, actions[p.ID] || [], people[p.ID] || [], today, slots[p.ID] || []);

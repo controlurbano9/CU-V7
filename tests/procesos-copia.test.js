@@ -55,3 +55,35 @@ test('la copia es de quien la leyó y no sobrevive al cierre de sesión', async 
   await new Promise(r => setTimeout(r, 5));
   assert.equal(await x.c.copiaProcesos(), null);
 });
+
+test('dos pantallas a la vez comparten una sola descarga; tras un cambio se pide otra', async () => {
+  const x = api();
+  const [a, b] = await Promise.all([x.c.listarProcesos(), x.c.listarProcesos({})]);
+  assert.equal(x.pedidos.length, 1); assert.equal(a, b);
+  const vieja = x.c.listarProcesos();
+  await x.c.sendProcessChange('guardarActuaciones', {});
+  const nueva = x.c.listarProcesos();
+  assert.equal(await vieja, await nueva);
+  // Una lectura que empezó antes de guardar no devuelve lo de antes: se repite.
+  let soltar; const post = x.c._t.post;
+  x.c._t.post = p => (p.accion === 'listarProcesos' ? new Promise(ok => { soltar = () => ok({ ok: true, firma: 'vieja', procesos: [] }); }) : post(p));
+  const lenta = x.c.listarProcesos();
+  await new Promise(r => setTimeout(r, 5));
+  await x.c.sendProcessChange('guardarActuaciones', {});
+  x.c._t.post = post; x.hoja({ firma: 'f9', procesos: [{ ID: 'n' }] }); soltar();
+  assert.equal((await lenta).firma, 'f9');
+  // Lo confirmado hace un momento sirve sin preguntar, hasta que algo cambie o entre otra persona.
+  const n = x.pedidos.length;
+  await x.c.procesosRecientes(); assert.equal(x.pedidos.length, n);
+  x.c.vencerProcesos(); await x.c.procesosRecientes(); assert.equal(x.pedidos.length, n + 1);
+  x.usuario('LUIS'); await x.c.procesosRecientes(); assert.equal(x.pedidos.length, n + 2);
+});
+
+test('un conflicto llega como respuesta, no como error; lo demás sigue siendo error', async () => {
+  const x = api();
+  const falla = resp => { x.c._t.post = async () => { throw Object.assign(new Error('x'), { respuesta: resp }); }; };
+  falla({ ok: false, conflicto: true, error: 'cambió' });
+  assert.equal((await x.c.sendProcessChange('guardarActuaciones', {})).conflicto, true);
+  falla({ ok: false, error: 'otra cosa' });
+  await assert.rejects(x.c.sendProcessChange('guardarActuaciones', {}));
+});
