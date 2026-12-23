@@ -276,7 +276,8 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   }, [veTodo]);
   // Con Audiencias, el selector filtra por sustanciador: los tres del
   // despacho, tengan o no citas.
-  const sustanciadores = useMemoH(() => procSustanciadoresAudiencias(cupos), [cupos]);
+  const equipoAud = useEquipoAudiencias();
+  const sustanciadores = useMemoH(() => procSustanciadoresAudiencias(cupos), [cupos, equipoAud]);
 
   // La semana visible (para repartir las audiencias por día).
   const diasSemana = useMemoH(() => rangoSemana(new Date(), offsetSemana).dias, [offsetSemana]);
@@ -301,7 +302,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       if (name && !procMatchesSupervisor(miNombre, name) && !names.some(n => procMatchesSupervisor(n, name))) names.push(name);
     }
     return names.sort((a, b) => a.localeCompare(b, 'es'));
-  }, [supervisorAgenda, sustanciadores, miNombre]);
+  }, [supervisorAgenda, sustanciadores, miNombre, equipoAud]);
 
   // Reasignar desde la etiqueta de quien la lleva (solo ADMIN; el supervisor
   // ve, no gestiona). Misma acción y confirmación que Buscar.
@@ -500,7 +501,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           onInspector={setInspector}
           offset={offsetSemana}
           onOffset={setOffsetSemana}
-          onAbrirDia={veTodo ? (f) => _abrirProgramacionEnDia(f, onNavegar) : undefined}
+          onAbrirDia={acceso.agenda ? (f) => _abrirProgramacionEnDia(f, onNavegar) : undefined}
           enAtencion={enAtencion}
           onIrAtencion={irAtencion}
           nAtencion={supervisorAgenda ? (pending ? null : notices.length) : atencion.length}

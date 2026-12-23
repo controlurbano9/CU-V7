@@ -370,7 +370,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // barra sale también aquí y su botón abre el panel «Mover» de la Agenda,
   // que revisa las horas. Mismo permiso que esa hoja: admin y supervisores.
   const conInspeccion = inspSinIniciar && (est === 'PENDIENTE' || est === 'ASIGNADO')
-    && !bloqueoEdicionHoja(f, SESSION_V6.leer());
+    && !bloqueoEdicionHoja(f, SESSION_V6.leer()) && screenAccess(SESSION_V6.leer() || {}).agenda;
   const irInspeccion = () => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion', { detail: {
     fecha: esInspeccionLugar(f) ? formatearFecha(f['FECHA ASIGNACION VISITA'] || '') : '',
     fila: f._idx, radicado: String(f['RADICADO'] || '').trim() } }));

@@ -1252,11 +1252,29 @@ function procSortedAlerts(v, today) {
   });
 }
 
-// Quienes sustancian hoy (2026-12-22, decisión del usuario). Lista fija: el rol de Equipo no lo dice
-// (hay un sustanciador ADMIN y supervisores que no sustancian). Con la forma corta de los procesos.
+// Quienes hacen audiencias: «Hace audiencias» en Equipo (2026-12-23). El rol no lo dice (hay un sustanciador
+// ADMIN y supervisores que no sustancian). Arrancan con los de siempre, que valen mientras el servidor no mande
+// el dato; procFijarSustanciadores los reemplaza en el mismo arreglo. Con la forma corta de los procesos.
 var PROC_SUSTANCIADORES = ['Juanse Pinzon', 'Patricia Lopez', 'Victor Quiroz'];
 // Hace audiencias solo de vez en cuando: se puede elegir en los formularios, no sale en los filtros.
 var PROC_SUSTANCIADORES_EVENTUALES = ['Carlos Mejia'];
+// lista: la de listarInspectoresActivos. Sin el dato (servidor anterior o copia vieja) no cambia nada; con el
+// dato y nadie marcado, quedan vacías. → true si cambió algo.
+function procFijarSustanciadores(lista) {
+  var con = (lista || []).filter(function (u) { return u && typeof u.haceAudiencias === 'string'; });
+  if (!con.length) return false;
+  var de = function (modo) {
+    return con.filter(function (u) { return u.haceAudiencias === modo && _str(u.nombreAudiencias); })
+      .map(function (u) { return _str(u.nombreAudiencias); }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+  };
+  var cambio = false;
+  [[PROC_SUSTANCIADORES, de('SI')], [PROC_SUSTANCIADORES_EVENTUALES, de('EVENTUAL')]].forEach(function (p) {
+    if (p[0].join('|') === p[1].join('|')) return;
+    cambio = true;
+    p[0].splice.apply(p[0], [0, p[0].length].concat(p[1]));
+  });
+  return cambio;
+}
 // Las opciones de un formulario: los de hoy, los eventuales y, si el proceso ya tiene otro nombre (casos viejos), también ese,
 // para que no se vea vacío ni se borre al guardar.
 function procOpcionesSustanciador(actual) {
@@ -1829,7 +1847,7 @@ var _procFront = {
   procLugares: procLugares, procVisitasDelLugar: procVisitasDelLugar,
   procNumeralesDeVisita: procNumeralesDeVisita, procResumenCaso: procResumenCaso,
   procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
-  PROC_SUSTANCIADORES: PROC_SUSTANCIADORES, PROC_SUSTANCIADORES_EVENTUALES: PROC_SUSTANCIADORES_EVENTUALES, procOpcionesSustanciador: procOpcionesSustanciador,
+  procFijarSustanciadores: procFijarSustanciadores, PROC_SUSTANCIADORES: PROC_SUSTANCIADORES, PROC_SUSTANCIADORES_EVENTUALES: PROC_SUSTANCIADORES_EVENTUALES, procOpcionesSustanciador: procOpcionesSustanciador,
   procSupervisorNames: procSupervisorNames, procSelectedName: procSelectedName, procNombreCorto: procNombreCorto, procMismaPersona: procMismaPersona,
   // constantes
   procNUMERALES: procNUMERALES, procNOMBRE_NUM: procNOMBRE_NUM, procMEDIDAS: procMEDIDAS, procSOLAS: procSOLAS, procDEC: procDEC,
@@ -1853,6 +1871,10 @@ var _procFront = {
   // plan
   procFormState: procFormState, procPlan: procPlan
 };
-if (typeof window !== 'undefined') Object.assign(window, _procFront);
+if (typeof window !== 'undefined') {
+  Object.assign(window, _procFront);
+  // La última lista de Equipo, para no arrancar con la fija.
+  try { procFijarSustanciadores(JSON.parse(localStorage.getItem('cu_inspectores_v1'))); } catch (e) { /* sin copia local */ }
+}
 else if (typeof module !== 'undefined' && module.exports) module.exports = _procFront;
 })();

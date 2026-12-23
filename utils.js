@@ -888,8 +888,162 @@ function veTodasLasAudiencias(session) {
     || puede('inspecciones', session);
 }
 
-// La navegación y las rutas directas usan los mismos permisos.
+// ── Pestañas por persona (2026-12-23, decisión del usuario) ──
+// Tres pasos: lo que dan rol y permisos (_accesoBase) − lo que quitó el administrador = lo autorizado
+// (screenAccess); − lo que la persona oculta, en su orden = su menú (menuPestanas). Mismas claves que
+// PESTANAS_APP en el backend. Administración va aparte: siempre al final.
+var PESTANAS = [['home', 'Inicio'], ['mis-visitas', 'Mis visitas'], ['buscar', 'Buscar'], ['agenda', 'Agenda de visitas'],
+  ['audiencias', 'Audiencias'], ['procesos', 'Procesos'], ['consulta-norma', 'Norma'], ['tablero', 'Tablero'], ['admin', 'Administración']];
+// El permiso que trae cada una; Mis visitas y Norma dependen solo del rol.
+var PERMISO_DE_PESTANA = { home: 'verTodo', agenda: 'verTodo', tablero: 'verTodo', audiencias: 'pedirCita',
+  procesos: 'procesosVer', admin: 'administrar' };
+function _pestanasDe(session, lista) {
+  var p = session && session.pestanas;
+  return p && Array.isArray(p[lista]) ? p[lista] : [];
+}
+function pestanaFija(k, rol) { return k === 'buscar' || (k === 'admin' && rol === 'ADMIN'); }
+
+// Las rutas directas y los enlaces entre pantallas miran aquí.
 function screenAccess(session) {
+  var a = _accesoBase(session);
+  _pestanasDe(session, 'quitadas').forEach(function (k) {
+    if (pestanaFija(k, session.rol)) return;
+    a[k] = false;
+    if (k === 'agenda') a.programacion = false;
+    if (k === 'audiencias') a.fullHearings = false;
+  });
+  return a;
+}
+// El menú: [{k, label, oculta}] en el orden de la persona. Lo que no está en su orden (una pestaña que ganó
+// después) entra donde va por defecto. conMisVisitas: quien ve todo solo la tiene si figura en alguna visita.
+function menuPestanas(session, conMisVisitas) {
+  var a = screenAccess(session), ocultas = _pestanasDe(session, 'ocultas');
+  var claves = PESTANAS.map(function (p) { return p[0]; }).filter(function (k) { return k !== 'admin'; });
+  var orden = _pestanasDe(session, 'orden').filter(function (k, i, l) { return claves.indexOf(k) >= 0 && l.indexOf(k) === i; });
+  claves.forEach(function (k, i) {
+    if (orden.indexOf(k) >= 0) return;
+    var previa = claves.slice(0, i).reverse().find(function (x) { return orden.indexOf(x) >= 0; });
+    orden.splice(previa ? orden.indexOf(previa) + 1 : 0, 0, k);
+  });
+  return orden.filter(function (k) {
+    return a[k] && (k !== 'mis-visitas' || !veTodasLasVisitas(session) || conMisVisitas);
+  }).map(function (k) {
+    return { k: k, label: k === 'audiencias' && !a.fullHearings ? 'Citaciones' : PESTANAS.find(function (p) { return p[0] === k; })[1],
+      oculta: k !== 'buscar' && ocultas.indexOf(k) >= 0 };
+  });
+}
+// La pantalla con la que abre la app: Inicio o, sin ella, la primera de su menú que quepa en `caben`
+// (en el celular, las de la barra). «Mis visitas» de quien ve todo llega tarde: no se abre sola.
+function pantallaInicial(session, caben) {
+  var menu = menuPestanas(session, false).filter(function (p) { return !p.oculta; });
+  if (menu.some(function (p) { return p.k === 'home'; })) return 'home';
+  var p = menu.find(function (x) { return !caben || caben.indexOf(x.k) >= 0; });
+  return p ? p.k : 'buscar';
+}
+
+// ── En «Cambiar acceso» ── e = { rol, marcados (permisos efectivos), quitadas, porPestana (permisos que se
+// agregaron al marcar una pestaña en esta edición) }.
+function _pestanasQueAbre(rol, permisos) {
+  var a = _accesoBase({ rol: rol, permisos: permisos });
+  return PESTANAS.map(function (p) { return p[0]; }).filter(function (k) { return a[k]; });
+}
+// Los permisos con los que quedaría: también los que trae otro (cupos trae «Ver todas las visitas»).
+function _permisosDeEdicion(e, porRol, catalogo) {
+  var plan = planPermisosPersona(e.rol, e.marcados, porRol);
+  return permisosEfectivosPersona(e.rol, plan.extra, plan.quitados, porRol, catalogo);
+}
+function estadoPestana(k, e, porRol, catalogo) {
+  var abre = _pestanasQueAbre(e.rol, _permisosDeEdicion(e, porRol, catalogo)).indexOf(k) >= 0;
+  var perm = PERMISO_DE_PESTANA[k];
+  var posible = abre || (!!perm && _pestanasQueAbre(e.rol, _conPermiso(e, perm, porRol, catalogo)).indexOf(k) >= 0);
+  return { on: abre && (pestanaFija(k, e.rol) || e.quitadas.indexOf(k) < 0), fija: abre && pestanaFija(k, e.rol), posible: posible };
+}
+function _conPermiso(e, perm, porRol, catalogo) {
+  var plan = planPermisosPersona(e.rol, clavesPermiso(e.marcados).concat(perm), porRol);
+  return permisosEfectivosPersona(e.rol, plan.extra, plan.quitados, porRol, catalogo);
+}
+// Marcar una pestaña que no tiene agrega el permiso que la trae y deja quitadas las demás que ese permiso
+// abriría: se marca una y aparece una. Desmarcarla sin haber guardado devuelve el permiso.
+function alternarPestana(k, e, porRol, catalogo) {
+  var est = estadoPestana(k, e, porRol, catalogo), perm = PERMISO_DE_PESTANA[k];
+  if (est.fija || !est.posible) return e;
+  var puestos = clavesPermiso(e.porPestana);
+  if (est.on) {
+    var quitadas = e.quitadas.filter(function (x) { return x !== k; }).concat(k);
+    var sigue = _pestanasQueAbre(e.rol, _permisosDeEdicion(e, porRol, catalogo)).some(function (x) { return PERMISO_DE_PESTANA[x] === perm && quitadas.indexOf(x) < 0; });
+    if (puestos.indexOf(perm) < 0 || sigue) return Object.assign({}, e, { quitadas: quitadas });
+    var delRol = permisosEfectivosPersona(e.rol, [], [], porRol, catalogo);
+    var menos = permisoIncluidoEn(perm, e.marcados) ? e.marcados : alternarPermiso(perm, e.marcados, delRol);
+    var quedan = _pestanasQueAbre(e.rol, menos);
+    return Object.assign({}, e, { marcados: menos, porPestana: puestos.filter(function (x) { return x !== perm; }),
+      quitadas: quitadas.filter(function (x) { return quedan.indexOf(x) >= 0; }) });
+  }
+  var antes = _pestanasQueAbre(e.rol, _permisosDeEdicion(e, porRol, catalogo));
+  var q = e.quitadas.filter(function (x) { return x !== k; });
+  if (antes.indexOf(k) >= 0) return Object.assign({}, e, { quitadas: q });
+  var mas = _conPermiso(e, perm, porRol, catalogo);
+  _pestanasQueAbre(e.rol, mas).forEach(function (x) {
+    if (x !== k && antes.indexOf(x) < 0 && q.indexOf(x) < 0) q.push(x);
+  });
+  return Object.assign({}, e, { marcados: mas, quitadas: q, porPestana: puestos.concat(perm) });
+}
+// Lo que se guarda: solo quitadas que la persona tendría (si gana la pestaña después, la ve).
+function quitadasParaGuardar(e, porRol, catalogo) {
+  var abre = _pestanasQueAbre(e.rol, _permisosDeEdicion(e, porRol, catalogo));
+  return PESTANAS.map(function (p) { return p[0]; })
+    .filter(function (k) { return abre.indexOf(k) >= 0 && !pestanaFija(k, e.rol) && e.quitadas.indexOf(k) >= 0; });
+}
+
+function nombrePestana(k) { return (PESTANAS.find(function (p) { return p[0] === k; }) || [k, k])[1]; }
+
+// ── «Hace audiencias» en Equipo (2026-12-23) ──
+function mananaIso(hoy) {
+  var d = hoy ? new Date(hoy) : new Date();
+  d.setDate(d.getDate() + 1);
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+function isoADdmm(iso) { return String(iso || '').split('-').reverse().join('/'); }
+// '14:30' → '2:30PM', la forma de los cupos; '' fuera de 7:00 a 18:00.
+function hora24ACupo(t) {
+  var m = /^(\d{2}):(\d{2})$/.exec(String(t || ''));
+  if (!m || +m[1] < 7 || +m[1] * 60 + +m[2] > 18 * 60) return '';
+  return (+m[1] % 12 || 12) + ':' + m[2] + (+m[1] < 12 ? 'AM' : 'PM');
+}
+function _franjasAud(horario) {
+  return (horario || []).reduce(function (l, h) { return l.concat(h.dias.map(function (d) { return h.hora + '|' + d; })); }, []).sort();
+}
+// Nombre y apellido para la agenda: el segundo nombre se salta con cuatro palabras.
+function nombreCortoAudiencias(nombre) {
+  var t = String(nombre || '').trim().split(/\s+/);
+  return titleCaseNombre(t.length >= 4 ? t[0] + ' ' + t[2] : t.slice(0, 2).join(' '));
+}
+function audienciasParaEditar(u) {
+  return { hace: u.haceAudiencias || '', nombre: u.nombreAudiencias || nombreCortoAudiencias(u.nombre),
+    horario: (u.horarioAudiencias || []).map(function (h) { return { hora: h.hora, dias: h.dias.slice() }; }),
+    desde: mananaIso(), crear: true, eliminar: true };
+}
+function audienciasCambio(u, v) {
+  if (v.hace !== (u.haceAudiencias || '')) return true;
+  return v.hace === 'SI' && _franjasAud(v.horario).join() !== _franjasAud(u.horarioAudiencias).join();
+}
+function audienciasFranjasNuevas(u, v) {
+  var antes = u.haceAudiencias === 'SI' ? _franjasAud(u.horarioAudiencias) : [];
+  return _franjasAud(v.horario).some(function (f) { return antes.indexOf(f) < 0; });
+}
+function faltaAudiencias(u, v) {
+  if (v.hace && !u.nombreAudiencias && String(v.nombre).trim().split(/\s+/).length < 2) return 'Escribe el nombre y el apellido para la agenda.';
+  return v.hace === 'SI' && !_franjasAud(v.horario).length ? 'Marca al menos un día y una hora.' : '';
+}
+// ['9:00 a. m. · lunes a jueves', …]
+function textoHorarioAudiencias(horario) {
+  var D = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes'];
+  return (horario || []).map(function (h) {
+    var d = h.dias.slice().sort(), seguidos = d.length > 2 && d[d.length - 1] - d[0] === d.length - 1;
+    return horaBonitaAudiencias(h.hora) + ' · ' + (seguidos ? D[d[0]] + ' a ' + D[d[d.length - 1]] : listaConY(d.map(function (x) { return D[x]; })));
+  });
+}
+
+function _accesoBase(session) {
   var readOnly = esRadicador(session.rol);
   var overview = veTodasLasVisitas(session);
   var schedule = overview || ['asignar', 'reglasAgenda', 'inspecciones', 'cancelarInspeccion']
@@ -9997,7 +10151,12 @@ var _cuUtilsExports = {
   oficioDesdeBuscar: oficioDesdeBuscar,
   PERMISOS_POR_ROL_FRONT: PERMISOS_POR_ROL_FRONT,
   puede: puede,
-  screenAccess: screenAccess,
+  screenAccess: screenAccess, PESTANAS: PESTANAS, PERMISO_DE_PESTANA: PERMISO_DE_PESTANA, menuPestanas: menuPestanas,
+  pantallaInicial: pantallaInicial, estadoPestana: estadoPestana, alternarPestana: alternarPestana,
+  quitadasParaGuardar: quitadasParaGuardar, pestanaFija: pestanaFija, nombrePestana: nombrePestana,
+  mananaIso: mananaIso, isoADdmm: isoADdmm, hora24ACupo: hora24ACupo, nombreCortoAudiencias: nombreCortoAudiencias,
+  audienciasParaEditar: audienciasParaEditar, audienciasCambio: audienciasCambio, audienciasFranjasNuevas: audienciasFranjasNuevas,
+  faltaAudiencias: faltaAudiencias, textoHorarioAudiencias: textoHorarioAudiencias,
   radicadoDisponible: radicadoDisponible,
   ownHearings, hearingCacheKey, limpiarExpediente, otroLugar,
   accionVisita, visitAction: accionVisita, textoAccionFormulario, canViewContact, denuncianteFicha,

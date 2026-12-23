@@ -1194,6 +1194,8 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
   // audiencia se anotan aquí mismo (el mismo registro de Procesos).
   const verProc = !!onNavegar && puede('procesosVer', usuario);
   const anota = verProc && puede('procesosGestionar', usuario);
+  // Con la pestaña Procesos quitada el resultado se anota igual, pero no se ofrece ir allá.
+  const irProc = verProc && screenAccess(usuario).procesos;
   const R = useResultadoCitaAU(c, hoyTxt, verProc && !c.manual && !!c.idCupo);
   const [resError, setResError] = useStateAU('');
   const [resGuardando, setResGuardando] = useStateAU(false);
@@ -1247,9 +1249,9 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
           {c.citado && <div className="per"><dt>Accionado</dt><dd>{c.citado}{doc && <small>{_auDocTxt(c)}</small>}</dd></div>}
           {acc && <div className="per"><dt>Accionante</dt><dd>{acc}</dd></div>}
           <div className={c.citado || acc ? 'sep' : ''}><dt>Expediente</dt><dd>{expediente || 'Sin expediente'}</dd>
-            {matches.length === 1 && <button type="button" className="ct-enl" onClick={() => onNavegar('procesos', matches[0].id)}>Ver proceso</button>}</div>
+            {irProc && matches.length === 1 && <button type="button" className="ct-enl" onClick={() => onNavegar('procesos', matches[0].id)}>Ver proceso</button>}</div>
           {carpeta && carpeta !== expediente && <div><dt>Carpeta</dt><dd>{carpeta}</dd></div>}
-          {matches.length > 1 && <div><dt>Proceso</dt><dd><select className="ct-sel" aria-label="Ver proceso" value="" onChange={e => onNavegar('procesos', e.target.value)}>
+          {irProc && matches.length > 1 && <div><dt>Proceso</dt><dd><select className="ct-sel" aria-label="Ver proceso" value="" onChange={e => onNavegar('procesos', e.target.value)}>
             <option value="" disabled>Ver proceso…</option>
             {matches.map(p => <option key={p.id} value={p.id}>{[procTitulo(p), p.dir || p.rad].filter(Boolean).join(' · ')}</option>)}
           </select></dd></div>}
@@ -1284,12 +1286,12 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
         <section className="ct-bloque" aria-label="Resultado de la audiencia">
           <h3>Resultado</h3>
           <ResultadoAnotadoAU rec={R.rec} />
-          {realizada && anota && <button type="button" className="btn-principal ct-lleno"
+          {realizada && anota && irProc && <button type="button" className="btn-principal ct-lleno"
             onClick={function () { onNavegar('procesos', R.vista.id); }}>Anotar la decisión</button>}
         </section>
       )}
       {aviso && <div className={'ct-aviso' + (aviso.c === 'rojo' ? ' urg' : '')}><p>{aviso.largo}</p>
-        {anota && aviso.accion && <button type="button" className="ct-enl" onClick={function () { onNavegar('procesos', R.vista.id); }}>
+        {anota && irProc && aviso.accion && <button type="button" className="ct-enl" onClick={function () { onNavegar('procesos', R.vista.id); }}>
           {aviso.tipo === 'audienciaSinResultado' ? 'Anotar resultado' : aviso.accion}</button>}</div>}
 
       {listaDocs.length > 0 && (
@@ -2358,7 +2360,8 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
 
   const hoyTxt = formatearFecha(_auHoy());
 
-  const sustanciadores = useMemoAU(() => procSustanciadoresAudiencias((datos && datos.cupos) || []), [datos]);
+  const equipoAud = useEquipoAudiencias();
+  const sustanciadores = useMemoAU(() => procSustanciadoresAudiencias((datos && datos.cupos) || []), [datos, equipoAud]);
 
   const decretadas = useMemoAU(function () { return inspeccionesDecretadas(filas); }, [filas]);
   const programadas = useMemoAU(function () { return inspeccionesProgramadasCaso(filas); }, [filas]);

@@ -23,7 +23,7 @@ function screen(overrides = {}) {
   };
   const context = {
     ...logic, estadoBuscarDe, claveRadicado, normNombreAudiencias, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Plus: 'i', Refresh: 'i' },
-    Esqueleto: 'i', AvisoEspera: 'i', useEscalera: () => 'nada', puede: () => true, screenAccess: () => ({}), structuredClone, ...overrides
+    Esqueleto: 'i', AvisoEspera: 'i', useEscalera: () => 'nada', useEquipoAudiencias: () => 0, puede: () => true, screenAccess: () => ({}), structuredClone, ...overrides
   };
   vm.runInNewContext(code, context);
   function render(element) {

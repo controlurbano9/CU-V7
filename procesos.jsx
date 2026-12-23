@@ -159,7 +159,8 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
   const vistas = useMemoPRC(() => procViews(datos && Object.assign({}, datos, { visitas: visitas || [] }), hoy), [datos, visitas, hoy]);
   // Números del libro sin expediente (las suspensiones, sobre todo): los da listarProcesos con clave ''.
   const sueltas = useMemoPRC(() => (datos && datos.actuaciones && datos.actuaciones['']) || [], [datos]);
-  const sustanciadores = useMemoPRC(() => PROC_SUSTANCIADORES.map(_prcProp), []);
+  const equipoAud = useEquipoAudiencias();
+  const sustanciadores = useMemoPRC(() => PROC_SUSTANCIADORES.map(_prcProp), [equipoAud]);
   const alerts = useMemoPRC(() => new Map(vistas.map(v => [v.id, procSortedAlerts(v, hoy)])), [vistas, hoy]);
   const visibles = useMemoPRC(() => procOrdenar(
     // Al buscar no cuentan los filtros: quien escribe un expediente lo quiere encontrar esté como esté.

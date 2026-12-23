@@ -427,6 +427,7 @@ function AppV6() {
   // cambiarlo y volvió con la sesión temporal guardada.
   const [debeCambiarPin, setDebeCambiarPin] = useStateApp(false);
   const [cambiandoPin, setCambiandoPin] = useStateApp(false); // «Cambiar mi PIN» del menú de perfil
+  const [editandoPestanas, setEditandoPestanas] = useStateApp(false); // «Mis pestañas»
   const [menuPerfil, setMenuPerfil] = useStateApp(false);    // cabecera móvil: iniciales → menú
   const [menuMas, setMenuMas] = useStateApp(false);          // «+» → Nueva visita / Pedir cita
   const [pidiendoCita, setPidiendoCita] = useStateApp(false);
@@ -447,6 +448,10 @@ function AppV6() {
       window.removeEventListener('cu-permisos-actualizados', update);
     };
   }, [usuario?.usuario, usuario?.hash, debeCambiarPin]);
+  // Quién hace audiencias sale del equipo: que ninguna pantalla se quede con una lista vieja.
+  useEffectApp(() => {
+    if (usuario) esperarPrimeraCargaVisitas().then(() => listarInspectoresActivos()).catch(() => {});
+  }, [usuario?.usuario]);
   useEffectApp(() => {
     const f = () => setDebeCambiarPin(true);
     window.addEventListener('cu-debe-cambiar-pin', f);
@@ -485,6 +490,8 @@ function AppV6() {
   // anterior. Si el formulario está montado, expone su propia confirmación en
   // window._cuGuardSalir y aquí se respeta.
   const pilaRef = React.useRef(['home']);
+  // La que se pinta: con Inicio quitado u oculto, 'home' es otra (puede ser Procesos, que pide confirmar al salir).
+  const pantallaRef = React.useRef('home');
   const saltarGuardRef = React.useRef(false);   // salida ya confirmada por el propio formulario
   useEffectApp(() => {
     history.replaceState({ cuPantalla: 'home' }, '');
@@ -493,7 +500,7 @@ function AppV6() {
       if (window._cuVisorFotos) return;
       const destino = (e.state && e.state.cuPantalla) || 'home';
       const actual = pilaRef.current[pilaRef.current.length - 1];
-      if (['nueva-visita', 'procesos', 'admin'].includes(actual) && !saltarGuardRef.current
+      if (['nueva-visita', 'procesos', 'admin'].includes(pantallaRef.current) && !saltarGuardRef.current
           && typeof window._cuGuardSalir === 'function') {
         const ok = await window._cuGuardSalir();
         if (!ok) {
@@ -521,7 +528,7 @@ function AppV6() {
   useEffectApp(() => { if (target) setTarget(null); }, [target]);
   async function navegar(destino, id) {
     if (destino === pilaRef.current[pilaRef.current.length - 1]) return;
-    if (['nueva-visita', 'procesos', 'admin'].includes(pantallaBase) && typeof window._cuGuardSalir === 'function') {
+    if (['nueva-visita', 'procesos', 'admin'].includes(pantallaRef.current) && typeof window._cuGuardSalir === 'function') {
       const ok = await window._cuGuardSalir();
       if (!ok) return;
       setContextoNueva(null);
@@ -547,6 +554,13 @@ function AppV6() {
   // inspección al lugar): dejan la marca con la fecha y la fila y piden ir a
   // Programación › Visitas, que abre la Semana de esa fecha con el panel
   // «Mover» de la inspección (antes iba a la Agenda; 2026-12-02).
+  // Lo que se pinta queda como la pantalla actual: si no, con Inicio quitado, reducir la ventana o cambiar el
+  // orden volvería a calcular la primera y cerraría Procesos a media edición.
+  useEffectApp(() => {
+    if (!usuario || debeCambiarPin || pantallaRef.current === pantallaBase) return;
+    pilaRef.current[pilaRef.current.length - 1] = pantallaRef.current;
+    setPantalla(pantallaRef.current);
+  });
   const navegarRefApp = useRefApp(null);
   navegarRefApp.current = navegar;
   useEffectApp(() => {
@@ -764,13 +778,17 @@ function AppV6() {
 
   const access = screenAccess(usuario);
   const isDesktop = winW >= 900;
-  const veTodas = access.home;
+  const veTodas = veTodasLasVisitas(usuario);
   const permissionKey = JSON.stringify([usuario.rol, usuario.permisos]);
   const puedePedirCita = puede('pedirCita', usuario);
   const puedeNuevaVisita = access['nueva-visita'];
   // También cubre el historial y una pestaña cuyo permiso acaba de cambiar.
-  const fallback = veTodas ? 'home' : puedeNuevaVisita ? 'mis-visitas' : 'buscar';
-  const pantalla = access[pantallaBase] ? pantallaBase : fallback;
+  const menu = menuPestanas(usuario, conMisVisitas).filter(p => !p.oculta);
+  // En el celular la barra lleva las del día a día; las demás van en el menú de las iniciales.
+  const enBarra = p => ['home', 'mis-visitas', 'buscar', 'consulta-norma'].includes(p.k) || (p.k === 'audiencias' && access.fullHearings);
+  const inicial = pantallaInicial(usuario, isDesktop ? null : menu.filter(enBarra).map(p => p.k));
+  const pantalla = pantallaBase !== 'home' && access[pantallaBase] ? pantallaBase : inicial;
+  pantallaRef.current = pantalla;
 
   // El botón "Salir" vive en el header, que también se ve con el formulario
   // abierto: sin el guard, salir desde ahí se llevaba los cambios sin avisar.
@@ -875,16 +893,12 @@ function AppV6() {
     navegar('nueva-visita');
   }
 
-  const tabs = [];
-  if (veTodas) tabs.push({ k: 'home', label: 'Inicio', Icono: Icon.Home });
-  if (access['mis-visitas'] && (!veTodas || conMisVisitas)) tabs.push({ k: 'mis-visitas', label: 'Mis visitas', Icono: Icon.Visits });
-  tabs.push({ k: 'buscar', label: 'Buscar', Icono: Icon.Search });
-  if (access.agenda && isDesktop) tabs.push({ k: 'agenda', label: 'Agenda de visitas', Icono: Icon.Agenda });
-  if (access.fullHearings) tabs.push({ k: 'audiencias', label: 'Audiencias', Icono: Icon.Audiencia });
-  else if (access.audiencias && isDesktop) tabs.push({ k: 'audiencias', label: 'Citaciones', Icono: Icon.Audiencia });
-  if (access.procesos && isDesktop) tabs.push({ k: 'procesos', label: 'Procesos', Icono: Icon.Folder });
-  if (access['consulta-norma']) tabs.push({ k: 'consulta-norma', label: 'Norma', Icono: Icon.Norma });
-  if (veTodas && isDesktop) tabs.push({ k: 'tablero', label: 'Tablero', Icono: Icon.Tablero });
+  const ICONO_PESTANA = { home: Icon.Home, 'mis-visitas': Icon.Visits, buscar: Icon.Search, agenda: Icon.Agenda,
+    audiencias: Icon.Audiencia, procesos: Icon.Folder, 'consulta-norma': Icon.Norma, tablero: Icon.Tablero };
+  const conIcono = menu.map(p => ({ k: p.k, label: p.label, Icono: ICONO_PESTANA[p.k] }));
+  const tabs = isDesktop ? conIcono : conIcono.filter(enBarra);
+  const enMenu = conIcono.filter(p => !enBarra(p));
+  const puedeMisPestanas = !!usuario.pestanas;
 
   const enFormulario = pantalla === 'nueva-visita';
   const iniciales = titleCaseNombre(usuario.usuario).split(/\s+/).filter(Boolean)
@@ -930,29 +944,19 @@ function AppV6() {
               <b>{titleCaseNombre(usuario.usuario)}</b>
               {usuario.cargo && <small>{usuario.cargo}</small>}
             </div>
-            {access.audiencias && !access.fullHearings && (
-              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('audiencias'); }}>
-                <Icon.Audiencia size={18} /> Citaciones
+            {enMenu.map(p => (
+              <button key={p.k} type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar(p.k); }}>
+                <p.Icono size={18} /> {p.label}
               </button>
-            )}
-            {access.agenda && (
-              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('agenda'); }}>
-                <Icon.Agenda size={18} /> Agenda de visitas
-              </button>
-            )}
-            {access.procesos && (
-              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('procesos'); }}>
-                <Icon.Folder size={18} /> Procesos
-              </button>
-            )}
-            {veTodas && !isDesktop && (
-              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('tablero'); }}>
-                <Icon.Tablero size={18} /> Tablero
-              </button>
-            )}
+            ))}
             {access.admin && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('admin'); }}>
                 <Icon.Admin size={18} /> Administración
+              </button>
+            )}
+            {puedeMisPestanas && (
+              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); setEditandoPestanas(true); }}>
+                <Icon.Visits size={18} /> Mis pestañas
               </button>
             )}
             <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); setCambiandoPin(true); }}>
@@ -1007,6 +1011,7 @@ function AppV6() {
                 <b>{titleCaseNombre(usuario.usuario)}</b>
                 {usuario.cargo && <small>{usuario.cargo}</small>}
               </div>
+              {puedeMisPestanas && <button type="button" className="btn-logout sidebar-pestanas" onClick={() => setEditandoPestanas(true)}>Mis pestañas</button>}
               <div className="sidebar-pie-acc">
                 <button type="button" className="btn-logout btn-pin" onClick={() => setCambiandoPin(true)}
                   aria-label="Cambiar mi PIN" title="Cambiar mi PIN">
@@ -1083,6 +1088,7 @@ function AppV6() {
 
       {puedePedirCita && pidiendoCita && <PedirCitaGlobal usuario={usuario} onCerrar={() => setPidiendoCita(false)} />}
 
+      {editandoPestanas && <MisPestanas menu={menuPestanas(usuario, conMisVisitas)} onCerrar={() => setEditandoPestanas(false)} />}
       {cambiandoPin && (
         <CambiarPinScreen modo="voluntario" nombre={usuario.usuario}
           onCancelar={() => setCambiandoPin(false)}
