@@ -494,7 +494,12 @@ function HojaAudiencias(p) {
   const indice = procesosCitas.indice;
   // El accionante de cada audiencia: en la fila, en la tarjeta y en el buscador.
   const accionante = useMemoPR(() => accionantesAudiencias(filas, indice, usuario), [filas, indice, usuario]);
-  const filters = useMemoPR(() => ({ ...hearingFilters(filtroSus, includeInspections), accionante }), [filtroSus, includeInspections, accionante]);
+  const filters = useMemoPR(() => {
+    const options = { ...hearingFilters(filtroSus, includeInspections), accionante };
+    const base = tablaHojaAudiencias(filas, cupos, options);
+    const rows = procHearingRows(procesosCitas.views, hoyTxt, base, { ...options, user: usuario });
+    return { ...options, rows };
+  }, [filtroSus, includeInspections, accionante, filas, cupos, procesosCitas.views, hoyTxt, usuario]);
   const soloInsp = filters.soloInspecciones;
   const sus = filtroSus;
   const mias = soySus && filtroSus === yo;
@@ -511,8 +516,16 @@ function HojaAudiencias(p) {
   }, [filas, cupos, diaMes, filters, canManageSlots]);
   // La tabla completa, como el Excel (2026-12-02): todas las audiencias e
   // inspecciones, de la más vieja a la más nueva; el buscador la filtra entera.
-  const rowsAgenda = useMemoPR(function () { return tablaHojaAudiencias(filas, cupos, { ...filters, q }); },
-    [filas, cupos, filters, q]);
+  const search = useMemoPR(() => hearingSearchIndex(filters.rows), [filters.rows]);
+  const rowsAgenda = useMemoPR(() => search(q), [search, q]);
+  const dateQuery = fechaBuscadaAudiencias(q);
+  const dateValue = dateQuery && dateQuery.anio && dateQuery.dia
+    ? isoDeFechaHoja(new Date(dateQuery.anio, dateQuery.mes - 1, dateQuery.dia)) : '';
+  function searchAgenda(value) {
+    if (modo !== 'tabla') setModo('tabla');
+    setVista('agenda');
+    setQ(value);
+  }
   const observaciones = useMemoPR(function () { return Object.assign({}, datos.observaciones || {}, obsLocal); }, [datos, obsLocal]);
   const anota = puede('procesosGestionar', usuario);
   const enAgenda = modo === 'tabla' && vista === 'agenda';
@@ -543,7 +556,7 @@ function HojaAudiencias(p) {
     medir();
     window.addEventListener('resize', medir);
     return function () { window.removeEventListener('resize', medir); };
-  }, [conCaja, vista, rowsAgenda.length > 0]);
+  }, [conCaja, vista, rowsAgenda.length > 0, procesosCitas.estado]);
   // Al entrar y cada vez que cambian las filas, otra vez en hoy, mientras la
   // persona no haya movido la tabla: las visitas llegan después que los cupos
   // y agregan filas encima de hoy (sin esto, «hoy» quedaba unas filas más
@@ -554,16 +567,17 @@ function HojaAudiencias(p) {
     // La letra y el alto de las filas terminan de acomodarse un instante después.
     const t = setTimeout(function () { if (!tocoRef.current) irHoy(); }, 300);
     return function () { clearTimeout(t); };
-  }, [enAgenda, rowsAgenda]);
+  }, [enAgenda, rowsAgenda, q]);
   // Buscando, los resultados desde arriba; al borrar la búsqueda, otra vez en hoy.
   useEffectPR(function () {
     if (!enAgenda || !cajaRef.current) return;
     if (q.trim()) cajaRef.current.scrollTop = 0; else irHoy();
-  }, [q]);
+  }, [q, enAgenda, filtroSus, includeInspections]);
 
   // «Agendar aquí» (2026-12-23, pedido del usuario): «Pedir cita» con ese día ya puesto.
   function agendarAqui(fecha) {
-    if (!onPedirCita || soloInsp || !diaParaAgendarAudiencia(fecha, cupos, anota, parsearFecha(hoyTxt))) return null;
+    if (!onPedirCita || soloInsp || parsearFecha(fecha) < parsearFecha(hoyTxt) ||
+        !diaParaAgendarAudiencia(fecha, cupos, anota, parsearFecha(hoyTxt))) return null;
     return <button type="button" className="la-enl la-agendar" aria-haspopup="dialog" aria-label={'Agendar una audiencia el ' + fechaLargaAgenda(parsearFecha(fecha))}
       onClick={function () { onPedirCita(null, fecha); }}>Agendar aquí</button>;
   }
@@ -571,15 +585,18 @@ function HojaAudiencias(p) {
   const pedidas = canManageSlots ? _auPedidasTodas(cupos, pendientes, hoyTxt) : [];
 
   const buscando = !!q.trim();
+  const historyStatus = !soloInsp && procesosCitas.estado;
+  const emptyHistory = historyStatus === 'cargando' ? 'Consultando audiencias anteriores…'
+    : historyStatus === 'fallo' ? 'Faltan las audiencias de Procesos.' : '';
   // Pedir cita para un caso buscado (2026-12-10, decisión del usuario): lo
   // escrito se busca en toda la base como en «Nueva visita» (radicado,
   // reiterado, expediente, orden o dirección). «Pedir cita» avisa si ya tiene.
   // Solo cuando la búsqueda no encontró audiencias: con resultados, la lista
   // es la respuesta; la oferta vive en el vacío de la tabla.
   const casosPedir = useMemoPR(function () {
-    return onPedirCita && q.trim().length >= 3 && modo === 'tabla' && vista === 'agenda' && !rowsAgenda.length
+    return onPedirCita && !dateQuery && q.trim().length >= 3 && modo === 'tabla' && vista === 'agenda' && !rowsAgenda.length
       ? buscarCasos(filas, q.trim()).casos : [];
-  }, [filas, q, modo, vista, rowsAgenda.length, onPedirCita]);
+  }, [filas, q, modo, vista, rowsAgenda.length, onPedirCita, dateQuery]);
   // C1: «Hay cupos solo hasta el …», con la regla del riel de Audiencias
   // (quedanCupos): solo el admin y solo si quedan menos de 30 días hábiles.
   const cuposHasta = (function () {
@@ -591,12 +608,14 @@ function HojaAudiencias(p) {
   // Toda cita abre su panel (decretar inspección, nueva audiencia, documentos):
   // también la anotada en la visita (2026-12-03). La inspección abre su ficha.
   function puedeAbrir(r) {
+    if (r.proceso) return !!onNavegar;
     if (r.cupo) return clicableCita(r.cupo);
     if (r.tipo === 'cita') return overview || canManageSlots || puede('inspecciones', usuario);
     return !!(r.fila && window.abrirVisitaDetail);
   }
   function abrir(r, fila) {
-    if (r.cupo) onAbrirCita(r.cupo);
+    if (r.proceso) onNavegar('procesos', r.proceso);
+    else if (r.cupo) onAbrirCita(r.cupo);
     else if (r.tipo === 'cita') onAbrirCita(_prCitaDeVisita(r, fila || _prFilaDe(r, filas)));
     else if (r.fila && window.abrirVisitaDetail) window.abrirVisitaDetail(r.fila);
   }
@@ -655,7 +674,7 @@ function HojaAudiencias(p) {
         acciones={<>{agendarAqui(diaMes)}<button type="button" className="ph-enlace-osc" onClick={function () { irADia(diaMes); }}>Ver la semana</button></>}>
         <ListaAudienciasLA onNavegar={onNavegar} rows={citas} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
           hoyTxt={hoyTxt} indice={indice} puedeAnotar={anota}
-          observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={vacio} />
+          observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={emptyHistory || vacio} />
         {(libres.length > 0 || bloq.length > 0 || apartar.length > 0) && (
           <p className="ph-dia-fr-cupos">
             {libres.length > 0 && <span><b className="libre">{_prPlural(libres.length, 'cupo libre', 'cupos libres')}:</b> {lista(libres)}</span>}
@@ -672,8 +691,8 @@ function HojaAudiencias(p) {
       <header className="ph-cab">
         <h1>Audiencias</h1>
         <span className="sp"></span>
-        <input className="ph-buscar" type="search" value={q} onChange={function (e) { setQ(e.target.value); }}
-          placeholder="Buscar persona, radicado, expediente o dirección" aria-label="Buscar en las audiencias" />
+        <input className="ph-buscar" type="search" value={q} onChange={e => searchAgenda(e.target.value)}
+          placeholder="Buscar persona, radicado, expediente, dirección o fecha" aria-label="Buscar en las audiencias" />
         <MenuMasLA opciones={[
           cuposEl ? { texto: canManageSlots ? 'Administrar cupos' : 'Ver cupos', on: function () { setModo('tabla'); setVista('cupos'); } } : null,
           canManageSlots ? { texto: 'Citas pedidas hoy' + (pedidas.length ? ' · ' + pedidas.length : ''), on: function () { setModo('tabla'); setVista('pedidas'); } } : null,
@@ -682,8 +701,8 @@ function HojaAudiencias(p) {
       </header>
       {cuposHasta && <p className="ph-frase">{'Hay cupos solo hasta el ' + cuposHasta + ': hay que agregar más.'}</p>}
       <AvisoCopiaAU motivo={sinConexion} onReintentar={onReintentar} />
-      {procesosCitas.estado === 'cargando' && !sinConexion && enAgenda && <p className="au-copia" role="status">Consultando expedientes y resultados…</p>}
-      {procesosCitas.estado === 'fallo' && !sinConexion && <p className="au-copia" role="alert">No se pudieron leer los expedientes y resultados.
+      {historyStatus === 'cargando' && (enAgenda || modo !== 'tabla') && <p className="au-copia" role="status">Consultando audiencias anteriores, expedientes y resultados…</p>}
+      {historyStatus === 'fallo' && <p className="au-copia" role="alert">No se pudieron actualizar las audiencias anteriores, expedientes y resultados.
         <button type="button" className="btn-neutro btn-chico" onClick={procesosCitas.reintentar}>Reintentar</button></p>}
 
       <div className="ph-barra">
@@ -701,8 +720,12 @@ function HojaAudiencias(p) {
               onClick={() => setIncludeInspections(!includeInspections)}>Inspecciones al lugar</button>
           </>
         )}
-        {enAgenda && rowsAgenda.length > 0 && (
-          <button type="button" className="btn-neutro" onClick={irHoy}>Ir a hoy</button>
+        {enAgenda && (
+          <div className="la-dates">
+            <button type="button" className="btn-neutro" onClick={() => buscando ? searchAgenda('') : irHoy()}>Ir a hoy</button>
+            <input type="date" aria-label="Ir a una fecha" value={dateValue}
+              onChange={e => searchAgenda(_auIsoADdmmaaaa(e.target.value))} />
+          </div>
         )}
       </div>
 
@@ -735,10 +758,12 @@ function HojaAudiencias(p) {
       )}
       {enAgenda && !casosPedir.length && (
         <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAgenda} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir}
+          query={q.trim()} filterKey={filtroSus + ':' + includeInspections}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
           hoyTxt={hoyTxt} cajaRef={cajaRef} onAgendar={agendarAqui} indice={indice} puedeAnotar={anota}
           onToco={function () { tocoRef.current = true; }}
-          vacio={buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.')} />
+          vacio={emptyHistory || (dateQuery ? 'No hay audiencias ' + (dateQuery.dia ? 'el ' : 'en ') + q.trim() + '.'
+            : buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.'))} />
       )}
       {modo === 'tabla' && vista === 'pedidas' && canManageSlots && (
         pedidas.length

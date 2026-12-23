@@ -33,8 +33,9 @@ function useIndiceCitasLA(usuario, hoyTxt) {
     window.addEventListener('cu-procesos-cambio', leer);
     return function () { vivo = false; window.removeEventListener('cu-procesos-cambio', leer); };
   }, [ve, vuelta]);
-  const indice = useMemoLA(function () { return datos ? procIndiceCitas(procViews(datos, parsearFecha(hoyTxt))) : null; }, [datos, hoyTxt]);
-  return { indice: indice, estado: !ve || datos && !fallo ? '' : fallo ? 'fallo' : 'cargando', reintentar: function () { setFallo(false); setVuelta(function (n) { return n + 1; }); } };
+  const views = useMemoLA(() => ve && datos ? procViews(datos, parsearFecha(hoyTxt)) : null, [ve, datos, hoyTxt]);
+  const indice = useMemoLA(() => views ? procIndiceCitas(views) : null, [views]);
+  return { views, indice, estado: !ve || datos && !fallo ? '' : fallo ? 'fallo' : 'cargando', reintentar: function () { setFallo(false); setVuelta(function (n) { return n + 1; }); } };
 }
 
 // El resultado de la audiencia, anotado en la misma fila: el formulario y el
@@ -124,7 +125,7 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
   const barrio = nombrePropio((fila && (fila['BARRIO/VEREDA'] || fila['BARRIO'])) || '');
   const quien = insp ? r.inspector : r.sustanciador;
   const titulo = insp ? 'Inspección al lugar' : accionado || 'Sin registrar';
-  const res = hecho || (estado && estado.estado === 'anotado' ? estado.rec.resultado : '');
+  const res = r.resultado || hecho || (estado && estado.estado === 'anotado' ? estado.rec.resultado : '');
   const texto = String((obs && obs.texto) || '');
   const ref = caso.radicado ? 'Rad. ' + caso.radicado : caso.arriba;
   const autor = obs && obs.por ? 'Escribió ' + nombrePropio(obs.por) + (obs.en ? ' · ' + obs.en : '') : undefined;
@@ -135,7 +136,7 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
       <div className="la-quien">
         <span className="la-per">{!insp && <small>Accionado</small>}
           {onAbrir ? <button type="button" className="la-tit" onClick={onAbrir}>{titulo}</button> : <span className="la-tit">{titulo}</span>}</span>
-        {!insp && (r.accionante || estado) && <span className="la-per"><small>Accionante</small>
+        {!insp && (r.accionante || estado || r.proceso) && <span className="la-per"><small>Accionante</small>
           {r.accionante ? <span className="la-tit">{r.accionante}</span> : <span>Sin registrar</span>}</span>}
       </div>
       <div className="la-dir">{direccionVisible(r.direccion || '')}{barrio && <small>{barrio}</small>}</div>
@@ -145,6 +146,7 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
       <div className="la-sus">{quien ? <><PersonDot name={quien} people={people} />{nombrePropio(quien).split(' ')[0]}</> : <small>{insp ? 'Sin inspector' : 'Sin sustanciador'}</small>}</div>
       <div className="la-res">
         {res ? <span>{res}</span>
+          : r.proceso ? <small>Sin resultado</small>
           : onAnotar && estado && (estado.estado === 'pendiente' || estado.estado === 'varios' && estado.llego) ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button>
             : onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
       </div>
@@ -163,8 +165,28 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
 //   puedeAnotar → permiso de gestionar procesos (resultado y expediente)
 //   onAgendar → función del día (DD/MM/AAAA) que devuelve el «Agendar aquí» de ese día, o null
 //   cajaRef → la caja con su propio desplazamiento; sinDias → sin el título del día (el Mes ya lo dice)
-function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, hoyTxt, cajaRef, onToco, sinDias,
+function ListaAudienciasLA({ rows: allRows, filas, people, onAbrir, puedeAbrir, vacio, hoyTxt, cajaRef, onToco, sinDias, query, filterKey,
   observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto, onAgendar, onNavegar }) {
+  // Solo la Lista de Audiencias tiene caja y paginación. Inicio y el día del Mes van completos.
+  const [paging, setPaging] = useStateLA(null);
+  const page = paging && paging.query === query && paging.filterKey === filterKey ? paging.page : 1;
+  if (paging && page === 1) setPaging(null);
+  function nextPage() { setPaging({ query, filterKey, page: page + 1 }); }
+  const anchor = React.useRef(null);
+  const { rows, earlier, more } = useMemoLA(() => cajaRef
+    ? hearingPage(allRows, hoyTxt, !!query, page) : { rows: allRows }, [allRows, hoyTxt, cajaRef, query, page]);
+  function showEarlier() {
+    const first = cajaRef.current.querySelector('.la-fila');
+    if (first) anchor.current = { first, top: first.getBoundingClientRect().top };
+    onToco();
+    nextPage();
+  }
+  // Conservar la fila, incluso si el tramo nuevo completa un día que ya estaba visible.
+  React.useLayoutEffect(() => {
+    const saved = anchor.current;
+    if (saved && saved.first.isConnected) cajaRef.current.scrollTop += saved.first.getBoundingClientRect().top - saved.top;
+    anchor.current = null;
+  }, [rows, cajaRef]);
   const [edita, setEdita] = useStateLA({ k: '', que: '' });
   const [hechos, setHechos] = useStateLA({});     // idCupo → resultado recién guardado, hasta que llegue la recarga
   const [abrir, setAbrir] = useStateLA(null);     // cupo cuyo expediente se abre
@@ -187,7 +209,7 @@ function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, ho
     const m = new Map(), vistas = {};
     rows.forEach(function (r) {
       const fila = _prFilaDe(r, filas);
-      const base = (r.cupo && r.cupo.idCupo) || r.tipo + ':' + ((fila && fila._idx) || '') + ':' + r.fecha + ':' + r.hora;
+      const base = (r.cupo && r.cupo.idCupo) || r.tipo + ':' + (r.proceso || (fila && fila._idx) || '') + ':' + r.fecha + ':' + r.hora;
       vistas[base] = (vistas[base] || 0) + 1;
       m.set(r, { fila: fila, k: base + (vistas[base] > 1 ? '#' + vistas[base] : ''), estado: indice && r.cupo ? indice(r.cupo, hoyTxt) : null });
     });
@@ -218,12 +240,13 @@ function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, ho
       <div className={'la' + (cajaRef ? ' la-caja' : '')} ref={cajaRef || undefined}
         onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
         <div className="la-cab" aria-hidden="true"><span>Hora</span><span>Personas</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span><span>Resultado</span></div>
+        {earlier && <button type="button" className="btn-neutro la-page" onClick={showEarlier}>Ver anteriores</button>}
         {dias.map(function (d, i) {
           const esHoy = d.fecha === hoyTxt;
           const f = parsearFecha(d.fecha);
           const nI = d.rows.filter(function (r) { return r.tipo === 'inspeccion'; }).length, nA = d.rows.length - nI;
           return (
-            <section key={d.fecha + ':' + i} className={'la-dia' + (esHoy ? ' hoy' : hoyD && f && f < hoyD ? ' pas' : '')} data-ancla={i === ancla ? 'hoy' : undefined}>
+            <section key={d.fecha} className={'la-dia' + (esHoy ? ' hoy' : hoyD && f && f < hoyD ? ' pas' : '')} data-ancla={i === ancla ? 'hoy' : undefined}>
               {!sinDias && <h2>{esHoy && <b className="la-hoy">Hoy</b>}{_laFecha(d.fecha, hoyD)}
                 <small>{[nA ? pluralEs(nA, 'audiencia', 'audiencias') : '', nI ? pluralEs(nI, 'inspección', 'inspecciones') : ''].filter(Boolean).join(' · ')}</small>
                 {onAgendar && onAgendar(d.fecha)}</h2>}
@@ -231,6 +254,7 @@ function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, ho
             </section>
           );
         })}
+        {more && <button type="button" className="btn-neutro la-page" onClick={nextPage}>Ver más</button>}
       </div>
       {hoja}
       {aviso && <div className="prc-aviso-breve" role="status">{aviso}</div>}

@@ -7188,6 +7188,11 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
    Hoy se marca con una etiqueta de tinta, sin fondo (decisión del usuario). */
 .la { container-type: inline-size; background: var(--surface); border-radius: var(--r-panel); box-shadow: 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
 .la-caja { overflow: auto; overscroll-behavior: contain; }
+.la .la-page { display: flex; min-height: 44px; margin: 8px auto; }
+.la-dates { display: flex; align-items: center; gap: 8px; max-width: 100%; flex-wrap: wrap; }
+.la-dates input { min-height: 44px; min-width: 0; max-width: 100%; padding: 0 10px; border: 1px solid var(--line-2);
+  border-radius: var(--r-ctl); color: var(--ink); background: var(--surface); font: inherit; }
+.la-dates button { white-space: nowrap; }
 .la ul { list-style: none; margin: 0; padding: 0; }
 .la small { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
 .la-cab, .la-fila { display: grid; grid-template-columns: 86px minmax(180px, 1.5fr) minmax(140px, 1fr) minmax(116px, .7fr) 116px minmax(150px, .9fr) 44px; gap: 0 18px; padding: 0 12px 0 20px; }
@@ -7254,6 +7259,14 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ph-audiencias .ph-mes-d.hoy, .ph-audiencias .ph-mes-d.hoy.sel, .ph-audiencias .ph-mes-d.hoy.sel:hover { background: var(--surface); }
 .ph-audiencias .ph-sem-h.hoy, .ph-audiencias .ph-sem-c.hoy { background: var(--surface); }
 .ph-audiencias .inspection-toggle, .ph-audiencias .person-filter button { font-size: var(--fs-1); }
+.ph-audiencias .ph-barra button, .ph-audiencias .au-copia button, .ph-audiencias .case-chip { min-height: 44px; }
+.ph-audiencias .ph-nav-b { width: 44px; }
+@media (max-width: 600px) {
+  .ph-audiencias .ph-buscar { flex-basis: 100%; }
+  .la-dates { width: 100%; }
+  .la-dates input { flex: 1 1 150px; }
+  .la-dia h2 { flex-wrap: wrap; gap: 4px 8px; padding-bottom: 4px; }
+}
 .au-cexp { margin-top: 10px; display: grid; gap: 8px; justify-items: start; }
 .svi .la { box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; }
 /* Gestor documental: la clave con que se bajan las PQR */

@@ -1080,6 +1080,62 @@ function procMatchesSupervisor(name, owner) {
     procMismaPersona(name, procNombreCorto(owner));
 }
 
+// Las citas ya visibles tienen prioridad. Se indexan antes de buscar por texto
+// para que una consulta nunca vuelva a mostrar una actuación duplicada.
+function procHearingRows(views, today, rows, options = {}) {
+  const limit = procPd(today);
+  if (!limit || !views || !views.length || options.soloInspecciones) return rows;
+  const slots = new Set(), byCase = new Map(), past = [];
+  // El selector puede tomar del cupo solo el primer nombre de uno de los tres titulares.
+  function fullOwner(name) {
+    if (!name || name.includes(' ')) return name;
+    return PROC_SUSTANCIADORES.find(person => _norm(person.split(' ')[0]) === _norm(name)) || name;
+  }
+  const selected = fullOwner(options.sustanciador);
+  function remember(slot, keys, minutes) {
+    if (slot) slots.add(slot);
+    for (const key of keys) {
+      if (!byCase.has(key)) byCase.set(key, new Set());
+      byCase.get(key).add(minutes);
+    }
+  }
+  for (const row of rows) {
+    if (row.tipo !== 'cita') continue;
+    remember(row.cupo && row.cupo.idCupo, _utils.hearingCaseKeys(row.fecha, row.caso || {}), procMinutosHora(row.hora));
+  }
+  for (const view of views) {
+    if (!_str(view.id)) continue;
+    const info = { radicado: view.rad || '', expediente: view.carpeta || '', ordenPolicia: view.numOrden || '' };
+    for (const rec of view.rec || []) {
+      if (rec.tipo !== 'Audiencia' || rec.deAgenda || slots.has(rec.idCupo)) continue;
+      const date = _str(rec.fecha);
+      if (options.days && !options.days.has(date)) continue;
+      const day = procPd(date);
+      if (!day || day >= limit) continue;
+      const owner = _str(rec.sustancio) || _str(view.sus);
+      if (selected && !procMatchesSupervisor(fullOwner(owner), selected)) continue;
+      const keys = _utils.hearingCaseKeys(date, info);
+      const minutes = procMinutosHora(rec.hora);
+      if (keys.some(key => {
+        const times = byCase.get(key);
+        return times && (minutes === null || times.has(null) || times.has(minutes));
+      })) continue;
+      remember(rec.idCupo, keys, minutes);
+      // La misma reserva de datos de contacto y la misma leyenda de oficio que en la agenda.
+      const complaint = { RADICADO: view.rad, DENUNCIANTE: view.quejoso === '—' ? '' : view.quejoso };
+      past.push({
+        fecha: date, hora: minutes === null ? '' : _pad(Math.floor(minutes / 60)) + ':' + _pad(minutes % 60),
+        minutos: minutes, tipo: 'cita', sustanciador: owner,
+        citado: view.infractor === '—' ? '' : _utils.nombrePropio(view.infractor),
+        accionante: _utils.accionanteAudiencia(complaint, { deOficio: view.deOficio }, options.user),
+        caso: info, direccion: view.dir || '', inspector: '', cupo: null, fila: null, nota: '',
+        proceso: view.id, resultado: _str(rec.resultado)
+      });
+    }
+  }
+  return past.length ? _utils.sortHearingRows(rows.concat(past)) : rows;
+}
+
 // Se filtra después de unir y deduplicar las dos fuentes. Las citas manuales
 // sin responsable se ven en «Todas». En un cupo sin nombre manda el proceso,
 // igual que en los avisos.
@@ -1866,6 +1922,7 @@ function procPlan(v, b, hoy) {
 // 7) Exportación: <script> en el navegador, require() en Node (como utils.js)
 // ─────────────────────────────────────────────────────────────────────────────
 var _procFront = {
+  procHearingRows,
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
   procRecorrido: procRecorrido, procVisitasRecorrido: procVisitasRecorrido, procCasosVisitas: procCasosVisitas, procRelacion: procRelacion,
   procLugares: procLugares, procVisitasDelLugar: procVisitasDelLugar,
