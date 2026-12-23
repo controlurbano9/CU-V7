@@ -31,6 +31,8 @@ test('Agenda de visitas: las reglas no bloquean la pantalla si no se pueden leer
   // agenda-semana.jsx salió del bundle (2026-12-09); la hoja de programacion.jsx
   // lee las reglas igual y cae a las de fábrica.
   const pr = leer('programacion.jsx');
+  // ⚙ Reglas lee del servidor al abrir y no recibe las de fábrica (2026-12-23).
+  assert.match(pr, /leerConfigAgenda\(\{ forzar: true \}\)/);
   assert.match(pr, /leerConfigAgenda\(\{ onActualizado: setCfg \}\)\.catch\(function \(\) \{ return null; \}\)/);
   assert.match(pr, /\|\| AGENDA_CONFIG_FABRICA\.visitasPorInspector/);
 });

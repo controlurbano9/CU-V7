@@ -208,3 +208,26 @@ test('Procesos en consulta no envía escrituras ni impide el número de orden de
   for (const action of actions) await c[action]({});
   assert.deepEqual(calls.slice(2), actions);
 });
+
+test('carpetas: quien lleva el archivo ve Procesos sin gestionarlos; gestionar lo incluye', () => {
+  const archivo = { rol: 'RADICADOR', permisos: ['verTodo', 'radicar', 'procesosVer', 'carpetas'] };
+  assert.equal(screenAccess(archivo).procesos, true);
+  assert.equal(puede('carpetas', archivo), true);
+  assert.equal(puede('procesosGestionar', archivo), false);
+  // Sesión guardada antes de este permiso, y sesión sin lista de permisos.
+  assert.equal(puede('carpetas', { rol: 'SUPERVISOR', permisos: ['procesosVer', 'procesosGestionar'] }), true);
+  assert.equal(puede('carpetas', { rol: 'SUPERVISOR' }), true);
+  assert.equal(puede('carpetas', { rol: 'SUPERVISOR', permisos: ['procesosVer'] }), false);
+  assert.equal(puede('carpetas', { rol: 'INSPECTOR' }), false);
+});
+
+test('radicador con permisos agregados: la pantalla que abre es la que el servidor le llena', () => {
+  const s = (...p) => ({ rol: 'RADICADOR', permisos: ['verTodo', 'radicar', ...p] });
+  const a = (...p) => { const x = screenAccess(s(...p)); return [x.audiencias, x.fullHearings, x.agenda]; };
+  assert.deepEqual(a(), [false, false, false]);
+  assert.deepEqual(a('pedirCita'), [true, false, false]);
+  assert.deepEqual(a('cupos'), [true, true, false]);
+  assert.deepEqual(a('observaciones'), [true, true, false]);
+  assert.deepEqual(a('inspecciones'), [true, true, true]);
+  assert.equal(screenAccess(s('cupos')).tablero, false, 'sigue sin Tablero ni prioridad');
+});

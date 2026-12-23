@@ -16,19 +16,22 @@ function TabEvidencias({ visitas }) {
   const [mes, setMes] = useStateEv(() => mesPorDefectoEvidencias(new Date()));
   const [hist, setHist] = useStateEv(null);          // filas de REPORTES_EVIDENCIAS
   const [histError, setHistError] = useStateEv('');
+  // Sin historial leído no se genera: no se sabría si se va a reemplazar un reporte (2026-12-23).
+  const histListo = hist !== null && !histError;
   // Claves elegidas, en el orden del reporte. null = la sugerencia de la app.
   const [sel, setSel] = useStateEv(null);
   const [generando, setGenerando] = useStateEv(false);
   const [resultado, setResultado] = useStateEv(null);
   const [noEligAbierto, setNoEligAbierto] = useStateEv(false);
   const [histAbierto, setHistAbierto] = useStateEv(false);
+  const [copiado, setCopiado] = useStateEv(false);
 
   useEffectEv(() => { cargarHistorial(); }, []);
 
   function cargarHistorial() {
     setHistError('');
     return leerReportesEvidencias().then(setHist)
-      .catch(e => { setHist([]); setHistError(e.message || 'No se pudo leer el historial.'); });
+      .catch(e => { setHistError(e.message || 'No se pudo leer el historial.'); });
   }
 
   const meses = useMemoEv(() => mesesRecientesEvidencias(new Date(), 13), []);
@@ -60,7 +63,7 @@ function TabEvidencias({ visitas }) {
   }
 
   async function generar() {
-    if (generando || !elegidasVivas.length) return;
+    if (generando || !histListo || !elegidasVivas.length) return;
     const nombre = nombreMesEvidencias(mes);
     const partes = ['Se crea en Drive la carpeta «Evidencias ' + nombre + '» con ' +
       elegidasVivas.length + (elegidasVivas.length === 1 ? ' visita' : ' visitas') +
@@ -76,12 +79,23 @@ function TabEvidencias({ visitas }) {
       btnOk: yaGenerado ? 'Reemplazar' : 'Generar',
     }))) return;
 
-    setGenerando(true); setResultado(null);
+    setGenerando(true); setResultado(null); setCopiado(false);
     try {
-      const r = await generarReporteEvidencias(mes, elegidasVivas.map(k => {
+      const pedidas = elegidasVivas.map(k => {
         const f = porClave[k].f;
         return { idVisita: f['ID_VISITA'] || '', fila: f._idx, radicado: f['RADICADO'] || '' };
-      }));
+      });
+      let r = await generarReporteEvidencias(mes, pedidas, yaGenerado ? yaGenerado.fecha || 'sin-historial' : '');
+      // Entre leer el historial y generar, otra persona pudo hacer el del mes: se pregunta otra vez.
+      while (r.yaExiste) {
+        const seguir = await appConfirm(r.fecha
+          ? titleCaseNombre(r.por || 'Otra persona') + ' ya generó el reporte de ' + nombre + ' (' + r.fecha + '). Si sigues se reemplaza, y sus copias van a la papelera de Drive.'
+          : 'La carpeta de ' + nombre + ' ya tiene archivos en Drive. Si sigues se reemplazan, y lo anterior va a la papelera.', {
+          titulo: 'Ya hay un reporte de ' + nombre, btnOk: 'Reemplazar',
+        });
+        if (!seguir) { setGenerando(false); await cargarHistorial(); return; }
+        r = await generarReporteEvidencias(mes, pedidas, r.marca);
+      }
       setResultado(r);
       setSel(null);
       await cargarHistorial();
@@ -101,30 +115,19 @@ function TabEvidencias({ visitas }) {
       <>
         {elegible && <span className={'ev-num' + (marcada ? ' activo' : '')} aria-hidden="true">{marcada ? n + 1 : ''}</span>}
         <span className="ev-txt">
-          <span className="ev-dir">{direccionVisible(e.dir) || 'Sin dirección'}
-            {barrio && <span className="ev-barrio"> · {barrio}</span>}</span>
-          <span className="adm-b-meta">
-            {e.rad || 'Sin radicado'} · {formatearFecha(f['FECHA DE VISITA']) || '—'}
-            {e.ins && <> · {titleCaseNombre(e.ins)}</>}
-            {e.com && <> · {e.com === 'RURAL' ? 'Rural' : 'Comuna ' + e.com}</>}
-          </span>
-          <span className="ev-motivos">
-            {e.motivos.map(m => (
-              <span key={m} className={'badge-suave ' + (/^Suspensión/.test(m) ? 'badge-rojo'
-                : /ya reportada/.test(m) ? 'badge-amarillo' : 'ev-neutro')}>{m}</span>
-            ))}
-            {e.faltas.map(m => <span key={m} className="badge-suave badge-amarillo">Falta {m.toLowerCase()}</span>)}
-          </span>
+          <b>{direccionVisible(e.dir) || 'Sin dirección'}</b>
+          <small>{[barrio && nombrePropio(barrio), e.com && (e.com === 'RURAL' ? 'Rural' : 'Comuna ' + e.com), titleCaseNombre(e.ins), formatearFecha(f['FECHA DE VISITA']), e.rad].filter(Boolean).join(' · ')}</small>
+        </span>
+        <span className="ev-motivos">
+          {e.motivos.map(m => <span key={m} className={/^Suspensión/.test(m) ? 'sus' : ''}>{m}</span>)}
+          {e.faltas.map(m => <span key={m}>Falta {m.toLowerCase()}</span>)}
         </span>
       </>
     );
-    if (!elegible) return <div key={e.clave} className="ev-item ev-item-no">{contenido}</div>;
+    if (!elegible) return <div key={e.clave} className="ev-item">{contenido}</div>;
     return (
-      <button key={e.clave} type="button" className={'ev-item' + (marcada ? ' sel' : '')}
-        aria-pressed={marcada} disabled={lleno || generando} onClick={() => alternar(e.clave)}
-        title={lleno ? 'Máximo ' + EVIDENCIAS_MAX + ' visitas por reporte' : ''}>
-        {contenido}
-      </button>
+      <button key={e.clave} type="button" className="ev-item" aria-pressed={marcada} disabled={lleno || generando} onClick={() => alternar(e.clave)}
+        title={lleno ? 'Máximo ' + EVIDENCIAS_MAX + ' visitas por reporte' : undefined}>{contenido}</button>
     );
   };
 
@@ -136,127 +139,67 @@ function TabEvidencias({ visitas }) {
     return 0;
   });
 
+  const nombreMes = nombreMesEvidencias(mes).toLowerCase();
   return (
-    <div className="adm-bandeja">
-      <div className="card adm-seccion">
-        <div className="card-titulo">Reporte de evidencias</div>
-        <p className="adm-nota">
-          Visitas completadas del mes (por fecha de visita) con acta y registro fotográfico. La app
-          sugiere {EVIDENCIAS_POR_MES}: primero las que tienen orden de suspensión, de distintos
-          inspectores y comunas. Toca una visita para quitarla o agregarla.
-        </p>
-        <div className="ev-cab">
-          <label className="ev-mes">
-            <span>Mes</span>
-            <select className="tb-select" value={mes} onChange={ev => cambiarMes(ev.target.value)} disabled={generando}>
-              {meses.map(m => <option key={m} value={m}>{nombreMesEvidencias(m)}</option>)}
-            </select>
-          </label>
-          <span className="ev-resumen">
-            {nCompletadas} completadas · {cand.elegibles.length} con acta y registro · {cand.conSuspension} con suspensión
-          </span>
-        </div>
-        {yaGenerado && !resultado && (
-          <div className="ev-aviso">
-            Ya se generó el {yaGenerado.fecha}{yaGenerado.por && <> por {titleCaseNombre(yaGenerado.por)}</>}
-            {' '}({yaGenerado.visitas.length} visitas).{' '}
-            {yaGenerado.linkCarpeta && <a href={yaGenerado.linkCarpeta} target="_blank" rel="noopener noreferrer">Abrir carpeta</a>}
-            {' '}Generarlo de nuevo lo reemplaza.
-          </div>
-        )}
-        {histError && <div className="ev-aviso ev-aviso-error">Historial: {histError}</div>}
+    <div className="adm-hoja">
+      <div className="adm-barra">
+        <select className="tb-select" aria-label="Mes" value={mes} onChange={ev => cambiarMes(ev.target.value)} disabled={generando}>
+          {meses.map(m => <option key={m} value={m}>{nombreMesEvidencias(m)}</option>)}
+        </select>
+        <p>{!nCompletadas ? 'No hay visitas completadas en ' + nombreMes + '.'
+          : !cand.elegibles.length ? 'Ninguna de las ' + nCompletadas + ' visitas completadas tiene acta y registro fotográfico.'
+          : cand.elegibles.length + (cand.elegibles.length === 1 ? ' visita sirve' : ' visitas sirven') + ' para el reporte'}</p>
       </div>
-
+      {histError && <p className="ev-aviso ev-aviso-error" role="alert">No se pudo leer qué meses ya tienen reporte. Sin eso no se puede generar.{' '}
+        <button type="button" className="adm-enlace" onClick={cargarHistorial}>Reintentar</button></p>}
+      {yaGenerado && !resultado && (
+        <p className="ev-aviso">{titleCaseNombre(yaGenerado.por) || 'Alguien'} ya generó este reporte el {yaGenerado.fecha}. Si lo generas de nuevo, se reemplaza.{' '}
+          {yaGenerado.linkCarpeta && <a href={yaGenerado.linkCarpeta} target="_blank" rel="noopener noreferrer">Abrir carpeta</a>}</p>
+      )}
       {resultado && (
-        <div className="card adm-seccion ev-listo">
-          <div className="card-titulo">Carpeta lista: {resultado.nombreCarpeta}</div>
-          <p className="adm-nota">
-            {resultado.visitas.length} {resultado.visitas.length === 1 ? 'visita' : 'visitas'}
-            {resultado.reemplazado ? ' · reemplazó el reporte anterior' : ''}. Cualquiera con el enlace puede verla.
-          </p>
-          <ol className="ev-ol">
-            {resultado.visitas.map(v => (
-              <li key={v.linkCarpeta}><a href={v.linkCarpeta} target="_blank" rel="noopener noreferrer">{v.carpeta}</a>
-                <span className="adm-b-meta"> · {v.radicado}</span></li>
-            ))}
-          </ol>
-          <div className="ev-acc">
-            <a className="vc-btn vc-btn-cta" href={resultado.linkCarpeta} target="_blank" rel="noopener noreferrer">Abrir carpeta en Drive</a>
-            <button type="button" className="vc-btn" onClick={() => {
-              try { navigator.clipboard.writeText(resultado.linkCarpeta); } catch (e) {}
-            }}>Copiar enlace</button>
+        <section className="adm-caja" role="status">
+          <h2>La carpeta de {nombreMes} está lista</h2>
+          <div className="adm-it">
+            <div><b>{resultado.nombreCarpeta}</b><small>{resultado.visitas.length} {resultado.visitas.length === 1 ? 'visita' : 'visitas'}. Cualquiera con el enlace puede verla.</small></div>
+            <div className="adm-it-acc">
+              <button type="button" className="vc-btn" onClick={async () => {
+                try { await navigator.clipboard.writeText(resultado.linkCarpeta); setCopiado(true); }
+                catch (e) { await appAlert(resultado.linkCarpeta, { titulo: 'Copia este enlace' }); }
+              }}>{copiado ? '✓ Enlace copiado' : 'Copiar enlace'}</button>
+              <a className="vc-btn vc-btn-cta" href={resultado.linkCarpeta} target="_blank" rel="noopener noreferrer">Abrir carpeta</a>
+            </div>
           </div>
+        </section>
+      )}
+      {cand.elegibles.length > 0 && (
+        <section className="adm-caja">
+          <h2>Visitas del reporte <small>{elegidasVivas.length} elegidas, máximo {EVIDENCIAS_MAX}</small></h2>
+          {listaOrdenada.map(e => fila(e, true))}
+          {!esSugerencia && <button type="button" className="adm-enlace" onClick={() => setSel(null)} disabled={generando}>Volver a las sugeridas</button>}
+        </section>
+      )}
+      {cand.elegibles.length > 0 && (
+        <button type="button" className={'vc-btn' + (resultado ? '' : ' vc-btn-cta')} onClick={generar} disabled={generando || !histListo || !elegidasVivas.length}>
+          {generando ? 'Generando… puede tardar un minuto' : (yaGenerado ? 'Reemplazar' : 'Generar') + ' carpeta de ' + nombreMes}</button>
+      )}
+      {(cand.noElegibles.length > 0 || porMes.length > 0) && (
+        <div className="ev-mas">
+          {cand.noElegibles.length > 0 && <button type="button" className="adm-enlace" aria-expanded={noEligAbierto} onClick={() => setNoEligAbierto(a => !a)}>
+            {noEligAbierto ? 'Ocultar' : 'Ver'} las que no pueden ir ({cand.noElegibles.length})</button>}
+          {porMes.length > 0 && <button type="button" className="adm-enlace" aria-expanded={histAbierto} onClick={() => setHistAbierto(a => !a)}>
+            {histAbierto ? 'Ocultar' : 'Ver'} reportes anteriores ({porMes.length})</button>}
         </div>
       )}
-
-      <div className="card adm-seccion">
-        <div className="card-titulo">
-          Visitas del reporte
-          <small>{elegidasVivas.length} de {EVIDENCIAS_POR_MES}{elegidasVivas.length > EVIDENCIAS_POR_MES ? ' (máx. ' + EVIDENCIAS_MAX + ')' : ''}</small>
-        </div>
-        {hist === null && <p className="adm-nota">Cargando historial…</p>}
-        {!cand.elegibles.length ? (
-          <div className="adm-vacio">
-            <b>Sin visitas para el reporte</b>
-            <span>{nCompletadas
-              ? 'Las visitas completadas de ' + nombreMesEvidencias(mes) + ' no tienen acta y registro fotográfico.'
-              : 'No hay visitas completadas con fecha de visita en ' + nombreMesEvidencias(mes) + '.'}</span>
-          </div>
-        ) : (
-          <>
-            {cand.conSuspension < EVIDENCIAS_POR_MES && (
-              <p className="adm-nota">
-                {cand.conSuspension === 0 ? 'Ninguna visita del mes tiene' : 'Solo ' + cand.conSuspension +
-                  (cand.conSuspension === 1 ? ' visita tiene' : ' visitas tienen')} suspensión de obra: se completa con otras.
-              </p>
-            )}
-            <div className="ev-lista">{listaOrdenada.map(e => fila(e, true))}</div>
-            {!esSugerencia && (
-              <button type="button" className="adm-enlace ev-restablecer" onClick={() => setSel(null)} disabled={generando}>
-                Volver a la sugerencia
-              </button>
-            )}
-          </>
-        )}
-
-        {cand.noElegibles.length > 0 && (
-          <>
-            <button type="button" className="adm-grupo-btn" aria-expanded={noEligAbierto}
-              onClick={() => setNoEligAbierto(a => !a)}>
-              No pueden ir (falta acta o registro) <span>{cand.noElegibles.length}</span>
-            </button>
-            {noEligAbierto && <div className="ev-lista">{cand.noElegibles.map(e => fila(e, false))}</div>}
-          </>
-        )}
-
-        <div className="ev-acc ev-acc-final">
-          <button type="button" className="vc-btn vc-btn-cta" onClick={generar}
-            disabled={generando || !elegidasVivas.length}>
-            {generando ? 'Generando… puede tardar un minuto' :
-              (yaGenerado ? 'Reemplazar carpeta de ' : 'Generar carpeta de ') + nombreMesEvidencias(mes)}
-          </button>
-        </div>
-      </div>
-
-      {porMes.length > 0 && (
-        <div className="card adm-seccion ev-hist">
-          <button type="button" className="adm-grupo-btn" aria-expanded={histAbierto}
-            onClick={() => setHistAbierto(a => !a)}>
-            Reportes anteriores <span>{porMes.length}</span>
-          </button>
-          {histAbierto && porMes.map(g => (
-            <div key={g.mes} className="adm-b-item">
-              <div className="adm-b-txt">
-                <span className="ev-dir">{g.nombre}</span>
-                <div className="adm-b-meta">{g.fecha}{g.por && <> · {titleCaseNombre(g.por)}</>} · {g.visitas.length} visitas</div>
-                <div className="adm-b-meta">{g.visitas.map(v => v.RADICADO).filter(Boolean).join(' · ')}</div>
-              </div>
-              <div className="adm-b-acc">
-                {g.linkCarpeta && <a className="vc-btn" href={g.linkCarpeta} target="_blank" rel="noopener noreferrer">Abrir carpeta</a>}
-              </div>
+      {noEligAbierto && cand.noElegibles.length > 0 && <section className="adm-caja"><h2>Sin acta o sin registro fotográfico</h2>{cand.noElegibles.map(e => fila(e, false))}</section>}
+      {histAbierto && porMes.length > 0 && (
+        <section className="adm-caja"><h2>Reportes anteriores</h2>
+          {porMes.map(g => (
+            <div key={g.mes} className="adm-it">
+              <div><b>{g.nombre}</b><small>{[g.fecha, titleCaseNombre(g.por), g.visitas.length + (g.visitas.length === 1 ? ' visita' : ' visitas')].filter(Boolean).join(' · ')}</small></div>
+              <div className="adm-it-acc">{g.linkCarpeta && <a className="vc-btn" href={g.linkCarpeta} target="_blank" rel="noopener noreferrer">Abrir carpeta</a>}</div>
             </div>
           ))}
-        </div>
+        </section>
       )}
     </div>
   );

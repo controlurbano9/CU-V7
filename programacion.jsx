@@ -54,22 +54,39 @@ function nombrePila(n) { return _capitalizar(String(n || '').trim().split(/\s+/)
 
 // ⚙ Reglas: quién recibe visitas de la agenda y el máximo por inspector. Es el
 // único sitio que escribe CONFIG_AGENDA. Vive aquí desde que agenda.jsx salió
-// del bundle (2026-12-09); lo abre la Agenda de visitas.
-function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
+// del bundle (2026-12-09); lo abre la Agenda de visitas. Al abrir lee las reglas
+// del servidor: sin ellas no hay formulario, para no guardar encima las de fábrica
+// ni una copia vieja (2026-12-23).
+function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
+  const [cfg, setCfg] = useStatePR(null);
+  const [fallo, setFallo] = useStatePR(false);
   // Quién recibe visitas se elige en Equipo desde 2026-12-16. Si nadie tiene
   // todavía esa casilla, las palabras clave guardadas siguen mandando y se
   // conservan al guardar el máximo.
   const conMarca = hayMarcaRecibeVisitas(activos);
-  const [sel, setSel] = useStatePR(() => {
-    const s = {};
-    activos.forEach(i => { s[i.nombre] = esInspectorAgenda(i.nombre, cfg && cfg.inspectoresAgenda); });
-    return s;
-  });
-  const [n, setN] = useStatePR((cfg && cfg.visitasPorInspector) || 3);
+  const [sel, setSel] = useStatePR({});
+  const [n, setN] = useStatePR(0);
   const [busy, setBusy] = useStatePR(false);
   const [msg, setMsg] = useStatePR('');
   const ref = useRefPR(null);
+  const vivoRef = useRefPR(true);
 
+  async function leer() {
+    setFallo(false);
+    let c = null;
+    try { c = await leerConfigAgenda({ forzar: true }); } catch (e) { /* se ofrece reintentar */ }
+    if (!vivoRef.current) return;
+    if (!c || !c.visitasPorInspector) { setFallo(true); return; }
+    const s = {};
+    activos.forEach(i => { s[i.nombre] = esInspectorAgenda(i.nombre, c.inspectoresAgenda); });
+    setSel(s); setN(c.visitasPorInspector); setCfg(c);
+  }
+
+  useEffectPR(() => {
+    vivoRef.current = true;
+    leer();
+    return () => { vivoRef.current = false; };
+  }, []);
   useEffectPR(() => {
     function onKey(e) { if (e.key === 'Escape') onCerrar(); }
     function onClick(e) {
@@ -81,8 +98,9 @@ function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
   }, []);
 
   async function guardar() {
+    if (!cfg) return;
     const insp = conMarca
-      ? ((cfg && cfg.inspectoresAgenda) || AGENDA_CONFIG_FABRICA.inspectoresAgenda)
+      ? (cfg.inspectoresAgenda || AGENDA_CONFIG_FABRICA.inspectoresAgenda)
       : activos.filter(i => sel[i.nombre]).map(i => i.nombre);
     if (!insp.length) { setMsg('Marca al menos a una persona.'); return; }
     setBusy(true); setMsg('');
@@ -97,6 +115,14 @@ function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
   return (
     <div className="ag-reglas" ref={ref} role="dialog" aria-labelledby="ag-reglas-t">
       <h3 id="ag-reglas-t">Reglas de la agenda</h3>
+      {!cfg ? <>
+        <div className={fallo ? 'ag-reglas-msg' : 'adm-nota'} role={fallo ? 'alert' : 'status'}>
+          {fallo ? 'No se pudieron leer las reglas guardadas.' : 'Leyendo las reglas…'}</div>
+        <div className="ag-reglas-pie">
+          {fallo && <button type="button" className="ag-bar-btn" onClick={leer}>Reintentar</button>}
+          <button type="button" className="vc-btn" onClick={onCerrar}>Cancelar</button>
+        </div>
+      </> : <>
       <div className="ag-reglas-t">Quién recibe visitas de la agenda</div>
       {conMarca && <div className="adm-nota">Se elige en Administración › Equipo, en la ficha de cada persona.</div>}
       {!conMarca && activos.map(i => (
@@ -119,6 +145,7 @@ function PanelReglasAgenda({ activos, cfg, onCerrar, onGuardado }) {
         <button type="button" className="ag-bar-btn" onClick={guardar} disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
         <button type="button" className="vc-btn" onClick={onCerrar}>Cancelar</button>
       </div>
+      </>}
     </div>
   );
 }
@@ -429,7 +456,7 @@ function HojaAudiencias(p) {
   const { usuario, canManageSlots, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores,
     pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita } = p;
   const canComment = puede('observaciones', usuario);
-  const overview = veTodasLasVisitas(usuario);
+  const overview = veTodasLasAudiencias(usuario);
   const soySus = overview && esSup && sustanciadores.some(function (s) { return s.norm === yo; });
   // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
   const filas = useMemoPR(function () {
@@ -956,7 +983,7 @@ function HojaVisitas({ usuario }) {
         leerVisitas(forzar === true ? { forzar: true } : undefined),
         listarInspectoresActivos(),
         // Sin reglas (o sin permiso para leerlas) se usan las de fábrica, como la Agenda.
-        overview ? leerConfigAgenda({ onActualizado: setCfg }).catch(function () { return null; }) : null
+        overview || canSetRules || canAssign || canInspect || canCancel ? leerConfigAgenda({ onActualizado: setCfg }).catch(function () { return null; }) : null
       ]);
       // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
       const nuevos = conExpedienteDelCaso(((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []));
@@ -1343,7 +1370,7 @@ function HojaVisitas({ usuario }) {
           canInspect ? { texto: 'Programar inspección al lugar', on: function () { setQ(''); setBuscaInsp(true); if (buscarRef.current) buscarRef.current.focus(); } } : null
         ].filter(Boolean)} />
         {reglas && activos && (
-          <PanelReglasAgenda activos={activos} cfg={cfg}
+          <PanelReglasAgenda activos={activos}
             onCerrar={function () { setReglas(false); }}
             onGuardado={function (c) { setCfg({ ...cfg, ...c }); setReglas(false); setAviso({ texto: 'Reglas guardadas.' }); }} />
         )}

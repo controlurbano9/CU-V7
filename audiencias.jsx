@@ -805,7 +805,7 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
   const [limiteAg, setLimiteAg] = useStateAU(0);
   useEffectAU(function () {
     listarInspectoresActivos().then(function (l) { setActivos(l || []); }).catch(function () { setActivos([]); });
-    if (veTodasLasVisitas(usuario)) leerConfigAgenda().then(function (c) { setBloqueosAg((c && c.bloqueos) || []); setLimiteAg(Number(c && c.visitasPorInspector) || 0); }).catch(function () { /* sin reglas: sin bloqueos */ });
+    if (veTodasLasAudiencias(usuario)) leerConfigAgenda().then(function (c) { setBloqueosAg((c && c.bloqueos) || []); setLimiteAg(Number(c && c.visitasPorInspector) || 0); }).catch(function () { /* sin reglas: sin bloqueos */ });
   }, []);
   const delCaso = useMemoAU(function () { return visitasDelCaso(visitas, fila); }, [visitas, fila]);
   const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, usuario); }, [delCaso, usuario]);
@@ -2236,10 +2236,10 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   const canManageSlots = puede('cupos', usuario);
   const canBook = puede('pedirCita', usuario);
   const canInspect = puede('inspecciones', usuario);
-  const overview = veTodasLasVisitas(usuario);
-  // Días sin audiencias conserva la regla del sustanciador en el servidor.
+  const overview = veTodasLasAudiencias(usuario);
+  // Días sin audiencias: quien administra cupos, o cada sustanciador los suyos (igual en el servidor).
   const esSup = usuario.rol === 'SUPERVISOR';
-  const managesTeamDays = usuario.rol === 'ADMIN';
+  const managesTeamDays = canManageSlots;
   const canManageDays = managesTeamDays || esSup;
   const esInsp = !screenAccess(usuario).fullHearings;
   const yo = normNombreAudiencias(usuario.usuario);
@@ -2580,7 +2580,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     if (n.activa === false) return false;
     const h = parsearFecha(n.hasta);
     if (h && hoyD && h < hoyD) return false;   // vencida: ya no bloquea nada
-    return !esSup || normNombreAudiencias(n.sustanciador) === yo;
+    return managesTeamDays || !esSup || normNombreAudiencias(n.sustanciador) === yo;
   }).sort(function (a, b) { return (parsearFecha(a.desde) || 0) - (parsearFecha(b.desde) || 0); });
 
   const hojasModales = (

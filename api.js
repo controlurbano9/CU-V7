@@ -856,6 +856,10 @@ function catalogoPermisos() { return _permisosCatalogo; }
 async function guardarPermisosUsuario(fila, nombreConocido, cambios) {
   const d = await gasPost(Object.assign({ accion: 'guardarPermisosUsuario', fila, nombreConocido }, cambios || {}));
   if (d && d.ok === false) throw new Error(d.error || 'No se pudieron guardar los permisos.');
+  // Un servidor anterior al 2026-12-23 ignora `rol`: no se da por guardado.
+  if (cambios && cambios.rol && d && d.usuario && d.usuario.rol !== cambios.rol) {
+    throw new Error('El rol no cambió. Recarga la app y vuelve a intentarlo.');
+  }
   // «Recibe visitas» e «Inspecciones al lugar» salen en la lista pública.
   invalidarCache('inspectores');
   return d;
@@ -911,12 +915,6 @@ async function agregarUsuario({ nombre, cargo, rol, conPin }) {
   return { fila: d.fila, nombre: d.nombre, rol: d.rol, pin: d.pin || '', vence: d.vence || '' };
 }
 
-async function cambiarRol(fila, nombreConocido, rol) {
-  const d = await gasPost({ accion: 'cambiarRol', fila, nombreConocido, rol });
-  invalidarCache('inspectores'); // la lista pública lleva el rol
-  return d;
-}
-
 // Acceso al gestor documental (solo ADMIN). La clave viaja una vez al servidor
 // y nunca vuelve: la app solo sabe quién la cambió y si el gestor la aceptó.
 async function estadoAccesoGestor() {
@@ -957,10 +955,17 @@ async function leerReportesEvidencias() {
 // Crea (o reemplaza) la carpeta del mes en Drive con una subcarpeta por
 // visita —nombre = dirección— con el acta y el registro fotográfico en PDF.
 // `visitas` en el orden del reporte: [{ idVisita, fila, radicado }].
+// `reemplaza`: marca del reporte que la persona aceptó reemplazar. Si el mes tiene otro, el servidor
+// no toca nada y aquí vuelve { yaExiste: true, marca, fecha, por } (2026-12-23).
 // Escritura con requestId (gasPost): un reintento por el 404 de /macros/echo
 // devuelve el mismo resultado en vez de generar dos veces.
-async function generarReporteEvidencias(mes, visitas) {
-  const r = await gasPost({ accion: 'generarReporteEvidencias', mes, visitas });
+async function generarReporteEvidencias(mes, visitas, reemplaza) {
+  let r;
+  try { r = await gasPost({ accion: 'generarReporteEvidencias', mes, visitas, reemplaza: reemplaza || '' }); }
+  catch (e) {
+    if (e && e.respuesta && e.respuesta.yaExiste) return e.respuesta;
+    throw e;
+  }
   // Si un acta no tenía PDF, el backend lo genera y llena LINK_PDF_ACTA.
   invalidarCache('visitas');
   return r;
@@ -1126,7 +1131,9 @@ function _avisarCambioProcesos() {
   try { window.dispatchEvent(new CustomEvent('cu-procesos-cambio')); } catch (e) { /* sin ventana (pruebas) */ }
 }
 async function sendProcessChange(action, data) {
-  if (!puede('procesosGestionar')) throw new Error('Sin permiso: Gestionar procesos.');
+  if (action === 'moverCarpeta') {
+    if (!puede('carpetas')) throw new Error('Sin permiso: Mover la carpeta física.');
+  } else if (!puede('procesosGestionar')) throw new Error('Sin permiso: Gestionar procesos.');
   let r;
   try { r = await gasPost(Object.assign({ accion: action }, data)); }
   catch (e) {
@@ -2763,7 +2770,7 @@ Object.assign(window, {
   login, listarInspectoresActivos, listarUsuariosAdmin,
   toggleActivo, registrarLog, leerLogAuditoria,
   estadoAccesoGestor, guardarAccesoGestor,
-  generarPinTemporal, cambiarMiPin, cambiarRol, leerPendientesAdmin, marcarHallazgoRevisado,
+  generarPinTemporal, cambiarMiPin, leerPendientesAdmin, marcarHallazgoRevisado,
   leerReportesEvidencias, generarReporteEvidencias,
   registrarExportacion, cargarXLSX,
   leerConfigAgenda, guardarConfigAgenda, bloquearDiaAgenda, quitarBloqueoAgenda,
