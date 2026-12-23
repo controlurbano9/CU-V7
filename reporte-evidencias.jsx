@@ -16,6 +16,8 @@ function TabEvidencias({ visitas }) {
   const [mes, setMes] = useStateEv(() => mesPorDefectoEvidencias(new Date()));
   const [hist, setHist] = useStateEv(null);          // filas de REPORTES_EVIDENCIAS
   const [histError, setHistError] = useStateEv('');
+  // Sin historial leído no se genera: no se sabría si se va a reemplazar un reporte (2026-12-23).
+  const histListo = hist !== null && !histError;
   // Claves elegidas, en el orden del reporte. null = la sugerencia de la app.
   const [sel, setSel] = useStateEv(null);
   const [generando, setGenerando] = useStateEv(false);
@@ -28,7 +30,7 @@ function TabEvidencias({ visitas }) {
   function cargarHistorial() {
     setHistError('');
     return leerReportesEvidencias().then(setHist)
-      .catch(e => { setHist([]); setHistError(e.message || 'No se pudo leer el historial.'); });
+      .catch(e => { setHistError(e.message || 'No se pudo leer el historial.'); });
   }
 
   const meses = useMemoEv(() => mesesRecientesEvidencias(new Date(), 13), []);
@@ -60,7 +62,7 @@ function TabEvidencias({ visitas }) {
   }
 
   async function generar() {
-    if (generando || !elegidasVivas.length) return;
+    if (generando || !histListo || !elegidasVivas.length) return;
     const nombre = nombreMesEvidencias(mes);
     const partes = ['Se crea en Drive la carpeta «Evidencias ' + nombre + '» con ' +
       elegidasVivas.length + (elegidasVivas.length === 1 ? ' visita' : ' visitas') +
@@ -78,10 +80,21 @@ function TabEvidencias({ visitas }) {
 
     setGenerando(true); setResultado(null);
     try {
-      const r = await generarReporteEvidencias(mes, elegidasVivas.map(k => {
+      const pedidas = elegidasVivas.map(k => {
         const f = porClave[k].f;
         return { idVisita: f['ID_VISITA'] || '', fila: f._idx, radicado: f['RADICADO'] || '' };
-      }));
+      });
+      let r = await generarReporteEvidencias(mes, pedidas, yaGenerado ? yaGenerado.fecha || 'sin-historial' : '');
+      // Entre leer el historial y generar, otra persona pudo hacer el del mes: se pregunta otra vez.
+      while (r.yaExiste) {
+        const seguir = await appConfirm(r.fecha
+          ? titleCaseNombre(r.por || 'Otra persona') + ' ya generó el reporte de ' + nombre + ' (' + r.fecha + '). Si sigues se reemplaza, y sus copias van a la papelera de Drive.'
+          : 'La carpeta de ' + nombre + ' ya tiene archivos en Drive. Si sigues se reemplazan, y lo anterior va a la papelera.', {
+          titulo: 'Ya hay un reporte de ' + nombre, btnOk: 'Reemplazar',
+        });
+        if (!seguir) { setGenerando(false); await cargarHistorial(); return; }
+        r = await generarReporteEvidencias(mes, pedidas, r.marca);
+      }
       setResultado(r);
       setSel(null);
       await cargarHistorial();
@@ -164,7 +177,8 @@ function TabEvidencias({ visitas }) {
             {' '}Generarlo de nuevo lo reemplaza.
           </div>
         )}
-        {histError && <div className="ev-aviso ev-aviso-error">Historial: {histError}</div>}
+        {histError && <div className="ev-aviso ev-aviso-error" role="alert">No se pudo leer qué meses ya tienen reporte. Sin eso no se puede generar.{' '}
+          <button type="button" className="adm-enlace" onClick={cargarHistorial}>Reintentar</button></div>}
       </div>
 
       {resultado && (
@@ -194,7 +208,7 @@ function TabEvidencias({ visitas }) {
           Visitas del reporte
           <small>{elegidasVivas.length} de {EVIDENCIAS_POR_MES}{elegidasVivas.length > EVIDENCIAS_POR_MES ? ' (máx. ' + EVIDENCIAS_MAX + ')' : ''}</small>
         </div>
-        {hist === null && <p className="adm-nota">Cargando historial…</p>}
+        {hist === null && !histError && <p className="adm-nota">Cargando historial…</p>}
         {!cand.elegibles.length ? (
           <div className="adm-vacio">
             <b>Sin visitas para el reporte</b>
@@ -231,7 +245,7 @@ function TabEvidencias({ visitas }) {
 
         <div className="ev-acc ev-acc-final">
           <button type="button" className="vc-btn vc-btn-cta" onClick={generar}
-            disabled={generando || !elegidasVivas.length}>
+            disabled={generando || !histListo || !elegidasVivas.length}>
             {generando ? 'Generando… puede tardar un minuto' :
               (yaGenerado ? 'Reemplazar carpeta de ' : 'Generar carpeta de ') + nombreMesEvidencias(mes)}
           </button>

@@ -149,7 +149,7 @@ const HOY = [
   ['confirmarAgenda', 'asignar', A], ['guardarOrdenDia', 'asignar', A],
   ['agregar', 'completar', A], ['actualizar', 'completar', A],
   ['agregarReiterado', 'reiterados', A], ['quitarReiterado', 'reiterados', A],
-  ['guardarConfigAgenda', 'reglasAgenda', A],
+  ['leerConfigAgenda', 'reglasAgenda', A], ['guardarConfigAgenda', 'reglasAgenda', A],
   // dentro de funciones
   ['actualizar', 'editarAjenas', A],             // _decisionGuardadoVisita (a.rol === 'ADMIN')
   ['actualizar', 'asignar', A],                  // fecha de asignación (rol === 'ADMIN')

@@ -957,10 +957,17 @@ async function leerReportesEvidencias() {
 // Crea (o reemplaza) la carpeta del mes en Drive con una subcarpeta por
 // visita —nombre = dirección— con el acta y el registro fotográfico en PDF.
 // `visitas` en el orden del reporte: [{ idVisita, fila, radicado }].
+// `reemplaza`: marca del reporte que la persona aceptó reemplazar. Si el mes tiene otro, el servidor
+// no toca nada y aquí vuelve { yaExiste: true, marca, fecha, por } (2026-12-23).
 // Escritura con requestId (gasPost): un reintento por el 404 de /macros/echo
 // devuelve el mismo resultado en vez de generar dos veces.
-async function generarReporteEvidencias(mes, visitas) {
-  const r = await gasPost({ accion: 'generarReporteEvidencias', mes, visitas });
+async function generarReporteEvidencias(mes, visitas, reemplaza) {
+  let r;
+  try { r = await gasPost({ accion: 'generarReporteEvidencias', mes, visitas, reemplaza: reemplaza || '' }); }
+  catch (e) {
+    if (e && e.respuesta && e.respuesta.yaExiste) return e.respuesta;
+    throw e;
+  }
   // Si un acta no tenía PDF, el backend lo genera y llena LINK_PDF_ACTA.
   invalidarCache('visitas');
   return r;

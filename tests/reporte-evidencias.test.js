@@ -331,7 +331,7 @@ test('backend: crea la carpeta del mes con una subcarpeta por dirección y los d
 test('backend: generar de nuevo el mes lo reemplaza (carpeta e historial)', opts, () => {
   const m = mundo();
   assert.equal(m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir('R1', 'R2'), ...m.admin }).ok, true);
-  const r = m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir('R3'), ...m.admin });
+  const r = m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir('R3'), reemplaza: m.hojas.REPORTES_EVIDENCIAS._v[1][1], ...m.admin });
   assert.equal(r.ok, true, r.error);
   assert.equal(r.reemplazado, true);
   const mes = m.carpetaMes('Evidencias Octubre 2026');
@@ -347,7 +347,7 @@ test('backend: si falla a mitad, lo nuevo va a la papelera y el reporte anterior
   const bd = m.hojas['BD VISITAS']._v;
   bd.find(x => x[0] === 'R3')[ENC_BD.indexOf('LINK_REGISTRO_FOTOS')] =
     'https://docs.google.com/document/d/noexiste1234567890/edit';
-  const r = m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir('R1', 'R3'), ...m.admin });
+  const r = m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir('R1', 'R3'), reemplaza: m.hojas.REPORTES_EVIDENCIAS._v[1][1], ...m.admin });
   assert.equal(r.ok, false);
   assert.match(r.error, /Registro fotográfico del radicado R3/);
   assert.match(r.error, /el anterior del mes sigue igual/);
@@ -355,7 +355,7 @@ test('backend: si falla a mitad, lo nuevo va a la papelera y el reporte anterior
   assert.deepEqual(mes.hijos().map(x => x.nombre), ['CL 50 # 40-10', 'CR 60 - 30-20']);
   assert.deepEqual(m.hojas.REPORTES_EVIDENCIAS._v.slice(1).map(x => x[4]), ['R1', 'R2']);
   // La marca de «en curso» se quitó: se puede volver a generar.
-  assert.equal(m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir('R1'), ...m.admin }).ok, true);
+  assert.equal(m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir('R1'), reemplaza: m.hojas.REPORTES_EVIDENCIAS._v[1][1], ...m.admin }).ok, true);
 });
 
 test('backend: rechaza visitas no completadas, de otro mes o que no existen', opts, () => {
@@ -391,4 +391,43 @@ test('backend: acta sin PDF (solo Doc): genera el PDF en la visita, llena LINK_P
   const sub = m.carpetaMes('Evidencias Octubre 2026').hijos()[0];
   assert.deepEqual(sub.hijos().map(x => [x.nombre, x.mime]), [
     ['ACTA - SOLO-DOC.pdf', MIME.PDF], ['REGISTRO FOTOGRAFICO - SOLO-DOC.pdf', MIME.PDF]]);
+});
+
+test('backend: un mes ya reportado no se reemplaza sin aceptarlo (2026-12-23)', opts, () => {
+  const m = mundo(), pedir = (r, extra) => m.post({ accion: 'generarReporteEvidencias', mes: '2026-10', visitas: m.pedir(r), ...extra, ...m.admin });
+  assert.equal(pedir('R1').ok, true);
+  const hijos = () => m.carpetaMes('Evidencias Octubre 2026').hijos().map(x => x.id);
+  const antes = hijos();
+  // Sin aceptar, o aceptando otro reporte que ya no es el vigente: no toca nada y dice cuál hay.
+  for (const extra of [{}, { reemplaza: '01/01/2020 08:00' }]) {
+    const r = pedir('R2', extra);
+    assert.deepEqual([r.ok, r.yaExiste, r.por], [false, true, 'DANIEL PEDRAZA']);
+    assert.equal(r.marca, m.hojas.REPORTES_EVIDENCIAS._v[1][1]);
+    assert.deepEqual(hijos(), antes);
+    assert.deepEqual(m.hojas.REPORTES_EVIDENCIAS._v.slice(1).map(x => x[4]), ['R1']);
+  }
+  assert.equal(pedir('R2', { reemplaza: pedir('R2').marca }).ok, true);
+  // Carpeta con archivos y sin historial: también se pregunta.
+  m.hojas.REPORTES_EVIDENCIAS._v.splice(1);
+  const r = pedir('R3');
+  assert.deepEqual([r.yaExiste, r.marca], [true, 'sin-historial']);
+  assert.equal(pedir('R3', { reemplaza: 'sin-historial' }).ok, true);
+});
+
+test('backend: las reglas de la agenda que no se pudieron leer no salen como guardadas (2026-12-23)', opts, () => {
+  const m = mundo(), leer = () => m.post({ accion: 'leerConfigAgenda', ...m.admin });
+  m.ctx._leerBloqueosAgenda = () => [];
+  assert.equal(leer().config.visitasPorInspector, 3, 'hoja aún no creada: las de fábrica son las vigentes');
+  m.hojas.CONFIG_AGENDA = hoja([['CLAVE', 'VALOR'], ['VISITAS_POR_INSPECTOR', '2'], ['INSPECTORES_AGENDA', '["MAURICIO"]']]);
+  assert.deepEqual([leer().config.visitasPorInspector, leer().config.inspectoresAgenda], [2, ['MAURICIO']]);
+  m.hojas.CONFIG_AGENDA.getDataRange = () => { throw new Error('Servicio no disponible'); };
+  const r = leer();
+  assert.deepEqual([r.ok, r.config], [false, undefined]);
+  // Quien solo cambia las reglas también las lee; un inspector sin permisos, no.
+  delete m.hojas.CONFIG_AGENDA;
+  const u = m.hojas.USUARIOS._v; u[0].push('PERMISOS_EXTRA'); 
+  const nelson = { accion: 'leerConfigAgenda', sesionUsuario: 'NELSON CUERVO', sesionHash: sha('5062') };
+  assert.equal(m.post(nelson).ok, false);
+  u[2].push('reglasAgenda');
+  assert.equal(m.post(nelson).ok, true);
 });
