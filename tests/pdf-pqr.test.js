@@ -87,7 +87,7 @@ test('«Ver PQR» abre directo en Drive, sin visor propio (2026-12-22)', () => {
   assert.equal(fs.existsSync(path.join(RAIZ, 'visor-pqr.jsx')), false);
   assert.match(lee('ficha-visita.jsx'), /href=\{linkPqr\} target="_blank"/);
   assert.match(lee('nueva-visita.jsx'), /href=\{d\.linkPdfRadicado\} target="_blank"/);
-  assert.match(lee('audiencias.jsx'), /href=\{docs\.pqr\} target="_blank"/);
+  assert.match(lee('audiencias.jsx'), /\['PQR', docs\.pqr\][\s\S]*href=\{d\[1\]\} target="_blank"/);
   assert.match(lee('visita-card.jsx'), /href=\{link\} target="_blank"/);
   assert.doesNotMatch(lee('api.js'), /obtenerPdfPqr|cargarPdfJs/);
 });

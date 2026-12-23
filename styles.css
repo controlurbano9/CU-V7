@@ -3916,14 +3916,6 @@ button.au-lrow { display: block; width: 100%; text-align: left; font: inherit; c
 .au-pconf.cola .est { color: var(--amber); }
 .au-pconf .nota { margin-top: 8px; font-size: var(--fs-1); color: var(--ink-2); }
 .au-pcupo .sus { font-weight: 600; }
-.au-cita-datos { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 14px 2px; font-size: var(--fs-2); }
-.au-cita-datos dt { color: var(--ink-3); }
-.au-cita-datos dd { margin: 0; overflow-wrap: anywhere; }
-.au-cita-acc { display: flex; flex-wrap: wrap; gap: 8px; }
-.au-cita-acc > * { min-height: var(--tap); padding: 0 16px; display: inline-flex; align-items: center; text-decoration: none; }
-.au-cita-liberar { display: block; margin: 16px auto 0; min-height: var(--tap); padding: 0 16px; border: 0; background: none;
-  color: var(--red); font: 600 var(--fs-1) var(--font-sans); cursor: pointer; }
-.au-cita-liberar:disabled { opacity: .5; }
 tr.clic, .au-lrow.clic { cursor: pointer; }
 tr.clic:hover td { background: var(--surface-2); }
 
@@ -6385,15 +6377,7 @@ button.au-ped-r { cursor: pointer; }
 .au-ficha > span { font-size: var(--fs-1); line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }
 .au-ficha > .au-ficha-cit { font-size: var(--fs-2); font-weight: 600; color: var(--ink); }
 .au-cnota { margin: -8px 0 16px; font-size: var(--fs-1); color: var(--ink-2); }
-.au-cita-acc { gap: 6px; margin: 0 0 4px; }
-.au-cita-acc > * { min-height: 36px; padding: 0 14px; font-size: var(--fs-1); font-weight: 600; }
-.au-cacc { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-.au-cacc:empty { display: none; }
-.au-cacc .btn-neutro { width: 100%; min-height: var(--tap); }
 .au-cita .au-decreto.ok { margin: 14px 0 0; }
-.au-cpie { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--fs-1); color: var(--ink-3); }
-.au-cpie .au-cita-liberar { flex: none; margin: 0 0 0 auto; min-height: 36px; padding: 0 4px; white-space: nowrap; }
 /* Pedir cita: el día una vez y debajo sus cupos (hora + sustanciador). */
 .au-pdia + .au-pdia { margin-top: 12px; }
 .au-pdia-t { margin: 0 0 6px; font: 600 var(--fs-1)/1.3 var(--font-sans); color: var(--ink-2); }
@@ -6411,9 +6395,6 @@ button.au-ped-r { cursor: pointer; }
 .au-pcupo .hr { flex: none; min-width: 86px; font: 700 var(--fs-2) var(--font-cond); }
 .au-pcupo .sus { font-weight: 500; }
 .au-pedir .au-pgrupo, .au-decretar .au-pgrupo { margin-bottom: 18px; }
-@media (max-width: 899px), (pointer: coarse) {
-  .au-cita-acc > *, .au-cpie .au-cita-liberar { min-height: var(--tap); }
-}
 
 /* ═══════════════════════════════════════════════════════════════
    Procesos (2026-12-15) — procesos.jsx. Maqueta: propuesta-procesos.html.
@@ -7164,15 +7145,7 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
   .mv-pantalla .sv-rango { min-width: 0; white-space: normal; }
 }
 
-/* ── Cita: proceso, resultado y «lo que sigue» (2026-12-21) ── */
-.au-cbloque { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.au-clbl { margin: 0 0 6px; font-size: var(--fs-1); font-weight: 600; color: var(--ink-3); }
-.au-csig { margin-top: 12px; }
-.au-cproc { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: var(--fs-1); }
-.au-cproc dt { color: var(--ink-4); }
-.au-cproc dd { margin: 0; font-weight: 600; }
-.au-caviso { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--r-card); background: var(--amber-bg); color: #6B3600; font-size: var(--fs-1); }
-.au-caviso.urg { background: var(--red-bg); color: #8A1A14; }
+/* ── Resultado de la audiencia (2026-12-21) ── */
 .au-res-ops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .au-res-op { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border-radius: var(--r-ctl); background: var(--surface-2); font-weight: 600; cursor: pointer; }
 .au-res-op input { accent-color: var(--ink); width: 18px; height: 18px; flex: none; }
@@ -7387,3 +7360,67 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .prc-traer label { display: flex; align-items: center; gap: 10px; min-height: 36px; overflow-wrap: anywhere; }
 @media (pointer: coarse) { .prc-traer label, .fv-lnk-proc { min-height: 44px; } }
 .au-potro + .au-ficha { margin-top: 10px; }
+
+/* ── Hoja de la cita (2026-12-23) ────────────────────────────────
+   Fecha y hora, el caso en una sola ficha, lo que toca hacer y las demás
+   acciones. Un solo botón lleno: el que resuelve la tarea del momento. Lo que
+   lleva a otra parte es un enlace junto al dato al que pertenece. */
+.ct p, .ct h3, .ct dl, .ct dd { margin: 0; }
+.ct .au-hoj-cab { align-items: center; margin: 0; }
+.ct.ph-panel .au-hoj-cab { padding-top: 12px; }
+.ct .au-hoj-cab .au-x { width: 44px; height: 44px; margin-right: -12px; font-size: var(--fs-5); font-weight: 400; line-height: 1; }
+.ct .au-hoj-cab .au-x:hover { background: var(--surface-2); color: var(--ink); }
+.ct-fecha { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font: 600 var(--fs-3)/1.25 var(--font-cond); color: var(--ink-2); }
+.ct-hoy { padding: 1px 8px; border-radius: var(--r-ctl); background: var(--ink); color: #fff; font: 700 var(--fs-2)/1.4 var(--font-cond); }
+.ct-hora { display: flex; align-items: baseline; gap: 10px; font: 800 var(--fs-5)/1.1 var(--font-cond); letter-spacing: -0.01em; color: var(--ink); }
+.ct-hora small { font: 500 var(--fs-1)/1.3 var(--font-sans); letter-spacing: 0; color: var(--ink-3); }
+.ct .ct-sus { margin-top: 8px; font-size: var(--fs-2); }
+.ct-sus span { margin-right: 6px; font-size: var(--fs-1); color: var(--ink-3); }
+.ct-sus b { font-weight: 600; }
+.ct-caso { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.ct-lugar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ct-lugar > div { min-width: 0; overflow-wrap: anywhere; }
+.ct-lugar b { display: block; font: 700 var(--fs-3)/1.25 var(--font-cond); color: var(--ink); }
+.ct-lugar span { display: block; margin-top: 2px; font-size: var(--fs-1); color: var(--ink-3); }
+.ct .ct-datos { display: grid; gap: 8px; margin-top: 14px; }
+.ct-datos > div { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 0 10px; align-items: baseline; }
+.ct-datos > .sep { margin-top: 8px; }
+.ct-datos dt { font-size: var(--fs-1); color: var(--ink-3); }
+.ct-datos dd { font-size: var(--fs-2); font-weight: 500; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
+.ct-datos .per dd { font-weight: 600; }
+.ct-datos dd small { display: block; font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
+.ct-datos dd small.enl { display: inline; white-space: nowrap; }
+.ct .au-res { font-size: var(--fs-2); line-height: 1.3; }
+.ct .au-res-nota { margin: 8px 0; }
+.ct-sel { width: 100%; min-height: 44px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); font: inherit; color: var(--ink); }
+.ct .ct-nota { margin-top: 12px; font-size: var(--fs-1); line-height: 1.45; color: var(--ink-3); }
+.ct-enl { position: relative; flex: none; padding: 0; border: 0; background: none; font: 600 var(--fs-1)/1.35 var(--font-sans); color: var(--ink); text-align: left; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; }
+.ct-enl::after { content: ''; position: absolute; inset: -13px -8px; }
+.ct-enl:hover { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
+.ct-enl:disabled { opacity: .5; cursor: default; }
+.ct-bloque { margin-top: 22px; }
+.ct-bloque > h3 { margin-bottom: 8px; font: 700 var(--fs-2)/1.3 var(--font-cond); color: var(--ink); }
+.ct .ct-lleno { margin: 14px 0 0; }
+.ct .ct-hecho, .ct .ct-insp { font-size: var(--fs-2); font-weight: 600; }
+.ct .ct-hecho { margin-top: 14px; }
+.ct-aviso { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 18px; padding: 12px 14px; border-radius: var(--r-card);
+  background: var(--amber-bg); color: #6B3600; font-size: var(--fs-1); line-height: 1.4; }
+.ct-aviso.urg { background: var(--red-bg); color: #8A1A14; }
+.ct-aviso .ct-enl { color: inherit; text-decoration-color: currentColor; }
+.ct-docs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ct-docs a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px 0 8px; border: 1px solid var(--line-2); border-radius: var(--r-ctl);
+  font-size: var(--fs-1); font-weight: 600; color: var(--ink); text-decoration: none; }
+.ct-docs a:hover { background: var(--surface-2); }
+.ct-docs svg, .ct-acc svg { flex: none; color: var(--ink-3); }
+.ct-accs { margin-top: 22px; border: 1px solid var(--line-2); border-radius: var(--r-card); overflow: hidden; }
+.ct-acc { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 8px 12px 8px 14px; border: 0; background: none;
+  font: 600 var(--fs-2)/1.25 var(--font-sans); color: var(--ink); text-align: left; cursor: pointer; }
+.ct-acc + .ct-acc { border-top: 1px solid var(--line); }
+.ct-acc span { flex: 1; min-width: 0; }
+.ct-acc:hover { background: var(--surface-2); }
+.ct-acc:disabled { opacity: .5; }
+.ct-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 12px; margin-top: 22px; padding-bottom: 10px; font-size: var(--fs-1); line-height: 1.35; color: var(--ink-3); }
+.ct-pie .ct-enl { font-weight: 500; color: var(--ink-3); }
+.ct :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ct .ct-acc:focus-visible { outline-offset: -3px; }
