@@ -719,6 +719,47 @@ function puedeAnularCaso(visitas) {
   });
 }
 
+// Misma lista de estados que ESTADOS_ANULABLES. Se revisan todas las
+// direcciones y también las variantes con espacios en el radicado.
+function canCorrectCase(row, rows) {
+  const key = claveRadicado(row && row.RADICADO);
+  if (!esRadicadoDeCaso(key) || /^OFICIO-/.test(key)) return false;
+  const allowed = ['PENDIENTE', 'PENDIENTES', 'ASIGNADO', 'ASIGNADA', 'PROGRAMADA',
+    'PQR PENDIENTE', 'PQR PENDIENTES', 'PQR PROGRAMADA'];
+  const eligible = f => allowed.includes(_normBuscar(f['ESTADO VISITA'])) && !esInspeccionLugar(f);
+  return eligible(row) && (rows || []).every(f => !f || claveRadicado(f.RADICADO) !== key ||
+    ['ANULADO', 'REITERADO', 'CANCELADO'].includes(_normBuscar(f['ESTADO VISITA'])) || eligible(f));
+}
+
+function correctionFields(row) {
+  const date = formatearFecha(row['FECHA RADICADO']);
+  return {
+    radicado: claveRadicado(row.RADICADO),
+    fechaRadicado: /^\d{2}\/\d{2}\/\d{4}$/.test(date) ? date.split('/').reverse().join('-') : '',
+    direccion: String(row['DIRECCION INFRACCION'] || row.DIRECCION || '').trim(),
+    referencia: _colBuscar(row, 'REFERENCIA_DIRECCION'),
+    barrio: String(row['BARRIO/VEREDA'] || row.BARRIO || '').trim(),
+    comuna: _colBuscar(row, 'COMUNA'),
+    denunciante: String(row['DENUNCIANTE/REMITENTE'] || row.DENUNCIANTE || '').trim(),
+  };
+}
+
+function correctionChanges(initial, edited) {
+  const changes = {};
+  const normalize = v => normalizarDireccion(v).toUpperCase().replace(/\s+/g, ' ');
+  for (const field of Object.keys(initial)) {
+    const value = edited[field].trim();
+    if (field === 'direccion') {
+      if (normalize(value) !== normalize(initial.direccion)) changes.direccion = normalize(value);
+    } else if (field === 'radicado') {
+      if (claveRadicado(value) !== initial.radicado) changes.radicado = claveRadicado(value);
+    } else if (value !== initial[field]) {
+      changes[field] = field === 'fechaRadicado' ? value.split('-').reverse().join('/') : value;
+    }
+  }
+  return changes;
+}
+
 // Buscar sin resultados con una dirección (2026-12-01, decisión del usuario):
 // se ofrece abrir un caso de oficio en esa dirección. Solo si lo tecleado es
 // una dirección con placa completa (vía, número y placa) y ningún caso de la
@@ -9994,6 +10035,7 @@ var _cuUtilsExports = {
   casosRelacionados: casosRelacionados,
   opcionesReiteradoRegistro: opcionesReiteradoRegistro,
   puedeAnularCaso: puedeAnularCaso, MOTIVOS_ANULAR_RADICADO: MOTIVOS_ANULAR_RADICADO,
+  canCorrectCase, correctionFields, correctionChanges,
   oficioDesdeBuscar: oficioDesdeBuscar,
   PERMISOS_POR_ROL_FRONT: PERMISOS_POR_ROL_FRONT,
   puede: puede,

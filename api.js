@@ -1490,6 +1490,19 @@ async function anularRadicado(radicado, motivo) {
   return r;
 }
 
+async function corregirRadicado(row, changes) {
+  const result = await gasPost({
+    accion: 'corregirRadicado', fila: row._idx, idVisita: row.ID_VISITA || '',
+    radicadoConocido: row.RADICADO, ultimaModConocida: row.ULTIMA_MODIFICACION || '',
+    // La consulta o la elección manual ya terminó. Si coincidió el
+    // barrio o la comuna, no se reenvía el valor de la ficha.
+    ubicacionRevisada: changes.direccion || changes.barrio ? true : undefined,
+    direccionConocida: row['DIRECCION INFRACCION'] || row.DIRECCION || '', cambios: changes,
+  });
+  invalidarCache('visitas');
+  return result;
+}
+
 // Enlaces a los PDF de los reiterados, buscados por nombre en Drive. No hay
 // columna en la BD para ellos: se piden al abrir el detalle del caso.
 // Devuelve { ok, links: { <radicado>: <url> } } (sin entrada = aún sin PDF).
@@ -2786,7 +2799,7 @@ Object.assign(window, {
   subirFotoConDescripcion,
   subirOrdenPolicia, cargarJsPDF,
   obtenerPdfsSolicitud, subirSolicitudUnificada, armarSolicitudUnificada,
-  agregarReiterado, quitarReiterado, anularRadicado, linksPdfReiterados,
+  agregarReiterado, quitarReiterado, anularRadicado, corregirRadicado, linksPdfReiterados,
   listarFotosActa, describirFotoDesdeId,
   describirFotos, preDescribirFotosCarpeta, descripcionesEnCurso,
   consultarPOT,

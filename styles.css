@@ -3502,6 +3502,14 @@ html:has(.bq-filtros[open]) { overflow: hidden; }
 .bq-gestion .bq-seg { align-items: center; }
 .bq-gestion-tit { font-size: var(--fs-1); font-weight: 600; color: var(--ink-2); margin-right: 4px; }
 .bq-gestion .anu-abrir { color: var(--red); }
+.correction-panel fieldset { margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+.correction-panel legend { padding: 0; color: var(--ink); font: 600 var(--fs-3) var(--font-cond); }
+.correction-panel .rr-campos { margin-top: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.correction-panel .input-campo { min-width: 0; }
+.correction-panel .rr-botones .vc-btn { min-height: var(--tap); }
+@media (max-width: 899px) {
+  .correction-panel .rr-campos { grid-template-columns: minmax(0, 1fr); }
+}
 /* Anular radicado (2026-12-17): motivo obligatorio antes de anular. */
 .anu-panel { margin: 10px 0 0; padding: 10px 12px; border: 0; border-radius: var(--r-card);
   background: var(--red-bg); display: flex; flex-direction: column; gap: 2px; min-width: 0; }

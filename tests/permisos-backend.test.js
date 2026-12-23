@@ -155,6 +155,7 @@ const HOY = [
   ['actualizar', 'asignar', A],                  // fecha de asignación (rol === 'ADMIN')
   ['registrarExportacion', 'exportar', AS],      // _registrarExportacion
   ['registrarRadicado', 'radicar', ASR],         // admin, supervisor y radicador
+  ['corregirRadicado', 'radicar', ASR],
   ['leerConfigAgenda', 'verTodo', AS],
   ['agendaAudiencias', 'verTodo', AS],           // el recorte a lo propio
   ['agendaAudiencias', 'cupos', A],              // completadas y pegadas del Excel (esAdmin)
