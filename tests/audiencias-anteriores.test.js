@@ -40,7 +40,7 @@ test('solo actuaciones de audiencia anteriores, con fecha real y proceso, sin co
   assert.equal(rows[0].minutos, 840);
   assert.equal(rows[0].cupo, null);
   assert.equal(rows[0].fila, null);
-  assert.equal(U.idObservacionHoja(rows[0]), '');
+  assert.equal(U.idObservacionHoja(rows[0]), 'act:A');
 });
 
 test('gana el cupo por ID aun en otro día, o por radicado o expediente el mismo día', () => {
@@ -66,7 +66,10 @@ test('la cita de visita sin hora gana a la actuación, las inspecciones y refere
     RADICADO: '2026-123456', 'ESTADO VISITA': 'COMPLETADO', 'FECHA CITACION': date
   }], []);
   assert.equal(base.length, 1);
-  assert.deepEqual(procHearingRows([view()], today, base), base);
+  // La de la visita toma la actuación: su resumen y su acta son los mismos en las dos pantallas.
+  const same = procHearingRows([view({ rec: [hearing({ id: 'A1', enlace: 'x' })] })], today, base);
+  assert.deepEqual(same, [{ ...base[0], idAct: 'A1', enlace: 'x', idProceso: 'P1' }]);
+  assert.equal(U.idObservacionHoja(same[0]), 'act:A1');
   const inspection = { ...base[0], tipo: 'inspeccion' };
   assert.equal(procHearingRows([view()], today, [inspection]).length, 2);
   const generic = { rad: 'QUEJA VERBAL', carpeta: 'NUEVO' };

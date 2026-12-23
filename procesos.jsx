@@ -544,12 +544,19 @@ function FichaSimplePRC({ openSlot, v, hoy, pendientes, manage, onRevisar }) {
       </dl>
       {v.hechos && <section className="prc-bloque-t"><h2>Hechos</h2><div className="prc-texto">{v.hechos}</div></section>}
       <section className="prc-bloque-t"><h2>Recorrido <span>{v.rec.length} actuaciones</span></h2>
-        <ListaRecPRC openSlot={openSlot} rs={v.rec} /></section>
+        <ListaRecPRC openSlot={openSlot} rs={v.rec} v={v} /></section>
     </div>
   );
 }
 
-function ListaRecPRC({ openSlot, rs, sinNombre }) {
+// El resumen y el acta de una audiencia que ya llegó. El acta pide el resultado guardado.
+function ResumenActaAudPRC({ v, r }) {
+  if (r.tipo !== 'Audiencia' || (r.prox && !r.resumen)) return null;
+  return <ResumenActaRA idResumen={r.idResumen} radicado={v.rad} resumen={r.resumen}
+    acta={!r.deAgenda && r.resultado ? { id: r.id, proceso: v.id, enlace: r.enlace, fecha: r.fecha } : null} />;
+}
+
+function ListaRecPRC({ openSlot, rs, sinNombre, v }) {
   if (!rs.length) return null;
   return <ul className="prc-fl">{rs.map(r => {
     const minutes = r.tipo === 'Acta de ejecutoria' || r.tipo === 'Acta de audiencia';
@@ -560,7 +567,7 @@ function ListaRecPRC({ openSlot, rs, sinNombre }) {
       <span className="r-c">{!sinNombre && <b>{r.tipo}</b>}{r.prox && <> <span className="prc-tag">Programada</span></>}
         {r.numero && !minutes && <span className="r-n">N° {r.numero}</span>}
         {(r.detalle || r.resultado) && <span className="r-d">{_prcDetalleRec(r)}</span>}
-        {r.por && <span className="r-q">{_prcByline(r.por)}</span>}</span>
+        {r.por && <span className="r-q">{_prcByline(r.por)}</span>}{v && <ResumenActaAudPRC v={v} r={r} />}</span>
     </li>);
   })}</ul>;
 }
@@ -860,7 +867,8 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
         {openSlot && r.idCupo && <button type="button" className="prc-btn" style={{minHeight:44}} onClick={() => openSlot(r.idCupo)}>Ver cita</button>}{r.prox && <span className="prc-tag">Programada</span>}{procAudienciaDecidio(v, r) && <span className="prc-tag">Se decidió</span>}
                 {(r.resultado || r.detalle) && <span className="r-d">{_prcDetalleRec(r)}</span>}
                 {r.por && <span className="r-q">{_prcByline(r.por)}</span>}
-                {r.pend && <div className="prc-pend-box"><ResultadoAudPRC c={c} r={r} /></div>}</div></li>))}</ol>
+                {r.pend && <div className="prc-pend-box"><ResultadoAudPRC c={c} r={r} /></div>}
+                <ResumenActaAudPRC v={v} r={r} /></div></li>))}</ol>
           : <p className="prc-vacia">Sin audiencias ni visitas todavía.</p>}
     </>,
     licencia: () => <>
@@ -985,7 +993,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
   const lectura = id => {
     const rs = procActosEtapa(v, id);
     return <>{id === 'decision' && v.decision.length > 0 && <p className="prc-dec-txt">{procTextoDec(v)}</p>}
-      {rs.length ? <ListaRecPRC openSlot={openSlot} rs={rs} /> : <p className="prc-no-ap">Sin registros.</p>}</>;
+      {rs.length ? <ListaRecPRC openSlot={openSlot} rs={rs} v={v} /> : <p className="prc-no-ap">Sin registros.</p>}</>;
   };
   const primera = avisos[0];
   const avisoFila = a => <><span className={'prc-punto ' + a.c} aria-hidden="true" /><span>{a.largo}</span>

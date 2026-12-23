@@ -249,7 +249,8 @@ function _prCitaDeVisita(r, fila) {
   return { idCupo: 'visita-' + ((fila && fila['ID_VISITA']) || caso.radicado || caso.ordenPolicia || ''),
     fecha: r.fecha, hora: r.hora, sustanciador: '', estado: 'RESERVADO', radicado: caso.radicado || '',
     ordenPolicia: caso.ordenPolicia || '', expediente: caso.expediente || '', citado: r.citado || '',
-    direccion: r.direccion || '', reservadoPor: '', manual: true, sinVisita: !fila };
+    direccion: r.direccion || '', reservadoPor: '', manual: true, sinVisita: !fila,
+    idAct: r.idAct || '', enlace: r.enlace || '', idProceso: r.idProceso || '' };
 }
 
 function _prPrimerNombre(n) { return titleCaseNombre(String(n || '').trim().split(/\s+/)[0] || ''); }

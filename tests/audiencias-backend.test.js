@@ -808,3 +808,85 @@ test('agenda y novedades por permiso, no por rol (2026-12-23)', opts, () => {
   con('INSPECTOR', ''); assert.match(m.post({ ...nov, ...m.ses.insp }).error, /quien administra los cupos/);
   con('RADICADOR', 'cupos'); const r = m.post({ ...nov, ...m.ses.insp }); assert.equal(r.ok, true, r.error);
 });
+
+// ── Resumen y acta de la audiencia (2026-12-23) ──
+function conDrive(m, falla) {
+  const archivos = {}, props = {}; let n = 0;
+  const lista = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; };
+  const carpeta = (nombre, padre) => { const c = { id: 'd' + (++n), nombre, hijas: [], getId: () => c.id, getParents: () => lista(padre ? [padre] : []),
+    getFoldersByName: x => lista(c.hijas.filter(h => h.nombre === x)), createFolder: x => { const h = carpeta(x, c); c.hijas.push(h); return h; },
+    createFile: b => { const a = { id: 'f' + (++n), basura: false, getId: () => a.id, getName: () => b.nombre, getParents: () => lista([c]), setTrashed: v => { a.basura = v; },
+      isTrashed: () => a.basura, getBlob: () => ({ getBytes: () => b.bytes, getContentType: () => b.mime }) }; archivos[a.id] = a; return a; } }; return c; };
+  const raices = [];
+  m.ctx.DriveApp = { createFolder: x => { const c = carpeta(x); raices.push(c); return c; }, getFolderById: id => raices.find(c => c.id === id),
+    getFileById: id => { if (!archivos[id]) throw new Error('no está'); return archivos[id]; } };
+  const antes = m.ctx.PropertiesService.getScriptProperties();
+  m.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => props[k] || antes.getProperty(k), setProperty: (k, v) => { props[k] = v; } }) };
+  m.ctx.Utilities.base64Decode = t => [...Buffer.from(t, 'base64')].map(b => (b > 127 ? b - 256 : b));
+  m.ctx.Utilities.newBlob = (bytes, mime, nombre) => ({ bytes, mime, nombre });
+  return { archivos, raices, carpeta, props };
+}
+const WORD = Buffer.from([0x50, 0x4B, 3, 4, 200, 1]).toString('base64');
+const mundoActas = () => mundoOrden({ procesos: [{ ID: 'P1', RADICADO: '20271110002', TIPO: 'Proceso', CARPETA: '10', VERSION: 'v1' }],
+  actuaciones: [{ ID: 'A1', PROCESO: 'P1', TIPO: 'Audiencia', FECHA: '01/04/2027', RESULTADO: 'Se realizó' }, { ID: 'A2', PROCESO: 'P1', TIPO: 'Visita', FECHA: '01/04/2027' }] });
+const enlaceDe = m => m.hojas.ACTUACIONES._v[1][Array.from(m.ctx.PROC_ENC_ACTUACIONES).indexOf('ENLACE')] || '';
+
+test('acta: sube el Word privado, se abre igual, reemplaza y se quita', opts, () => {
+  const m = mundoActas(), d = conDrive(m), pide = o => m.post({ actuacionId: 'A1', procesoId: 'P1', ...o, ...m.ses.sup });
+  const r = pide({ accion: 'guardarActaAudiencia', conocido: '', base64: WORD });
+  assert.equal(r.ok, true, r.error); assert.equal(enlaceDe(m), r.enlace);
+  const a1 = Object.values(d.archivos)[0];
+  assert.equal(a1.getName(), 'Acta de audiencia 2027-04-01 Exp. 10.docx');
+  assert.equal(a1.setSharing, undefined, 'nunca se comparte (el doble no lo tiene: llamarlo fallaría)');
+  const ab = pide({ accion: 'abrirActaAudiencia' });
+  assert.equal(ab.base64, WORD); assert.match(ab.mime, /wordprocessingml/);
+  // El que no vio la que hay no la pisa, y no queda ningún archivo suelto.
+  const c = pide({ accion: 'guardarActaAudiencia', conocido: '', base64: WORD });
+  assert.equal(c.conflicto, true); assert.equal(Object.keys(d.archivos).length, 1);
+  const r2 = pide({ accion: 'guardarActaAudiencia', conocido: r.enlace, base64: Buffer.from('%PDF-1.7').toString('base64') });
+  assert.equal(r2.ok, true, r2.error); assert.equal(a1.basura, true); assert.notEqual(r2.enlace, r.enlace);
+  const q = pide({ accion: 'guardarActaAudiencia', conocido: r2.enlace, quitar: true });
+  assert.equal(q.ok, true, q.error); assert.equal(enlaceDe(m), '');
+  assert.equal(pide({ accion: 'abrirActaAudiencia' }).ok, false);
+  assert.equal(m.hojas.PROCESOS._v[1][Array.from(m.ctx.PROC_ENC_PROCESOS).indexOf('VERSION')], 'v1', 'no frena a quien tiene el expediente abierto');
+});
+
+test('acta: otros archivos, otra actuación, sin permiso y un enlace ajeno se rechazan', opts, () => {
+  const m = mundoActas(), d = conDrive(m), pide = (o, s) => m.post({ accion: 'guardarActaAudiencia', actuacionId: 'A1', procesoId: 'P1', conocido: '', base64: WORD, ...o, ...(s || m.ses.sup) });
+  assert.match(pide({ base64: Buffer.from('hola mundo').toString('base64') }).error, /Word/);
+  assert.equal(pide({ actuacionId: 'A2' }).ok, false);
+  assert.equal(pide({ procesoId: 'P9' }).ok, false);
+  assert.match(pide({}, m.ses.insp).error, /Sin permiso/);
+  assert.match(pide({ accion: 'abrirActaAudiencia' }, m.ses.insp).error, /Sin permiso/);
+  assert.equal(Object.keys(d.archivos).length, 0);
+  // El cliente no puede poner un enlace suyo, y uno escrito a mano fuera de la carpeta no se entrega.
+  assert.equal(Array.from(m.ctx.PROC_CAMPOS_ACTUALIZABLES).concat(Array.from(m.ctx.PROC_CAMPOS_NUEVA)).includes('ENLACE'), false);
+  assert.equal(pide({}).ok, true);
+  const ajeno = d.carpeta('OTRA').createFile({ nombre: 'secreto', bytes: [1], mime: 'x' });
+  m.hojas.ACTUACIONES._v[1][Array.from(m.ctx.PROC_ENC_ACTUACIONES).indexOf('ENLACE')] = 'https://drive.google.com/file/d/' + ajeno.id + '/view';
+  assert.equal(pide({ accion: 'abrirActaAudiencia' }).ok, false);
+});
+
+test('acta: si no se pudo anotar, el archivo nuevo no queda suelto y la anterior sigue', opts, () => {
+  const m = mundoActas(), d = conDrive(m), pide = o => m.post({ accion: 'guardarActaAudiencia', actuacionId: 'A1', procesoId: 'P1', base64: WORD, ...o, ...m.ses.sup });
+  const r = pide({ conocido: '' });
+  const bien = m.ctx._procEscribirTodo; m.ctx._procEscribirTodo = () => { throw new Error('Google no respondió'); };
+  assert.equal(pide({ conocido: r.enlace }).ok, false);
+  const [vieja, nueva] = Object.values(d.archivos);
+  assert.deepEqual([vieja.basura, nueva.basura, enlaceDe(m)], [false, true, r.enlace]);
+  // Alcanzó a escribir y luego falló: vale lo escrito.
+  m.ctx._procEscribirTodo = (ss, ops) => { bien(ss, ops); throw new Error('se cortó la respuesta'); };
+  const r3 = pide({ conocido: r.enlace });
+  assert.equal(r3.ok, true, r3.error); assert.equal(enlaceDe(m), r3.enlace); assert.equal(vieja.basura, true);
+});
+
+test('resumen: se ve en Procesos, y no pisa lo que otra persona cambió', opts, () => {
+  const m = mundoActas(), pide = o => m.post({ accion: 'guardarObservacionAudiencia', id: 'act:A1', radicado: '20271110002', ...o, ...m.ses.sup });
+  assert.equal(pide({ texto: 'Compareció.\nAportó la licencia.', conocido: '' }).ok, true);
+  assert.equal(m.post({ accion: 'listarProcesos', ...m.ses.sup }).resumenes['act:A1'].texto, 'Compareció.\nAportó la licencia.');
+  const c = pide({ texto: 'Otro', conocido: '' });
+  assert.equal(c.conflicto, true); assert.equal(c.observacion.texto, 'Compareció.\nAportó la licencia.');
+  assert.equal(pide({ texto: 'Otro', conocido: 'Compareció.\nAportó la licencia.' }).ok, true);
+  assert.equal(pide({ texto: 'De una app sin actualizar' }).ok, true);
+  assert.match(pide({ texto: 'x'.repeat(5001) }).error, /5000/);
+});

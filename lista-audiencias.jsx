@@ -76,47 +76,7 @@ function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar, onNavegar }) {
   );
 }
 
-// La observación escrita en la fila. Enter guarda, Mayús+Enter salta de renglón,
-// Esc cancela, salir de la casilla guarda.
-function ObsFilaLA({ id, radicado, valor, onGuardado, onCerrar }) {
-  const actual = String((valor && valor.texto) || '');
-  const [texto, setTexto] = useStateLA(actual);
-  const [guardando, setGuardando] = useStateLA(false);
-  const cancelarRef = useRefLA(false);
-  const inicialRef = useRefLA(actual);
-  const editadaRef = useRefLA(false);   // la agenda puede actualizarse con la casilla abierta: sin escribir no se guarda
-  async function guardar() {
-    const t = texto.trim();
-    if (cancelarRef.current || !editadaRef.current || t === actual.trim()) { onCerrar(); return; }
-    if (actual.trim() !== inicialRef.current.trim()) {
-      const ok = await appConfirm('Otra persona cambió esta observación mientras escribías:\n\n«' + (actual || 'vacía') + '»\n\n¿Guardar la tuya en su lugar?',
-        { titulo: 'La observación cambió', btnOk: 'Guardar la mía', btnCancel: 'Dejar la otra' });
-      if (!ok) { onCerrar(); return; }
-    }
-    setGuardando(true);
-    try {
-      const r = await guardarObservacionAudiencia(id, t, radicado);
-      onGuardado(id, (r && r.observacion) || (t ? { texto: t, por: '', en: '' } : null));
-      onCerrar();
-    } catch (e) {
-      // Lo escrito se queda en la casilla para intentarlo otra vez.
-      setGuardando(false);
-      await appAlert('No se guardó la observación: ' + ((e && e.message) || e), { tono: 'error' });
-    }
-  }
-  return (<>
-    <textarea className="la-obs-ed" autoFocus rows={2} maxLength={1000} value={texto} disabled={guardando} aria-label="Observación de la audiencia"
-      onKeyDown={function (e) {
-        e.stopPropagation();
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
-        else if (e.key === 'Escape') { e.preventDefault(); cancelarRef.current = true; e.currentTarget.blur(); }
-      }}
-      onChange={function (e) { editadaRef.current = true; setTexto(e.target.value); }} onBlur={guardar} />
-    {guardando && <p className="la-nota" role="status">Guardando…</p>}
-  </>);
-}
-
-function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar, onExpediente, editando, onEditar }) {
+function FilaLA({ r, fila, people, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, onExpediente, editando, onEditar }) {
   const insp = r.tipo === 'inspeccion';
   const caso = casoHoja(fila, r.caso);
   const exp = caso.expediente || (estado && estado.view && estado.view.carpeta) || '';
@@ -149,12 +109,13 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
           : r.proceso ? <small>Sin resultado</small>
           : onAnotar && estado && (estado.estado === 'pendiente' || estado.estado === 'varios' && estado.llego) ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button>
             : onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
+        {acta && <BotonActaRA id={acta} texto="Acta" clase="la-enl la-acta" />}
       </div>
-      {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar' : 'Escribir') + ' la observación de ' + (insp || accionado ? titulo : ref)}
-        title={texto ? 'Editar la observación' : 'Escribir una observación'} onClick={function () { onEditar('obs'); }}><Icon.Edit size={18} /></button>}
+      {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación de ' : 'el resumen de ') + (insp || accionado ? titulo : ref)}
+        title={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación' : 'el resumen')} onClick={function () { onEditar('obs'); }}><Icon.Edit size={18} /></button>}
       {editando === 'res' && <div className="la-abajo"><ResultadoFilaLA cupo={r.cupo} hoyTxt={onAnotar.hoyTxt} onListo={onAnotar.listo} onNavegar={onAnotar.navegar} onCerrar={function () { onEditar(''); }} /></div>}
       {editando === 'obs' && onObs
-        ? <div className="la-abajo"><ObsFilaLA id={onObs.id} radicado={onObs.radicado} valor={obs} onGuardado={onObs.guardada} onCerrar={function () { onEditar(''); }} /></div>
+        ? <div className="la-abajo"><EditorResumenRA id={onObs.id} radicado={onObs.radicado} valor={obs} rotulo={insp ? 'Observación de la inspección' : undefined} onGuardado={onObs.guardada} onCerrar={function () { onEditar(''); }} /></div>
         : texto && <p className="la-abajo la-obs" title={autor}>{texto}</p>}
     </li>
   );
@@ -187,6 +148,7 @@ function ListaAudienciasLA({ rows: allRows, filas, people, onAbrir, puedeAbrir, 
     if (saved && saved.first.isConnected) cajaRef.current.scrollTop += saved.first.getBoundingClientRect().top - saved.top;
     anchor.current = null;
   }, [rows, cajaRef]);
+  useRecientesRA();
   const [edita, setEdita] = useStateLA({ k: '', que: '' });
   const [hechos, setHechos] = useStateLA({});     // idCupo → resultado recién guardado, hasta que llegue la recarga
   const [abrir, setAbrir] = useStateLA(null);     // cupo cuyo expediente se abre
@@ -222,11 +184,16 @@ function ListaAudienciasLA({ rows: allRows, filas, people, onAbrir, puedeAbrir, 
     const x = info.get(r);
     const idObs = idObservacionHoja(r, x.fila);
     const id = r.cupo && r.cupo.idCupo;
+    // Lo escrito en una cita a mano antes de reconocerla en Procesos sigue bajo su clave de antes.
+    const obs = idObs && observaciones ? recienteRA('r:' + idObs, observaciones[idObs] ||
+      (r.idAct && !r.proceso ? observaciones[idObservacionHoja({ ...r, idAct: '' }, x.fila)] : null)) : null;
+    const rec = r.idAct ? { id: r.idAct, enlace: r.enlace } : x.estado && x.estado.estado === 'anotado' ? x.estado.rec : null;
+    const acta = rec && recienteRA('a:' + rec.id, rec.enlace) ? rec.id : '';
     const anotar = puedeAnotar && id ? Object.assign(function () { setEdita(edita.k === x.k && edita.que === 'res' ? { k: '', que: '' } : { k: x.k, que: 'res' }); }, { hoyTxt: hoyTxt, navegar: onNavegar,
       listo: function (res) { setHechos(function (p) { return Object.assign({}, p, { [id]: res }); }); setEdita({ k: '', que: '' }); } }) : null;
     return <FilaLA key={x.k} r={r} fila={x.fila} people={people} estado={x.estado} hecho={id ? hechos[id] : ''}
       onAbrir={puedeAbrir(r) ? function () { onAbrir(r, x.fila); } : null}
-      obs={idObs && observaciones ? observaciones[idObs] : null}
+      acta={acta} obs={obs}
       onObs={puedeObs && idObs ? { id: idObs, radicado: (x.fila && x.fila['RADICADO']) || (r.caso && r.caso.radicado) || '', guardada: onObsGuardada } : null}
       onAnotar={anotar} onExpediente={puedeAnotar && id ? function () { setAbrir(r.cupo); } : null}
       editando={edita.k === x.k ? edita.que : ''} onEditar={function (que) { setEdita({ k: que ? x.k : '', que: que }); }} />;

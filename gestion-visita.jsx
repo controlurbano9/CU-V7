@@ -14,7 +14,7 @@
 // datos») y el modal «Ver datos» de las demás pantallas
 // (visita-detail-modal.jsx), con las mismas confirmaciones.
 // ═══════════════════════════════════════════════════════════════
-const { useState: useStateGV, useRef: useRefGV, useMemo: useMemoGV } = React;
+const { useState: useStateGV, useRef: useRefGV, useMemo: useMemoGV, useEffect: useEffectGV } = React;
 
 function useGestionVisita({ datos, recargar }) {
   const [busyFila, setBusyFila] = useStateGV(null);           // _idx de fila en proceso
@@ -269,7 +269,132 @@ function useGestionVisita({ datos, recargar }) {
     finally { setBusyFila(null); }
   }
 
-  return { datos, busyFila, haciendo, asignandoFila, setAsignandoFila, asignar, asignarNuevaVisita, desasignar, completar, reabrir, anular };
+  async function correct(row, changes) {
+    ocupar(row._idx, 'Guardando…');
+    try {
+      const result = await corregirRadicado(row, changes);
+      if (!result.ok) throw new Error(result.error);
+      setAsignandoFila(null);
+      await recargarRef.current({ row: row._idx, previous: claveRadicado(row.RADICADO), radicado: result.radicado });
+    } catch (e) {
+      if (!e.respuesta?.conflicto && !e.respuesta?.filaMovida) throw e;
+      setAsignandoFila(null);
+      await avisarError(e);
+    } finally {
+      setBusyFila(null);
+    }
+  }
+
+  return { datos, busyFila, haciendo, asignandoFila, setAsignandoFila, asignar, asignarNuevaVisita, desasignar, completar, reabrir, anular, correct };
+}
+
+// La versión de la fila y el formulario se abren juntos. Una recarga
+// en segundo plano no debe hacer pasar un borrador viejo por uno nuevo.
+function CorrectionPanel({ f, busy, onSave, onCancel }) {
+  const [source] = useStateGV(() => ({ row: f, values: correctionFields(f) }));
+  const initial = source.values;
+  const [fields, setFields] = useStateGV(initial);
+  const [error, setError] = useStateGV('');
+  const [looking, setLooking] = useStateGV(false);
+  const address = normalizarDireccion(fields.direccion).toUpperCase().replace(/\s+/g, ' ');
+  const original = normalizarDireccion(initial.direccion).toUpperCase().replace(/\s+/g, ' ');
+  const changes = correctionChanges(initial, fields);
+  const edit = patch => {
+    setError('');
+    setFields(prev => ({ ...prev, ...patch }));
+  };
+
+  useEffectGV(() => {
+    if (address === original || !address) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const match = await lookupRegistrationPlace(address, await _cargarIdxBarriosBQ());
+        if (active && match.place) {
+          const { barrio, comuna } = match.place;
+          setFields(prev => ({ ...prev, barrio, comuna }));
+        }
+      } catch {
+        // Sin catastro se elige de la lista, igual que al registrar.
+      } finally {
+        if (active) setLooking(false);
+      }
+    }, 700);
+    return () => { active = false; clearTimeout(timer); };
+  }, [address, original]);
+
+  function changeAddress(value) {
+    const key = normalizarDireccion(value).toUpperCase().replace(/\s+/g, ' ');
+    if (key === address) return edit({ direccion: value });
+    const reset = key === original;
+    setLooking(!reset && !!key);
+    edit({ direccion: value, barrio: reset ? initial.barrio : '', comuna: reset ? initial.comuna : '' });
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || looking || !Object.keys(changes).length) return;
+    if ('radicado' in changes && !formaRadicadoValida(fields.radicado)) return setError('Escribe 11 dígitos o un radicado de la forma AAAA-NNNNNN.');
+    if ('fechaRadicado' in changes && !fields.fechaRadicado) return setError('Falta la fecha de radicado.');
+    if ('direccion' in changes && !address) return setError('Falta la dirección.');
+    if (('direccion' in changes || 'barrio' in changes) && !fields.barrio) return setError('Elige el barrio o la vereda.');
+    if ((changes.direccion || changes.barrio) && !fields.comuna) return setError('Elige la comuna o la zona rural.');
+    if ('denunciante' in changes && !changes.denunciante) return setError('Escribe el nombre del denunciante.');
+    try {
+      await onSave(source.row, changes);
+    } catch (e) {
+      setError(e.message || 'No se pudieron guardar los cambios.');
+    }
+  }
+
+  const districts = barriosAlfabetico();
+  const input = (key, label, props) => (
+    <label className={key === 'denunciante' ? 'rr-campo rr-ancho' : 'rr-campo'}>
+      <span className="rr-lbl">{label}</span>
+      <input className="input-campo" value={fields[key]} autoComplete="off"
+        onChange={e => edit({ [key]: e.target.value })} {...props} />
+    </label>
+  );
+  return (
+    <form className="correction-panel" onSubmit={submit}>
+      <fieldset disabled={busy}>
+        <legend>Editar datos</legend>
+        <div className="rr-campos">
+          {input('radicado', 'Radicado', { autoFocus: true })}
+          {input('fechaRadicado', 'Fecha de radicado', { type: 'date', max: _isoBQ(new Date()) })}
+          {input('denunciante', 'Denunciante')}
+          {input('direccion', 'Dirección de la infracción', { onChange: e => changeAddress(e.target.value) })}
+          {input('referencia', 'Referencia (opcional)', { maxLength: 500 })}
+          <label className="rr-campo">
+            <span className="rr-lbl">Barrio o vereda</span>
+            <select className="input-campo" disabled={looking} value={fields.barrio}
+              onChange={e => edit({ barrio: e.target.value, comuna: _BARRIO_A_COMUNA[e.target.value.toUpperCase()] || '' })}>
+              <option value="">{looking ? 'Buscando en catastro…' : 'Elige el barrio o la vereda'}</option>
+              {fields.barrio && !districts.some(o => o.b === fields.barrio) && <option>{fields.barrio}</option>}
+              {districts.map(o => <option key={o.b} value={o.b}>{o.l}</option>)}
+            </select>
+          </label>
+          <label className="rr-campo">
+            <span className="rr-lbl">Comuna</span>
+            <select className="input-campo" disabled={looking} value={fields.comuna}
+              onChange={e => edit({ comuna: e.target.value })}>
+              <option value="" disabled>Elige la comuna</option>
+              {fields.comuna && !BARRIOS_POR_COMUNA.some(o => o.comuna === fields.comuna) &&
+                <option value={fields.comuna}>{fields.comuna === 'RURAL' ? 'Zona rural' : fields.comuna}</option>}
+              {BARRIOS_POR_COMUNA.map(o => <option key={o.comuna} value={o.comuna}>{o.label}</option>)}
+            </select>
+          </label>
+          {error && <span role="alert" className="rr-ayuda rr-err rr-ancho">{error}</span>}
+          <div className="rr-botones rr-ancho">
+            <button type="button" className="vc-btn" onClick={onCancel}>Cancelar</button>
+            <button type="submit" className="vc-btn vc-btn-cta" disabled={busy || looking || !Object.keys(changes).length}>
+              {busy ? 'Guardando…' : 'Guardar cambios'}
+            </button>
+          </div>
+        </div>
+      </fieldset>
+    </form>
+  );
 }
 
 // Motivo de la anulación: uno de los frecuentes u otro escrito. Obligatorio.
@@ -362,12 +487,14 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // Anular: el caso entero sin ninguna visita empezada (puedeAnularCaso).
   const casoAnulable = canAssign && puedeAnularCaso(todas);
   const anulando = asignandoFila === ('anular:' + f._idx);
+  const canCorrect = puede('radicar') && canCorrectCase(f, acciones.datos || todas);
+  const correcting = canCorrect && asignandoFila === 'correct:' + f._idx;
   // «Más» (tarjeta única, 2026-12-18): lo poco usado — desasignar, anular,
   // agregar reiterado. Tampoco los avisos («ya tiene
   // una visita abierta», «Visita N en curso»): la ficha enlaza la otra visita.
   const conDesasignar = canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspection;
   const conReiterado = puede('reiterados') && radicadoReal && est !== 'CERRADO';
-  const hayMas = conDesasignar || casoAnulable || conReiterado;
+  const hayMas = conDesasignar || casoAnulable || conReiterado || canCorrect;
   // Inspección al lugar sin iniciar (2026-12-23, decisión del usuario): la
   // barra sale también aquí y su botón abre el panel «Mover» de la Agenda,
   // que revisa las horas. Mismo permiso que esa hoja: admin y supervisores.
@@ -383,7 +510,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   if (!conPrincipal && !hayMas) return null;
   // Con solo «Agregar reiterado» tampoco: la barra no se abre para eso en una
   // visita que no tiene nada más que gestionar.
-  if (!conPrincipal && !conDesasignar && !casoAnulable) return null;
+  if (!conPrincipal && !conDesasignar && !casoAnulable && !canCorrect) return null;
   const cerrarMas = e => { const d = e.currentTarget.closest('details'); if (d) d.open = false; };
 
   // Lo que cambia cuándo y quién va junto a esos datos, arriba, con su panel.
@@ -467,6 +594,10 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
                   Agregar reiterado
                 </button>
               )}
+              {canCorrect && (
+                <button type="button" role="menuitem" disabled={busy}
+                  onClick={e => { cerrarMas(e); abrirPanel('correct:' + f._idx); }}>Editar datos</button>
+              )}
               {casoAnulable && (
                 <button type="button" role="menuitem" className="peligro" disabled={busy}
                   onClick={e => { cerrarMas(e); abrirPanel('anular:' + f._idx); }}>Anular radicado</button>
@@ -475,6 +606,8 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
           </details>
         )}
       </div>
+      {correcting && <CorrectionPanel key={f._idx} f={f} busy={busy} onSave={acciones.correct}
+        onCancel={() => setAsignandoFila(null)} />}
       {anulando && (
         <PanelAnularRadicado f={f} busy={busy} onCancelar={() => setAsignandoFila(null)}
           onAnular={motivo => acciones.anular(f, motivo)} />

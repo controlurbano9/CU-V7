@@ -361,7 +361,14 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   // ── Estado para acciones de gestión admin ──
   const [inspectores, setInspectores] = useStateB([]);
   // Asignar, desasignar, completar y seguimiento (gestion-visita.jsx).
-  const gestionAdmin = useGestionVisita({ datos, recargar: () => cargar(true) });
+  const gestionAdmin = useGestionVisita({ datos, recargar: (correction) => {
+    if (correction?.radicado && correction.radicado !== correction.previous) {
+      setSelClave(correction.radicado);
+      setVisitaSel({ clave: correction.radicado, idx: correction.row });
+      if (claveRadicado(qInput) === correction.previous) setQInput(correction.radicado);
+    }
+    return cargar(true);
+  } });
   const [registrando, setRegistrando] = useStateB(false);    // «Registrar radicado» abierto
   const [registrado, setRegistrado] = useStateB(null);       // resumen de lo recién registrado
 
@@ -741,7 +748,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const copiarEnlace = () => copyLinkBQ(S, toast);
 
   // ── Ver datos (<1200) con la gestión del admin dentro ──
-  const gestionDe = (rep) => !canAssign && !canComplete && !puede('inspecciones', usuario) ? null : (
+  const gestionDe = (rep) => !canAssign && !canComplete && !canRegister && !puede('inspecciones', usuario) ? null : (
     <GestionVisita f={rep.f} todas={rep.todas.map(c => c.f)}
       inspectores={inspectores} acciones={gestionAdmin} onNuevaVisita={onNuevaVisita} />
   );
@@ -2073,6 +2080,22 @@ function ResumenRegistroBQ({ r, usuario, onVer, onCerrar }) {
   );
 }
 
+// Registro y corrección consultan el mismo predio y el mismo índice del POT.
+async function lookupRegistrationPlace(address, index) {
+  const match = await ubicarDireccionRegistro(address);
+  if (!match?.puntoBarrio) return { place: null, point: null };
+  const [lat, lon] = match.puntoBarrio;
+  const pot = index ? barrioPotPorPunto(index, lat, lon) : null;
+  const district = barrioRegistroDesdePot(pot, _LISTA_BARRIOS, _ALIAS_BARRIO_POT);
+  if (district) return { place: { estado: 'pot', ...district }, point: match.puntoGuardar };
+  const rural = await veredaDePunto(lat, lon);
+  const name = rural && (_barrioDeLista(rural, true) || rural);
+  return {
+    place: name ? { estado: 'vereda', barrio: name, comuna: _BARRIO_A_COMUNA[name.toUpperCase()] || 'Vereda' } : null,
+    point: match.puntoGuardar,
+  };
+}
+
 function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, idxBarrios, onCancelar, onRegistrado, onRecargar }) {
   const [rad, setRad] = useStateB(radicado);
   const [fecha, setFecha] = useStateB('');       // aaaa-mm-dd del <input type="date">
@@ -2122,21 +2145,9 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
         previo: prev.estado === 'buscando' ? prev.previo : prev.estado }));
       let res = null, punto = null;
       try {
-        const u = await ubicarDireccionRegistro(dirNorm);
-        if (u && u.puntoBarrio) {
-          punto = u.puntoGuardar;
-          const [lat, lon] = u.puntoBarrio;
-          const pot = idxBarrios ? barrioPotPorPunto(idxBarrios, lat, lon) : null;
-          const b = barrioRegistroDesdePot(pot, _LISTA_BARRIOS, _ALIAS_BARRIO_POT);
-          if (b) res = Object.assign({ estado: 'pot' }, b);
-          else {
-            const v = await veredaDePunto(lat, lon);
-            if (v) {
-              const nom = _barrioDeLista(v, true) || v;
-              res = { estado: 'vereda', barrio: nom, comuna: _BARRIO_A_COMUNA[nom.toUpperCase()] || 'Vereda' };
-            }
-          }
-        }
+        const match = await lookupRegistrationPlace(dirNorm, idxBarrios);
+        res = match.place;
+        punto = match.point;
       } catch (e) {
         console.warn('[Registrar radicado] ubicación', e.message);
       }

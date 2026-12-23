@@ -37,23 +37,24 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
   // visitas del caso salen de la lista en memoria, la misma de las pantallas.
   const usuario = (typeof SESSION_V6 !== 'undefined' && SESSION_V6.leer()) || {};
   const propia = !!fila && gestion == null &&
-    (puede('asignar', usuario) || puede('completar', usuario) || puede('inspecciones', usuario));
+    (puede('asignar', usuario) || puede('completar', usuario) || puede('inspecciones', usuario) || puede('radicar', usuario));
   const [datos, setDatos] = useStateVD([]);
   const [inspectores, setInspectores] = useStateVD([]);
   // Lista nueva: la ficha abierta pasa a su fila de ahí (estado, inspector y
   // entregables tras asignar o completar). Una fila que ya no es de su
   // radicado (se corrió en el Sheet) no se toma.
-  const aplicarDatos = (lista) => {
+  const aplicarDatos = (lista, correction) => {
     setDatos(lista);
     setFila(prev => {
       if (!prev || abiertaRef.current !== prev._idx) return prev;
-      const nueva = lista.find(x => x._idx === prev._idx &&
-        claveRadicado(x['RADICADO']) === claveRadicado(prev['RADICADO']));
+      const key = correction?.row === prev._idx && correction.previous === claveRadicado(prev.RADICADO)
+        ? correction.radicado : claveRadicado(prev.RADICADO);
+      const nueva = lista.find(x => x._idx === prev._idx && claveRadicado(x.RADICADO) === key);
       return nueva || prev;
     });
   };
-  const recargar = () => leerVisitas({ forzar: true })
-    .then(r => aplicarDatos(r.datos)).catch(() => {});
+  const recargar = correction => leerVisitas({ forzar: true })
+    .then(r => aplicarDatos(r.datos, correction)).catch(() => {});
   const acciones = useGestionVisita({ datos, recargar });
 
   // Las visitas del caso, también para quien no gestiona: la ficha muestra la
@@ -68,7 +69,7 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
     return () => { vivo = false; fuera(); };
   }, [sinCaso]);
   useEffectVD(() => {
-    if (!propia || inspectores.length) return;
+    if (!propia || inspectores.length || !puede('asignar', usuario)) return;
     listarInspectoresActivos().then(l => setInspectores(l || [])).catch(() => {});
   }, [propia]);
 

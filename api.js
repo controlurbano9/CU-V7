@@ -163,13 +163,13 @@ const _ACCIONES_SOLO_LECTURA = {
   // Audiencias (TASK 3a): agenda completa y novedades se pueden repetir.
   agendaAudiencias: true, listarNovedades: true, listarCupos: true,
   // Procesos (2026-12-15): la base de procesos entera, con firma «sin cambios».
-  listarProcesos: true, ordenesSinVisita: true,
+  listarProcesos: true, ordenesSinVisita: true, abrirActaAudiencia: true,
 };
 // Tiempo límite por intento, solo en lecturas: abortar una escritura en curso
 // no la cancela en el servidor. leerHoja trae la BD completa y en campo, con
 // señal débil, tarda más en bajar.
 const _TIMEOUT_LECTURA_MS = 20000;
-const _TIMEOUT_POR_ACCION_MS = { login: 15000, leerHoja: 45000, agendaAudiencias: 45000, listarProcesos: 45000 };
+const _TIMEOUT_POR_ACCION_MS = { login: 15000, leerHoja: 45000, agendaAudiencias: 45000, listarProcesos: 45000, abrirActaAudiencia: 60000 };
 
 function _politicaReintento(body) {
   const accion = body && body.accion;
@@ -1071,7 +1071,7 @@ function _expandirProcesos(r) {
     return out;
   };
   const t = r.tablas;
-  return { ok: true, firma: r.firma, citas: r.citas || {}, citasError: !!r.citasError, procesos: filas(t.procesos),
+  return { ok: true, firma: r.firma, citas: r.citas || {}, citasError: !!r.citasError, resumenes: r.resumenes || {}, procesos: filas(t.procesos),
     actuaciones: porProceso(filas(t.actuaciones)), personas: porProceso(filas(t.personas)),
     pendientes: porProceso(filas(t.pendientes).filter(x => !String(x.REVISADO_EN || '').trim())) };
 }
@@ -1242,8 +1242,21 @@ async function reprogramarCupoAudiencias(idCupo, idCupoNuevo, motivo) {
 }
 
 // Observación de una audiencia (2026-12-03; admin y supervisores). Texto vacío la borra.
-async function guardarObservacionAudiencia(id, texto, radicado) {
-  return gasPost({ accion: 'guardarObservacionAudiencia', id: id, texto: texto || '', radicado: radicado || '' });
+// El resumen de la audiencia. `conocido` = lo que se tenía a la vista: si otro lo cambió, vuelve { conflicto, observacion }.
+async function _enviarDeAudiencia(cuerpo) {
+  try { return await gasPost(cuerpo); }
+  catch (e) { if (e && e.respuesta && e.respuesta.conflicto) return e.respuesta; throw e; }
+  finally { vencerProcesos(); }   // Procesos lo muestra: la copia de memoria ya no vale
+}
+async function guardarObservacionAudiencia(id, texto, radicado, conocido) {
+  return _enviarDeAudiencia({ accion: 'guardarObservacionAudiencia', id: id, texto: texto || '', radicado: radicado || '', conocido: conocido });
+}
+// El acta de la audiencia (2026-12-23): Word o PDF, privada. Se sube y se abre solo por aquí.
+async function guardarActaAudiencia(datos) {
+  return _enviarDeAudiencia(Object.assign({ accion: 'guardarActaAudiencia' }, datos));
+}
+async function abrirActaAudiencia(actuacionId) {
+  return gasPost({ accion: 'abrirActaAudiencia', actuacionId: actuacionId });
 }
 
 // ── «Cupos» como lista (2026-11-03): escrituras del admin sobre la hoja
@@ -1488,6 +1501,19 @@ async function anularRadicado(radicado, motivo) {
   const r = await gasPost({ accion: 'anularRadicado', radicado, motivo });
   invalidarCache('visitas');
   return r;
+}
+
+async function corregirRadicado(row, changes) {
+  const result = await gasPost({
+    accion: 'corregirRadicado', fila: row._idx, idVisita: row.ID_VISITA || '',
+    radicadoConocido: row.RADICADO, ultimaModConocida: row.ULTIMA_MODIFICACION || '',
+    // La consulta o la elección manual ya terminó. Si coincidió el
+    // barrio o la comuna, no se reenvía el valor de la ficha.
+    ubicacionRevisada: changes.direccion || changes.barrio ? true : undefined,
+    direccionConocida: row['DIRECCION INFRACCION'] || row.DIRECCION || '', cambios: changes,
+  });
+  invalidarCache('visitas');
+  return result;
 }
 
 // Enlaces a los PDF de los reiterados, buscados por nombre en Drive. No hay
@@ -2786,7 +2812,7 @@ Object.assign(window, {
   subirFotoConDescripcion,
   subirOrdenPolicia, cargarJsPDF,
   obtenerPdfsSolicitud, subirSolicitudUnificada, armarSolicitudUnificada,
-  agregarReiterado, quitarReiterado, anularRadicado, linksPdfReiterados,
+  agregarReiterado, quitarReiterado, anularRadicado, corregirRadicado, linksPdfReiterados,
   listarFotosActa, describirFotoDesdeId,
   describirFotos, preDescribirFotosCarpeta, descripcionesEnCurso,
   consultarPOT,
