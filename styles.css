@@ -304,7 +304,8 @@ body {
 }
 /* ── Pad bottom (espacio sobre nav inferior fija) ──────────── */
 /* 124 y no menos: con la lista al final, el «+» no puede quedar sobre el icono de mapa de la última tarjeta. */
-.pad-bottom { padding-bottom: calc(124px + env(safe-area-inset-bottom)); }
+/* El «+» llega a 132 px del borde: la última tarjeta termina por encima. */
+.pad-bottom { padding-bottom: calc(144px + env(safe-area-inset-bottom)); }
 
 /* ╔════════════════════════════════════════════════════════════╗
    ║ 5) COMPONENTES                                             ║
@@ -2874,7 +2875,7 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 .adm-per-l { grid-column: 1 / -1; color: var(--ink-3); }
 .adm-per-at { align-self: center; font-weight: 600; color: var(--red); }
 .adm-per.inactiva b { color: var(--ink-4); }
-.adm-per[aria-current] { background: var(--valla-bg); border-color: transparent; border-radius: var(--r-card); }
+.adm-per[aria-current] { background: var(--surface); border-color: transparent; border-radius: var(--r-card); box-shadow: inset 0 0 0 2px var(--ink); }
 @media (hover: hover) and (pointer: fine) { .adm-per:not([aria-current]):hover { background: var(--surface); } }
 .adm-ficha { background: var(--surface); container-type: inline-size; min-width: 0; }
 .adm-form { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
@@ -5907,6 +5908,17 @@ button.au-ped-r { cursor: pointer; }
   .ph-mes-ev { display: none; }
   .ph-mes-cnt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 }
+/* El mes de audiencias entra completo en el celular, de lunes a viernes: lo
+   demás (sustanciadores, bloqueados) sale al tocar el día. */
+@media (max-width: 700px) {
+  .ph-audiencias .ph-mes { grid-template-columns: repeat(5, minmax(0, 1fr)); min-width: 0; }
+  .ph-audiencias .ph-mes-h { padding: 8px 4px 8px 6px; }
+  .ph-audiencias .ph-mes-d { min-height: 84px; padding: 6px 4px 6px 6px; }
+  .ph-audiencias .ph-mes-n { flex-wrap: wrap; gap: 2px 4px; }
+  .ph-audiencias .ph-mes-n .ph-hoy { padding: 0 4px; }
+  .ph-audiencias .ph-mes-l { white-space: nowrap; }
+  .ph-audiencias :is(.ph-mes-sus, .ph-mes-l.bloq, .ph-mes-l.sin) { display: none; }
+}
 /* Mes de visitas: cuánto lleva cada visitador ese día. */
 
 /* Programación · hoja Visitas (paso 2) */
@@ -6489,7 +6501,8 @@ select.prc-f { width: 74px; }
 .prc-fila { width: 100%; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 10px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; color: var(--ink); cursor: pointer; }
 .prc-fila.sin-n { grid-template-columns: minmax(0, 1fr); }
 .prc-fila:hover { background: var(--surface); }
-.prc-fila[aria-current] { background: var(--valla-bg); border-color: transparent; border-radius: var(--r-card); }
+/* La elegida, con borde de tinta como en Buscar: el amarillo es de «hoy» y del foco. */
+.prc-fila[aria-current] { background: var(--surface); border-color: transparent; border-radius: var(--r-card); box-shadow: inset 0 0 0 2px var(--ink); }
 .prc-fila-n { font: 800 var(--fs-4)/1.05 var(--font-cond); overflow-wrap: anywhere; }
 .prc-fila-c { min-width: 0; }
 .prc-fila-d { display: block; font: 700 var(--fs-3)/1.25 var(--font-cond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6654,6 +6667,9 @@ select.prc-f { width: 74px; }
   .prc-lista-abrir { flex-direction: row; justify-content: flex-start; width: 100%; height: 44px; min-height: 44px; padding: 0 14px; }
   .prc-lista-abrir .prc-lista-abrir-t { writing-mode: horizontal-tb; transform: none; }
   .prc-acc { flex-wrap: wrap; }
+  /* Los filtros, en dos renglones que se deslizan: la lista empieza antes. */
+  .prc-fs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .prc-f { flex: none; min-height: 44px; }
   .prc-acc .prc-btn ~ .prc-lugar, .prc-acc .prc-lugar { display: block; order: -1; flex-basis: 100%; margin: 0; color: var(--ink); font-weight: 600; }
 }
 /* Con la barra de pestañas abajo: margen a los lados y que no tape el final. */
@@ -7175,6 +7191,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .la-agendar { flex: none; font-size: var(--fs-1); white-space: nowrap; }
 .la-agendar::after { inset: -14px -8px; }
 .la-lapiz { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-4); cursor: pointer; }
+.la-lapiz span { display: none; }
 .la-lapiz:hover { background: var(--surface-2); color: var(--ink); }
 .la :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .la-abajo { grid-column: 2 / -1; margin: 4px 0 0; }
@@ -7206,10 +7223,14 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 @container (max-width: 700px) {
   .la-cab { display: none; }
   .la-dia h2 { top: 0; border-radius: var(--r-panel) var(--r-panel) 0 0; }
-  .la-fila { grid-template-columns: 78px minmax(0, 1fr) 44px; }
+  .la-fila { grid-template-columns: 78px minmax(0, 1fr); padding-right: 14px; }
   .la-fila > * { grid-column: 2; }
   .la-fila > .la-hora { grid-column: 1; grid-row: 1; }
-  .la-fila > .la-lapiz { grid-column: 3; grid-row: 1 / span 3; }
+  .la-fila > .la-lapiz { display: inline-flex; align-items: center; justify-self: start; width: auto; margin: 0; padding: 0; color: var(--ink);
+    font: 600 var(--fs-2)/1.2 var(--font-sans); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+  .la-fila > .la-lapiz:hover { background: none; text-decoration-color: currentColor; }
+  .la-lapiz svg { display: none; }
+  .la-lapiz span { display: inline; }
   .la-fila > .la-abajo { grid-column: 2 / -1; }
   .la-dir small { display: inline; margin-left: 6px; }
   .la-exp { display: flex; align-items: baseline; gap: 8px; }
@@ -7229,10 +7250,21 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ph-audiencias .inspection-toggle, .ph-audiencias .person-filter button { font-size: var(--fs-1); }
 .ph-audiencias .ph-barra button, .ph-audiencias .au-copia button, .ph-audiencias .case-chip { min-height: 44px; }
 .ph-audiencias .ph-nav-b { width: 44px; }
+.ph-quienes { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 600px) {
   .ph-audiencias .ph-buscar { flex-basis: 100%; }
-  .la-dates { width: 100%; }
-  .la-dates input { flex: 1 1 150px; }
+  /* Dos renglones de controles y no cuatro: forma y fecha; personas, deslizando. */
+  .ph-audiencias .ph-barra { gap: 8px; padding: 10px 0; }
+  .ph-audiencias .ph-barra .ag-seg button { padding: 0 10px; }
+  .la-dates { flex: 1 1 0; flex-wrap: nowrap; }
+  .la-dates button { flex: none; padding: 0 12px; }
+  .la-dates input { flex: 1 1 0; }
+  .ph-audiencias .ph-nav { flex: 1 1 0; min-width: 0; justify-content: space-between; }
+  .ph-audiencias .ph-nav b { min-width: 0; }
+  .ph-quienes { order: 9; flex: 1 0 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .ph-quienes::-webkit-scrollbar { display: none; }
+  .ph-quienes .person-filter { flex-wrap: nowrap; flex: none; max-width: none; }
+  .ph-quienes .inspection-toggle { flex: none; }
   .la-dia h2 { flex-wrap: wrap; gap: 4px 8px; padding-bottom: 4px; }
 }
 .au-cexp { margin-top: 10px; display: grid; gap: 8px; justify-items: start; }

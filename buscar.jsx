@@ -1818,7 +1818,7 @@ function CeldaBQ({ c, col }) {
         aria-label={col[2] + ': abrir en Drive'}>Abrir</a></td>
     );
   }
-  if (BQT_LARGAS.has(k)) return <td className="bqt-largo" title={txt}>{txt}</td>;
+  if (BQT_LARGAS.has(k)) return <td className="bqt-largo" title={txt}>{k === 'dir' ? direccionVisible(txt) : txt}</td>;
   return <td className={k === 'rad' ? 'bqt-rad' : (k === 'nvis' ? 'bqt-num' : undefined)}>{txt}</td>;
 }
 

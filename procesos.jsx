@@ -430,7 +430,7 @@ function FilaListaPRC({ v, on, dirty, alert, onClick }) {
     <button type="button" className={'prc-fila' + (v.tipo === 'Proceso' ? '' : ' sin-n')} onClick={onClick} aria-current={on ? 'true' : undefined}>
       {v.tipo === 'Proceso' && <span className="prc-fila-n">{v.carpeta || '—'}</span>}
       <span className="prc-fila-c">
-        <span className="prc-fila-d">{v.dir || 'Sin dirección'}</span>
+        <span className="prc-fila-d">{direccionVisible(v.dir) || 'Sin dirección'}</span>
         <span className="prc-fila-l"><span>{[v.rad, v.barrio].filter(Boolean).join(' · ') || 'Sin radicado'}</span>
           {dirty ? <b>Sin guardar</b> : <EstadoPRC v={v} corto />}</span>
         {alert && <span className={'prc-fila-a ' + alert.c}>{alert.corto}</span>}
@@ -444,7 +444,7 @@ function CabeceraPRC({ v, onFolder }) {
     <div className="prc-top">
       {v.tipo === 'Proceso' && <div className={'prc-num' + (String(v.carpeta || '').length > 5 ? ' largo' : '')} title="Expediente"><span className="sr-only">Expediente </span>{v.carpeta || '—'}</div>}
       <div className="t">
-        <div className="prc-dir"><span>{v.dir || 'Sin dirección'}</span>{v.tipo === 'Proceso' ? <EstadoPRC v={v} /> : <span className="prc-est">{v.tipo}</span>}</div>
+        <div className="prc-dir"><span>{direccionVisible(v.dir) || 'Sin dirección'}</span>{v.tipo === 'Proceso' ? <EstadoPRC v={v} /> : <span className="prc-est">{v.tipo}</span>}</div>
         <div className="prc-lugar">{v.barrio && <span>{v.barrio}</span>}{v.rad && <span>Radicado <b>{v.rad}</b></span>}{v.numOrden && <span>N° de orden <b>{v.numOrden}</b></span>}</div>
       </div>
       <div className="prc-acc">
@@ -1052,6 +1052,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
         </div>
 
         <div className="prc-col-etapas">
+          {/* Con el aviso de arriba ofreciendo «Anotar», la etapa no lo repite. */}
           {etapas.map(e => {
             if (e.luego && !abiertas[e.id]) {
               const mismas = etapas.filter(x => x.luego === e.luego && !abiertas[x.id]);
@@ -1061,7 +1062,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
             }
             return <EtapaPRC key={e.id} e={e} open={!!abiertas[e.id]} falta={secConFalta.has(e.id)}
               onToggle={() => setAbiertas(prev => ({ ...prev, [e.id]: !prev[e.id] }))}
-              onAnotar={manage && e.id === 'agenda' && pendA.length > 0 ? () => jump('agenda', 'a_' + pendA[0].id + '_res') : null}>
+              onAnotar={manage && e.id === 'agenda' && pendA.length > 0 && !(primera && primera.seccion === 'agenda' && primera.accion) ? () => jump('agenda', 'a_' + pendA[0].id + '_res') : null}>
               {manage ? contenido[e.id]() : lectura(e.id)}</EtapaPRC>;
           })}
           <RecorridoPRC v={v} base={base} onBase={onBase} />

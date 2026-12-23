@@ -439,13 +439,13 @@ function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja, owners
                   return <span key={k} title={titleCaseNombre(k)}>{_prPrimerNombre(k).charAt(0)}&nbsp;{d.porSus[k]}</span>;
                 })}</span>
               )}
-              {d.inspecciones > 0 && <span className="ph-mes-l insp">{_prPlural(d.inspecciones, 'inspección', 'inspecciones')}</span>}
+              {d.inspecciones > 0 && <span className="ph-mes-l insp">{d.inspecciones} insp.</span>}
             </span>
             {d.libres > 0 && <span className="ph-mes-l libre">{_prPlural(d.libres, 'libre', 'libres')}</span>}
             {d.bloqueados > 0 && <span className="ph-mes-l bloq">{_prPlural(d.bloqueados, 'bloqueado', 'bloqueados')}</span>}
             {/* Con el filtro de inspecciones, «Sin cupos cargados» no dice nada: solo el festivo. */}
             {nada && !d.fuera && (d.festivo || (d.sinCupos && !soloInsp && parsearFecha(d.fecha) >= parsearFecha(hoyTxt))) && (
-              <span className="ph-mes-l desp">{d.festivo ? 'Festivo' : d.delDespacho ? 'Del despacho' : 'Sin cupos cargados'}</span>
+              <span className={'ph-mes-l desp' + (d.festivo ? '' : ' sin')}>{d.festivo ? 'Festivo' : d.delDespacho ? 'Del despacho' : 'Sin cupos cargados'}</span>
             )}
           </React.Fragment>
         );
@@ -714,12 +714,12 @@ function HojaAudiencias(p) {
         {conSemanaNav && nav(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && nav(mesTxt, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
         {overview && (modo !== 'tabla' || vista === 'agenda') && (
-          <>
+          <div className="ph-quienes">
             <PersonFilter label="Sustanciador" value={filtroSus} onChange={setFiltroSus} people={owners}
               options={[{ key: '', text: 'Todas' }, ...sustanciadores.map(x => ({ key: x.norm, name: x.nombre }))]} />
             <button type="button" className="inspection-toggle" aria-pressed={includeInspections}
               onClick={() => setIncludeInspections(!includeInspections)}>Inspecciones al lugar</button>
-          </>
+          </div>
         )}
         {enAgenda && (
           <div className="la-dates">

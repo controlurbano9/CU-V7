@@ -112,7 +112,9 @@ function FilaLA({ r, fila, people, estado, hecho, acta, onAbrir, obs, onObs, onA
         {acta && <BotonActaRA id={acta} texto="Acta" clase="la-enl la-acta" />}
       </div>
       {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación de ' : 'el resumen de ') + (insp || accionado ? titulo : ref)}
-        title={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación' : 'el resumen')} onClick={function () { onEditar('obs'); }}><Icon.Edit size={18} /></button>}
+        title={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación' : 'el resumen')} onClick={function () { onEditar('obs'); }}><Icon.Edit size={18} />
+        {/* En el celular va con su palabra: el lápiz solo no decía qué se escribe. */}
+        <span aria-hidden="true">{(texto ? 'Editar ' : 'Escribir ') + (insp ? 'observación' : 'resumen')}</span></button>}
       {editando === 'res' && <div className="la-abajo"><ResultadoFilaLA cupo={r.cupo} hoyTxt={onAnotar.hoyTxt} onListo={onAnotar.listo} onNavegar={onAnotar.navegar} onCerrar={function () { onEditar(''); }} /></div>}
       {editando === 'obs' && onObs
         ? <div className="la-abajo"><EditorResumenRA id={onObs.id} radicado={onObs.radicado} valor={obs} rotulo={insp ? 'Observación de la inspección' : undefined} onGuardado={onObs.guardada} onCerrar={function () { onEditar(''); }} /></div>
