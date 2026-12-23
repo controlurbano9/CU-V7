@@ -2082,6 +2082,7 @@ function _ponerValor(id, v) {
 // estaban al guardar (al abrir, o al traer la versión de otro equipo).
 function _aplicarSnapshot(s) {
   if (!s) return;
+  _ofrecerDeshacer(''); // las listas se rehacen: lo quitado ya no tiene dónde volver
   if (s.origen) { _el('ed-origen').value = s.origen; _sincronizarDiligencia(s.origen); }
   if (typeof s.antecedentes === 'string' && s.antecedentes) _el('ed-antecedentes').textContent = s.antecedentes;
   if (typeof s.obs === 'string') _el('ed-obs').textContent = s.obs;
@@ -2128,6 +2129,26 @@ function _aplicarSnapshot(s) {
   _pintarEstado();
 }
 
+// «Punto quitado · Deshacer»: diez segundos para arrepentirse de un ✕.
+var _tDeshacer = null;
+function _ofrecerDeshacer(texto, volver) {
+  var barra = _el('ed-deshacer');
+  if (!barra) {
+    barra = document.createElement('div');
+    barra.id = 'ed-deshacer';
+    barra.setAttribute('role', 'status');
+    document.body.appendChild(barra);
+  }
+  clearTimeout(_tDeshacer);
+  barra.innerHTML = '';
+  if (!texto) return;
+  var pie = document.querySelector('.ed-barra');
+  barra.style.bottom = ((pie && pie.offsetHeight) || 0) + 16 + 'px';
+  barra.innerHTML = '<span>' + _esc(texto) + '</span><button type="button" class="ed-btn ed-btn-neutro ed-btn-chico">Deshacer</button>';
+  barra.lastChild.addEventListener('click', function () { _ofrecerDeshacer(''); volver(); });
+  _tDeshacer = setTimeout(function () { barra.innerHTML = ''; }, 10000);
+}
+
 var _tGuardar = null;
 // `opts.desdeServidor`: copia local de lo que vino del servidor (no hay nada
 // que subir). Si no, hay cambios del inspector: se suben en ~3 s.
@@ -2143,17 +2164,19 @@ function _guardarEditor(opts) {
   var s = _snapshotEditor();
   s._srvVersion = _srv.version;
   s._sinSubir = !opts.desdeServidor;
-  try { localStorage.setItem(_claveEditor(), JSON.stringify(s)); } catch (e) { /* sin espacio: seguir igual */ }
+  try { localStorage.setItem(_claveEditor(), JSON.stringify(s)); _srv.sinCopia = false; } catch (e) { _srv.sinCopia = true; }
   if (!opts.desdeServidor) {
+    _srv.rev = (_srv.rev || 0) + 1;
     _srv.pendiente = true;
     _programarSubida();
   }
 }
 function _programarGuardar() {
   _srv.pendiente = true; // hay cambios, aunque el guardado local espere 400 ms
+  _srv.rev = (_srv.rev || 0) + 1;
   clearTimeout(_tGuardar);
   _tGuardar = setTimeout(_guardarEditor, 400);
-  _pintarEstado();
+  _pintarGuardado();
 }
 
 // ── Servidor ──────────────────────────────────────────────────────────
@@ -2179,18 +2202,20 @@ function _horaServidor(txt) {
 
 function _pintarGuardado() {
   var t;
-  if (!V6_CTX.idVisita) t = 'Guardado solo en este equipo';
+  if (!V6_CTX.idVisita) t = _srv.sinCopia ? 'Sin guardar: el equipo no tiene espacio' : 'Guardado solo en este equipo';
   else if (_srv.estado === 'cargando') t = 'Trayendo lo guardado…';
   else if (_srv.estado === 'guardando') t = 'Guardando…';
+  else if (_srv.estado === 'ok' && _srv.pendiente) t = 'Guardando…';
   else if (_srv.estado === 'ok') t = 'Guardado' + (_srv.hora ? ' · ' + _srv.hora : '');
-  else if (_srv.estado === 'offline') t = 'Sin conexión: guardado en este equipo';
+  else if (_srv.estado === 'offline') t = _srv.sinCopia ? 'Sin guardar: no cierres esta ventana' : 'Sin conexión: guardado en este equipo';
   else if (_srv.estado === 'conflicto') t = 'Modificado en otro equipo: elige arriba qué versión queda';
   else t = '';
   _guardadoTxt = t;
   // Un punto de color con el estado (2026-10-16): reemplaza al aviso verde
   // flotante del asistente (#save-ind), que parpadeaba «Guardado» a cada
   // tecla en una esquina y en el celular tapaba los botones de la barra.
-  var tono = !V6_CTX.idVisita ? 'no'
+  var tono = _srv.sinCopia && (!V6_CTX.idVisita || _srv.estado === 'offline') ? 'err' : !V6_CTX.idVisita ? 'no'
+    : _srv.estado === 'ok' && _srv.pendiente ? 'mov'
     : ({ ok: 'ok', guardando: 'mov', cargando: 'mov', offline: 'pend', conflicto: 'err' }[_srv.estado] || 'no');
   var el = _el('ed-guardado');
   if (el) el.innerHTML = t ? '<span class="ed-g-dot ' + tono + '" aria-hidden="true"></span><span>' + _esc(t) + '</span>' : '';
@@ -2215,7 +2240,7 @@ function _marcarLocalSubido() {
   try {
     var s = JSON.parse(localStorage.getItem(_claveEditor()) || 'null');
     if (!s) return;
-    s._sinSubir = false;
+    s._sinSubir = !!_srv.pendiente;
     s._srvVersion = _srv.version;
     localStorage.setItem(_claveEditor(), JSON.stringify(s));
   } catch (e) {}
@@ -2226,6 +2251,7 @@ function _subirBorrador(forzar, keepalive) {
   if (!_srv.cargado) return; // aún no se leyó el servidor: no pisar lo de otro equipo
   if (_subiendo && !keepalive) { _programarSubida(); return; }
   _subiendo = true;
+  var rev = _srv.rev;
   _srv.estado = 'guardando';
   _pintarGuardado();
   return _postWebhook({
@@ -2235,10 +2261,12 @@ function _subirBorrador(forzar, keepalive) {
     _subiendo = false;
     if (r && r.ok) {
       _srv.version = r.version;
-      _srv.pendiente = false;
+      // Lo escrito mientras subía todavía no está en el servidor.
+      _srv.pendiente = rev !== _srv.rev;
       _srv.estado = 'ok';
       _srv.hora = _horaCorta();
       _marcarLocalSubido();
+      if (_srv.pendiente) _programarSubida();
     } else if (r && r.conflicto) {
       _srv.estado = 'conflicto';
       _mostrarConflicto(r);
@@ -2581,11 +2609,18 @@ root.addEventListener('click', function (e) {
     li.querySelector('.ed-ed').focus();
     _programarGuardar();
   } else if (b.hasAttribute('data-ed-quitar')) {
-    var olQ = b.closest('ol');
-    b.closest('li').remove();
+    var olQ = b.closest('ol'), liQ = b.closest('li'), sigQ = liQ.nextElementSibling;
+    liQ.remove();
     _pintarVacio(olQ.id);
     _pintarSugerencias();
     _programarGuardar();
+    _ofrecerDeshacer('Punto quitado', function () {
+      olQ.insertBefore(liQ, sigQ && sigQ.parentNode === olQ ? sigQ : olQ.querySelector('.ed-item-fijo'));
+      _pintarVacio(olQ.id);
+      _pintarSugerencias();
+      _programarGuardar();
+      liQ.querySelector('.ed-ed').focus();
+    });
   } else if (b.getAttribute('data-ed-mover')) {
     var l = b.closest('li'), dir = parseInt(b.getAttribute('data-ed-mover'), 10);
     if (dir < 0 && l.previousElementSibling) {
@@ -2598,8 +2633,14 @@ root.addEventListener('click', function (e) {
     var divId = b.getAttribute('data-ed-foto');
     var fidQ = _fidDe(divId);
     if (fidQ && _fotosQuitadas.indexOf(fidQ) < 0) _fotosQuitadas.push(fidQ);
-    _el(divId).remove(); // el MutationObserver repinta
+    var divF = _el(divId), padreF = divF.parentNode, sigF = divF.nextElementSibling;
+    divF.remove(); // el MutationObserver repinta
     _programarGuardar();
+    _ofrecerDeshacer('Foto quitada', function () {
+      _fotosQuitadas = _fotosQuitadas.filter(function (x) { return x !== fidQ; });
+      padreF.insertBefore(divF, sigF && sigF.parentNode === padreF ? sigF : null);
+      _programarGuardar();
+    });
   } else if (b.getAttribute('data-ed-aplicar')) {
     var idLista = b.getAttribute('data-ed-aplicar');
     var caja = _el('ed-sug-' + idLista.slice(3));

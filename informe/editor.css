@@ -352,3 +352,7 @@ textarea.ed-op-txt { min-height: 140px; color: var(--texto); outline: 0; field-s
 /* Justificado en una columna de teléfono abre huecos entre palabras; el Word
    conserva su formato, esto es solo la pantalla. */
 @media (max-width: 599px) { .ed-hoja .ed-ed { text-align: left; } }
+/* «Punto quitado · Deshacer» */
+#ed-deshacer { position: fixed; left: 50%; transform: translateX(-50%); z-index: 30; max-width: calc(100vw - 24px); }
+#ed-deshacer:not(:empty) { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px;
+  background: var(--texto); color: var(--superficie); border-radius: var(--r-sm); font-size: var(--fs-1); }

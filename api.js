@@ -1784,7 +1784,7 @@ async function guardarVisita(payload) {
       const localId = await offlineEnqueue({
         tipo: 'guardarVisita',
         body: _conCredencialesSesion(body),
-        descripcion: body.fila ? 'Actualizar visita #' + body.fila : 'Nueva visita',
+        descripcion: body.fila ? 'Datos de la visita' : 'Visita nueva',
       });
       return { ok: true, encolado: true, localId: localId, fila: body.fila || null };
     }
@@ -1824,7 +1824,7 @@ async function mejorarTexto(texto, perfil, comportamientos, maxCaracteres, conte
 // `orden`: lugar de la foto en el registro fotográfico (ms epoch + índice de
 // selección). Hace falta porque las fotos suben en paralelo y la fecha de
 // creación en Drive ya no respeta el orden elegido. Backend viejo lo ignora.
-async function subirFotoConDescripcion(idCarpetaFotos, base64, mime, descripcion, nombre, orden) {
+async function subirFotoConDescripcion(idCarpetaFotos, base64, mime, descripcion, nombre, orden, visita) {
   const body = {
     accion: 'subirFoto',
     idCarpeta: idCarpetaFotos,
@@ -1842,7 +1842,8 @@ async function subirFotoConDescripcion(idCarpetaFotos, base64, mime, descripcion
       const localId = await offlineEnqueue({
         tipo: 'subirFoto',
         body: _conCredencialesSesion(body),
-        descripcion: 'Subir foto: ' + body.nombre,
+        descripcion: 'Foto: ' + body.nombre,
+        visita: visita || '',
       });
       return { ok: true, encolado: true, localId: localId, nombre: body.nombre, link: '', descripcion: body.descripcion };
     }

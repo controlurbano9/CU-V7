@@ -5421,10 +5421,13 @@ body.abriendo-visita .mv-sig:not(.abriendo) { opacity: .5; pointer-events: none;
 .cola-offline-item.atascado .cola-offline-desc { color: var(--red); font-weight: 600; }
 .cola-offline-n { color: var(--ink-3); }
 .cola-offline-item.atascado .cola-offline-n, .cola-offline-err { color: var(--red); }
-.cola-offline-err { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cola-offline-err { overflow-wrap: anywhere; }
+.cola-offline-it-acc { display: flex; gap: 16px; }
+.cola-offline-it-acc .btn-texto { min-height: 36px; padding: 0; }
+@media (max-width: 899px) { .cola-offline-it-acc .btn-texto { min-height: 44px; } }
 .cola-offline-acc { display: flex; gap: 6px; }
 .cola-offline-acc .btn-neutro { flex: 1; min-height: 40px; padding: 0 10px; font-size: var(--fs-1); }
-.cola-offline-acc .cola-offline-borrar { flex: none; color: var(--red); }
+.cola-offline-it-acc .cola-offline-borrar { color: var(--red); }
 @media (max-width: 899px) { .cola-offline-acc .btn-neutro, .cola-offline-cab { min-height: 44px; } }
 /* ── Audiencias · «Citaciones visitas completadas» (2026-11-05) ──
    Se copia de a una: «Copiar» deja la citación marcada como copiada (marca

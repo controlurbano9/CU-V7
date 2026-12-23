@@ -337,7 +337,10 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
   function elegirOtroDia(v) {
     setOtroDia(v);
     if (!v) setManoHora('');
-    if (elegido && v && formatearFecha(elegido.fecha) !== (function (p) { return p[2] + '/' + p[1] + '/' + p[0]; })(v.split('-'))) setElegido(null);
+    // Un cupo que ya no está en la lista no puede quedar elegido (2026-12-23).
+    const aLaVista = elegido && (v ? isoAU(formatearFecha(elegido.fecha)) === v
+      : (cupos || []).some(function (c) { return c.idCupo === elegido.idCupo; }));
+    if (!aLaVista) setElegido(null);
   }
   const yaTiene = casoFinal ? audienciaVigenteDelCaso({ cupos: agenda, pendientes: enCola, filas: filas, caso: casoFinal, hoyTxt: hoyTxt, originSlotId: originSlotId })
     || (citaSrv && mismoCasoAudiencias(citaSrv, casoFinal) ? citaSrv : null) : null;

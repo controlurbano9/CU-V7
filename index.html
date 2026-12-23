@@ -48,8 +48,8 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=324">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700;800&display=swap" rel="stylesheet" crossorigin="anonymous">
+<link rel="stylesheet" href="styles.css?v=325">
 
 <style>
   /* Hacer visible #pantalla-login aunque styles.css lo oculte por defecto */
@@ -168,9 +168,9 @@
 <!-- env.js debe cargar ANTES de api.js: define CU_WEBHOOK_URL (auditoría 2026-07, Arch#6/MP1) -->
 <!-- offline-queue debe cargar ANTES de api.js: api.js usa offlineEnqueue al fallar por red -->
 <script src="env.js?v=80" defer></script>
-<script src="offline-queue.js?v=84" defer></script>
-<script src="api.js?v=174" defer></script>
-<script src="utils.js?v=268" defer></script>
+<script src="offline-queue.js?v=85" defer></script>
+<script src="api.js?v=175" defer></script>
+<script src="utils.js?v=269" defer></script>
 <!-- procesos-logica.js después de utils.js (usa _festivosColombia) -->
 <script src="procesos-logica.js?v=25" defer></script>
 
@@ -180,11 +180,14 @@
      y ~400 ms de transpilación en cada arranque.
      Regenerar tras editar JSX:  node build.js   (o npm run build)
      ───────────────────────────────────────────────────────────── -->
-<script src="bundle.min.js?v=453" defer></script>
+<script src="bundle.min.js?v=454" defer></script>
 
 
 <!-- Registro del Service Worker (cache de assets estáticos) -->
 <script>
+['pointerdown', 'keydown'].forEach(function(ev) {
+  window.addEventListener(ev, function() { window._cuEnUso = true; }, { capture: true, once: true });
+});
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
     navigator.serviceWorker.register('./sw.js')
@@ -209,14 +212,28 @@ if ('serviceWorker' in navigator) {
       .catch(function(e) { console.warn('[SW] fallo registro:', e); });
 
     // Único punto de reload: cuando un SW nuevo toma control de la pestaña.
-    // En la primera carga (sin controller previo) no se dispara — evita
-    // el reload espurio del primer ingreso.
-    var refreshing = false;
-    navigator.serviceWorker.addEventListener('controllerchange', function() {
+    // La app abre con la copia del equipo y la versión nueva llega después
+    // (2026-12-23). Si ya se está usando no se recarga encima: espera a que
+    // lleve un minuto sin verse y sin nada abierto ni por guardar. El minuto
+    // deja fuera la cámara y el selector de archivos del celular.
+    var refreshing = false, conVersion = !!navigator.serviceWorker.controller, tReload = null;
+    function recargar() {
       if (refreshing) return;
       refreshing = true;
-      console.log('[SW] controller cambió, recargando...');
       window.location.reload();
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', function() {
+      if (!conVersion) { conVersion = true; return; } // primer ingreso: ya es la versión nueva
+      if (!window._cuEnUso) return recargar();
+      function esperar() {
+        clearTimeout(tReload);
+        if (!document.hidden) return;
+        tReload = setTimeout(function() {
+          if (document.hidden && (!window.cuPuedeRecargar || window.cuPuedeRecargar())) recargar();
+        }, 60000);
+      }
+      document.addEventListener('visibilitychange', esperar);
+      esperar();
     });
   });
 }

@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════════
 // v6/sw.js — Service Worker: cache de assets estáticos
-// Estrategia: Network-first para JSX/JS, Cache-first para CDN.
+// Estrategia: copia del equipo + refresco por detrás para la app, Cache-first para CDN.
 // No cachea datos dinámicos (webhook AS).
 // ═══════════════════════════════════════════════════════════════
 
 // v95: purga las respuestas de servicios de Maps que el patrón anterior había
 // dejado cacheadas (Authenticate, gen_204, GetMapImage firmada).
-const CACHE_NAME = 'cu-v6-cache-v492';
+const CACHE_NAME = 'cu-v6-cache-v493';
 
 // Cachés de datos con nombre fijo: NO se borran al bumpar CACHE_NAME. Hasta
 // v119 todo vivía en CACHE_NAME y cada despliegue (casi diario) tiraba
@@ -15,7 +15,11 @@ const CACHE_NAME = 'cu-v6-cache-v492';
 // roto sin aviso y el catastro se volvía a bajar al primer uso.
 const DATA_CACHE  = 'cu-datos-v1';
 const TILES_CACHE = 'cu-tiles-v1';
-const CACHES_VIGENTES = [CACHE_NAME, DATA_CACHE, TILES_CACHE];
+// React, turf, jsPDF y la letra llevan su versión en la dirección: no hay que
+// bajarlos otra vez con cada publicación. El SDK de Maps no: Google lo cambia.
+const CDN_CACHE   = 'cu-cdn-v1';
+const CDN_FIJOS = ['unpkg.com/', 'cdnjs.cloudflare.com/', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+const CACHES_VIGENTES = [CACHE_NAME, DATA_CACHE, TILES_CACHE, CDN_CACHE];
 
 // El SWR revalidaba en CADA petición: cada consulta de catastro volvía a bajar
 // 37 MB por detrás, compitiendo con el webhook. Ahora como mucho una vez al día.
@@ -48,19 +52,13 @@ const MAX_INTENTOS = 5;
 const PRECACHE_URLS = [
   './',
   './index.html',
-  // styles.css NO va aquí: se pre-cachea con la URL sin `?v=`, y si el install
-  // corre antes de que Pages publique el CSS nuevo la hoja vieja queda clavada
-  // (pasó al desplegar v104). Ahora lleva `?v=` en index.html y la cachea la
-  // rama network-first en el primer fetch, como el resto de assets locales.
-  './api.js',
   './logo.jpg',
   './logo-login.png',
   // Mapa de comunas de la Agenda (11 KB): sin él no se dibuja sin señal.
   './comunas-mapa.json',
   // Barrios del POT (Buscar, E5a): barrio oficial por punto o por nombre.
   './barrios-mapa.json',
-  // El resto de assets locales (bundle.min.js, catastro.json, env.js, etc.)
-  // se cachean al primer fetch con la estrategia network-first de abajo.
+  // Lo que index.html pide con ?v= se agrega en install (_archivosDe).
 ];
 
 // CDN que se cachean al primer uso (cache-first)
@@ -268,11 +266,42 @@ self.addEventListener('message', event => {
   }
 });
 
+// Archivos propios que pide la página («bundle.min.js?v=453»). env.js no: no existe en producción.
+function _archivosDe(html) {
+  return Array.from(html.matchAll(/(?:src|href)="([^":]+\?v=\d+)"/g), m => './' + m[1])
+    .filter(u => u.indexOf('/env.js') < 0);
+}
+
+// Copia del equipo al instante + refresco por detrás. Antes era la red primero:
+// con mala señal la app esperaba cada archivo aunque ya lo tuviera.
+async function _propio(event) {
+  const req = event.request;
+  const nav = req.mode === 'navigate';
+  // El informe lleva los datos de la visita en la dirección: una sola copia, sin ellos.
+  const clave = nav ? req.url.split(/[?#]/)[0] : req.url;
+  const cache = await caches.open(CACHE_NAME);
+  const copia = await cache.match(clave);
+  const red = fetch(nav ? clave : req, { cache: 'no-cache' }).then(async r => {
+    // Sin env.js (producción) responde 404 en cada arranque: se guarda vacío.
+    if (r.status === 404 && /\/env\.js(\?|$)/.test(req.url)) r = new Response('', { headers: { 'Content-Type': 'text/javascript' } });
+    if (r.ok && !r.redirected) await cache.put(clave, r.clone()).catch(() => {});
+    return r;
+  });
+  if (copia) { event.waitUntil(red.catch(() => {})); return copia; }
+  return red;
+}
+
 // ── Install: pre-cachear assets esenciales ──
 self.addEventListener('install', event => {
   event.waitUntil(
+    // cache:'reload': la copia del navegador (10 min en Pages) puede ser la anterior.
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(PRECACHE_URLS))
+      .then(async cache => {
+        const traer = urls => cache.addAll(urls.map(u => new Request(u, { cache: 'reload' })));
+        await traer(PRECACHE_URLS);
+        // La versión completa antes de tomar el control: abre al instante y sin señal.
+        await traer(_archivosDe(await (await cache.match('./index.html')).text()));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -358,7 +387,8 @@ self.addEventListener('fetch', event => {
         return fetch(event.request).then(response => {
           if (response.ok) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
+            const donde = CDN_FIJOS.some(p => url.includes(p)) ? CDN_CACHE : CACHE_NAME;
+            caches.open(donde).then(c => c.put(event.request, clone));
           }
           return response;
         });
@@ -367,7 +397,13 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Assets locales: network-first con fallback a cache
+  // La app: copia del equipo primero. En localhost no, para ver lo recién editado.
+  if (url.indexOf(self.location.origin + '/') === 0 && self.location.hostname !== 'localhost') {
+    event.respondWith(_propio(event));
+    return;
+  }
+
+  // Lo demás: network-first con fallback a cache
   event.respondWith(
     fetch(event.request)
       .then(response => {

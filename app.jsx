@@ -154,7 +154,7 @@ function _precacheMapTiles(onProgress, onDone, cancelRef) {
     }
   }
   var total = posiciones.length;
-  var idx = 0;
+  var idx = 0, fallas = 0;
 
   function siguiente() {
     if (cancelRef && cancelRef.current) {
@@ -164,8 +164,10 @@ function _precacheMapTiles(onProgress, onDone, cancelRef) {
     }
     if (idx >= total) {
       document.body.removeChild(div);
-      try { localStorage.setItem(MAP_PRECACHE_KEY, 'done'); } catch(e) {}
-      onDone(true);
+      // Con vistas que no llegaron no está listo: se repite en la próxima entrada.
+      var completo = navigator.onLine && fallas <= total * 0.1;
+      if (completo) { try { localStorage.setItem(MAP_PRECACHE_KEY, 'done'); } catch(e) {} }
+      onDone(completo);
       return;
     }
     map.setCenter(posiciones[idx]);
@@ -179,7 +181,7 @@ function _precacheMapTiles(onProgress, onDone, cancelRef) {
       setTimeout(siguiente, 80);
     });
     // Fallback 4s si tilesloaded no dispara (offline parcial o error)
-    setTimeout(function() { if (!moved) { moved = true; siguiente(); } }, 4000);
+    setTimeout(function() { if (!moved) { moved = true; fallas++; siguiente(); } }, 4000);
   }
 
   // Esperar a que el primer set de tiles cargue antes de empezar
@@ -211,7 +213,9 @@ function DescargaSinSenal({ mapa, datos, corto }) {
   const activa = (x) => x && x !== 'done';
   const d = activa(datos) ? { x: datos, que: 'POT y catastro' }
     : activa(mapa) ? { x: mapa, que: 'el mapa' } : null;
-  const listo = !d && (datos === 'done' || mapa === 'done');
+  // «Listo» solo con las dos descargas completas, en esta entrada o en una anterior.
+  const hecha = (x, clave) => { try { return x === 'done' || localStorage.getItem(clave) === 'done'; } catch (e) { return x === 'done'; } };
+  const listo = !d && (datos === 'done' || mapa === 'done') && hecha(datos, DATA_PRECACHE_KEY) && hecha(mapa, MAP_PRECACHE_KEY);
   if (!d && !listo) return null;
   const pct = d && d.x.total ? Math.round(d.x.progreso / d.x.total * 100) : 0;
   if (corto) {
@@ -244,6 +248,14 @@ function DescargaSinSenal({ mapa, datos, corto }) {
 // Debe coincidir con MAX_INTENTOS de offline-queue.js. Si se cambia ahí, ajustar aquí.
 const OFFLINE_MAX_INTENTOS = 5;
 
+// Qué es y de qué visita: «Foto: IMG_1.jpg · 20261041285».
+function _queEnvio(it) {
+  const b = it.body || {};
+  const visita = it.visita || b.radicadoConocido || (b.valores && b.valores[0]) || '';
+  const que = it.descripcion || it.tipo;
+  return que + (visita && que.indexOf(visita) < 0 ? ' · ' + visita : '');
+}
+
 function OfflineColaBadge() {
   const [count, setCount] = useStateApp(0);
   const [atascados, setAtascados] = useStateApp(0);
@@ -272,33 +284,38 @@ function OfflineColaBadge() {
   async function sincronizarAhora() {
     if (sincronizando) return;
     if (!navigator.onLine) {
-      appAlert('Sin conexión: no se puede sincronizar ahora. Se reintentará automáticamente.',
-        { tono: 'error', titulo: 'Cola offline' });
+      appAlert('Se enviará al volver la señal.', { tono: 'aviso', titulo: 'Sin señal' });
       return;
     }
     setSinc(true);
     try {
-      const r = await offlineFlush();
-      if (r.exito || r.fallo) {
-        await appAlert(
-          'Sincronización completada.\n\n' +
-          '✓ Exitosos: ' + (r.exito || 0) + '\n' +
-          (r.fallo ? '✕ Fallidos: ' + r.fallo + ' (quedan en cola para reintentar)' : ''),
-          { tono: 'error', titulo: 'Cola offline' });
+      // Los detenidos vuelven a intentarse. Si todo salió, la caja desaparece: no hace falta aviso.
+      const ids = (await offlineListar()).filter(i => (i.intentos || 0) >= OFFLINE_MAX_INTENTOS).map(i => i.id);
+      const r = await (ids.length ? offlineReintentar(ids) : offlineFlush());
+      const quedan = await offlineCount();
+      if (quedan) {
+        await appAlert((r.exito ? (r.exito === 1 ? 'Se envió 1. ' : 'Se enviaron ' + r.exito + '. ') : '')
+          + (quedan === 1 ? 'Queda 1 sin enviar' : 'Quedan ' + quedan + ' sin enviar')
+          + ': sigue en este equipo y se volverá a intentar.', { tono: 'aviso', titulo: 'Falta por enviar' });
       }
     } catch (e) {
-      await appAlert('Error al sincronizar: ' + e.message, { tono: 'error', titulo: 'Cola offline' });
+      await appAlert('No se pudo enviar: ' + e.message, { tono: 'error', titulo: 'Falta por enviar' });
     }
     setSinc(false);
   }
 
-  async function eliminarAtascados() {
-    const atasc = items.filter(i => (i.intentos || 0) >= OFFLINE_MAX_INTENTOS);
-    if (!atasc.length) return;
+  async function reintentar(it) {
+    if (sincronizando) return;
+    setSinc(true);
+    try { await offlineReintentar([it.id]); } catch (e) { /* el motivo queda en el renglón */ }
+    setSinc(false);
+  }
+
+  async function eliminar(it) {
+    const atasc = [it];
     const ok = await appConfirm(
-      'Hay ' + atasc.length + ' item(s) que fallaron ' + OFFLINE_MAX_INTENTOS + ' veces y no son errores de red ' +
-      '(probablemente validación del servidor). Si se eliminan, esos datos se perderán de este dispositivo.\n\n¿Eliminar?',
-      { titulo: 'Eliminar items atascados', btnOk: 'Eliminar', btnCancel: 'Cancelar', peligro: true }
+      _queEnvio(it) + '\n\nNo llegó al servidor. Si lo eliminas, se pierde. Se descarga una copia en este equipo.',
+      { titulo: 'Eliminar sin enviar', btnOk: 'Eliminar', btnCancel: 'Cancelar', peligro: true }
     );
     if (!ok) return;
     // Respaldo antes de borrar: el dato no vuelve una vez eliminado de la cola.
@@ -311,9 +328,7 @@ function OfflineColaBadge() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (_) {}
-    for (const it of atasc) {
-      try { await offlineEliminar(it.id); } catch (_) {}
-    }
+    try { await offlineEliminar(it.id); } catch (_) {}
   }
 
   if (!count) return null;
@@ -329,8 +344,7 @@ function OfflineColaBadge() {
           {sincronizando ? <Icon.Refresh size={14} /> : <Icon.ArrowUp size={14} />}
         </span>
         <span className="cola-offline-tit">
-          {count} pendiente{count > 1 ? 's' : ''}
-          {atascados > 0 && ' · ' + atascados + ' atascado' + (atascados > 1 ? 's' : '')}
+          {count} sin enviar{atascados > 0 && ' · ' + atascados + ' con error'}
         </span>
         {detalleAbierto ? <Icon.ChevronUp size={14} /> : <Icon.Chevron size={14} />}
       </button>
@@ -344,14 +358,15 @@ function OfflineColaBadge() {
                   <div className="cola-offline-fila">
                     <span className="cola-offline-desc">
                       {stuck && <Icon.Alert size={12} />}
-                      <span>{it.descripcion || it.tipo}</span>
+                      <span title={_queEnvio(it)}>{_queEnvio(it)}</span>
                     </span>
-                    {it.intentos > 0 && (
-                      <span className="cola-offline-n">×{it.intentos}{stuck ? '/' + OFFLINE_MAX_INTENTOS : ''}</span>
-                    )}
                   </div>
-                  {stuck && it.ultimoError && (
-                    <div className="cola-offline-err" title={it.ultimoError}>{it.ultimoError}</div>
+                  {it.ultimoError && <div className="cola-offline-err">{it.ultimoError}</div>}
+                  {stuck && (
+                    <div className="cola-offline-it-acc">
+                      <button type="button" className="btn-texto" disabled={sincronizando || !navigator.onLine} onClick={() => reintentar(it)}>Reintentar</button>
+                      <button type="button" className="btn-texto cola-offline-borrar" disabled={sincronizando} onClick={() => eliminar(it)}>Eliminar</button>
+                    </div>
                   )}
                 </div>
               );
@@ -363,15 +378,9 @@ function OfflineColaBadge() {
           <div className="cola-offline-acc">
             <button type="button" className="btn-neutro" onClick={sincronizarAhora}
               disabled={sincronizando || !navigator.onLine} aria-busy={sincronizando || undefined}>
-              {sincronizando ? <><span className="spinner-btn" aria-hidden="true" />Sincronizando…</>
-                : (navigator.onLine ? 'Sincronizar ahora' : 'Sin conexión')}
+              {sincronizando ? <><span className="spinner-btn" aria-hidden="true" />Enviando…</>
+                : (navigator.onLine ? 'Enviar ahora' : 'Sin señal')}
             </button>
-            {atascados > 0 && (
-              <button type="button" className="btn-neutro cola-offline-borrar" onClick={eliminarAtascados}
-                title="Elimina los items que llevan 5 intentos fallidos (error persistente del servidor)">
-                Eliminar atascados
-              </button>
-            )}
           </div>
         </>
       )}
@@ -421,6 +430,8 @@ function pantallaInicial() {
   return /[#&]f=/.test(h) ? 'buscar' : /^#(%7B|\{)/i.test(h) ? 'tablero' : 'home';
 }
 AppNav.iniciar(pantallaInicial());
+// index.html pregunta antes de recargar con la versión nueva.
+window.cuPuedeRecargar = () => AppNav.actual().k !== 'nueva-visita' && typeof window._cuGuardSalir !== 'function' && AppNav.quieta();
 
 function AppV6() {
   const [usuario, setUsuario] = useStateApp(() => SESSION_V6.leer());

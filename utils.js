@@ -863,10 +863,27 @@ function colaGuardadoVisita(lista, fila, clientId) {
 // La conexión por sí sola no confirma el envío. El indicador local se queda
 // hasta que salga de la cola el último guardado de esta visita.
 // `texto` cabe en los 126 px del celular (auditoría F20); `titulo` lo explica.
+// Qué hacer con el borrador del equipo al reabrir una visita. `p`: { mod, por, usuario }
+// = último guardado en la base y quién lo hizo. → { accion, pendiente }:
+//   'poner'     el borrador va al formulario (pendiente = falta guardarlo)
+//   'preguntar' tiene cambios sin guardar, pero otra persona guardó después
+//   'omitir'    ya se había guardado y la base trae algo más nuevo
+function decidirBorrador(b, p) {
+  var base = Date.parse(b._baseMod || ''), mod = Date.parse((p && p.mod) || '');
+  var masNuevo = isFinite(base) && isFinite(mod) && mod > base;
+  var clave = function (s) { return String(s || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  var mio = !!p && !!p.por && clave(p.por) === clave(p.usuario);
+  if (masNuevo && !mio && (b._pendiente || b._enCola)) return { accion: 'preguntar', pendiente: true };
+  if (masNuevo && !b._pendiente) return { accion: 'omitir', pendiente: false };
+  return { accion: 'poner', pendiente: !!b._pendiente };
+}
+
 function estadoGuardadoVisita(p) {
   if (p.guardando) return { clase: 'bgs-guardando', texto: 'Guardando…', titulo: '' };
   if (p.errorGuardar) return { clase: 'bgs-error', texto: '✕ Error al guardar',
     titulo: 'No se pudo guardar: reintenta con el botón Guardar' };
+  if (p.cambios && p.sinCopia) return { clase: 'bgs-error', texto: '● Sin guardar',
+    titulo: 'El equipo no tiene espacio para la copia: guarda antes de cerrar' };
   if (p.cambios) return { clase: 'bgs-pendiente', texto: '● Sin guardar',
     titulo: 'Hay cambios que todavía no se han guardado' };
   if (p.cola.fallo) return { clase: 'bgs-error', texto: '⇡ Sin enviar',
@@ -1160,6 +1177,8 @@ function crearNavApp(h, confirmar, limpia) {
         },
         fuera: function () { var i = capas.indexOf(c); if (i >= 0) capas.splice(i, 1); } };
     },
+    // Nada abierto encima ni escrito sin guardar.
+    quieta: function () { return !capas.length && !guardas.some(function (f) { return f && f(); }); },
     hayCapa: function () { return capas.length > 0 && !capas[capas.length - 1].vista; },
     // La de más arriba; si tiene algo escrito, pregunta antes.
     cerrarCapa: async function () {
@@ -10351,6 +10370,7 @@ var _cuUtilsExports = {
   visitaSinIniciar: visitaSinIniciar,
   colaGuardadoVisita: colaGuardadoVisita,
   estadoGuardadoVisita: estadoGuardadoVisita,
+  decidirBorrador: decidirBorrador,
   avisoEntregablesVisita: avisoEntregablesVisita,
   veTodasLasVisitas: veTodasLasVisitas,
   esRadicador: esRadicador,

@@ -547,9 +547,9 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
   // ── Acciones sobre S ──
   const parcharS = (parche) => setS(prev => Object.assign({}, prev, parche));
   const toggleEnArr = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
+  // El texto buscado se queda: la casilla tiene su propia ×.
   function limpiarTodo() {
-    setQInput(''); setSug([]); setSugAct(-1);
-    setS(searchFiltersBQ(usuario));
+    setS(Object.assign(searchFiltersBQ(usuario), { q: S.q }));
   }
 
   // Debounce: cada tecla filtra la lista (barato) pero no reordena 2000 filas
@@ -822,8 +822,8 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
     if (S.listas) ch.push({ k: 'listas', l: 'Listas para cerrar', quitar: () => parcharS({ listas: false }) });
     return ch;
   }, [S]);
-  // «Quitar filtros» solo cuando hay algo que quitar: texto, estados o panel.
-  const hayFiltros = !!S.q || !!qInput.trim() || S.estados.length > 0 || chipsPanel.length > 0;
+  // «Quitar filtros» solo cuando hay algo que quitar: estados o panel.
+  const hayFiltros = S.estados.length > 0 || chipsPanel.length > 0;
 
   const listo = !cargando && !error;
   const escalon = useEscalera(cargando);
@@ -1210,8 +1210,10 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
           )}
           {listo && lista.length === 0 && !registrando && !noEstaEnBase && !sinCasoEnDir && (
             <div className="bq-vacio">
-              <b>Ningún caso con estos filtros</b>
-              Quita alguno de los chips de arriba o <button type="button" className="bq-volver" onClick={limpiarTodo}>quita todos los filtros</button>.
+              {hayFiltros ? <>
+                <b>Ningún caso con estos filtros</b>
+                Quita alguno de los chips de arriba o <button type="button" className="bq-volver" onClick={limpiarTodo}>quita todos los filtros</button>.
+              </> : <><b>Ningún caso con «{S.q}»</b>Revisa que esté bien escrito.</>}
             </div>
           )}
           {listo && completadasOcultas > 0 && (

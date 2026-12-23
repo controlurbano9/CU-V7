@@ -9,6 +9,7 @@
 //   offlineEnqueue(item)      → Promise<id>
 //   offlineListar()           → Promise<Array>
 //   offlineEliminar(id)      → Promise<void>
+//   offlineReintentar(ids)    → Promise<{exito, fallo}> (los detenidos vuelven a empezar)
 //   offlineCount()            → Promise<number>
 //   offlineFlush()            → Promise<{exito, fallo}>
 //   offlineOnChange(fn)       → unsubscribe
@@ -151,6 +152,15 @@
     });
   }
 
+  // Un envío detenido (MAX_INTENTOS) vuelve a la fila y se manda ya.
+  async function offlineReintentar(ids) {
+    if (_flushPromise) await _flushPromise;
+    for (const item of await offlineListar()) {
+      if (ids.indexOf(item.id) >= 0) await offlineActualizar(Object.assign({}, item, { intentos: 0 }));
+    }
+    return offlineFlush();
+  }
+
   async function offlineCount() {
     const store = await _tx('readonly');
     return new Promise(function(resolve, reject) {
@@ -279,6 +289,7 @@
     // cambiarMiPin (api.js) reescribe el sesionHash de lo encolado.
     offlineActualizar: offlineActualizar,
     offlineEliminar: offlineEliminar,
+    offlineReintentar: offlineReintentar,
     offlineCount: offlineCount,
     offlineFlush: offlineFlush,
     offlineOnChange: offlineOnChange,

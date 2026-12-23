@@ -3656,6 +3656,10 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   const _dRef          = React.useRef(d);
   const _bOtroRef      = React.useRef(barrioOtro);
   const _lastSavedRef  = React.useRef('');     // JSON del último estado persistido OK
+  const _borradorPendRef = React.useRef(false); // el borrador recuperado trae cambios sin guardar
+  const _pausaAutoRef  = React.useRef(false);  // mientras se decide qué versión queda
+  const _descartadoRef = React.useRef(false);  // «Salir sin guardar»: el borrador no se vuelve a escribir
+  const [sinCopia, setSinCopia] = React.useState(false); // el equipo no dejó guardar el borrador
   const _restauradoRef = React.useRef(false);
   const _prevDraftKeyRef = React.useRef(null); // clave bajo la que se hizo el último setItem
   // Radicado que tiene en BD la fila que edita este formulario (el que vino al
@@ -3749,8 +3753,35 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           // descarta aquí para que los borradores viejos no sigan fallando.
           const _dRestaurado = Object.assign({}, obj._d);
           delete _dRestaurado.ultimaModConocida;
-          setD(function(prev) { return Object.assign({}, prev, _dRestaurado); });
-          if (typeof obj._barrioOtro === 'string') setBarrioOtro(obj._barrioOtro);
+          const que = decidirBorrador(obj, {
+            mod: filaEditando ? d.ultimaModConocida : '',
+            por: (datosIniciales || {})['ULTIMA_MODIFICACION_POR'],
+            usuario: usuario && usuario.usuario,
+          });
+          if (que.accion !== 'omitir') {
+            if (que.pendiente) {
+              // La línea base es lo que hay en la base, no el borrador: así la
+              // cabecera dice «Sin guardar» y el autoguardado lo sube.
+              _borradorPendRef.current = true;
+              _lastSavedRef.current = JSON.stringify({ d: _snapshotLimpia(d), b: barrioOtro });
+            }
+            setD(function(prev) { return Object.assign({}, prev, _dRestaurado); });
+            if (typeof obj._barrioOtro === 'string') setBarrioOtro(obj._barrioOtro);
+          }
+          if (que.accion === 'preguntar') {
+            const deLaBase = {};
+            Object.keys(_dRestaurado).forEach(function(k) { deLaBase[k] = d[k]; });
+            _pausaAutoRef.current = true;
+            appConfirm(((datosIniciales || {})['ULTIMA_MODIFICACION_POR'] || 'Otra persona')
+              + ' guardó esta visita después de lo que tenías escrito en este equipo.',
+              { titulo: '¿Qué versión queda?', btnOk: 'Seguir con lo mío', btnCancel: 'Usar lo guardado', tono: 'aviso' }
+            ).then(function(mio) {
+              _pausaAutoRef.current = false;
+              if (mio) return;
+              setD(function(prev) { return Object.assign({}, prev, deLaBase); });
+              setBarrioOtro(barrioOtro);
+            });
+          }
           // Restaurar clientId para que un reload tras encolar offline siga
           // produciendo el mismo id y AS deduplique al reintentar.
           if (typeof obj._clientId === 'string' && obj._clientId) setClientId(obj._clientId);
@@ -3780,7 +3811,9 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   React.useEffect(function() {
     if (fase !== 'formulario') return;
     if (!_restauradoRef.current) return;
+    _descartadoRef.current = false;
     const t = setTimeout(function() {
+      if (_descartadoRef.current) return;
       try {
         // El borrador NO persiste metadatos del servidor (enlaces Drive,
         // ids de carpeta, links de acta/informe). Esos vienen de BD y se
@@ -3805,15 +3838,21 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           _barrioOtro: barrioOtro,
           _clientId: clientId,
           _radicadoFila: _radicadoFilaRef.current,
+          // Para no dar por guardado al reabrir lo que no llegó a la base (decidirBorrador).
+          _pendiente: _usuarioTocoRef.current && _hayCambiosSinGuardar(),
+          _enCola: colaGuardado.ids.length > 0,
+          _baseMod: d.ultimaModConocida || '',
         }));
+        setSinCopia(false);
         if (_prevDraftKeyRef.current && _prevDraftKeyRef.current !== _draftKey) {
           try { localStorage.removeItem(_prevDraftKeyRef.current); } catch(_) {}
         }
         _prevDraftKeyRef.current = _draftKey;
-      } catch(e) { /* quota llena / privacidad: silencio */ }
+      } catch(e) { setSinCopia(true); }
     }, 500);
     return function() { clearTimeout(t); };
-  }, [d, barrioOtro, fase, _draftKey, clientId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- lo demás se lee de refs
+  }, [d, barrioOtro, fase, _draftKey, clientId, dirty, colaGuardado]);
 
   // (3) Autoguardado remoto cada 60 s — solo si ya existe fila en BD y la
   // visita ya está iniciada. Pasar a INICIADO es un acto explícito del
@@ -3829,7 +3868,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (!filaEditando) return;
     if (visitaSinIniciar(estadoVisita)) return;
     const id = setInterval(async function() {
-      if (_guardandoRef.current || _generandoActaRef.current || _generandoRFRef.current) return;
+      if (_guardandoRef.current || _generandoActaRef.current || _generandoRFRef.current || _pausaAutoRef.current) return;
       const snap = JSON.stringify({ d: _snapshotLimpia(_dRef.current), b: _bOtroRef.current });
       if (snap === _lastSavedRef.current) return; // sin cambios
       // N° de orden a mano en una visita desde el corte: no se guarda (igual que «Guardar»).
@@ -3848,7 +3887,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         _lastSavedRef.current = snap;
         setUltimoGuardadoMs(Date.now());
         setErrorGuardar('');
-        setDirty(false); // sin este reset la barra seguía en "cambios sin guardar"
+        // Lo escrito mientras se enviaba sigue sin guardar.
+        setDirty(_hayCambiosSinGuardar());
       } catch(e) {
         // NO silenciar. Un conflicto de ULTIMA_MODIFICACION falla cada 60 s
         // para siempre, y mientras tanto el acta y el registro fotográfico se
@@ -3890,7 +3930,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   const _usuarioTocoRef = React.useRef(false);
   React.useEffect(function() {
     if (fase !== 'formulario') return;
-    _usuarioTocoRef.current = false;
+    // Un borrador recuperado con cambios sin guardar ya es del inspector, no línea base.
+    _usuarioTocoRef.current = _borradorPendRef.current;
     function marcar() { _usuarioTocoRef.current = true; }
     document.addEventListener('pointerdown', marcar, true);
     document.addEventListener('keydown', marcar, true);
@@ -6797,7 +6838,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   const generacionBloqueada = docOcupado || sinCarpetaVisita || sinPersistir;
   const sinIniciar = visitaSinIniciar(estadoVisita);
   const indicador = estadoGuardadoVisita({
-    guardando, errorGuardar, cambios: dirty, cola: colaGuardado, sinIniciar, ultimoGuardadoMs, enLinea,
+    guardando, errorGuardar, cambios: dirty, sinCopia, cola: colaGuardado, sinIniciar, ultimoGuardadoMs, enLinea,
   });
   const avisoEntregables = avisoEntregablesVisita({
     enCola: enColaGuardado, sinIniciar, fila: filaEditando, sinCarpeta: sinCarpetaVisita, enLinea,
@@ -6825,10 +6866,16 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   async function _puedeSalir() {
     if (fase !== 'formulario') return true;
     if (!_hayCambiosSinGuardar()) return true;
-    return await appConfirm(
+    const ok = await appConfirm(
       'Hay cambios sin guardar. Si vuelves ahora se perderán.',
       { titulo: 'Salir sin guardar', btnOk: 'Salir sin guardar', peligro: true }
     );
+    // Se descartan de verdad: si el borrador quedara, al reabrir volvería y se subiría.
+    if (ok) {
+      _descartadoRef.current = true;
+      try { localStorage.removeItem(_draftKey); } catch (e) { /* sin almacenamiento no hay borrador */ }
+    }
+    return ok;
   }
 
   async function _confirmarVolver() {
@@ -7252,10 +7299,10 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           <_Input value={d.atiendeNombre} onChange={v => setCampo('atiendeNombre', v)} />
         </_Campo>
         <_Campo label="Cédula">
-          <_Input mono value={d.atiendeId} onChange={v => setCampo('atiendeId', v)} />
+          <_Input mono inputMode="numeric" value={d.atiendeId} onChange={v => setCampo('atiendeId', v)} />
         </_Campo>
         <_Campo label={<>Teléfono <_CheckNoAporta checked={d.telNoAporta} onChange={v => setCampo('telNoAporta', v)} /></>}>
-          <_Input mono value={d.atiendeTel} onChange={v => setCampo('atiendeTel', v)}
+          <_Input mono type="tel" value={d.atiendeTel} onChange={v => setCampo('atiendeTel', v)}
             disabled={d.telNoAporta} placeholder={d.telNoAporta ? 'No aporta' : '3000000000'} />
         </_Campo>
         <_Campo label={<>Correo electrónico <_CheckNoAporta checked={d.emailNoAporta} onChange={v => setCampo('emailNoAporta', v)} /></>}>
@@ -7958,7 +8005,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             procesando={generandoRF || cargandoFotos}
             haciendo={generandoRF ? 'Generando el registro fotográfico…' : cargandoFotos ? 'Leyendo las fotos de la carpeta…' : ''}
             slot={d.idCarpetaFotos ? (
-              <SeccionFotos idCarpetaFotos={d.idCarpetaFotos} fila={filaEditando} situacion={d.actuacion} onFotosChange={_reportarFotos} />
+              <SeccionFotos idCarpetaFotos={d.idCarpetaFotos} radicado={d.radicado} situacion={d.actuacion} onFotosChange={_reportarFotos} />
             ) : undefined}
           >
             {d.linkRegistroFotos ? (<>
@@ -8099,12 +8146,16 @@ async function _comprimirFotoAhora(file) {
   }
 }
 
-function SeccionFotos({ idCarpetaFotos, fila, situacion, onFotosChange }) {
+function SeccionFotos({ idCarpetaFotos, radicado, situacion, onFotosChange }) {
   const [subiendo, setSubiendo] = React.useState(false);
   const [fotos, setFotos]       = React.useState([]);  // [{ nombre, link, descripcion }]
   const [cola, setCola]         = React.useState([]);   // archivos pendientes de subir
   const [progreso, setProgreso] = React.useState('');   // "Subiendo 2/5..."
   const inputRef = React.useRef(null);
+  const fotosRef = React.useRef(fotos);
+  fotosRef.current = fotos;
+  const radicadoRef = React.useRef(radicado);
+  radicadoRef.current = radicado;
   // La situación al momento de terminar la subida, no la del primer render.
   const situacionRef = React.useRef(situacion);
   situacionRef.current = situacion;
@@ -8113,6 +8164,7 @@ function SeccionFotos({ idCarpetaFotos, fila, situacion, onFotosChange }) {
   // arrancaba vacía y el inspector solo podía verlas abriendo el modal del
   // registro fotográfico. Una sola lectura; el conteo del panel de estado sale
   // de aquí vía onFotosChange.
+  const [lecturaDrive, setLecturaDrive] = React.useState(0);
   React.useEffect(function() {
     if (!idCarpetaFotos || typeof listarFotosActa !== 'function') return;
     let cancelado = false;
@@ -8130,6 +8182,36 @@ function SeccionFotos({ idCarpetaFotos, fila, situacion, onFotosChange }) {
       });
     }).catch(function() { /* offline: solo se ve lo de esta sesión */ });
     return function() { cancelado = true; };
+  }, [idCarpetaFotos, lecturaDrive]);
+
+  // Las que siguen en la cola del equipo: al reabrir sin señal no salían y
+  // parecía que se habían perdido. Una que ya no está en la cola se envió con
+  // la app cerrada (o la eliminaron): se quita y se vuelve a leer Drive.
+  React.useEffect(function() {
+    if (!idCarpetaFotos || typeof offlineListar !== 'function') return;
+    let cancelado = false;
+    function leerCola() {
+      offlineListar().then(function(items) {
+        if (cancelado) return;
+        const enCola = items.filter(function(it) { return it.tipo === 'subirFoto' && it.body && it.body.idCarpeta === idCarpetaFotos; });
+        const vivas = {};
+        enCola.forEach(function(it) { vivas[it.id] = true; });
+        const salieron = fotosRef.current.some(function(f) { return f.pendiente && f.localId && !vivas[f.localId]; });
+        setFotos(function(prev) {
+          const quedan = prev.filter(function(f) { return !f.pendiente || !f.localId || vivas[f.localId]; });
+          const ya = {};
+          quedan.forEach(function(f) { if (f.localId) ya[f.localId] = true; });
+          const nuevas = enCola.filter(function(it) { return !ya[it.id]; }).map(function(it) {
+            return { nombre: it.body.nombre, link: '', descripcion: '', pendiente: true, localId: it.id };
+          });
+          return nuevas.length || quedan.length !== prev.length ? quedan.concat(nuevas) : prev;
+        });
+        if (salieron) setLecturaDrive(function(n) { return n + 1; });
+      }).catch(function() { /* sin IndexedDB no hay cola */ });
+    }
+    leerCola();
+    const off = typeof offlineOnChange === 'function' ? offlineOnChange(leerCola) : null;
+    return function() { cancelado = true; if (off) off(); };
   }, [idCarpetaFotos]);
 
   async function _aBase64(file) {
@@ -8197,7 +8279,10 @@ function SeccionFotos({ idCarpetaFotos, fila, situacion, onFotosChange }) {
           if (resultados[publicadas]) nuevas.push(resultados[publicadas]);
           publicadas++;
         }
-        if (nuevas.length) setFotos(function(prev) { return prev.concat(nuevas); });
+        // Una encolada pudo entrar ya por la lectura de la cola (leerCola).
+        if (nuevas.length) setFotos(function(prev) {
+          return prev.filter(function(f) { return !nuevas.some(function(n) { return n.localId && n.localId === f.localId; }); }).concat(nuevas);
+        });
       }
       function pintarProgreso() {
         setProgreso('Subiendo ' + terminadas + '/' + colaRef.current.length + '...');
@@ -8211,7 +8296,7 @@ function SeccionFotos({ idCarpetaFotos, fila, situacion, onFotosChange }) {
             var f = await _comprimirFoto(item.file);
             if (f.size > 8 * 1024 * 1024) throw new Error('supera 8 MB aun comprimida');
             var base64 = await _aBase64(f);
-            var r = await subirFotoConDescripcion(idCarpetaFotos, base64, f.type, '', f.name, item.orden);
+            var r = await subirFotoConDescripcion(idCarpetaFotos, base64, f.type, '', f.name, item.orden, radicadoRef.current);
             // Un ok:false del backend (p. ej. tipo no reconocido) antes entraba
             // a la grilla como foto «subida» sin link.
             if (!r || r.ok === false) throw new Error((r && r.error) || 'respuesta inválida');
