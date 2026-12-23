@@ -87,7 +87,11 @@ async function procesosConVisitas(pedido) {
   return bd && Array.isArray(bd.datos) ? Object.assign({}, r, { visitas: bd.datos.concat(bd.noCompetencia || []) }) : r;
 }
 
-function ProcesosScreen({ usuario, target, onNavegar }) {
+// Quien llega a un caso desde otra pantalla vuelve a ella como la dejó (2026-12-23).
+const PRC_VOLVER = { audiencias: 'Audiencias', home: 'Inicio', buscar: 'Buscar', agenda: 'Agenda de visitas', 'mis-visitas': 'Mis visitas', tablero: 'Tablero' };
+
+function ProcesosScreen({ usuario, target, desde, onNavegar }) {
+  const [volverA] = useStatePRC(target && PRC_VOLVER[desde] || '');
   const manage = puede('procesosGestionar', usuario);
   const canMove = puede('carpetas', usuario);   // quien lleva el archivo: mueve la carpeta sin editar (2026-12-23)
   const openSlot = screenAccess(usuario).audiencias && onNavegar
@@ -322,6 +326,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
 
   return (
     <div className="prc">
+      {volverA && <button type="button" className="prc-enl prc-volver" onClick={() => window.history.back()}><Icon.ArrowLeft size={16} />Volver a {volverA}</button>}
       <div className="prc-cab">
         <h1>{nombreVista}</h1>
         {consulta

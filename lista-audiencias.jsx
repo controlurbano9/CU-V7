@@ -129,11 +129,13 @@ function FilaLA({ r, fila, people, estado, hecho, acta, onAbrir, obs, onObs, onA
 //   onAgendar → función del día (DD/MM/AAAA) que devuelve el «Agendar aquí» de ese día, o null
 //   cajaRef → la caja con su propio desplazamiento; sinDias → sin el título del día (el Mes ya lo dice)
 function ListaAudienciasLA({ rows: allRows, filas, people, onAbrir, puedeAbrir, vacio, hoyTxt, cajaRef, onToco, sinDias, query, filterKey,
-  observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto, onAgendar, onNavegar }) {
+  observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto, onAgendar, onNavegar, paginaRef }) {
   // Solo la Lista de Audiencias tiene caja y paginación. Inicio y el día del Mes van completos.
-  const [paging, setPaging] = useStateLA(null);
+  // `paginaRef` guarda cuántos tramos se han abierto, para reponerlos al volver de Procesos.
+  const [paging, setPaging] = useStateLA(() => paginaRef && paginaRef.current > 1 ? { query, filterKey, page: paginaRef.current } : null);
   const page = paging && paging.query === query && paging.filterKey === filterKey ? paging.page : 1;
   if (paging && page === 1) setPaging(null);
+  useEffectLA(() => { if (paginaRef) paginaRef.current = page; }, [page, paginaRef]);
   function nextPage() { setPaging({ query, filterKey, page: page + 1 }); }
   const anchor = React.useRef(null);
   const { rows, earlier, more } = useMemoLA(() => cajaRef
@@ -215,7 +217,7 @@ function ListaAudienciasLA({ rows: allRows, filas, people, onAbrir, puedeAbrir, 
           const f = parsearFecha(d.fecha);
           const nI = d.rows.filter(function (r) { return r.tipo === 'inspeccion'; }).length, nA = d.rows.length - nI;
           return (
-            <section key={d.fecha} className={'la-dia' + (esHoy ? ' hoy' : hoyD && f && f < hoyD ? ' pas' : '')} data-ancla={i === ancla ? 'hoy' : undefined}>
+            <section key={d.fecha} className={'la-dia' + (esHoy ? ' hoy' : hoyD && f && f < hoyD ? ' pas' : '')} data-ancla={i === ancla ? 'hoy' : undefined} data-fecha={d.fecha}>
               {!sinDias && <h2>{esHoy && <b className="la-hoy">Hoy</b>}{_laFecha(d.fecha, hoyD)}
                 <small>{[nA ? pluralEs(nA, 'audiencia', 'audiencias') : '', nI ? pluralEs(nI, 'inspección', 'inspecciones') : ''].filter(Boolean).join(' · ')}</small>
                 {onAgendar && onAgendar(d.fecha)}</h2>}

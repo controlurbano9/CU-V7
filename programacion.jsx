@@ -456,7 +456,8 @@ function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja, owners
 // ── La hoja Audiencias ─────────────────────────────────────────
 function HojaAudiencias(p) {
   const { usuario, canManageSlots, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores,
-    pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita } = p;
+    pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita, estadoRef } = p;
+  const antes = p.vuelta || {};   // cómo estaba al ir a Procesos
   const canComment = puede('observaciones', usuario);
   const overview = veTodasLasAudiencias(usuario);
   const soySus = overview && esSup && sustanciadores.some(function (s) { return s.norm === yo; });
@@ -468,22 +469,26 @@ function HojaAudiencias(p) {
   }, [filasProp, overview, usuario.usuario]);
   const [modo, setModoSt] = useStatePR(function () { return _prLeerModo('audiencias'); });
   // «agenda» (la lista completa), «cupos» o «pedidas» (las citas pedidas hoy).
-  const [vista, setVista] = useStatePR('agenda');
+  const [vista, setVista] = useStatePR(antes.vista || 'agenda');
   const owners = sustanciadores.map(x => x.nombre);
-  const [includeInspections, setIncludeInspections] = useStatePR(false);
-  const [filtroSus, setFiltroSus] = useStatePR(soySus ? yo : '');
+  const [includeInspections, setIncludeInspections] = useStatePR(!!antes.inspecciones);
+  const [filtroSus, setFiltroSus] = useStatePR(antes.sus != null ? antes.sus : soySus ? yo : '');
   // Observaciones escritas en esta pantalla, hasta que la recarga las traiga.
   const [obsLocal, setObsLocal] = useStatePR({});
-  const [q, setQ] = useStatePR('');
-  const [lunes, setLunes] = useStatePR(function () { return _auSemanaInicial().lunes; });
-  const [mesRef, setMesRef] = useStatePR(function () { const h = _auHoy(); return { anio: h.getFullYear(), mes: h.getMonth() }; });
+  const [q, setQ] = useStatePR(antes.q || '');
+  const [lunes, setLunes] = useStatePR(function () { return antes.lunes || _auSemanaInicial().lunes; });
+  const [mesRef, setMesRef] = useStatePR(function () { const h = _auHoy(); return antes.mes || { anio: h.getFullYear(), mes: h.getMonth() }; });
   // El día abierto en el Mes ('' = ninguno).
-  const [diaMes, setDiaMes] = useStatePR('');
+  const [diaMes, setDiaMes] = useStatePR(antes.diaMes || '');
   // La tabla completa vive en una caja con su propio desplazamiento (la
   // cabecera queda fija); al entrar se coloca en hoy y se queda en hoy hasta
   // que la persona la mueve (`tocoRef`).
   const cajaRef = useRefPR(null);
   const tocoRef = useRefPR(false);
+  // Al volver de Procesos, en vez de hoy se coloca en el día que se leía ({ fecha, delta }).
+  const sitioRef = useRefPR(antes.sitio || null);
+  const paginaRef = useRefPR(antes.pagina || 1);
+  const montadoRef = useRefPR(false);
 
   function setModo(m) {
     setModoSt(m);
@@ -532,6 +537,20 @@ function HojaAudiencias(p) {
   const enAgenda = modo === 'tabla' && vista === 'agenda';
   // «Hoy»: la primera fila de hoy (o del siguiente día con algo) justo bajo la
   // cabecera; si todo es pasado, el final.
+  function ubicar() {
+    const el = cajaRef.current, s = sitioRef.current;
+    const dia = s && el && el.querySelector('[data-fecha="' + s.fecha + '"]');
+    if (dia) el.scrollTop += dia.getBoundingClientRect().top - el.getBoundingClientRect().top + s.delta;
+    else if (!q.trim()) irHoy();
+  }
+  // Lo que se repone al volver: la lee AudienciasScreen justo antes de ir a Procesos.
+  estadoRef.current = function () {
+    const el = enAgenda && cajaRef.current;
+    const arriba = el ? el.getBoundingClientRect().top : 0;
+    const dia = el && [].find.call(el.querySelectorAll('[data-fecha]'), function (s) { return s.getBoundingClientRect().bottom > arriba + 60; });
+    return { vista, q, sus: filtroSus, inspecciones: includeInspections, lunes, mes: mesRef, diaMes, pagina: paginaRef.current,
+      sitio: dia ? { fecha: dia.dataset.fecha, delta: arriba - dia.getBoundingClientRect().top } : null };
+  };
   function irHoy() {
     tocoRef.current = false;
     const el = cajaRef.current;
@@ -563,14 +582,16 @@ function HojaAudiencias(p) {
   // y agregan filas encima de hoy (sin esto, «hoy» quedaba unas filas más
   // abajo; medido). Quien ya está leyendo otra parte no pierde su sitio.
   useEffectPR(function () {
-    if (!enAgenda || !rowsAgenda.length || q.trim() || tocoRef.current) return undefined;
-    irHoy();
+    if (!enAgenda || !rowsAgenda.length || (q.trim() && !sitioRef.current) || tocoRef.current) return undefined;
+    ubicar();
     // La letra y el alto de las filas terminan de acomodarse un instante después.
-    const t = setTimeout(function () { if (!tocoRef.current) irHoy(); }, 300);
+    const t = setTimeout(function () { if (!tocoRef.current) ubicar(); }, 300);
     return function () { clearTimeout(t); };
   }, [enAgenda, rowsAgenda, q]);
   // Buscando, los resultados desde arriba; al borrar la búsqueda, otra vez en hoy.
   useEffectPR(function () {
+    if (!montadoRef.current) { montadoRef.current = true; return; }   // al entrar coloca el efecto de arriba
+    sitioRef.current = null;
     if (!enAgenda || !cajaRef.current) return;
     if (q.trim()) cajaRef.current.scrollTop = 0; else irHoy();
   }, [q, enAgenda, filtroSus, includeInspections]);
@@ -609,13 +630,14 @@ function HojaAudiencias(p) {
   // Toda cita abre su panel (decretar inspección, nueva audiencia, documentos):
   // también la anotada en la visita (2026-12-03). La inspección abre su ficha.
   function puedeAbrir(r) {
-    if (r.proceso) return !!onNavegar;
+    if (r.proceso) return true;
     if (r.cupo) return clicableCita(r.cupo);
     if (r.tipo === 'cita') return overview || canManageSlots || puede('inspecciones', usuario);
     return !!(r.fila && window.abrirVisitaDetail);
   }
   function abrir(r, fila) {
-    if (r.proceso) onNavegar('procesos', r.proceso);
+    // Toda audiencia abre su ficha aquí mismo, también la que solo está en su expediente (2026-12-23).
+    if (r.proceso) onAbrirCita(procCitaDeRenglon(r));
     else if (r.cupo) onAbrirCita(r.cupo);
     else if (r.tipo === 'cita') onAbrirCita(_prCitaDeVisita(r, fila || _prFilaDe(r, filas)));
     else if (r.fila && window.abrirVisitaDetail) window.abrirVisitaDetail(r.fila);
@@ -723,7 +745,7 @@ function HojaAudiencias(p) {
         )}
         {enAgenda && (
           <div className="la-dates">
-            <button type="button" className="btn-neutro" onClick={() => buscando ? searchAgenda('') : irHoy()}>Ir a hoy</button>
+            <button type="button" className="btn-neutro" onClick={() => { sitioRef.current = null; if (buscando) searchAgenda(''); else irHoy(); }}>Ir a hoy</button>
             <input type="date" aria-label="Ir a una fecha" value={dateValue}
               onChange={e => searchAgenda(_auIsoADdmmaaaa(e.target.value))} />
           </div>
@@ -761,7 +783,7 @@ function HojaAudiencias(p) {
         <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAgenda} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir}
           query={q.trim()} filterKey={filtroSus + ':' + includeInspections}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
-          hoyTxt={hoyTxt} cajaRef={cajaRef} onAgendar={agendarAqui} indice={indice} puedeAnotar={anota}
+          hoyTxt={hoyTxt} cajaRef={cajaRef} paginaRef={paginaRef} onAgendar={agendarAqui} indice={indice} puedeAnotar={anota}
           onToco={function () { tocoRef.current = true; }}
           vacio={emptyHistory || (dateQuery ? 'No hay audiencias ' + (dateQuery.dia ? 'el ' : 'en ') + q.trim() + '.'
             : buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.'))} />

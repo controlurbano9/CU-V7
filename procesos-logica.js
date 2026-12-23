@@ -1165,6 +1165,16 @@ function procHearingRows(views, today, rows, options = {}) {
   return past.length ? _utils.sortHearingRows(base.concat(past)) : base;
 }
 
+// La cita que abre la ficha de una audiencia que solo está en su expediente (las anteriores a la
+// agenda, 2026-12-23): el proceso y la actuación van fijos, así no hay que adivinar de cuál caso es.
+// `manual`: no hay cupo que liberar ni reprogramar.
+function procCitaDeRenglon(r) {
+  var caso = r.caso || {};
+  return { idCupo: 'act-' + _str(r.idAct), fecha: r.fecha, hora: r.hora, sustanciador: r.sustanciador || '', estado: 'RESERVADO',
+    radicado: caso.radicado || '', ordenPolicia: caso.ordenPolicia || '', expediente: caso.expediente || '', citado: r.citado || '',
+    direccion: r.direccion || '', reservadoPor: '', manual: true, idAct: r.idAct || '', enlace: r.enlace || '', idProceso: r.proceso };
+}
+
 // Se filtra después de unir y deduplicar las dos fuentes. Las citas manuales
 // sin responsable se ven en «Todas». En un cupo sin nombre manda el proceso,
 // igual que en los avisos.
@@ -1963,7 +1973,7 @@ function procPlan(v, b, hoy) {
 // 7) Exportación: <script> en el navegador, require() en Node (como utils.js)
 // ─────────────────────────────────────────────────────────────────────────────
 var _procFront = {
-  procHearingRows,
+  procCitaDeRenglon, procHearingRows,
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
   procRecorrido: procRecorrido, procVisitasRecorrido: procVisitasRecorrido, procCasosVisitas: procCasosVisitas, procRelacion: procRelacion,
   procLugares: procLugares, procVisitasDelLugar: procVisitasDelLugar,

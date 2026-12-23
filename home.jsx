@@ -335,7 +335,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // Una audiencia del bloque abre su cita en Audiencias (por idCupo). Las
   // anotadas a mano en una visita no tienen cupo: se abre la visita.
   function abrirAudiencia(cita) {
-    if (cita.proceso) return onNavegar('procesos', cita.proceso);
+    if (cita.proceso) return onNavegar('audiencias', { cita: procCitaDeRenglon(cita) });
     const r = resumenAudiencia(cita);
     if (r.idCupo) return onNavegar('audiencias', r.idCupo);
     if (cita && cita.fila) return abrirFicha(cita.fila);

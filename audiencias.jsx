@@ -1042,11 +1042,14 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
     if (!activo) return { estado: 'sinExpediente' };
     if (!datos) return { estado: 'cargando' };
     if (datos.error) return { estado: 'error', error: datos.error };
-    const rel = procRelacion(procViews(datos, hoyD))(c);
+    const vistas = procViews(datos, hoyD);
+    // La que ya se sabe de qué expediente y actuación es no se busca por el caso.
+    const fija = c.idProceso && c.idAct ? vistas.filter(function (v) { return v.id === c.idProceso; }) : null;
+    const rel = fija ? { seguro: true, views: fija } : procRelacion(vistas)(c);
     if (!rel.seguro || !rel.views.length) return { estado: 'sinExpediente' };
     const vista = rel.views.length === 1 ? rel.views[0] : rel.views.find(function (v) { return v.id === elegido; });
     if (!vista) return { estado: 'varios', procs: rel.views };
-    const rec = (vista.rec || []).find(function (r) { return r.tipo === 'Audiencia' && r.idCupo === c.idCupo; });
+    const rec = (vista.rec || []).find(function (r) { return r.tipo === 'Audiencia' && (fija ? r.id === c.idAct : r.idCupo === c.idCupo); });
     const fC = parsearFecha(c.fecha);
     const futura = !!(fC && hoyD && fC > hoyD);
     // Quien preside o sustanció: los sustanciadores de hoy y, si es otro, el del proceso o el de la cita.
@@ -1216,7 +1219,8 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
     let active = true;
     setMatches([]);
     if (onNavegar && puede('procesosVer', usuario)) _auProcesosAsociables().then(r => {
-      const rel = procRelacion(procViews(r, parsearFecha(hoyTxt)))(c);
+      const views = procViews(r, parsearFecha(hoyTxt));
+      const rel = c.idProceso ? { seguro: true, views: views.filter(v => v.id === c.idProceso) } : procRelacion(views)(c);
       if (active) setMatches(rel.seguro ? rel.views : []);
     }).catch(() => {});
     return () => { active = false; };
@@ -1244,7 +1248,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   // audiencia se anotan aquí mismo (el mismo registro de Procesos).
   const verProc = !!onNavegar && puede('procesosVer', usuario);
   const anota = verProc && puede('procesosGestionar', usuario);
-  const R = useResultadoCitaAU(c, hoyTxt, verProc && !c.manual && !!c.idCupo);
+  const R = useResultadoCitaAU(c, hoyTxt, verProc && (!c.manual ? !!c.idCupo : !!(c.idProceso && c.idAct)));
   const [resError, setResError] = useStateAU('');
   const [resGuardando, setResGuardando] = useStateAU(false);
   const [abrirExp, setAbrirExp] = useStateAU(false);
@@ -1289,8 +1293,8 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
     <Marco titulo="Cita" clase="au-cita ct" onCerrar={onCerrar}
       cabeza={<p className="ct-fecha">{esHoy && <span className="ct-hoy">Hoy</span>}{_auMayus(_auFechaLarga(c.fecha))}</p>}>
       {/* Sin «Cita confirmada»: una cita que existe ya está confirmada. */}
-      <p className="ct-hora">{horaBonitaAudiencias(c.hora)}
-        {pasada && ['futura', 'sinExpediente', 'varios', 'error'].indexOf(R.estado) >= 0 && <small>Ya pasó</small>}</p>
+      {c.hora && <p className="ct-hora">{horaBonitaAudiencias(c.hora)}
+        {pasada && ['futura', 'sinExpediente', 'varios', 'error'].indexOf(R.estado) >= 0 && <small>Ya pasó</small>}</p>}
       {c.sustanciador && <p className="ct-sus"><span>Sustanciador</span> <b>{nombrePropio(c.sustanciador)}</b></p>}
 
       <section className="ct-caso" aria-label="Caso">
@@ -2292,9 +2296,26 @@ function PedidasHoyLinea({ cupos, pendientes, hoyTxt, usuario, yo, clicableCita,
 // cada lectura le cuesta al servidor, aunque ahora la sirva de su caché.
 var _AU_REFRESCO_MS = 15 * 60 * 1000;
 
+// Al ir a Procesos se guarda cómo estaba Audiencias (la cita abierta, la búsqueda, los filtros y el
+// día que se leía) y al volver se repone una sola vez (2026-12-23). app.jsx la descarta si se llega
+// a Audiencias desde otra pantalla.
+function _auLeerVuelta(usuario) {
+  const v = window._cuVueltaAudiencias;
+  return v && v.usuario === usuario.usuario ? v : null;
+}
+
 // modo="hoja": la pestaña Programación (programacion.jsx) usa esta pantalla para
 // cargar y escribir, y pinta la hoja en lugar de las vistas de siempre.
-function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
+function AudienciasScreen({ usuario, modo, onNavegar: navegarApp, onHoja, target }) {
+  const [vuelta] = useStateAU(() => _auLeerVuelta(usuario));
+  // Se borra ya montada: React puede empezar el montaje dos veces y la segunda no la encontraría.
+  useEffectAU(() => { window._cuVueltaAudiencias = null; }, []);
+  const estadoListaRef = useRefAU(null);
+  const onNavegar = navegarApp && function (destino, id) {
+    if (destino === 'procesos') window._cuVueltaAudiencias = { usuario: usuario.usuario,
+      hoja: hoja && hoja.t === 'cita' ? hoja : null, lista: estadoListaRef.current ? estadoListaRef.current() : null };
+    return navegarApp(destino, id);
+  };
   modo = screenAccess(usuario).fullHearings ? 'hoja' : 'lista';
   const [datos, setDatos] = useStateAU(null); // {cupos, novedadesActivas, ultimaFechaConCupo}
   const [novedades, setNovedades] = useStateAU([]);
@@ -2313,7 +2334,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   const [recien, setRecien] = useStateAU({});
   // La hoja abierta de la pantalla, una a la vez: {t:'pedir'} | {t:'cita', cita}
   // | {t:'novedades'}. Las hojas de la vista Cupos viven en VistaCupos.
-  const [hoja, setHoja] = useStateAU(null);
+  const [hoja, setHoja] = useStateAU(!target && vuelta ? vuelta.hoja : null);
   const canManageSlots = puede('cupos', usuario);
   const canBook = puede('pedirCita', usuario);
   const canInspect = puede('inspecciones', usuario);
@@ -2607,12 +2628,17 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   const [loaded, setLoaded] = useStateAU(false);
   useEffectAU(() => {
     if (!datos || !requested.current || !loaded || cargando) return;
+    // Desde Inicio, una audiencia del expediente llega entera: no tiene cupo que buscar.
+    if (requested.current.cita) { abrirCita(requested.current.cita); requested.current = null; return; }
     const match = datos.cupos.find(c => c.idCupo === requested.current && c.estado === 'RESERVADO' && clicableCita(c));
     requested.current = null;
     if (match) setHoja({ t:'cita', cita:match });
     else appAlert('La cita ya no está disponible.');
   }, [datos, cargando, loaded]);
-  const abrirCita = function (c) { setHoja({ t: 'cita', cita: c }); };
+  function abrirCita(c) {
+    // La del expediente ofrece «Ver visita» solo si el caso tiene una.
+    setHoja({ t: 'cita', cita: c.idProceso && c.sinVisita === undefined ? { ...c, sinVisita: !visitaDeCitaAudiencias(filas, c) } : c });
+  }
 
   // Desde los 3 s se dice qué se espera (escalonEspera, utils.js).
   const escalon = useEscalera(cargando);
@@ -2712,7 +2738,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           decreto={decretoDe}
           onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
           onPedirCita={canBook ? function (caso, dia) { setHoja({ t: 'pedir', caso: caso || null, dia: dia || '' }); } : null}
-          onNavegar={onNavegar || function () {}} onHoja={onHoja}
+          onNavegar={onNavegar || function () {}} onHoja={onHoja} vuelta={vuelta && vuelta.lista} estadoRef={estadoListaRef}
           cuposEl={(canManageSlots || overview) ? (
             <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}
               filtroSus="" sustanciadores={sustanciadores} ocupado={ocupado}

@@ -526,7 +526,9 @@ function AppV6() {
       if (!ok) return;
       setContextoNueva(null);
     }
-    setTarget(typeof id === "string" ? id : null);
+    // Audiencias se repone como estaba solo al volver de Procesos.
+    if (destino === 'audiencias' && pilaRef.current[pilaRef.current.length - 1] !== 'procesos') window._cuVueltaAudiencias = null;
+    setTarget(typeof id === "string" || (id && id.cita) ? id : null);
     pilaRef.current = pilaRef.current.concat([destino]);
     history.pushState({ cuPantalla: destino }, '');
     setPantalla(destino);
@@ -1030,7 +1032,7 @@ function AppV6() {
           {pantalla === 'audiencias' && access.audiencias && (access.fullHearings
             ? <AudienciasScreen target={target} key={permissionKey} usuario={usuario} modo="hoja" onNavegar={navegar} />
             : <AudienciasScreen target={target} onNavegar={navegar} key={permissionKey} usuario={usuario} />)}
-          {pantalla === 'procesos' && access.procesos && <ProcesosScreen usuario={usuario} target={target} onNavegar={navegar} />}
+          {pantalla === 'procesos' && access.procesos && <ProcesosScreen usuario={usuario} target={target} desde={pilaRef.current[pilaRef.current.length - 2]} onNavegar={navegar} />}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}
           {pantalla === 'nueva-visita' && <NuevaVisitaScreen
             usuario={usuario}

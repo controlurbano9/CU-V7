@@ -6488,6 +6488,7 @@ button.au-ped-r { cursor: pointer; }
 .prc-cab { display: flex; align-items: center; gap: 14px; padding: 0 0 14px; }
 .prc-cab h1 { font: 800 var(--fs-5)/1 var(--font-cond); margin: 0; white-space: nowrap; }
 .prc-cab .prc-enl { white-space: nowrap; }
+.prc-volver { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: -8px; flex: none; }
 .prc-buscar { flex: 1; min-width: 0; max-width: 620px; height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-card); background: var(--surface); padding: 0 14px; font-size: var(--fs-2); }
 .prc-der { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .prc-menu { position: relative; }
