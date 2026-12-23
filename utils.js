@@ -6245,11 +6245,26 @@ function coincideTextoAudiencias(campos, q) {
   if (!t) return true;
   return (campos || []).some(function (v) { return v != null && v !== '' && _normBusquedaAudiencias(v).indexOf(t) >= 0; });
 }
+// Direcciones escritas de cualquier forma (2026-12-23): «cl 31 52-36», «Calle 31
+// No 52 36» y «31 52-36» encuentran «CL 31 # 52-36 - BARRIO». Se compara por
+// tramos enteros desde el primero («1 52» no encuentra «CL 31 # 52»); el último
+// puede ir a medio escribir. Un número suelto no es dirección: es expediente.
+function _tramosDireccion(s) {
+  var t = String(s == null ? '' : s).trim().replace(/^([a-z]+)(\d)/i, '$1 $2');
+  return normalizarDireccion(t).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/(\d)([A-Z])/g, '$1 $2').replace(/([A-Z])(\d)/g, '$1 $2')
+    .replace(/[^0-9A-Z]+/g, ' ').trim();
+}
+function coincideDireccionAudiencias(direccion, q) {
+  var k = _tramosDireccion(q);
+  if (!direccion || !/^(CL|CR|DG|TV|AV|CQ) \d|^\d+( [A-Z]+)* \d/.test(k)) return false;
+  return (' ' + _tramosDireccion(direccion)).indexOf(' ' + k) >= 0;
+}
 // Lo que se busca en un renglón de la Agenda: del bloque, de una cita anotada
 // en la visita o de una inspección al lugar.
 function coincideRenglonAudiencias(r, q) {
   var c = r.caso || {}, cupo = r.cupo || {};
-  return coincideTextoAudiencias([r.citado, r.accionante, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
+  return coincideDireccionAudiencias(r.direccion, q) || coincideTextoAudiencias([r.citado, r.accionante, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
     cupo.documentoCitado, r.direccion, r.barrio, r.nota, r.sustanciador, r.inspector,
     r.fuente === 'inspeccion' ? 'inspeccion al lugar' : ''], q);
 }
@@ -6301,7 +6316,7 @@ function filtrarListaAudiencias(cupos, opts) {
     if (!opts.incluirPasadas && hoyT && parsearFecha(c.fecha) && parsearFecha(c.fecha) < parsearFecha(hoyT)) return false;
     if (opts.deQuien && normNombreAudiencias(c.reservadoPor) !== opts.deQuien) return false;
     if (opts.sustanciador && normNombreAudiencias(c.sustanciador) !== opts.sustanciador) return false;
-    return coincideTextoAudiencias([c.citado, c.radicado, c.ordenPolicia, c.expediente, c.documentoCitado,
+    return coincideDireccionAudiencias(c.direccion, opts.q) || coincideTextoAudiencias([c.citado, c.radicado, c.ordenPolicia, c.expediente, c.documentoCitado,
       c.sustanciador, c.reservadoPor, c.direccion], opts.q);
   }).sort(function (a, b) {
     var da = parsearFecha(a.fecha), db = parsearFecha(b.fecha);
@@ -9616,6 +9631,7 @@ var _cuUtilsExports = {
   inspeccionesAgendaAudiencias: inspeccionesAgendaAudiencias,
   coincideTextoAudiencias: coincideTextoAudiencias,
   coincideRenglonAudiencias: coincideRenglonAudiencias,
+  coincideDireccionAudiencias: coincideDireccionAudiencias,
   accionanteAudiencia: accionanteAudiencia, accionantesAudiencias: accionantesAudiencias,
   partirListaAudiencias: partirListaAudiencias,
   citaVisitaTexto: citaVisitaTexto,

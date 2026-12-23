@@ -11,7 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   agendaAudienciasDias, inspeccionesAgendaAudiencias, coincideTextoAudiencias,
-  coincideRenglonAudiencias, partirListaAudiencias, filtrarListaAudiencias, normNombreAudiencias
+  coincideRenglonAudiencias, coincideDireccionAudiencias, tablaHojaAudiencias, partirListaAudiencias, filtrarListaAudiencias, normNombreAudiencias
 } = require('../utils.js');
 
 function cupo(extra) {
@@ -29,6 +29,20 @@ function inspeccion(extra) {
     HORA_PROGRAMADA: '10:00AM', NOTA_DILIGENCIA: 'Llevar planos aprobados'
   }, extra);
 }
+
+test('buscar por dirección: con o sin #, guion o la vía completa (caso CL 31 # 52-36)', () => {
+  const dir = 'CL 31 # 52-36 - Mánchester';
+  ['cl 31 52-36', 'cl 31 # 52-36', 'CALLE 31 No. 52-36', 'cl31 52 36', 'Cll 31 N° 52-36', '31 52-36', 'calle 31', 'cl 31 52']
+    .forEach((q) => assert.equal(coincideDireccionAudiencias(dir, q), true, q));
+  ['1 52-36', 'cr 31 52-36', 'cl 31 52-37', '31', '20261120049', 'exp 2201', '', 'juanse']
+    .forEach((q) => assert.equal(coincideDireccionAudiencias(dir, q), false, q));
+  assert.equal(coincideDireccionAudiencias('CR 58A # 45B-12', 'carrera 58 a 45b 12'), true);
+  assert.equal(coincideDireccionAudiencias('', 'cl 31'), false);
+  const c = cupo({ direccion: dir });
+  assert.equal(tablaHojaAudiencias([], [c], { q: 'cl 31 52-36' }).length, 1);
+  assert.equal(tablaHojaAudiencias([], [c], { q: 'cl 31 52-37' }).length, 0);
+  assert.equal(filtrarListaAudiencias([c], { q: 'cl 31 52-36' }).length, 1);
+});
 
 test('coincideTextoAudiencias: sin tildes, sin mayúsculas, sin puntos; sin texto todo coincide', () => {
   assert.equal(coincideTextoAudiencias(['Carlos Ramírez'], 'ramirez'), true);
