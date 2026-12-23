@@ -136,14 +136,15 @@ var _AU_SVG_COPIAR = (
 // ── Armazón de las hojas ────────────────────────────────────────
 // Velo, hoja y cabecera con título y ×, con el teclado de useHojaTecladoAU.
 // Antes cada hoja repetía este marco a mano (siete copias).
-function HojaAU({ titulo, clase, onCerrar, children }) {
+// `cabeza`: lo que va en la cabecera en vez del título (que sigue siendo el nombre accesible).
+function HojaAU({ titulo, cabeza, clase, onCerrar, children }) {
   const hojaRef = useHojaTecladoAU(onCerrar);
   return (
     <div ref={hojaRef} className="au-hoj-ovl on" role="dialog" aria-modal="true" aria-label={titulo}
       onClick={function (e) { if (e.target === e.currentTarget) onCerrar(); }}>
       <div className={'au-hoj' + (clase ? ' ' + clase : '')}>
         <div className="au-hoj-cab">
-          <div className="t"><b>{titulo}</b></div>
+          <div className="t">{cabeza || <b>{titulo}</b>}</div>
           <button type="button" className="au-x" aria-label="Cerrar" onClick={onCerrar}>×</button>
         </div>
         {children}
@@ -1154,7 +1155,7 @@ function ElegirProcesoAU({ R }) {
 // El resultado ya anotado, en un renglón.
 function ResultadoAnotadoAU({ rec }) {
   return <div className="au-res-hecho"><span className="pt" aria-hidden="true"></span>
-    <div><b>{rec.resultado}</b>{rec.detalle && <small>{String(rec.detalle).replace(/^.*?Resultado: [^·]*·?\s*/i, '')}</small>}</div></div>;
+    <div><b>{rec.resultado}</b>{rec.detalle && <small>{_auMayus(String(rec.detalle).replace(/^.*?Resultado: [^·]*·?\s*/i, ''))}</small>}</div></div>;
 }
 
 function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, abriendoVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
@@ -1190,7 +1191,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
   const Marco = comoPanel ? PanelCitaAU : HojaAU;
   const casoC = _auCasoConVisita({ radicado: c.radicado, ordenPolicia: c.ordenPolicia, direccion: c.direccion,
     expediente: c.expediente }, fila);
-  const hayDocs = docs.pqr || docs.acta || docs.informe || docs.orden || !c.sinVisita;
+  const listaDocs = [['PQR', docs.pqr], ['Acta', docs.acta], ['Informe', docs.informe], ['Orden', docs.orden]].filter(function (d) { return d[1]; });
   const prog = onDecretar && !c.sinVisita && inspeccion && inspeccion.programada;
   // Proceso y resultado en la cita (2026-12-21): el resumen del expediente y el resultado de la
   // audiencia se anotan aquí mismo (el mismo registro de Procesos).
@@ -1210,98 +1211,107 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
     if (e) setResError(e);
   }
   const acc = accionanteAudiencia(fila, R.vista, usuario);
-  const aviso = R.vista ? (procSortedAlerts(R.vista, dH) || [])[0] : null;
+  // El resultado de esta misma cita no se avisa: su formulario está aquí.
+  const aviso = R.vista ? (procSortedAlerts(R.vista, dH) || []).filter(function (a) { return !(a.id && R.rec && a.id === R.rec.id); })[0] : null;
   const anotado = R.estado === 'anotado' && R.rec;
   const realizada = anotado && R.rec.resultado === 'Se realizó';
   const puedeNueva = !!onNuevaAudiencia && !c.manual && !!c.idCupo && !!(c.radicado || c.ordenPolicia);
-  const btnNueva = puedeNueva && <button type="button" className="btn-neutro" onClick={function () { onNuevaAudiencia(c); }}>Programar nueva audiencia</button>;
+  const btnNueva = puedeNueva && <button type="button" className="ct-acc" onClick={function () { onNuevaAudiencia(c); }}>
+    {Icon.Audiencia({ size: 18 })}<span>Programar nueva audiencia</span>{Icon.ChevronRight({ size: 16 })}</button>;
   const btnDecretar = onDecretar && !c.sinVisita && !prog && (
-    <button type="button" className="btn-neutro" disabled={decreto === 'enviando'} onClick={decretar}>
-      {decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección decretada' : 'Decretar inspección al lugar'}
+    <button type="button" className="ct-acc" disabled={decreto === 'enviando'} onClick={decretar}>
+      {Icon.Pin({ size: 18 })}<span>{decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección decretada' : 'Decretar inspección al lugar'}</span>{Icon.ChevronRight({ size: 16 })}
     </button>);
+  // El expediente se dice una vez; la carpeta de Procesos solo aparte si es otro número.
+  const proc = R.vista || (matches.length === 1 ? matches[0] : null);
+  const carpeta = String((proc && proc.carpeta) || '').trim();
+  const expediente = String(casoC.expediente || '').trim() || carpeta;
+  const idCaso = casoC.radicado || (casoC.ordenPolicia ? 'Orden ' + casoC.ordenPolicia : '');
+  const numOrden = (R.vista && R.vista.numOrden) || (!casoC.radicado && casoC.direccion && casoC.ordenPolicia) || '';
+  // El barrio no se repite si la dirección ya lo trae escrito.
+  const barrio = casoC.barrio && normNombreAudiencias(casoC.direccion).indexOf(normNombreAudiencias(casoC.barrio)) < 0 ? nombrePropio(casoC.barrio) : '';
+  const futura = !!(dC && dH && dC > dH);
+  const esHoy = !!(dC && dH && !pasada && !futura);
+  const doc = String(c.documentoCitado || '').trim();
   return (
-    <Marco titulo="Cita" clase="au-cita" onCerrar={onCerrar}>
+    <Marco titulo="Cita" clase="au-cita ct" onCerrar={onCerrar}
+      cabeza={<p className="ct-fecha">{esHoy && <span className="ct-hoy">Hoy</span>}{_auMayus(_auFechaLarga(c.fecha))}</p>}>
       {/* Sin «Cita confirmada»: una cita que existe ya está confirmada. */}
-      <div className={'au-pconf' + (pasada ? ' pasada' : '')}>
-        {pasada && <p className="est">Ya pasó</p>}
-        <p className="f">{_auMayus(_auFechaLarga(c.fecha))}</p>
-        <p className="h">{horaBonitaAudiencias(c.hora)}</p>
-        {c.sustanciador && <p className="s"><b>{titleCaseNombre(c.sustanciador)}</b></p>}
-      </div>
-      <FichaCasoAU caso={casoC}>
-        {c.citado && <span className="au-ficha-cit"><small className="case-rol">Accionado</small>{c.citado}{c.documentoCitado ? <> · {_auDocTxt(c)}</> : null}</span>}
-        {acc && <span className="au-ficha-cit"><small className="case-rol">Accionante</small>{acc}</span>}
-      </FichaCasoAU>
-      {c.nota && <p className="au-cnota">{c.nota}</p>}
+      <p className="ct-hora">{horaBonitaAudiencias(c.hora)}
+        {pasada && ['futura', 'sinExpediente', 'varios', 'error'].indexOf(R.estado) >= 0 && <small>Ya pasó</small>}</p>
+      {c.sustanciador && <p className="ct-sus"><span>Sustanciador</span> <b>{nombrePropio(c.sustanciador)}</b></p>}
 
-      {R.vista && (
-        <section className="au-cbloque" aria-label="Proceso">
-          <p className="au-clbl">Proceso</p>
-          <dl className="au-cproc">
-            {R.vista.carpeta && <><dt>Carpeta</dt><dd>{R.vista.carpeta}</dd></>}
-            {R.vista.numOrden && <><dt>N° de orden</dt><dd>{R.vista.numOrden}</dd></>}
-          </dl>
-          {aviso && <p className={'au-caviso' + (aviso.c === 'rojo' ? ' urg' : '')}>{aviso.largo}</p>}
-        </section>
-      )}
-      {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && (
-        <div className="au-cexp">
-          <p className="au-cnota">Sin expediente. {dC && dH && dC > dH ? 'Se abre el día de la primera audiencia.' : 'El resultado se anota después de abrirlo.'}</p>
-          {puedeAbrirExp && <button type="button" className="btn-neutro" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
+      <section className="ct-caso" aria-label="Caso">
+        <div className="ct-lugar">
+          <div><b>{casoC.direccion || idCaso || 'Caso sin datos'}</b>{barrio && <span>{barrio}</span>}</div>
+          {!c.sinVisita && <button type="button" className="ct-enl" disabled={!!abriendoVisita} onClick={onVerVisita}>{abriendoVisita ? 'Abriendo…' : 'Ver visita'}</button>}
         </div>
-      )}
-      {expTxt && <p className="au-decreto ok" role="status">{expTxt}</p>}
+        <dl className="ct-datos">
+          {c.citado && <div className="per"><dt>Accionado</dt><dd>{c.citado}{doc && <small>{_auDocTxt(c)}</small>}</dd></div>}
+          {acc && <div className="per"><dt>Accionante</dt><dd>{acc}</dd></div>}
+          <div className={c.citado || acc ? 'sep' : ''}><dt>Expediente</dt><dd>{expediente || 'Sin expediente'}</dd>
+            {matches.length === 1 && <button type="button" className="ct-enl" onClick={() => onNavegar('procesos', matches[0].id)}>Ver proceso</button>}</div>
+          {carpeta && carpeta !== expediente && <div><dt>Carpeta</dt><dd>{carpeta}</dd></div>}
+          {matches.length > 1 && <div><dt>Proceso</dt><dd><select className="ct-sel" aria-label="Ver proceso" value="" onChange={e => onNavegar('procesos', e.target.value)}>
+            <option value="" disabled>Ver proceso…</option>
+            {matches.map(p => <option key={p.id} value={p.id}>{[procTitulo(p), p.dir || p.rad].filter(Boolean).join(' · ')}</option>)}
+          </select></dd></div>}
+          {numOrden && <div><dt>N° de orden</dt><dd>{numOrden}</dd></div>}
+          {casoC.radicado && casoC.direccion && <div><dt>Radicado</dt><dd>{casoC.radicado}{casoC.fechaRad && <small className="enl"> · {casoC.fechaRad}</small>}</dd></div>}
+        </dl>
+        {c.nota && <p className="ct-nota">{c.nota}</p>}
+        {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && (
+          <p className="ct-nota">{expediente ? 'No se encontró su proceso. ' : ''}{futura ? 'El expediente se abre el día de la primera audiencia.' : 'El resultado se anota después de abrir el expediente.'}</p>
+        )}
+        {R.estado === 'error' && <p className="ct-nota" role="alert">No se pudo leer Procesos. <button type="button" className="ct-enl" onClick={R.recargar}>Reintentar</button></p>}
+      </section>
+
+      {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && puedeAbrirExp &&
+        <button type="button" className="btn-principal ct-lleno" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
+      {expTxt && <p className="ct-hecho" role="status">{expTxt}</p>}
       {abrirExp && <AbrirExpedienteCitaPRC cita={c} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
         onHecho={function (txt) { setAbrirExp(false); setExpTxt(txt); }} />}
 
-      {R.estado === 'varios' && !(dC && dH && dC > dH) && <section className="au-cbloque" aria-label="Expediente"><ElegirProcesoAU R={R} /></section>}
+      {R.estado === 'varios' && !futura && <section className="ct-bloque" aria-label="Expediente"><ElegirProcesoAU R={R} /></section>}
       {R.estado === 'pendiente' && anota && (
-        <section className="au-cbloque" aria-label="Resultado de la audiencia">
-          <p className="au-clbl">Resultado de la audiencia</p>
+        <section className="ct-bloque" aria-label="Resultado de la audiencia">
+          <h3>¿Qué pasó en la audiencia?</h3>
           <FormResultadoAU R={R} nombre={'au-res-' + c.idCupo} />
           {resError && <p className="au-perror" role="alert">{resError}</p>}
-          <button type="button" className="btn-principal au-res-guardar" disabled={!R.val('res') || resGuardando}
-            onClick={guardarResultado}>{resGuardando ? 'Guardando…' : 'Guardar resultado'}</button>
+          {/* El botón sale al elegir: apagado no decía nada y pesaba más que las opciones. */}
+          {R.val('res') && <button type="button" className="btn-principal ct-lleno" disabled={resGuardando}
+            onClick={guardarResultado}>{resGuardando ? 'Guardando…' : 'Guardar resultado'}</button>}
         </section>
       )}
       {anotado && (
-        <section className="au-cbloque" aria-label="Resultado de la audiencia">
-          <p className="au-clbl">Resultado</p>
+        <section className="ct-bloque" aria-label="Resultado de la audiencia">
+          <h3>Resultado</h3>
           <ResultadoAnotadoAU rec={R.rec} />
-          {(btnNueva || realizada) && <p className="au-clbl au-csig">Lo que sigue</p>}
-          <div className="au-cacc">
-            {realizada && verProc && <button type="button" className="btn-neutro"
-              onClick={function () { onNavegar('procesos', R.vista.id); }}>Anotar la decisión</button>}
-            {btnNueva}
-            {realizada && btnDecretar}
-          </div>
+          {realizada && anota && <button type="button" className="btn-principal ct-lleno"
+            onClick={function () { onNavegar('procesos', R.vista.id); }}>Anotar la decisión</button>}
         </section>
       )}
+      {aviso && <div className={'ct-aviso' + (aviso.c === 'rojo' ? ' urg' : '')}><p>{aviso.largo}</p>
+        {anota && aviso.accion && <button type="button" className="ct-enl" onClick={function () { onNavegar('procesos', R.vista.id); }}>
+          {aviso.tipo === 'audienciaSinResultado' ? 'Anotar resultado' : aviso.accion}</button>}</div>}
 
-      {(hayDocs || matches.length > 0) && (
-        <div className="au-cita-acc" aria-label="Documentos del caso">
-          {docs.pqr && <a className="btn-neutro" href={docs.pqr} target="_blank" rel="noopener noreferrer">PQR</a>}
-          {docs.acta && <a className="btn-neutro" href={docs.acta} target="_blank" rel="noopener">Acta</a>}
-          {docs.informe && <a className="btn-neutro" href={docs.informe} target="_blank" rel="noopener">Informe</a>}
-          {docs.orden && <a className="btn-neutro" href={docs.orden} target="_blank" rel="noopener">Orden</a>}
-          {matches.length === 1 && <button className="btn-neutro" type="button" onClick={() => onNavegar('procesos', matches[0].id)}>Ver proceso</button>}
-          {matches.length > 1 && <select aria-label="Ver proceso" style={{minHeight:44}} value="" onChange={e => onNavegar('procesos', e.target.value)}>
-            <option value="" disabled>Ver proceso…</option>
-            {matches.map(p => <option key={p.id} value={p.id}>{[procTitulo(p), p.dir || p.rad].filter(Boolean).join(' · ')}</option>)}
-          </select>}
-          {!c.sinVisita && <button type="button" className="btn-neutro" disabled={!!abriendoVisita} onClick={onVerVisita}>{abriendoVisita ? 'Abriendo…' : 'Ver visita'}</button>}
-        </div>
+      {listaDocs.length > 0 && (
+        <section className="ct-bloque" aria-label="Documentos">
+          <h3>Documentos</h3>
+          <div className="ct-docs">{listaDocs.map(function (d) {
+            return <a key={d[0]} href={d[1]} target="_blank" rel="noopener noreferrer">{Icon.File({ size: 16 })}{d[0]}</a>;
+          })}</div>
+        </section>
       )}
-      {prog && <p className="au-decreto ok">{_auInspTxt(inspeccion.programada)}</p>}
-      {/* «Programar nueva audiencia» reemplaza a «Reprogramar» (2026-12-21): una sola forma de dar la
-          siguiente audiencia, en cualquier momento. Ya ofrecida en «Lo que sigue», no se repite. */}
-      {!anotado && (btnNueva || btnDecretar) && <div className="au-cacc">{btnNueva}{btnDecretar}</div>}
-      {anotado && !realizada && btnDecretar && <div className="au-cacc">{btnDecretar}</div>}
-      {decreto && decreto !== 'enviando' && <p className="au-decreto error" role="alert">{decreto}</p>}
-      {(!c.manual || (canManageSlots && !pasada)) && (
-        <div className="au-cpie">
-          {!c.manual && <span>Pedida por {titleCaseNombre(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</span>}
-          {canManageSlots && !pasada && !c.manual && <button type="button" className="au-cita-liberar" disabled={ocupado} onClick={onLiberar}
+      {prog && <section className="ct-bloque" aria-label="Inspección al lugar"><h3>Inspección al lugar</h3>
+        <p className="ct-insp">{_auInspTxt(inspeccion.programada).replace(/^Inspección: /, '')}</p></section>}
+      {/* «Programar nueva audiencia» (2026-12-21) es la única forma de dar la siguiente, en cualquier momento. */}
+      {(btnNueva || btnDecretar) && <div className="ct-accs">{btnNueva}{btnDecretar}</div>}
+      {decreto && decreto !== 'enviando' && <p className="au-perror" role="alert">{decreto}</p>}
+      {!c.manual && (
+        <div className="ct-pie">
+          <span>{/^importaci[oó]n$/i.test(String(c.reservadoPor || '').trim()) ? 'Importada del Excel' : 'Pedida por ' + nombrePropio(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</span>
+          {canManageSlots && !pasada && <button type="button" className="ct-enl" disabled={ocupado} onClick={onLiberar}
             title="Borra la cita sin dejar rastro">Liberar: se pidió por error</button>}
         </div>
       )}
@@ -1311,7 +1321,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
 
 // La cita al lado de la tabla (Programación ≥1200): mismo contenido que la
 // hoja, sin tapar la tabla; Esc o × la cierran.
-function PanelCitaAU({ titulo, onCerrar, children }) {
+function PanelCitaAU({ titulo, cabeza, onCerrar, children }) {
   const ref = useRefAU(null);
   useEffectAU(function () {
     const el = ref.current;
@@ -1321,9 +1331,9 @@ function PanelCitaAU({ titulo, onCerrar, children }) {
     return function () { document.removeEventListener('keydown', tecla); };
   }, []);
   return (
-    <aside ref={ref} className="ph-panel au-cita" tabIndex={-1} aria-label={titulo}>
+    <aside ref={ref} className="ph-panel au-cita ct" tabIndex={-1} aria-label={titulo}>
       <div className="au-hoj-cab">
-        <div className="t"><b>{titulo}</b></div>
+        <div className="t">{cabeza || <b>{titulo}</b>}</div>
         <button type="button" className="au-x" aria-label="Cerrar" onClick={onCerrar}>×</button>
       </div>
       {children}
