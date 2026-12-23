@@ -7145,7 +7145,9 @@ function hearingPage(rows, today, searching, page) {
   }
   const day = parsearFecha(today);
   const index = rows.findIndex(row => parsearFecha(row.fecha) >= day);
-  const start = Math.max(0, (index < 0 ? rows.length : index) - page * 60);
+  let start = Math.max(0, (index < 0 ? rows.length : index) - page * 60);
+  // El tramo empieza con el día completo: su encabezado cuenta las audiencias que muestra.
+  while (start > 0 && rows[start] && rows[start - 1].fecha === rows[start].fecha) start--;
   return { rows: rows.slice(start), earlier: start > 0 };
 }
 

@@ -1092,6 +1092,10 @@ function procHearingRows(views, today, rows, options = {}) {
     return PROC_SUSTANCIADORES.find(person => _norm(person.split(' ')[0]) === _norm(name)) || name;
   }
   const selected = fullOwner(options.sustanciador);
+  // El mismo nombre que en el selector: así cada persona conserva su color.
+  function shownOwner(name) {
+    return (options.owners || []).find(person => procMismaPersona(fullOwner(person), fullOwner(name))) || name;
+  }
   function remember(slot, keys, minutes) {
     if (slot) slots.add(slot);
     for (const key of keys) {
@@ -1125,7 +1129,7 @@ function procHearingRows(views, today, rows, options = {}) {
       const complaint = { RADICADO: view.rad, DENUNCIANTE: view.quejoso === '—' ? '' : view.quejoso };
       past.push({
         fecha: date, hora: minutes === null ? '' : _pad(Math.floor(minutes / 60)) + ':' + _pad(minutes % 60),
-        minutos: minutes, tipo: 'cita', sustanciador: owner,
+        minutos: minutes, tipo: 'cita', sustanciador: shownOwner(owner),
         citado: view.infractor === '—' ? '' : _utils.nombrePropio(view.infractor),
         accionante: _utils.accionanteAudiencia(complaint, { deOficio: view.deOficio }, options.user),
         caso: info, direccion: view.dir || '', inspector: '', cupo: null, fila: null, nota: '',

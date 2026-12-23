@@ -292,8 +292,8 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     const base = _renglonesHojaAudiencias(week.map((day, i) => ({
       fecha: dates[i], citas: day.map(r => ({ ...r, accionante: accionante(r) }))
     })));
-    return procHearingRows(processes.views, today, base, { user: usuario, sustanciador, days: new Set(dates) });
-  }, [enAudiencias, diasSemana, filasAud, cupos, processes.views, sustanciador, indiceAud, usuario, today]);
+    return procHearingRows(processes.views, today, base, { user: usuario, sustanciador, days: new Set(dates), owners: sustanciadores.map(s => s.nombre) });
+  }, [enAudiencias, diasSemana, filasAud, cupos, processes.views, sustanciador, indiceAud, usuario, today, sustanciadores]);
   const audienciasPorDia = useMemoH(() => diasSemana.map(day => {
     const date = formatearFecha(day);
     return rowsAud.filter(row => row.fecha === date);
@@ -490,7 +490,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       <div className="home-sem">
         <AvisoEspera escalon={escalon} que="las visitas" />
         {enAudiencias && processes.loading && <p className="au-copia" role="status">Consultando audiencias anteriores…</p>}
-        {enAudiencias && processes.error && <p className="au-copia" role="alert">No se pudieron actualizar las audiencias anteriores.
+        {enAudiencias && processes.error && !errorAud && <p className="au-copia" role="alert">No se pudieron actualizar las audiencias anteriores.
           <button type="button" className="btn-neutro" onClick={processes.retry}>Reintentar</button></p>}
         {enAudiencias && errorAud && (
           <ErrorCarga titulo="No se pudo cargar la agenda de audiencias." detalle={errorAud}

@@ -443,7 +443,7 @@ function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja, owners
             {d.libres > 0 && <span className="ph-mes-l libre">{_prPlural(d.libres, 'libre', 'libres')}</span>}
             {d.bloqueados > 0 && <span className="ph-mes-l bloq">{_prPlural(d.bloqueados, 'bloqueado', 'bloqueados')}</span>}
             {/* Con el filtro de inspecciones, «Sin cupos cargados» no dice nada: solo el festivo. */}
-            {nada && !d.fuera && (d.festivo || (d.sinCupos && !soloInsp)) && (
+            {nada && !d.fuera && (d.festivo || (d.sinCupos && !soloInsp && parsearFecha(d.fecha) >= parsearFecha(hoyTxt))) && (
               <span className="ph-mes-l desp">{d.festivo ? 'Festivo' : d.delDespacho ? 'Del despacho' : 'Sin cupos cargados'}</span>
             )}
           </React.Fragment>
@@ -497,9 +497,9 @@ function HojaAudiencias(p) {
   const filters = useMemoPR(() => {
     const options = { ...hearingFilters(filtroSus, includeInspections), accionante };
     const base = tablaHojaAudiencias(filas, cupos, options);
-    const rows = procHearingRows(procesosCitas.views, hoyTxt, base, { ...options, user: usuario });
+    const rows = procHearingRows(procesosCitas.views, hoyTxt, base, { ...options, user: usuario, owners: sustanciadores.map(x => x.nombre) });
     return { ...options, rows };
-  }, [filtroSus, includeInspections, accionante, filas, cupos, procesosCitas.views, hoyTxt, usuario]);
+  }, [filtroSus, includeInspections, accionante, filas, cupos, procesosCitas.views, hoyTxt, usuario, sustanciadores]);
   const soloInsp = filters.soloInspecciones;
   const sus = filtroSus;
   const mias = soySus && filtroSus === yo;
@@ -666,7 +666,7 @@ function HojaAudiencias(p) {
       .filter(Boolean).join(' · ') || (dMes && dMes.festivo ? 'Festivo' : '');
     const vacio = dMes && dMes.festivo ? 'Festivo: no hay audiencias.'
       : soloInsp ? 'Este día no hay inspecciones al lugar.'
-      : dMes && dMes.sinCupos && !nCitas ? (dMes.delDespacho ? 'Día del despacho: aquí solo salen las citas anotadas en las visitas, y no hay ninguna.' : 'Sin cupos cargados ni citas este día.')
+      : dMes && dMes.sinCupos && !nCitas && parsearFecha(diaMes) >= parsearFecha(hoyTxt) ? (dMes.delDespacho ? 'Día del despacho: aquí solo salen las citas anotadas en las visitas, y no hay ninguna.' : 'Sin cupos cargados ni citas este día.')
       : 'Este día no hay audiencias.';
     const libres = cuposDe('libre'), bloq = cuposDe('bloqueado'), apartar = cuposDe('apartar');
     return (

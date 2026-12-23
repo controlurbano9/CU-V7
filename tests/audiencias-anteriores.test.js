@@ -179,3 +179,9 @@ test('4.000 audiencias ordenadas y consultables, tramos de 60 y resultados de 20
   assert.equal(U.hearingPage(matches, today, true, 2).rows.length, 400);
   assert.equal(U.hearingPage(matches, today, true, 20).more, false);
 });
+
+test('el sustanciador se nombra como en el selector y un nombre viejo se conserva', () => {
+  const view = (id, sustancio) => ({ id, rad: '2025100000' + id, rec: [{ tipo: 'Audiencia', fecha: '01/10/2026', sustancio }] });
+  const rows = procHearingRows([view(1, 'Victor Quiroz'), view(2, 'Jaime Arenas')], '23/12/2026', [], { owners: ['Juanse', 'Victor'] });
+  assert.deepEqual(rows.map(r => r.sustanciador).sort(), ['Jaime Arenas', 'Victor']);
+});
