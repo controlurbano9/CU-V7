@@ -198,7 +198,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
 
           {sel && (
             <section className="mv-panel" aria-label={'Ficha de la visita ' + (sel['DIRECCION INFRACCION'] || sel['DIRECCION'] || '')}>
-              <FichaVisita f={sel} usuario={usuario} verPrioridad={verPrioridad} onContinuar={onContinuar} />
+              <FichaVisita f={sel} visitas={visitasDelCaso(datos, sel)} usuario={usuario} verPrioridad={verPrioridad} onContinuar={onContinuar} />
             </section>
           )}
         </div>
@@ -364,7 +364,7 @@ function MapaPanelMV({ f }) {
   }, []);
 
   return (
-    <div className="mv-bloque" hidden={!punto || gm === false}>
+    <div className="mv-bloque mv-bloque-mapa" hidden={!punto || gm === false}>
       <div className="mv-mapa" ref={divRef} />
       {punto && (
         <div className="mv-mapa-pie">

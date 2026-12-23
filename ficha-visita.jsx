@@ -1,33 +1,25 @@
 // ═══════════════════════════════════════════════════════════════
-// ficha-visita.jsx — FichaVisita: la ficha única de la visita (v5, 2026-12-04)
+// ficha-visita.jsx — FichaVisita: la ficha única de la visita (v6, 2026-12-23)
 //
-// Según la propuesta B de propuesta-ficha-v5.html (decisión del usuario:
-// «Pasar la v5 a la app»): una sola superficie. El caso en una banda a todo
-// el ancho bajo la dirección; la lectura a la izquierda y, a la derecha,
-// un panel de propiedades —entregables, recorrido y lugar— siempre
-// abierto, sin pliegues. La misma en Mis visitas, Buscar, «Ver datos» y
-// el Tablero.
-//
-//   · Arriba, fijo al bajar: estado con su anillo y su reloj, la dirección y
-//     la acción principal (una sola).
-//   · Debajo: el lugar y las acciones secundarias. En un caso de oficio no
-//     van la fecha de radicado ni el denunciante (decisión del usuario
-//     2026-12-04: son de la PQR).
-//   · Expediente y radicado, dos datos separados del mismo tamaño (nunca
-//     el radicado más grande; decisión del usuario).
-//   · «Para cerrar la visita» (iniciada) o «Documentos» (completada /
-//     cerrada con documentos): renglones planos, lo que falta primero.
-//   · «Recorrido»: los hitos del caso en vertical, con dónde está detenida.
-//   · Visita sin empezar: sin bloques; recorrido y lugar, a dos columnas.
+// Maqueta propuesta-ficha-v6.html, aprobada por el usuario. La misma en Mis
+// visitas, Buscar, «Ver datos» y el Tablero, y en todos los estados:
+//   · Dirección, y debajo cuándo y quién con su botón al lado (la gestión lo
+//     pinta ahí con un portal: GestionVisita, SlotGestionFV).
+//   · Lo encontrado y la decisión si ya se hizo, la visita anterior del caso,
+//     y el caso en filas rótulo · valor.
+//   · A la derecha el mapa a sangre, los documentos y el predio.
+//   · Un solo pie con las acciones; llena, solo la principal.
+//   · Nada sale repetido ni vacío: la sección sin datos no aparece. Sin
+//     pestañas ni pliegues, sin faltantes ni demoras (decisiones del usuario).
 //   · El mapa siempre en el mismo sitio del árbol de React (cada instancia
 //     nueva es una carga facturable): el reordenamiento en angosto es CSS.
-//   · Botón lleno: el del inspector («Iniciar / Continuar visita»). Con la
-//     gestión del administrador presente, «Continuar» pasa a tinte solo
-//     cuando «Completar» va lleno, con la visita lista para cerrar (2026-12-16,
-//     corrige la del 2026-12-04: lleno lo que se puede hacer ahora).
 // Solo lectura: no edita nada.
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStateFV, useEffect: useEffectFV, useRef: useRefFV } = React;
+
+// Dónde pinta la gestión su acción de programar (junto a cuándo y quién) y lo
+// que la ficha le presta a «Más» en el celular. null fuera de la ficha.
+const SlotGestionFV = React.createContext(null);
 
 // El scroller de la ficha depende de quién la aloja: el panel de Mis visitas
 // y de Buscar (.mv-panel), la hoja del modal o el panel del Tablero (.tb-panel).
@@ -74,14 +66,6 @@ function _coordsFV(f, point) {
   return coords.lat.toFixed(6) + ', ' + coords.lon.toFixed(6);
 }
 
-// «lun 14/12/2026» desde «14/12/2026».
-const _DIAS_FV = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-function _diaFechaFV(txt) {
-  const m = String(txt || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!m) return String(txt || '');
-  return _DIAS_FV[new Date(+m[3], +m[2] - 1, +m[1]).getDay()] + ' ' + txt;
-}
-
 // «Copiar» junto a un dato: dice «Copiado» dos segundos (y lo anuncia).
 function CopiarFV({ texto, etiqueta = 'Copiar' }) {
   const [hecho, setHecho] = useStateFV(false);
@@ -102,25 +86,14 @@ function CopiarFV({ texto, etiqueta = 'Copiar' }) {
   );
 }
 
-// El predio, sin caja: renglones de dato · valor. En «El lugar» de la ficha
-// va sin su título (el rótulo de la sección ya dice dónde está); `sinTitulo`
-// lo permite por si se usa en otro sitio.
-function _PredioFV({ pares, sinTitulo }) {
-  if (!pares.length) return null;
+// Un renglón rótulo · valor · acción de «El caso», «Decisión» y «El predio».
+function FilaFV({ l, a, children }) {
   return (
-    <section className="fv-bloque">
-      {!sinTitulo && <h2 className="fv-bt">El predio</h2>}
-      <dl className="fv-datos-dl">
-        {pares.map(p => (
-          <div key={p.l} className={p.ancho ? 'ancho' : undefined}>
-            <dt>{p.l}</dt>
-            <dd className={(p.npn ? 'fv-npn' : '') + (p.fuerte ? ' fuerte' : '')}>
-              {p.v}{p.copia && <CopiarFV texto={p.copia} />}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <div>
+      <dt>{l}</dt>
+      <dd className={a ? undefined : 'solo'}>{children}</dd>
+      {a && <dd className="fv-fa">{a}</dd>}
+    </div>
   );
 }
 
@@ -131,10 +104,12 @@ function _documentosFV(f) {
   return docs;
 }
 
-// El proceso del caso (2026-12-22): en qué va, sin salir de la visita. Primero la copia del equipo y luego lo
-// del servidor. Sin proceso no dice nada; solo para quien puede ver Procesos.
-function ProcesoFV({ f, usuario }) {
+// El expediente y su proceso (2026-12-22): en qué va, sin salir de la visita.
+// Primero la copia del equipo y luego lo del servidor. Quien no ve Procesos lee
+// solo el expediente. Mientras llega, el expediente ya está: solo cambia el detalle.
+function ExpedienteFV({ f, usuario }) {
   const ve = !!usuario && screenAccess(usuario).procesos;
+  const exp = expedienteDe(f);
   const [datos, setDatos] = useStateFV(null);
   const [fallo, setFallo] = useStateFV(false);
   const [vuelta, setVuelta] = useStateFV(0);
@@ -148,18 +123,51 @@ function ProcesoFV({ f, usuario }) {
   }, [ve, vuelta]);
   const hoy = new Date();
   const relacion = React.useMemo(() => (datos && datos.procesos ? procRelacion(procViews(datos, hoy)) : null), [datos]);
-  if (!ve) return null;
+  const solo = extra => (exp || extra ? <FilaFV l={exp ? 'Expediente' : 'Proceso'}>{exp}{extra}</FilaFV> : null);
+  if (!ve) return solo(null);
   if (!relacion) {
-    return <div className="fv-caso-l">{fallo
-      ? <span role="alert">No se pudo consultar el proceso. <button type="button" className="fv-lnk" onClick={() => setVuelta(n => n + 1)}>Reintentar</button></span>
-      : <span role="status">Consultando el proceso…</span>}</div>;
+    // Sin expediente en la visita no se anuncia la espera: casi nunca hay proceso y el renglón aparecería para irse.
+    if (!exp && !fallo) return null;
+    return solo(fallo
+      ? <small role="alert">{exp && ' · '}No se pudo consultar el proceso. <button type="button" className="fv-lnk" onClick={() => setVuelta(n => n + 1)}>Reintentar</button></small>
+      : <small role="status">{' · '}Consultando el proceso…</small>);
   }
-  const rel = relacion({ idVisita: f['ID_VISITA'], radicado: f['RADICADO'], ordenPolicia: ordenPoliciaDe(f), expediente: expedienteDe(f) });
-  return rel.views.slice(0, 3).map(v => (
-    <div className="fv-caso-l" key={v.id}>
-      <span>Proceso <b>{procTitulo(v)}</b>{rel.views.length > 1 && v.dir ? ' · ' + v.dir : ''} · {procResumenCaso(v, hoy)}</span>
-      <button type="button" className="fv-lnk fv-lnk-proc" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-proceso', { detail: { id: v.id } }))}>Ver proceso</button>
-    </div>));
+  const rel = relacion({ idVisita: f['ID_VISITA'], radicado: f['RADICADO'], ordenPolicia: ordenPoliciaDe(f), expediente: exp });
+  const vistas = rel.views.slice(0, 3);
+  const numero = v => (v.tipo === 'Proceso' ? String(v.carpeta) : procTitulo(v));
+  return (<>
+    {!vistas.some(v => numero(v) === exp) && solo(null)}
+    {vistas.map(v => (
+      <FilaFV key={v.id} l={v.tipo === 'Proceso' ? 'Expediente' : 'Proceso'}
+        a={<button type="button" className="fv-lnk fv-lnk-proc" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-proceso', { detail: { id: v.id } }))}>Ver proceso</button>}>
+        {numero(v)}<small>{vistas.length > 1 && v.dir ? ' · ' + v.dir : ''} · {procResumenCaso(v, hoy)}</small>
+      </FilaFV>
+    ))}
+  </>);
+}
+
+// «24 oct 2026», como en «Cuándo». Sin fecha legible, vacío.
+function _fechaFV(x) {
+  const d = parsearFecha(x);
+  return d ? d.getDate() + ' ' + _MESES_ES[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear() : '';
+}
+
+// La visita anterior del caso: qué se encontró y sus documentos, que es lo que
+// necesita quien vuelve al lugar.
+function VisitaAnteriorFV({ v }) {
+  const docs = _entregablesMV(v.f).filter(e => e.link);
+  return (
+    <section className="fv-sec">
+      <h3 className="fv-bt">Visita anterior<span>{[_fechaFV(v.fecha), v.inspector].filter(Boolean).join(' · ')}</span></h3>
+      {v.texto && <p className="fv-texto" lang="es">{v.texto}</p>}
+      {v.contravencion && <dl className="fv-dl"><FilaFV l="Contravención">{v.contravencion}</FilaFV></dl>}
+      {docs.length > 0 && (
+        <div className="fv-enlaces">
+          {docs.map(d => <a key={d.n} className="fv-lnk" href={d.link} target="_blank" rel="noopener noreferrer">{d.n}</a>)}
+        </div>
+      )}
+    </section>
+  );
 }
 
 // Reiterados del caso: el «Ver» solo si su PDF existe (un solo pedido por
@@ -188,7 +196,8 @@ function useReiteradosFV(f) {
 
 function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onCerrar, gestion, visitas, onElegirVisita }) {
   const raizRef = useRefFV(null);
-  const fijaRef = useRefFV(null);
+  const tituloRef = useRefFV(null);
+  const [slot, setSlot] = useStateFV(null);
   const ladoRef = useRefFV(null);
   const [ladoFijo, setLadoFijo] = useStateFV(false);
   const [ladoTop, setLadoTop] = useStateFV(0);
@@ -223,10 +232,8 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
   // viva o cuando hay seguimiento que abrir; para la regla del botón lleno
   // basta con la viva: ahí siempre trae acciones.
   const conGestion = !!gestion && viva;
-  // «Ver en Programación» de la inspección al lugar: admin y supervisores.
-  const veAgendaInsp = !!usuario && screenAccess(usuario).agenda;
   const dir = f['DIRECCION INFRACCION'] || f['DIRECCION'] || 'Sin dirección';
-  const dirTxt = direccionVisible(dir);
+  const dirTxt = direccionFicha(dir);
   const originalPlace = [f['BARRIO/VEREDA'] || f['BARRIO'], f['COMUNA'] ? 'Comuna ' + f['COMUNA'] : ''].filter(Boolean).join(' · ');
   const place = searchDetails && searchDetails.location;
   const visiblePlace = place
@@ -245,18 +252,16 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
     if (scroller) scroller.scrollTop = 0;
   }, [f._idx]);
 
-  // Sombra al bajar: sin ella, la cabecera flota sobre el texto sin cortarlo.
-  // En la hoja del celular, la dirección de la barra de arriba aparece solo
-  // cuando el título grande ya se fue (antes salía dos veces seguidas).
+  // En la hoja del celular la barra de arriba dice el estado; cuando el título
+  // grande ya pasó, dice la dirección.
   useEffectFV(() => {
     const raiz = raizRef.current;
     if (!raiz) return;
     const scroller = _scrollerFV(raiz);
     if (!scroller) return;
     const alScroll = () => {
-      raiz.classList.toggle('fv-bajo', scroller.scrollTop > 4);
-      const fija = fijaRef.current;
-      raiz.classList.toggle('fv-pasada', !!fija && scroller.scrollTop > fija.offsetTop + fija.offsetHeight - 56);
+      const t = tituloRef.current;
+      raiz.classList.toggle('fv-pasada', !!t && t.getBoundingClientRect().bottom < scroller.getBoundingClientRect().top + 52);
     };
     alScroll();
     scroller.addEventListener('scroll', alScroll, { passive: true });
@@ -276,7 +281,7 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
     const medir = () => {
       const aside = lado.parentElement;
       const ancho = !!aside && getComputedStyle(aside).display !== 'contents';
-      const pie = raiz.querySelector('.fv-gestion-pie');
+      const pie = raiz.querySelector('.fv-pie');
       const libre = scroller.clientHeight - (pie ? pie.offsetHeight : 0);
       setLadoFijo(ancho);
       setLadoTop(Math.min(0, Math.round(libre - lado.offsetHeight)));
@@ -287,17 +292,8 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
     return () => ro.disconnect();
   }, [f._idx]);
 
-  // Junto al estado: solo el motivo de una cerrada o el día de una asignada
-  // para más adelante. Sin demoras (tarjeta única, decisión del usuario
-  // 2026-12-18: la ficha no lleva faltantes ni avisos; la demora vive en
-  // Atención de Inicio).
-  let reloj = '';
-  if (cerrada) {
-    reloj = motivoCierreBuscar(f);
-  } else if (est === 'ASIGNADO' || (est === 'PENDIENTE' && quienes.length > 0)) {
-    const futura = asignacionFutura(f);
-    if (futura) reloj = 'Programada para el ' + fechaCortaDia(futura);
-  }
+  // Junto al estado, el motivo de una cerrada sin visita.
+  const reloj = cerrada ? motivoCierreBuscar(f) : '';
 
   const linkPqr = linkPdfRadicado(f);
   // Cada bloque solo con lo diligenciado; sin dato, el bloque no sale.
@@ -317,22 +313,23 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
   const otraViva = conVisitasCaso && terminada
     ? numerarVisitasRadicado(visitas).find(x => x.f._idx !== f._idx && ['ASIGNADO', 'INICIADO'].includes(estadoBuscarDe(x.f)))
     : null;
-  const fRadicado = deOficio ? '' : formatearFecha(f['FECHA RADICADO'] || '');
+  const fRadicado = deOficio ? '' : _fechaFV(f['FECHA RADICADO']);
   const inspLugar = esInspeccionLugar(f);
-  // Asignada solo mientras está asignada (en pendiente tampoco).
-  const fAsignada = est === 'ASIGNADO' && !inspLugar ? formatearFecha(f['FECHA ASIGNACION VISITA'] || '') : '';
-  const fVisita = formatearFecha(f['FECHA DE VISITA'] || '');
+  // Quien puede cambiarla ya tiene «Cambiar programación», que lleva al mismo sitio.
+  const verEnAgenda = inspLugar && viva && !!usuario && screenAccess(usuario).agenda &&
+    !(gestion && est !== 'INICIADO' && !bloqueoEdicionHoja(f, usuario));
   const denunciante = deOficio ? '' : String(f['DENUNCIANTE/REMITENTE'] || f['DENUNCIANTE'] || '').trim();
   const prioTxt = verPrioridad ? String(f['PRIORIDAD'] || '').trim() : '';
   const cita = viva ? citaVisitaTexto(f) : null;
   const citaRaw = String(f['FECHA CITACION'] || '').trim();
-  const citaTxt = cita
-    ? [formatearFecha(citaRaw.split(' · ')[0]), citaRaw.split(' · ')[1]].filter(Boolean).join(' · ')
-    : '';
-  // El inspector no se lee a sí mismo como «Inspector»; con acompañantes, «Tú +N».
-  const inspectorTxt = searchDetails ? searchDetails.visitors[0] : !quienes.length ? ''
-    : esMia ? (quienes.length > 1 ? 'Tú +' + (quienes.length - 1) : '')
-    : titleCaseNombre(quienes[0]) + (quienes.length > 1 ? ' +' + (quienes.length - 1) : '');
+  const citaPartes = citaRaw.split(' · ');
+  const citaTxt = parsearFecha(citaPartes[0]) ? [_fechaFV(citaPartes[0]), citaPartes[1]].filter(Boolean).join(' · ') : '';
+  // Quién: «Tú» si es la propia; los acompañantes debajo.
+  const nombres = searchDetails ? searchDetails.visitors : quienes.map(titleCaseNombre);
+  const inspectorTxt = esMia ? 'Tú' : nombres[0] || '';
+  const acompanan = nombres.slice(1).join(', ');
+  const cuando = cuandoFicha(f, new Date());
+  const anterior = visitaAnteriorFicha(f, visitas);
 
   // El supervisor pide cita desde la entrada global o Audiencias, como antes.
   const ordenCita = ordenPoliciaDe(f);
@@ -345,11 +342,6 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
   // hacer ahora; antes, con la gestión presente, «Continuar» iba siempre en tinte).
   const decision = accionVisita(f, usuario, visitas || [], new Date());
   const puedeAbrir = viva && !!onContinuar && ['iniciar', 'continuar'].includes(decision.accion);
-  const diligenciaOtro = !puedeAbrir && viva && quienes.length > 0 && !esMia;
-  // En Buscar, el encabezado identifica al responsable y el caso muestra
-  // también a los acompañantes, sin repetir el nombre del encabezado.
-  const team = searchDetails ? searchDetails.visitors.slice(diligenciaOtro ? 1 : 0).join(' / ')
-    : !diligenciaOtro && inspectorTxt;
   const completarLleno = conGestion && puede('completar', usuario) && est === 'INICIADO' && entregablesFaltantes(f).length === 0;
   const principal = puedeAbrir
     ? <button type="button" className={'fv-btn' + (completarLleno ? '' : ' lleno')}
@@ -357,233 +349,167 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
         {abriendo ? <><span className="spinner-btn" aria-hidden="true" /> Abriendo…</>
           : (est === 'INICIADO' ? 'Continuar visita' : 'Iniciar visita')}
       </button>
-    // Regla del diligenciador: al co-asignado se le dice quién la diligencia
-    // («Inspector: X», decisión del usuario 2026-12-04; antes «La lleva X»).
-    : diligenciaOtro
-      ? <span className="fv-lleva">Inspector: <b>{inspectorTxt}</b></span>
-      : decision.motivo ? <span className="fv-lleva">{decision.motivo}</span> : null;
+    : null;
+  // Por qué todavía no se puede (asignada para otro día). Lo de «la diligencia X» ya lo dice «Inspector».
+  const motivo = !puedeAbrir && viva && est !== 'INICIADO' ? decision.motivo : '';
 
   // «Documentos»: lo que ya existe, con «Abrir». Lo que falta no se lista
   // (decisión del usuario 2026-12-18); «Completar» de la gestión lo dice.
   const docs = empezada ? _documentosFV(f) : [];
 
-  // «Recorrido» (maqueta v5): los hitos del caso en orden, solo los que
-  // aplican. Punto lleno = hecho; anillo = donde está detenida (la visita si
-  // está asignada, completada si está iniciada); hueco gris = lo que falta
-  // después. `d` puede ser texto o JSX (la inspección lleva nota y enlace).
-  const fechaInsp = formatearFecha(f['FECHA ASIGNACION VISITA'] || '');
-  const pasosRec = [];
-  if (fRadicado) pasosRec.push({ q: 'Radicada', d: fRadicado });
-  if (fAsignada) pasosRec.push({ q: 'Asignada', d: fAsignada });
-  if (inspLugar) pasosRec.push({
-    q: 'Inspección al lugar',
-    d: <>{(fechaInsp || '—') + (horaProgramadaDe(f) ? ' · ' + horaCortaInspeccion(horaProgramadaDe(f)) : '')}
-      {f['NOTA_DILIGENCIA'] && <span className="fv-nota">{f['NOTA_DILIGENCIA']}</span>}
-      {veAgendaInsp && (
-        <button type="button" className="fv-lnk fv-lnk-bloque" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion',
-          { detail: { fecha: fechaInsp, fila: f._idx, radicado: rad } }))}>Ver en la Agenda de visitas</button>
-      )}</>,
-  });
-  // Solo hitos que ya pasaron o están programados: nada de «Sin iniciar» ni
-  // «Sin completar». El anillo marca el último paso de una visita viva.
-  if (fVisita) pasosRec.push({ q: 'Visita', d: fVisita, st: est === 'INICIADO' ? 'ahora' : '' });
-  if (completa) pasosRec.push({ q: 'Completada', d: formatearFecha(f['FECHA DEVOLUCION'] || '') });
-  if (viva && inspLugar && !fVisita && pasosRec.length) pasosRec[pasosRec.length - 1].st = 'ahora';
-  if (citaTxt) pasosRec.push({ q: 'Audiencia', d: citaTxt, st: 'luego', rojo: !!(cita && cita.urgente) });
+  const estado = (
+    <div className="fv-estado">
+      {/* Con varias visitas, el selector dice de qué visita es todo lo demás. */}
+      <EstadoAnillo estado={est} />
+      <span className={'fv-e fv-e-' + String(est || '').toLowerCase()}>{_PALABRA_FV[est] || est || '—'}</span>
+      {inspLugar && <span className="fv-tipo">Inspección al lugar</span>}
+      {reloj && <span className="fv-tipo">{reloj}</span>}
+      {conVisitasCaso ? <_VisitasCasoFV visitas={visitas} actual={f} onElegir={onElegirVisita} />
+        : nVisita && <span className="fv-tipo">Visita {nVisita}</span>}
+    </div>
+  );
+  const conPie = !!(gestion || principal || puedePedirCita || motivo);
 
   return (
-    <div className={'fv' + (conGestion ? ' fv-con-gestion' : '') + (ladoFijo ? ' fv-lado-fijo' : '')} ref={raizRef}>
+    <SlotGestionFV.Provider value={{ slot, pedirCita: puedePedirCita ? () => setPidiendoCita(true) : null }}>
+    <div className={'fv' + (ladoFijo ? ' fv-lado-fijo' : '') + (empezada ? ' fv-empezada' : '')} ref={raizRef}>
       {puedePedirCita && pidiendoCita && (
         <PedirCitaGlobal usuario={usuario}
           casoInicial={{ radicado: rad, ordenPolicia: normOrdenAudiencias(ordenCita) ? ordenCita : '', direccion: String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '') }}
           onCerrar={() => setPidiendoCita(false)} />
       )}
 
-      {/* Hoja en el celular: volver y la dirección siempre a la vista. */}
+      {/* Celular: volver y de qué visita se trata, siempre a la vista. */}
       {onCerrar && (
         <div className="fv-hoja-bar">
           <button type="button" onClick={onCerrar} aria-label="Volver"><Icon.ArrowLeft size={22} /></button>
-          <span>{dirTxt}</span>
+          {estado}
+          <span className="fv-bar-dir" aria-hidden="true">{dirTxt}</span>
         </div>
       )}
+      {onCerrar && (
+        <div className="fv-x"><button type="button" className="fv-cerrar" onClick={onCerrar} aria-label="Cerrar"><Icon.Close size={20} /></button></div>
+      )}
 
-      {/* ── Dos columnas desde arriba (≥820 px): a la izquierda la cabecera,
-          el caso y la lectura; a la derecha el panel de propiedades, que arranca
-          a la altura de la dirección. Angosto: una sola columna con order. El
-          mapa siempre en el mismo sitio del árbol: cada instancia nueva es una
-          carga facturable. ── */}
-      <div className={'fv-cuerpo' + (!empezada ? ' fv-sin-datos' : '')}>
+      <div className="fv-cuerpo">
       <div className="fv-prin">
-      {/* ── Lo fijo: estado · dirección · acción principal ── */}
-      <div className={'fv-fija' + (onCerrar ? ' con-cerrar' : '')} ref={fijaRef}>
-        <div className="fv-fija-id">
-          {/* Con varias visitas el estado es el selector («Visita 2 ▾ ◑
-              Iniciada»): queda fijo al bajar y dice de qué visita es todo. */}
-          <div className="fv-estado">
-            {conVisitasCaso
-              ? <_VisitasCasoFV visitas={visitas} actual={f} onElegir={onElegirVisita} est={est} />
-              : <><EstadoAnillo estado={est} />
-                  <span className={'fv-e fv-e-' + String(est || '').toLowerCase()}>{_PALABRA_FV[est] || est || '—'}</span></>}
-            {reloj && <><span className="fv-sep" aria-hidden="true">·</span>
-              <span className="fv-reloj">{reloj}</span></>}
-            {otraViva && (
-              <button type="button" className="fv-lnk fv-otra" onClick={() => onElegirVisita(otraViva.f)}>
-                Ver {otraViva.n != null ? 'visita ' + otraViva.n : 'la visita'} · {_PALABRA_FV[estadoBuscarDe(otraViva.f)]}
-              </button>
-            )}
+        <header className={'fv-cab' + (onCerrar ? ' con-cerrar' : '')}>
+          {estado}
+          <h2 className="fv-dir" title={dir} ref={tituloRef}>{dirTxt}</h2>
+          <div className="fv-lugar-l">
+            {f['REFERENCIA_DIRECCION'] && <><b>{f['REFERENCIA_DIRECCION']}</b> · </>}
+            {visiblePlace}
+            {originalPlace && originalPlace.toUpperCase() !== visiblePlace.toUpperCase() &&
+              <div className="fv-nota">En la hoja figura {originalPlace}</div>}
           </div>
-          <h2 className="fv-dir" title={dir}>{dirTxt}</h2>
-        </div>
-        {principal && <div className="fv-acc">{principal}</div>}
-        {onCerrar && (
-          <button type="button" className="fv-cerrar" onClick={onCerrar} aria-label="Cerrar"><Icon.Close size={20} /></button>
+          {otraViva && (
+            <button type="button" className="fv-lnk fv-otra" onClick={() => onElegirVisita(otraViva.f)}>
+              Ver {otraViva.n != null ? 'visita ' + otraViva.n : 'la visita'} · {_PALABRA_FV[estadoBuscarDe(otraViva.f)]}
+            </button>
+          )}
+          {/* Cuándo y quién, con la acción que los cambia al lado. */}
+          <div className="fv-cq">
+            {cuando && <dl><dt>{cuando.rotulo}</dt><dd>{cuando.valor}</dd>{cuando.detalle && <dd className="fv-nota">{cuando.detalle}</dd>}</dl>}
+            {inspectorTxt && <dl><dt>Inspector</dt><dd>{inspectorTxt}</dd>{acompanan && <dd className="fv-nota">con {acompanan}</dd>}</dl>}
+            <div className="fv-slot">
+              <div className="fv-slot-in" ref={setSlot} />
+              {verEnAgenda && (
+                <button type="button" className="fv-lnk" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion', { detail: {
+                  fecha: formatearFecha(f['FECHA ASIGNACION VISITA'] || ''), fila: f._idx, radicado: rad } }))}>Ver en la Agenda</button>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {empezada && bloques.map(b => <_BloqueFV key={b.clave} b={b} />)}
+        {anterior && <VisitaAnteriorFV v={anterior} />}
+
+        <section className="fv-sec">
+          <h3 className="fv-bt">El caso</h3>
+          <dl className="fv-dl">
+            <ExpedienteFV f={f} usuario={usuario} />
+            <FilaFV l="Radicado" a={linkPqr && (
+              <a className="fv-lnk" href={linkPqr} target="_blank" rel="noopener noreferrer"
+                title="Abrir el PDF de la PQR radicada (pestaña nueva)">Ver PQR</a>
+            )}>{rad || '—'}{fRadicado && !(cuando && cuando.rotulo === 'Radicada') && <small> · {fRadicado}</small>}</FilaFV>
+            {citaTxt && <FilaFV l="Audiencia"><span className={cita && cita.urgente ? 'alta' : undefined}>{citaTxt}</span></FilaFV>}
+            {denunciante && <FilaFV l="Denunciante">{denunciante}</FilaFV>}
+            {/* «7 - Alto» como viene de la BD; rojo desde 8. */}
+            {prioTxt && <FilaFV l="Prioridad"><span className={parseInt(prioTxt, 10) >= 8 ? 'alta' : undefined}>{prioTxt.replace(/\s*-\s*/, ' · ')}</span></FilaFV>}
+            {/* Quien gestiona los ve con «Quitar» en su sección, más abajo. */}
+            {!canRepeat && reits.map(x => (
+              <FilaFV key={x} l="Reiterado" a={linksReits[x] && (
+                <a className="fv-lnk" href={linksReits[x]} target="_blank" rel="noopener noreferrer"
+                  title="Abrir el PDF de la PQR reiterada">Ver PQR</a>
+              )}>{x}</FilaFV>
+            ))}
+          </dl>
+          {!canRepeat && estadoReits === 'error' && (
+            <p className="fv-nota" role="alert">No se pudo comprobar el PDF de los reiterados.{' '}
+              <button type="button" className="fv-lnk" onClick={reintentarReits}>Reintentar</button></p>
+          )}
+        </section>
+        {canRepeat && (reits.length > 0 || agregandoReit) && (
+          <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} abrir={agregandoReit} />
         )}
       </div>
 
-      {/* ── Lugar y acciones secundarias ── */}
-      <div className="fv-ident">
-        <div className="fv-lugar-l">
-          {f['REFERENCIA_DIRECCION'] && <><b>{f['REFERENCIA_DIRECCION']}</b> · </>}
-          {visiblePlace}
-          {originalPlace && originalPlace.toUpperCase() !== visiblePlace.toUpperCase() &&
-            <div className="fv-nota">En la hoja figura {originalPlace}</div>}
-        </div>
-        {inspLugar && viva && !fVisita && fechaInsp && (
-          <div className="fv-prog">Inspección al lugar · {_diaFechaFV(fechaInsp)}
-            {horaProgramadaDe(f) ? ' · ' + horaCortaInspeccion(horaProgramadaDe(f)) : ''}</div>
-        )}
-        {(linkPqr || (viva && linkMapa) || puedePedirCita) && (
-          <div className="fv-acc2">
-            {linkPqr && (
-              <a className="fv-btn" href={linkPqr} target="_blank" rel="noopener noreferrer"
-                title="Abrir el PDF de la PQR radicada (pestaña nueva)">Ver PQR</a>
-            )}
-            {viva && linkMapa && (
+      <aside className="fv-lado" aria-label="El lugar y los documentos">
+        {/* El envoltorio se queda fijo al bajar (ladoTop); el filete del aside llega hasta abajo. */}
+        <div className="fv-lado-in" ref={ladoRef} style={ladoFijo ? { '--fv-lado-top': ladoTop + 'px' } : undefined}>
+          <div className={'fv-mapa' + (onCerrar ? ' con-cerrar' : '')}>
+            <MapaPanelMV f={f} />
+            {/* Arriba a la izquierda: abajo taparía la marca de Google. */}
+            {linkMapa && (
               <a className="fv-btn fv-llegar" href={linkMapa} target="_blank" rel="noopener noreferrer"
                 title="Abrir la ubicación en Google Maps (pestaña nueva)"><Icon.Pin size={18} /> Cómo llegar</a>
             )}
-            {puedePedirCita && (
-              <button type="button" className="fv-btn" onClick={() => setPidiendoCita(true)}>Pedir cita</button>
-            )}
           </div>
-        )}
-      </div>
-
-      {/* ── El caso en dos renglones (tarjeta única, 2026-12-18): la
-          referencia y las personas. Expediente y radicado del mismo tamaño. ── */}
-      <section className="fv-caso" aria-label="El caso">
-        <div className="fv-caso-l">
-          {exp && <span><b>Exp. {exp}</b></span>}
-          <span>Radicado <b>{rad || '—'}</b></span>
-          {nVisita && !conVisitasCaso && <span>Visita <b>{nVisita}</b></span>}
-          {fVisita && <span>Visitada <b>{fVisita}</b></span>}
-          {prioTxt && (
-            // «7 - Alto» como viene de la BD; rojo desde 8.
-            <span>Prioridad <b className={parseInt(prioTxt, 10) >= 8 ? 'alta' : undefined}>{prioTxt.replace(/\s*-\s*/, ' · ')}</b></span>
-          )}
-          {/* Quien gestiona los ve con «Quitar» en su sección, más abajo. */}
-          {reits.length > 0 && !canRepeat && (
-            <span className="fv-reits">Reiterados {reits.map(r => (
-              <b key={r}>{r}{linksReits[r] && (
-                <a className="fv-lnk" href={linksReits[r]} target="_blank" rel="noopener noreferrer"
-                  title="Abrir el PDF de la PQR reiterada">Ver</a>
-              )}</b>
-            ))}
-              {estadoReits === 'buscando' && <span role="status"> · buscando el PDF…</span>}
-              {estadoReits === 'error' && <span role="alert"> · no se pudo comprobar el PDF{' '}
-                <button type="button" className="fv-lnk" onClick={reintentarReits}>Reintentar</button></span>}
-            </span>
-          )}
-        </div>
-        {(team || denunciante) && (
-          <div className="fv-caso-l">
-            {team && <span><b>{team}</b></span>}
-            {denunciante && <span>Denunciante <b>{denunciante}</b></span>}
-          </div>
-        )}
-        <ProcesoFV f={f} usuario={usuario} />
-      </section>
-
-        {((empezada && bloques.length > 0) || (canRepeat && (reits.length > 0 || agregandoReit))) && (
-          <div className="fv-datos">
-            {empezada && bloques.map(b => <_BloqueFV key={b.clave} b={b} />)}
-            {/* Gestión de reiterados: solo si hay, o si se pidió desde «Más». */}
-            {canRepeat && (reits.length > 0 || agregandoReit) && (
-              <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} abrir={agregandoReit} />
-            )}
-          </div>
-        )}
-      </div>
-        <aside className="fv-lado" aria-label="Propiedades de la visita">
-          {/* El envoltorio es el que se queda fijo al bajar cuando cabe; el
-              fondo gris del aside sigue llegando hasta abajo. */}
-          <div className="fv-lado-in" ref={ladoRef} style={ladoFijo ? { '--fv-lado-top': ladoTop + 'px' } : undefined}>
-          {/* Documentos: lo que existe, con «Abrir»; sin nada, no sale. */}
           {docs.length > 0 && (
-            <section className="fv-lat fv-lat-cierre" aria-label="Documentos">
-              <h2 className="fv-lat-h">Documentos</h2>
+            <section className="fv-lat fv-lat-docs">
+              <h3 className="fv-bt">Documentos</h3>
               <ul className="fv-ents">{docs.map(d => <_DocFV key={d.n} d={d} />)}</ul>
             </section>
           )}
-          {pasosRec.length > 0 && (
-            <section className="fv-lat fv-lat-rec" aria-label="Recorrido">
-              <h2 className="fv-lat-h">Recorrido</h2>
-              <_RecorridoFV pasos={pasosRec} />
+          {(predio.length > 0 || coordsGps) && (
+            <section className="fv-lat fv-lat-predio">
+              <h3 className="fv-bt">El predio</h3>
+              <dl className="fv-dl">
+                {coordsGps && <FilaFV l="Coordenadas" a={<CopiarFV texto={coordsGps} />}>{coordsGps}</FilaFV>}
+                {predio.map(p => (
+                  <FilaFV key={p.l} l={p.l} a={p.copia && <CopiarFV texto={p.copia} />}>
+                    <span className={p.npn ? 'fv-npn' : undefined}>{p.v}</span>
+                  </FilaFV>
+                ))}
+              </dl>
             </section>
           )}
-          <section className="fv-lat fv-lat-lugar" aria-label="El lugar">
-            <h2 className="fv-lat-h">El lugar</h2>
-            <MapaPanelMV f={f} />
-            {coordsGps && <div className="fv-gps"><CopiarFV texto={coordsGps} etiqueta="Copiar ubicación" /></div>}
-            <_PredioFV pares={predio} sinTitulo />
-          </section>
-          </div>
-        </aside>
+        </div>
+      </aside>
       </div>
 
-      {/* Gestión del admin: barra fija al pie, fuera de la información. */}
-      {gestion && <div className="fv-gestion-pie">{gestion}</div>}
-
-      {/* Celular: la acción principal abajo, al alcance del pulgar. Con la
-          gestión al pie se queda arriba (dos barras fijas se pisarían). */}
-      {!conGestion && puedeAbrir && (
-        <div className="fv-dock">
+      {/* Un solo pie: lo secundario a la izquierda y la acción principal a la
+          derecha (en el celular, primero y a lo ancho). */}
+      {conPie && (
+        <div className="fv-pie">
+          {puedePedirCita && <button type="button" className="fv-btn fv-pie-cita" onClick={() => setPidiendoCita(true)}>Pedir cita</button>}
+          {gestion}
+          {motivo && <p className="fv-motivo">{motivo}</p>}
           {principal}
-          {linkMapa && (
-            <a className="fv-btn" href={linkMapa} target="_blank" rel="noopener noreferrer"
-              aria-label="Cómo llegar" title="Cómo llegar"><Icon.Pin size={20} /></a>
-          )}
         </div>
       )}
     </div>
+    </SlotGestionFV.Provider>
   );
 }
 
 function _DocFV({ d }) {
   return (
-    <li className="fv-ent">
-      <span className="fv-dot ok" aria-hidden="true" />
-      <span className="fv-ent-txt"><span className="fv-ent-n">{d.n}</span></span>
-      <a className="fv-btn" href={d.link} target="_blank" rel="noopener noreferrer">Abrir</a>
+    <li>
+      <a className="fv-doc" href={d.link} target="_blank" rel="noopener noreferrer" title={'Abrir ' + d.n + ' (pestaña nueva)'}>
+        <Icon.File size={18} /><span>{d.n}</span><Icon.ChevronRight size={16} />
+      </a>
     </li>
-  );
-}
-
-// El «Recorrido» (maqueta v5, .rec): cada paso un renglón — el punto, la
-// línea que baja, el rótulo en negrita y la fecha debajo. El punto lleno
-// dice el paso cumplido, el anillo dónde está detenida la visita y el hueco
-// lo que falta después; la audiencia urgente va en rojo.
-function _RecorridoFV({ pasos }) {
-  return (
-    <ol className="fv-rec">
-      {pasos.map(p => (
-        <li key={p.q} className={p.st || undefined}>
-          <i aria-hidden="true" />
-          <span className="fv-rec-q">{p.q}</span>
-          {p.d ? <span className={'fv-rec-d' + (p.rojo ? ' alta' : '')}>{p.d}</span> : null}
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -594,22 +520,10 @@ function _BloqueFV({ b }) {
   const textos = b.campos.filter(c => c.largo);
   const pares = b.campos.filter(c => !c.largo);
   return (
-    <section className="fv-bloque">
-      <h2 className="fv-bt">{b.titulo}</h2>
-      <div className={'fv-bloque-grid' + (textos.length && pares.length ? ' fv-con-texto' : '')}>
-        {textos.length > 0 && (
-          <div className="fv-bloque-textos">
-            {textos.map((c, i) => <p key={i} className="fv-texto">{c.v}</p>)}
-          </div>
-        )}
-        {pares.length > 0 && (
-          <dl className="fv-datos-dl fv-bloque-datos">
-            {pares.map(c => (
-              <div key={c.l} className={c.ancho ? 'ancho' : undefined}><dt>{c.l}</dt><dd>{String(c.v)}</dd></div>
-            ))}
-          </dl>
-        )}
-      </div>
+    <section className="fv-sec fv-prim">
+      <h3 className="fv-bt">{b.titulo}</h3>
+      {textos.map((c, i) => <p key={i} className="fv-texto" lang="es">{c.v}</p>)}
+      {pares.length > 0 && <dl className="fv-dl">{pares.map(c => <FilaFV key={c.l} l={c.l === 'Tipo de contravención' ? 'Contravención' : c.l}>{String(c.v)}</FilaFV>)}</dl>}
     </section>
   );
 }
@@ -619,7 +533,7 @@ function _BloqueFV({ b }) {
 // fija, porque decide de qué visita es todo lo que sigue: «Visita 2 ▾» y,
 // al lado, el estado de la elegida. Un <select> nativo: en el celular abre
 // el selector del sistema.
-function _VisitasCasoFV({ visitas, actual, onElegir, est }) {
+function _VisitasCasoFV({ visitas, actual, onElegir }) {
   const ord = numerarVisitasRadicado(visitas);
   const etiqueta = n => n != null ? 'Visita ' + n : 'Por hacer';
   return (
@@ -638,8 +552,6 @@ function _VisitasCasoFV({ visitas, actual, onElegir, est }) {
         <span aria-hidden="true">{etiqueta((ord.find(x => x.f._idx === actual._idx) || {}).n)}</span>
         <Icon.Chevron size={14} />
       </span>
-      <EstadoAnillo estado={est} />
-      <span className={'fv-e fv-e-' + String(est || '').toLowerCase()}>{_PALABRA_FV[est] || est || '—'}</span>
     </span>
   );
 }

@@ -1038,6 +1038,20 @@ function direccionVisible(dir) {
   return p ? 'Punto GPS' + (p.resto ? ' · ' + p.resto : '') : dir;
 }
 
+// La dirección como la dice la ficha: además, la «N» suelta de los registros
+// viejos se lee como numeral («CL 40 N 59DD 23» → «CL 40 # 59DD-23»). Aparte
+// de direccionVisible a propósito: esa también sirve para comparar y reservar
+// en Audiencias (casoDeVisitaAudiencias). No cambia lo guardado.
+function direccionFicha(dir) {
+  var txt = direccionVisible(dir);
+  if (typeof txt !== 'string' || txt !== dir || txt.indexOf('#') !== -1) return txt;
+  // Solo vías urbanas con placa completa: una N sin placa puede ser norte.
+  var upper = txt.trim().toUpperCase();
+  if (!_VIAS_DIR.some(function(via) { return via[0].test(upper); })) return txt;
+  return txt.replace(/^(\s*[a-z]+\.?\s+\d+[a-z]*)\s+N(?:\s+|(?:[°º]|(?:ro|o)\.?)\s*)(\d+[a-z]*)(?:\s*-\s*|\s+)(\d+[a-z]*)\b/i,
+    '$1 # $2-$3');
+}
+
 // Coordenada en grados decimales al comienzo de un texto, como la escriben a
 // mano: hemisferio pegado («6.361722N, -75.573306W»), longitud con espacio
 // en vez de punto («6.326444-75 538885»), el punto repetido tras «//».
@@ -4428,6 +4442,82 @@ function bloquesFicha(f, usuario) {
     out.push({ clave: g.clave, titulo: g.titulo, campos: campos, sinDato: faltan });
   });
   return out;
+}
+
+// Validar también las fechas ISO por la ruta DD/MM/AAAA, que rechaza desbordes.
+function _fechaValidaFicha(value) {
+  return parsearFecha(formatearFecha(value));
+}
+
+function cuandoFicha(f, hoy) {
+  if (!f) return null;
+  var state = estadoBuscarDe(f);
+  function shortDate(date) {
+    return date.getDate() + ' ' + _MESES_ES[date.getMonth()].slice(0, 3) + ' ' + date.getFullYear();
+  }
+  if (state === 'INICIADO' || state === 'COMPLETADO' || state === 'CERRADO') {
+    var visit = _fechaValidaFicha(f['FECHA DE VISITA']);
+    if (visit) {
+      var returned = state === 'COMPLETADO' && _fechaValidaFicha(f['FECHA DEVOLUCION']);
+      return { rotulo: 'Visitada', valor: shortDate(visit), detalle: returned ? 'Completada el ' + shortDate(returned) : '' };
+    }
+  }
+  if (state === 'PENDIENTE' || state === 'CERRADO') {
+    if (state === 'PENDIENTE' && /^OFICIO/i.test(String(f.RADICADO || '').trim())) return null;
+    var filed = _fechaValidaFicha(f['FECHA RADICADO']);
+    return filed ? { rotulo: 'Radicada', valor: shortDate(filed), detalle: '' } : null;
+  }
+  var scheduled = _fechaValidaFicha(f['FECHA ASIGNACION VISITA']);
+  if (!scheduled) return null;
+  var today = parsearFecha(hoy) || new Date();
+  var days = _tbDiasEntre(today, scheduled);
+  var label = days === 0 ? 'Hoy' : days === 1 ? 'Mañana' : days === -1 ? 'Ayer' : fechaCortaDia(scheduled, today);
+  var time = esInspeccionLugar(f) && horaCortaInspeccion(horaProgramadaDe(f));
+  // La fecha larga solo aclara «Hoy», «Mañana» o «Ayer»; con «Mar 29 dic» repetiría.
+  var detail = Math.abs(days) <= 1 ? fechaLargaAgenda(scheduled) : '';
+  if (detail && scheduled.getFullYear() !== today.getFullYear()) detail += ' de ' + scheduled.getFullYear();
+  return { rotulo: 'Cuándo', valor: label.charAt(0).toUpperCase() + label.slice(1) + (time ? ' · ' + time : ''), detalle: detail };
+}
+
+function visitaAnteriorFicha(f, visitas) {
+  if (!f || !Array.isArray(visitas) || !esRadicadoDeCaso(f.RADICADO)) return null;
+  var state = estadoBuscarDe(f);
+  if (state === 'COMPLETADO' || state === 'CERRADO') return null;
+  var key = claveRadicado(f.RADICADO), address = _direccionDeFila(f);
+  var currentNumber = parseInt(f['N° VISITA'] || f['N VISITA'], 10) || 0;
+  var currentDate = _fechaValidaFicha(f['FECHA DE VISITA']) || _fechaValidaFicha(f['FECHA ASIGNACION VISITA']);
+  var previous = null, bestNumber = 0, bestDate = null;
+  visitas.forEach(function(row) {
+    if (!row || row === f || (f._idx != null && row._idx === f._idx) ||
+        (f.ID_VISITA && row.ID_VISITA === f.ID_VISITA)) return;
+    if (estadoBuscarDe(row) !== 'COMPLETADO' || claveRadicado(row.RADICADO) !== key ||
+        otroLugar(address, _direccionDeFila(row))) return;
+    var number = _nVisitaDeFila(row), date = _fechaValidaFicha(row['FECHA DE VISITA']);
+    if (currentNumber && number >= currentNumber) return;
+    if (currentDate && date && date > currentDate) return;
+    // Si no hay cómo comparar número ni fecha, usar el orden de creación de la hoja.
+    if (!currentNumber && !(currentDate && date) && f._idx != null && row._idx > f._idx) return;
+    // El número manda. Las migradas pueden compartirlo y se desempatan por fecha y fila.
+    if (previous) {
+      var order = number - bestNumber || date - bestDate || (row._idx || 0) - (previous._idx || 0);
+      if (order <= 0) return;
+    }
+    previous = row;
+    bestNumber = number;
+    bestDate = date;
+  });
+  if (!previous) return null;
+  var text = String(_gFicha(previous, 'ACTUACION / OBSERVACIONES', 'ACTUACION', 46))
+    .split(/(?:^|\r?\n)══CONCLUSIONES══(?:\r?\n|$)/)[0].trim();
+  var links = ['LINK_PDF_ACTA', 'LINK_XLSX_ACTA', 'LINK_DOCX_INFORME', 'LINK_INFORME_F43',
+    'LINK_ORDEN_POLICIA', 'LINK_REGISTRO_FOTOS'];
+  if (!text && !links.some(function(k) { return String(previous[k] || '').trim(); })) return null;
+  return {
+    f: previous, fecha: formatearFecha(bestDate),
+    inspector: titleCaseNombre(primerVisitador(visitadoresBD(previous))),
+    texto: text,
+    contravencion: String(_gFicha(previous, 'TIPO DE INFRACCION', 23)).split(' | ').map(nombreChipVigente).join(' | ').trim()
+  };
 }
 
 // ── Artículo 135 de la Ley 1801 de 2016: cita literal ─────────
@@ -10124,6 +10214,9 @@ var _cuUtilsExports = {
   validarPinNuevo: validarPinNuevo,
   seccionesFicha: seccionesFicha,
   bloquesFicha: bloquesFicha,
+  cuandoFicha: cuandoFicha,
+  direccionFicha: direccionFicha,
+  visitaAnteriorFicha: visitaAnteriorFicha,
   LICENCIA_TRAMITES: LICENCIA_TRAMITES,
   LICENCIA_MODALIDADES: LICENCIA_MODALIDADES,
   MODALIDAD_ESPACIO_PUBLICO: MODALIDAD_ESPACIO_PUBLICO,

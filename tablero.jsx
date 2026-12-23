@@ -448,7 +448,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
         </section>
         <aside className="tb-tarj tb-panel" ref={panelRef} aria-label="Detalle del tablero">
           {sel
-            ? <FichaVisita f={sel.f} usuario={usuario} verPrioridad={veTodasLasVisitas(usuario)}
+            ? <FichaVisita f={sel.f} visitas={visitasDelCaso(filas.map(x => x.f), sel.f)} usuario={usuario} verPrioridad={veTodasLasVisitas(usuario)}
                 onContinuar={onContinuar} onCerrar={() => parchar({ sel: null })} />
             : (S.com || S.bar != null)
               ? <FichaAreaTB S={S} base={base} parchar={parchar} abrirLista={abrirLista} />

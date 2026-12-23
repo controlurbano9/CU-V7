@@ -5,8 +5,9 @@
 //                      las acciones: asignar, crear el seguimiento ya
 //                      asignado, desasignar y completar. Quien la aloja da
 //                      la lista de visitas y cómo recargarla.
-//   GestionVisita      la barra que la ficha pone al pie (prop `gestion` de
-//                      FichaVisita).
+//   GestionVisita      las acciones de la ficha (prop `gestion` de FichaVisita):
+//                      programar o reasignar van junto a cuándo y quién
+//                      (SlotGestionFV, con portal); las demás, en el pie.
 //
 // Salió de buscar.jsx el 2026-11-03 (decisión del usuario: el admin gestiona
 // también desde la ficha que abre Inicio). La usan Buscar (panel y «Ver
@@ -318,6 +319,7 @@ function PanelAnularRadicado({ f, busy, onAnular, onCancelar }) {
 //   onNuevaVisita(filaBase, nVisita)  abre el formulario del seguimiento
 // ═══════════════════════════════════════════════════════════════
 function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
+  const ficha = React.useContext(SlotGestionFV) || {};
   const { busyFila, asignandoFila, setAsignandoFila } = acciones;
   // El estado como lo agrupa Buscar (estadoBuscarDe): «PQR PENDIENTE» es una
   // pendiente y una fila CERRADO (V2 cerrada por otra vía o NO COMPETENCIA)
@@ -384,26 +386,35 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   if (!conPrincipal && !conDesasignar && !casoAnulable) return null;
   const cerrarMas = e => { const d = e.currentTarget.closest('details'); if (d) d.open = false; };
 
+  // Lo que cambia cuándo y quién va junto a esos datos, arriba, con su panel.
+  const reasigna = canAssign && !inspSinIniciar && ['PENDIENTE', 'ASIGNADO', 'INICIADO'].includes(est);
+  const programar = (reasigna || conInspeccion) && ficha.slot && ReactDOM.createPortal((
+    <>
+      {reasigna && (
+        <button type="button" className="fv-btn" disabled={busy} aria-expanded={abierto} onClick={() => abrirPanel(f._idx)}>
+          {abierto ? 'Cancelar' : est === 'PENDIENTE' && !pendienteAsignada(f) ? 'Asignar' : 'Reasignar'}
+        </button>
+      )}
+      {conInspeccion && (
+        <button type="button" className="fv-btn" onClick={irInspeccion}>
+          {esInspeccionLugar(f) ? 'Cambiar programación' : 'Programar inspección'}
+        </button>
+      )}
+      {reasigna && abierto && (
+        <div className="fv-slot-panel">
+          <PanelSeleccionInspector rows={acciones.datos}
+            f={f} busy={busy} abierto={abierto} inspectores={inspectores}
+            accion="asignar" conFecha conExpediente onAsignar={acciones.asignar} />
+        </div>
+      )}
+    </>
+  ), ficha.slot);
+
   return (
     <section className="bq-gestion" aria-label="Gestión">
+      {programar}
       <div className="bq-seg">
-        <span className="bq-gestion-tit" aria-hidden="true">Gestión</span>
         {trabajando && <span className="bq-haciendo" role="status"><span className="spinner-btn" aria-hidden="true" /> {trabajando}</span>}
-        {canAssign && est === 'PENDIENTE' && !inspSinIniciar && (
-          <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
-            {abierto ? 'Cancelar' : 'Asignar'}
-          </button>
-        )}
-        {canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspSinIniciar && (
-          <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
-            {abierto ? 'Cancelar' : 'Reasignar'}
-          </button>
-        )}
-        {conInspeccion && (
-          <button type="button" className="vc-btn" onClick={irInspeccion}>
-            {esInspeccionLugar(f) ? 'Cambiar día, hora o inspector' : 'Programar inspección'}
-          </button>
-        )}
         {/* Lleno solo con la visita lista para cerrar; si falta algo es un
             botón normal y el aviso dice qué (completar). Así no compite
             con «Continuar visita» de la cabecera. */}
@@ -436,9 +447,16 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
           </>
         )}
         {hayMas && (
-          <details className="bq-mas-gestion">
+          <details className="bq-mas-gestion"
+            onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
+            onKeyDown={e => { if (e.key === 'Escape' && e.currentTarget.open) { e.nativeEvent.stopPropagation(); e.currentTarget.open = false; e.currentTarget.querySelector('summary').focus(); } }}>
             <summary className="vc-btn">Más <Icon.Chevron size={14} /></summary>
             <div className="bq-mas-menu" role="menu">
+              {/* En el celular «Pedir cita» no cabe en el pie. */}
+              {ficha.pedirCita && (
+                <button type="button" role="menuitem" className="fv-solo-cel"
+                  onClick={e => { cerrarMas(e); ficha.pedirCita(); }}>Pedir cita</button>
+              )}
               {conDesasignar && (
                 <button type="button" role="menuitem" disabled={busy}
                   onClick={e => { cerrarMas(e); acciones.desasignar(f); }}>Desasignar</button>
@@ -457,12 +475,6 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
           </details>
         )}
       </div>
-      {/* Panel de inspectores: debajo de los botones, como en la fila vieja. */}
-      {canAssign && est !== 'COMPLETADO' && !inspSinIniciar && (
-        <PanelSeleccionInspector rows={acciones.datos}
-          f={f} busy={busy} abierto={abierto} inspectores={inspectores}
-          accion="asignar" conFecha conExpediente onAsignar={acciones.asignar} />
-      )}
       {anulando && (
         <PanelAnularRadicado f={f} busy={busy} onCancelar={() => setAsignandoFila(null)}
           onAnular={motivo => acciones.anular(f, motivo)} />

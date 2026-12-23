@@ -56,14 +56,17 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
     .then(r => aplicarDatos(r.datos)).catch(() => {});
   const acciones = useGestionVisita({ datos, recargar });
 
+  // Las visitas del caso, también para quien no gestiona: la ficha muestra la
+  // anterior y deja pasar de una a otra. Buscar ya manda las suyas.
+  const sinCaso = !!fila && gestion == null && !(extra && extra.visitas);
   useEffectVD(() => {
-    if (!propia) return;
+    if (!sinCaso) return;
     let vivo = true;
     const leer = () => leerVisitas().then(r => { if (vivo) aplicarDatos(r.datos); }).catch(() => {});
     leer();
     const fuera = suscribirVisitas(leer);
     return () => { vivo = false; fuera(); };
-  }, [propia]);
+  }, [sinCaso]);
   useEffectVD(() => {
     if (!propia || inspectores.length) return;
     listarInspectoresActivos().then(l => setInspectores(l || [])).catch(() => {});
@@ -96,13 +99,15 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
   if (!fila) return null;
   // Sin la lista todavía no hay barra: con la fila sola, un caso con otra
   // visita pendiente ofrecería «+ Nueva visita».
-  const gestionPropia = propia && datos.length > 0 ? (
-    <GestionVisita f={fila} todas={visitasDelCaso(datos, fila)} inspectores={inspectores}
+  const delCaso = sinCaso && datos.length > 0 ? visitasDelCaso(datos, fila) : null;
+  const elegir = v => { abiertaRef.current = v._idx; setFila(v); acciones.setAsignandoFila(null); };
+  const gestionPropia = propia && delCaso ? (
+    <GestionVisita f={fila} todas={delCaso} inspectores={inspectores}
       acciones={acciones}
       onNuevaVisita={onNuevaVisita ? (base, n) => { cerrar(); onNuevaVisita(base, n); } : null} />
   ) : null;
   return <VisitaDetailUI f={fila} onCerrar={cerrar} gestion={gestion || gestionPropia}
-    searchDetails={extra && extra.searchDetails} visitas={extra && extra.visitas} onElegirVisita={extra && extra.onElegirVisita}
+    searchDetails={extra && extra.searchDetails} visitas={delCaso || (extra && extra.visitas)} onElegirVisita={delCaso ? elegir : extra && extra.onElegirVisita}
     onContinuar={onContinuar ? (idx, f) => { cerrar(); onContinuar(idx, f); } : null} />;
 }
 
@@ -155,6 +160,10 @@ function ReiteradosVD({ f, abrir }) {
   const [fecha, setFecha] = useStateVD('');      // yyyy-mm-dd (input date)
   const [ocupado, setOcupado] = useStateVD(false);
   const [msg, setMsg] = useStateVD(null);        // { error: bool, texto }
+
+  // Al pedirlo desde «Más», la casilla queda a la vista y lista para escribir.
+  const radRef = useRefVD(null);
+  useEffectVD(() => { if (abrir && radRef.current) { radRef.current.scrollIntoView({ block: 'center' }); radRef.current.focus(); } }, [abrir]);
 
   const claveLista = lista.join(',');
   useEffectVD(() => {
@@ -212,56 +221,43 @@ function ReiteradosVD({ f, abrir }) {
     setOcupado(false); setQuitando('');
   }
 
-  const estiloChipPdf = {
-    display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px', borderRadius: 8,
-    background: 'var(--brand-bg)', color: 'var(--brand-ink)', border: '1px solid var(--brand-accent)',
-    fontSize: 13, fontWeight: 700, textDecoration: 'none', lineHeight: 1.6, whiteSpace: 'nowrap',
-    fontFamily: 'inherit', cursor: 'pointer',
-  };
-
+  // Sin reiterados ni nada que agregar o decir, la sección no sale.
+  if (!lista.length && !abrir && !msg) return null;
   return (
-    <_SeccionVD titulo={'Radicados reiterados' + (lista.length ? ' (' + lista.length + ')' : '')}
-      abierta={lista.length > 0 || !!abrir}>
-      <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {!lista.length && (
-          <div style={{ color: 'var(--ink-3)' }}>Este caso no tiene radicados reiterados.</div>
-        )}
+    <section className="fv-sec">
+      <h3 className="fv-bt">Radicados reiterados</h3>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {lista.map(r => (
-          <div key={r} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minHeight: 32 }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{r}</span>
+          <div key={r} className="fv-reit">
+            <b>{r}</b>
             {links[r]
-              ? <a href={links[r]} target="_blank" rel="noopener noreferrer" style={estiloChipPdf}
-                  title="Abrir el PDF de la PQR reiterada"><Icon.File size={11} /> PQR</a>
-              : <span style={{ fontSize: 13, color: 'var(--ink-3)' }}>
+              ? <a className="fv-lnk" href={links[r]} target="_blank" rel="noopener noreferrer"
+                  title="Abrir el PDF de la PQR reiterada">Ver PQR</a>
+              : <span className="fv-nota">
                   {quitando === r ? 'Quitando…' : buscandoPdf ? 'Buscando el PDF…' : falloPdf ? '' : 'PDF aún sin descargar'}
                 </span>}
             {canRepeat && (
-              <button type="button" onClick={() => quitar(r)} disabled={ocupado}
-                aria-label={'Quitar el reiterado ' + r} title="Quitar de los reiterados"
-                style={{ marginLeft: 'auto', minWidth: 44, minHeight: 44, background: 'transparent',
-                  border: 'none', color: 'var(--ink-3)', cursor: 'pointer',
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Icon.Close size={14} />
-              </button>
+              <button type="button" className="fv-lnk" onClick={() => quitar(r)} disabled={ocupado}
+                aria-label={'Quitar el reiterado ' + r}>Quitar</button>
             )}
           </div>
         ))}
 
         {falloPdf && !buscandoPdf && (
-          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
-            No se pudo comprobar el PDF de los reiterados.
-            <button type="button" className="btn-neutro" style={{ minHeight: 44 }} onClick={() => setVueltaPdf(v => v + 1)}>Reintentar</button>
+          <div role="alert" className="fv-nota">
+            No se pudo comprobar el PDF de los reiterados.{' '}
+            <button type="button" className="fv-lnk" onClick={() => setVueltaPdf(v => v + 1)}>Reintentar</button>
           </div>
         )}
 
-        {canRepeat && (
-          <div style={{ borderTop: lista.length ? '1px solid var(--borde, rgba(31,27,22,0.08))' : 'none',
-            paddingTop: lista.length ? 10 : 0, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+        {/* La casilla solo cuando se pide desde «Más» › «Agregar reiterado». */}
+        {canRepeat && abrir && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
             <div style={{ flex: '1 1 160px', minWidth: 0 }}>
               <label htmlFor="vd-rei-rad" style={{ display: 'block', fontSize: 13, marginBottom: 3, color: 'var(--ink-3)' }}>
                 Radicado reiterado
               </label>
-              <input id="vd-rei-rad" type="text" className="input-campo" inputMode="numeric" autoComplete="off"
+              <input id="vd-rei-rad" ref={radRef} type="text" className="input-campo" inputMode="numeric" autoComplete="off"
                 placeholder="20261012345" value={rad} disabled={ocupado}
                 onChange={e => setRad(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && agregar()}
@@ -275,8 +271,7 @@ function ReiteradosVD({ f, abrir }) {
                 onChange={e => setFecha(e.target.value)}
                 style={{ width: '100%', minHeight: 44, fontSize: 17, padding: 10 }} />
             </div>
-            <button type="button" className="btn-accion" onClick={agregar} disabled={!puedeAgregar}
-              style={{ margin: 0, width: 'auto', minHeight: 44, padding: '0 16px', fontSize: 15 }}>
+            <button type="button" className="fv-btn" onClick={agregar} disabled={!puedeAgregar}>
               {ocupado && !quitando ? 'Agregando…' : 'Agregar'}
             </button>
             <div style={{ flexBasis: '100%', fontSize: 13, color: 'var(--ink-3)', lineHeight: 1.4 }}>
@@ -293,37 +288,7 @@ function ReiteradosVD({ f, abrir }) {
           </div>
         )}
       </div>
-    </_SeccionVD>
-  );
-}
-
-// ── Subcomponentes ──────────────────────────────────────────────
-function _SeccionVD({ titulo, children, abierta = true }) {
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- falso positivo: función `_SeccionVD`, convención guion bajo del archivo
-  const [open, setOpen] = useStateVD(abierta);
-  return (
-    // Sin caja: vive dentro de la ficha o del modal, que ya son la tarjeta
-    // (era tarjeta dentro de tarjeta). Una línea arriba la separa.
-    <div style={{ marginBottom: 14, borderTop: '1px solid var(--line)' }}>
-      <button type="button" className="btn-cabecera" onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        style={{
-          padding: '10px 0', background: 'transparent',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          fontSize: 13, fontWeight: 600, color: 'var(--ink)',
-          userSelect: 'none',
-        }}>
-        <span>{titulo}</span>
-        <span style={{ color: 'var(--ink-3)', display: 'inline-flex' }}>
-          {open ? <Icon.ChevronUp size={12} /> : <Icon.Chevron size={12} />}
-        </span>
-      </button>
-      {open && (
-        <div style={{ padding: '4px 0 0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
-          {children}
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
 
