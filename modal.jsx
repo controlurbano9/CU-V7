@@ -21,6 +21,126 @@
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStateM, useEffect: useEffectM, useRef: useRefM } = React;
 
+// ── Navegación con memoria (crearNavApp, utils.js) ───────────────
+const AppNav = window.AppNav = crearNavApp(window.history, function () {
+  return appConfirm('Lo que hiciste aquí no se ha guardado.', { titulo: '¿Descartar los cambios?', btnOk: 'Descartar', btnCancel: 'Seguir aquí', peligro: true });
+}, () => window.location.pathname + window.location.search);
+
+// useState que recuerda su valor en la entrada del historial: al volver a la
+// pantalla arranca como quedó; en una navegación nueva, con `inicial`.
+function useSitio(clave, inicial) {
+  const [entrada] = useStateM(() => AppNav.actual());
+  const [valor, setValor] = useStateM(() => clave in entrada.estado ? entrada.estado[clave]
+    : typeof inicial === 'function' ? inicial() : inicial);
+  useEffectM(() => { entrada.estado[clave] = valor; }, [entrada, clave, valor]);
+  return [valor, setValor];
+}
+
+// Como useRef, pero recordado igual que useSitio.
+function useSitioRef(clave, inicial) {
+  return useStateM(() => { const e = AppNav.actual().estado; return e[clave] || (e[clave] = { current: inicial }); })[0];
+}
+
+// → función que dice si dentro de `raiz` hay algo escrito que sigue ahí. No
+// cuentan las búsquedas ni lo que guarda su propio borrador ([data-sin-aviso]).
+function useTocado(raiz) {
+  const antes = useRefM(new Map());
+  useEffectM(() => {
+    const el = raiz.current;
+    if (!el) return undefined;
+    const escribe = x => x && /^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName) &&
+      !/^(search|radio|checkbox|file|button)$/.test(x.type) && !x.closest('[data-sin-aviso]');
+    const entra = e => { const x = e.target; if (escribe(x) && !antes.current.has(x)) antes.current.set(x, x.value); };
+    if (el.contains(document.activeElement)) entra({ target: document.activeElement });
+    el.addEventListener('focusin', entra);
+    return () => el.removeEventListener('focusin', entra);
+  }, []);
+  return useRefM(() => [...antes.current].some(([x, v]) => x.isConnected && x.value !== v)).current;
+}
+
+// Algo abierto encima de la pantalla: «atrás» y Esc lo cierran antes de salir,
+// y el foco vuelve a donde estaba. → { cerrar } para la × y el velo, que
+// preguntan igual.
+//   opciones.raiz  → pregunta si dentro hay algo escrito sin guardar
+//   opciones.sucia → la misma pregunta, con una regla propia
+//   opciones.vista → un paso dentro de la pantalla: solo «atrás» lo deshace
+function useCapa(abierta, cerrar, opciones) {
+  const o = opciones || {};
+  const ref = useRefM({});
+  const r = ref.current;
+  r.cerrar = cerrar;
+  r.sucia = o.sucia;
+  // Al pintar y no en el efecto: los efectos de adentro ya habrían movido el foco.
+  if (abierta && !r.abierta) r.previo = document.activeElement;
+  r.abierta = !!abierta;
+  const vacia = useRefM(null);
+  const tocado = useTocado(o.raiz || vacia);
+  useEffectM(() => {
+    if (!abierta) return undefined;
+    const capa = AppNav.abrirCapa(() => r.cerrar(), () => tocado() || !!(r.sucia && r.sucia()), o.vista);
+    const previo = r.previo;
+    r.capa = capa;
+    return () => {
+      capa.fuera(); r.capa = null;
+      setTimeout(() => {
+        const act = document.activeElement;
+        if ((!act || act === document.body) && previo && previo.isConnected && previo.focus) previo.focus({ preventScroll: true });
+      }, 0);
+    };
+  }, [!!abierta]);
+  return useRefM({ cerrar: () => { if (r.capa) r.capa.cerrar(); } }).current;
+}
+// Esc, para todas. El visor de fotos y el escáner tienen el suyo.
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || window._cuVisorFotos || !AppNav.hayCapa()) return;
+  e.preventDefault();
+  AppNav.cerrarCapa();
+});
+
+// ── El desplazamiento y el foco de la pantalla que se deja ───────
+AppNav.antesDeSalir(() => {
+  const cont = document.getElementById('content-desktop');
+  const act = document.activeElement;
+  // Cualquier caja que se haya movido, por su clase y su puesto. La lista de
+  // Audiencias se recoloca sola por fecha ([data-sitio-propio]).
+  const cajas = !cont ? [] : [cont, ...cont.querySelectorAll('*')]
+    .filter(x => x.scrollTop > 0 && !('sitioPropio' in x.dataset))
+    .map(x => { const s = x.id ? '#' + x.id : '.' + (x.classList[0] || ''); return [s, s === '.' ? -1 : [...document.querySelectorAll(s)].indexOf(x), x.scrollTop]; })
+    .filter(c => c[1] >= 0);
+  if (window.scrollY > 0) cajas.push(['html', 0, window.scrollY]);
+  const foco = cont && act && act !== cont && cont.contains(act) ? { tag: act.tagName, texto: act.innerText || act.getAttribute('aria-label') || '' } : null;
+  if (foco) foco.n = _navIguales(cont, foco).indexOf(act);
+  return { _cajas: cajas, _foco: foco };
+});
+function _navIguales(cont, foco) {
+  return [...cont.querySelectorAll(foco.tag)].filter(x => (x.innerText || x.getAttribute('aria-label') || '') === foco.texto);
+}
+// Los datos llegan después de pintar: se insiste hasta que la lista tenga el
+// alto que tenía, y se deja en cuanto la persona toca algo.
+function reponerDesplazamiento(estado) {
+  if (!estado || !estado._cajas) return;
+  let faltan = estado._cajas, foco = estado._foco, fin = false;
+  const parar = () => { fin = true; };
+  const eventos = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  eventos.forEach(e => window.addEventListener(e, parar, { once: true, passive: true }));
+  const t0 = Date.now();
+  (function paso() {
+    if (fin || Date.now() - t0 > 8000 || (!faltan.length && !foco)) { eventos.forEach(e => window.removeEventListener(e, parar)); return; }
+    faltan = faltan.filter(([s, n, y]) => {
+      const el = document.querySelectorAll(s)[n];
+      if (!el || el.scrollHeight - el.clientHeight < y - 2) return true;
+      el.scrollTop = y;
+      return false;
+    });
+    const cont = document.getElementById('content-desktop');
+    if (foco && cont && !faltan.length) {
+      const el = _navIguales(cont, foco)[foco.n];
+      if (el) { if (!document.activeElement || document.activeElement === document.body) el.focus({ preventScroll: true }); foco = null; }
+    }
+    setTimeout(paso, 120);
+  })();
+}
+
 // Bridge entre la API global y el state del Host. Se setea al montar
 // el ModalHost; null mientras no exista.
 let _pushModal = null;
@@ -106,14 +226,16 @@ function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, btnAlt, peligro, ton
   // Un confirm destructivo se lee siempre como aviso, aunque no lo declaren.
   const tonoFinal = tono || (peligro ? 'aviso' : 'info');
 
-  // Teclado: Esc cancela (confirm) o cierra (alert); Enter acepta; Tab
+  // Esc y «atrás» cancelan (confirm) o cierran (alert).
+  useCapa(true, () => onResolver(!esConfirm));
+
+  // Teclado: Enter acepta; Tab
   // queda atrapado dentro del diálogo. Solo el modal superior escucha:
   // antes cada modal apilado registraba su propio listener y un Esc los
   // resolvía todos de golpe.
   useEffectM(function() {
     if (esUltimo === false) return;
     function onKey(e) {
-      if (e.key === 'Escape') { e.preventDefault(); onResolver(esConfirm ? false : true); return; }
       if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); onResolver(true); return; }
       if (e.key !== 'Tab') return;
       // Focus trap: sin esto, Tab saca el foco al formulario de atrás, que

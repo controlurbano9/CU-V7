@@ -287,24 +287,24 @@ function _HojaImpresionNorma({ d }) {
 }
 
 function ConsultaNormaScreen() {
-  const [consulta, setConsulta] = useStateCN('');
-  const [punto, setPunto] = useStateCN(null);
-  const [resultado, setResultado] = useStateCN(null);
+  const [consulta, setConsulta] = useSitio('cn_Consulta', '');
+  const [punto, setPunto] = useSitio('cn_Punto', null);
+  const [resultado, setResultado] = useSitio('cn_Resultado', null);
   const [busyGeo, setBusyGeo] = useStateCN(false);
   const [busyGPS, setBusyGPS] = useStateCN(false);
   const [busyPOT, setBusyPOT] = useStateCN(false);
   const [busyCat, setBusyCat] = useStateCN(false);
-  const [catastro, setCatastro] = useStateCN(null);  // array de fichas o null
-  const [catastroOpen, setCatastroOpen] = useStateCN(true);
+  const [catastro, setCatastro] = useSitio('cn_Catastro', null);  // array de fichas o null
+  const [catastroOpen, setCatastroOpen] = useSitio('cn_CatastroOpen', true);
   const [error, setError] = useStateCN('');
   // Aviso neutro (no error): la placa no está en catastro y el pin se puso en el vecino.
-  const [aviso, setAviso] = useStateCN('');
+  const [aviso, setAviso] = useSitio('cn_Aviso', '');
   // Búsqueda por ficha, matrícula o código catastral (buscarCatastroPorDato).
   // `candidatos`: el dato está en varios predios y el usuario elige cuál.
   // `hallado`: { etiqueta, tcod, catastrales } del predio que se está viendo,
   // para destacar la ficha que calzó sobre el resto de las del predio.
-  const [candidatos, setCandidatos] = useStateCN(null);
-  const [hallado, setHallado] = useStateCN(null);
+  const [candidatos, setCandidatos] = useSitio('cn_Candidatos', null);
+  const [hallado, setHallado] = useSitio('cn_Hallado', null);
   const resultadosRef = useRefCN(null);
   // Hoja impresa: datos armados al tocar «Imprimir»; null = no se imprime.
   const [hojaImp, setHojaImp] = useStateCN(null);
@@ -363,6 +363,8 @@ function ConsultaNormaScreen() {
     });
 
     mapRef.current = map;
+    // Al volver a la pantalla, el pin de la consulta que quedó.
+    if (punto) { colocarPin(punto.lat, punto.lon, !resultado); setAviso(aviso); }
     return () => {
       google.maps.event.clearInstanceListeners(map);
       if (markerRef.current) google.maps.event.clearInstanceListeners(markerRef.current);

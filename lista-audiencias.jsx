@@ -153,7 +153,7 @@ function ListaAudienciasLA({ rows: allRows, filas, people, onAbrir, puedeAbrir, 
     anchor.current = null;
   }, [rows, cajaRef]);
   useRecientesRA();
-  const [edita, setEdita] = useStateLA({ k: '', que: '' });
+  const [edita, setEdita] = useSitio('la_edita', { k: '', que: '' });
   const [hechos, setHechos] = useStateLA({});     // idCupo → resultado recién guardado, hasta que llegue la recarga
   const [abrir, setAbrir] = useStateLA(null);     // cupo cuyo expediente se abre
   const [aviso, setAviso] = useStateLA('');

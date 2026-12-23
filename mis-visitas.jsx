@@ -48,11 +48,11 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   // Pendientes · Semana · Completadas (arquitectura 2026-10-27, decisión 3).
   // Siempre abre en Pendientes: es la pantalla de entrada del inspector y lo
   // que importa al abrirla es lo que hay por hacer, no lo último que miró.
-  const [vista, setVista] = useStateMV('pend');
-  const [selIdx, setSelIdx] = useStateMV(null);
+  const [vista, setVista] = useSitio('mv_vista', 'pend');
+  const [selIdx, setSelIdx] = useSitio('mv_sel', null);
 
   // Paginación para completadas
-  const [limiteCompletadas, setLimiteCompletadas] = useStateMV(COMPLETADAS_INICIAL);
+  const [limiteCompletadas, setLimiteCompletadas] = useSitio('mv_limite', COMPLETADAS_INICIAL);
 
   const conPanel = useAnchoPanelMV();
   const self = usuario.usuario.toUpperCase();

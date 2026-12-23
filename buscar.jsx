@@ -283,7 +283,7 @@ function _initSBQ(user) {
 
 async function copyLinkBQ(filters, notify) {
   try {
-    history.replaceState(null, '', '#f=' + encodeURIComponent(JSON.stringify(_diffBQ(filters))));
+    history.replaceState(history.state, '', '#f=' + encodeURIComponent(JSON.stringify(_diffBQ(filters))));
   } catch (e) {
     notify('No se pudo crear el enlace');
     return;
@@ -308,26 +308,27 @@ function prepareViewBQ(view, user, cases) {
 // ═══════════════════════════════════════════════════════════════
 // BuscarScreen
 // ═══════════════════════════════════════════════════════════════
-function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
+function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
   const [datos, setDatos]       = useStateB([]);
   const [cargando, setCargando] = useStateB(true);
   const [error, setError]       = useStateB('');
 
   const veTodo = veTodasLasVisitas(usuario);
-  const [filters, setS] = useStateB(() => _initSBQ(usuario));
+  const [filters, setS] = useSitio('bq_filtros', () => target && target.filtros ? searchFiltersBQ(usuario, target.filtros) : _initSBQ(usuario));
   const S = useMemoB(() => applyPermissionsBQ(usuario, filters), [usuario, filters]);
-  const [qInput, setQInput]     = useStateB(S.q);
-  const [orden, setOrden]       = useStateB('rec');
-  const [selClave, setSelClave] = useStateB(null);
+  const [qInput, setQInput]     = useSitio('bq_q', S.q);
+  const [orden, setOrden]       = useSitio('bq_orden', 'rec');
+  const [selClave, setSelClave] = useSitio('bq_sel', null);
   // Visita del caso que muestra la ficha ({ clave, idx }); null = la que
   // representa al caso en la lista (la viva).
-  const [visitaSel, setVisitaSel] = useStateB(null);
-  const [limite, setLimite]     = useStateB(BQ_LIMITE_INICIAL);
+  const [visitaSel, setVisitaSel] = useSitio('bq_visita', null);
+  const [limite, setLimite]     = useSitio('bq_limite', BQ_LIMITE_INICIAL);
   const [idxBarrios, setIdxBarrios] = useStateB(null);
   const [vistasPropias, setVistasPropias] = useStateB(() => _leerVistasPropiasBQ(usuario));
   const [guardandoVista, setGuardandoVista] = useStateB(false);
   const [filtrosAbiertos, setFiltrosAbiertos] = useStateB(false);
   const drawerRef = useRefB(null);
+  useCapa(filtrosAbiertos, () => drawerRef.current && drawerRef.current.close());
   const scrollSelection = useRefB(false);
   const [toastBQ, setToastBQ]   = useStateB('');
   const [exportando, setExportando] = useStateB(false);
@@ -338,8 +339,8 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   // muestran lo mismo.
   const [tablaPref, setTablaPref] = useStateB(_leerTablaPrefBQ);
   const [colsTabla, setColsTabla] = useStateB(_leerColsBQ);
-  const [ordenT, setOrdenT]       = useStateB(null);    // { k, dir } o null = el de «Ordenar»
-  const [limiteT, setLimiteT]     = useStateB(BQT_LIMITE);
+  const [ordenT, setOrdenT]       = useSitio('bq_ordenT', null);    // { k, dir } o null = el de «Ordenar»
+  const [limiteT, setLimiteT]     = useSitio('bq_limiteT', BQT_LIMITE);
   const [colsAbierto, setColsAbierto] = useStateB(false);
   // Menú «⋯» de la cabecera de resultados: Exportar y Copiar enlace (2026-12-09).
   const [masAbierto, setMasAbierto] = useStateB(false);
@@ -561,7 +562,14 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   }, [qInput]);
 
   // Cambió un filtro: la paginación vuelve al inicio.
-  useEffectB(() => { setLimite(BQ_LIMITE_INICIAL); setLimiteT(BQT_LIMITE); }, [S, orden]);
+  // Se compara lo que dicen, no el objeto: al volver a la pantalla son los mismos y la lista se repone.
+  const pedidoLista = JSON.stringify([S, orden, porVisita, ordenT]);
+  const pedidoPrevio = useRefB(pedidoLista);
+  useEffectB(() => {
+    if (pedidoPrevio.current === pedidoLista) return;
+    pedidoPrevio.current = pedidoLista;
+    setLimite(BQ_LIMITE_INICIAL); setLimiteT(BQT_LIMITE);
+  }, [pedidoLista]);
 
   // ── Tabla ──
   const cambiarTablaPref = (parche) => setTablaPref(prev => {
@@ -586,7 +594,6 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
     const l = filasTablaBuscar(lista, porVisita);
     return colOrdenT ? ordenarTablaBuscar(l, colOrdenT[3], ordenT.dir) : l;
   }, [enTabla, lista, porVisita, colOrdenT, ordenT]);
-  useEffectB(() => { setLimiteT(BQT_LIMITE); }, [porVisita, ordenT]);
   // Encabezado: 1.er toque de menor a mayor, 2.º al revés, 3.º vuelve a «Ordenar».
   const ordenarPorCol = (k) => setOrdenT(prev =>
     !prev || prev.k !== k ? { k, dir: 1 } : prev.dir === 1 ? { k, dir: -1 } : null);
@@ -1703,11 +1710,7 @@ function ExportarBQ({ veTodo, casos, porVisita, resumenFiltros, onCerrar, toast,
   const unidad = porVisita ? (casos.length === 1 ? 'visita' : 'visitas') : (casos.length === 1 ? 'caso' : 'casos');
   const [ocupado, setOcupado] = useStateB(false);
   const [error, setError] = useStateB('');
-  useEffectB(() => {
-    const onKey = e => { if (e.key === 'Escape' && !ocupado) onCerrar(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [ocupado, onCerrar]);
+  useCapa(true, () => { if (!ocupado) onCerrar(); });
 
   const grupos = [...new Set(columns.map(c => c[0]))];
   const personales = columns.filter(c => c[4] && sel.has(c[1]));
@@ -1884,6 +1887,7 @@ function TablaColumnasBQ({ canExport, cols, veTodo, porVisita, onCambiar, onCerr
   const ref = useRefB(null);
   const cerrarRef = useRefB(onCerrar);
   cerrarRef.current = onCerrar;
+  useCapa(true, onCerrar);
   useEffectB(() => {
     const caja = ref.current;
     const volver = () => { const b = caja && caja.parentNode && caja.parentNode.querySelector('button'); if (b) b.focus(); };
@@ -2108,6 +2112,8 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
   const [intentado, setIntentado] = useStateB(false);
   const [err, setErr] = useStateB(null);           // respuesta de error del servidor
   const [guardando, setGuardando] = useStateB(false);
+  const raizRef = useRefB(null);
+  useCapa(true, () => { if (!guardando) onCancelar(); }, { raiz: raizRef });
   const consultaRef = useRefB(0);
   const fechaRef = useRefB(null);
   const radRef = useRefB(null);
@@ -2241,8 +2247,7 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
   const dirCambia = dirNorm && dirNorm !== dir.trim().toUpperCase().replace(/\s+/g, ' ');
 
   return (
-    <div className="rr" role="region" aria-labelledby="rr-titulo"
-      onKeyDown={e => { if (e.key === 'Escape' && !guardando) onCancelar(); }}>
+    <div className="rr" role="region" aria-labelledby="rr-titulo" ref={raizRef}>
       <div className="rr-cab">
         <div>
           <h2 id="rr-titulo">Registrar radicado nuevo</h2>

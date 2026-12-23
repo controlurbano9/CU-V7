@@ -299,6 +299,7 @@ function CorrectionPanel({ f, busy, onSave, onCancel }) {
   const address = normalizarDireccion(fields.direccion).toUpperCase().replace(/\s+/g, ' ');
   const original = normalizarDireccion(initial.direccion).toUpperCase().replace(/\s+/g, ' ');
   const changes = correctionChanges(initial, fields);
+  useCapa(true, () => { if (!busy) onCancel(); }, { sucia: () => Object.keys(changes).length > 0 });
   const edit = patch => {
     setError('');
     setFields(prev => ({ ...prev, ...patch }));

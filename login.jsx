@@ -283,12 +283,7 @@ function CambiarPinScreen({ modo, nombre, onListo, onCancelar }) {
   const [enviando, setEnviando] = useStateLG(false);
   const temporal = modo === 'temporal';
 
-  useEffectLG(() => {
-    if (temporal) return;
-    const onKey = (e) => { if (e.key === 'Escape') onCancelar(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [temporal, onCancelar]);
+  useCapa(!temporal, onCancelar);
 
   async function guardar(e) {
     e.preventDefault();

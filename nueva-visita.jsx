@@ -398,7 +398,12 @@ function VisorFotoRF({ foto, idx, n, onElegir }) {
   );
 }
 
-function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onElegir, onGenerar, puedeGenerar, etiquetaGenerar }) {
+function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCancelar, onElegir, onGenerar, puedeGenerar, etiquetaGenerar }) {
+  // Orden, fotos quitadas y pies escritos: salir pregunta si algo cambió.
+  const ordenInicial = React.useRef(fotos.map(function(f) { return f.id; }).join());
+  const onCancelar = useCapa(true, alCancelar, { sucia: function() {
+    return fotos.some(function(f) { return f.descManual; }) || fotos.map(function(f) { return f.id; }).join() !== ordenInicial.current;
+  } }).cerrar;
   const [sel, setSel] = React.useState(0);
   const [cols, setCols] = React.useState(0);
   const [quitada, setQuitada] = React.useState(null);   // { foto, idx } para «Deshacer»
@@ -542,7 +547,7 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onElegi
   return (
     <div className="rfm" role="dialog" aria-modal="true" aria-labelledby="rfm-titulo">
       <header className="rfm-top">
-        {/* Sin cierre al tocar afuera ni con Esc: un toque accidental perdía el orden y los pies editados. */}
+        {/* Sin cierre al tocar afuera; la ×, Esc y «atrás» preguntan si algo cambió. */}
         <button type="button" className="btn-icono" onClick={onCancelar} aria-label="Cerrar sin generar">
           <Icon.Close size={20} />
         </button>
@@ -642,8 +647,11 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar, onElegi
 // arrastrar marca varias y Shift + clic un tramo; con el dedo, deslizar de lado
 // marca varias (de arriba abajo sigue siendo recorrer) y mantener presionada
 // abre la foto grande. Lógica de selección en utils.js (rf*).
-function ElegirFotosRF({ fotos, elegidas, onCambiar, onContinuar, onCancelar }) {
+function ElegirFotosRF({ fotos, elegidas, onCambiar, onContinuar, onCancelar: alCancelar }) {
   const [verIdx, setVerIdx] = React.useState(null);
+  const elegidasInicio = React.useRef(elegidas.join());
+  const onCancelar = useCapa(true, alCancelar, { sucia: function() { return elegidas.join() !== elegidasInicio.current; } }).cerrar;
+  useCapa(verIdx != null, function() { setVerIdx(null); });
   const gestoRef = React.useRef(null);
   const sinClicRef = React.useRef(false);
   const anclaRef = React.useRef(null);
@@ -748,8 +756,7 @@ function ElegirFotosRF({ fotos, elegidas, onCambiar, onContinuar, onCancelar }) 
   React.useEffect(function() {
     if (verIdx == null) return;
     function tecla(e) {
-      if (e.key === 'Escape') { e.preventDefault(); setVerIdx(null); }
-      else if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter' || e.key === ' ') {
         if (e.target && e.target.tagName === 'BUTTON') return;
         e.preventDefault();
         poner(ids[verIdx], !elegidasRef.current.includes(ids[verIdx]));

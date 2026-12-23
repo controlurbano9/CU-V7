@@ -1065,6 +1065,122 @@ function puntoDesdeTextoCoord(texto) {
   return { lat: lat, lon: lon };
 }
 
+// ══════════════════════════════════════════════════════════════
+// Navegación con memoria (2026-12-23, pedido del usuario: «cómo se vuelve al
+// punto anterior cuando se toque algo»). Tres reglas para toda la app:
+//   1. «Atrás» retrocede un nivel: cierra lo que esté abierto encima (ficha,
+//      hoja, diálogo, menú) antes de salir de la pantalla.
+//   2. Cada entrada del historial guarda cómo quedó su pantalla (`estado`).
+//      Al volver se repone; una navegación nueva empieza limpia.
+//   3. Lo escrito sin guardar no se descarta sin preguntar.
+// Vive en memoria: al recargar la página se empieza de nuevo.
+//
+// Con algo abierto hay UNA entrada extra en el historial (`cuCapa`), sin
+// importar cuántas capas haya. Cerrar con la × no toca el historial: la
+// entrada extra se reutiliza o se salta sola en el siguiente «atrás». Así no
+// hay un history.back() compitiendo con la navegación que dispara el cierre.
+// ══════════════════════════════════════════════════════════════
+function crearNavApp(h, confirmar, limpia) {
+  // `limpia()`: la dirección sin los filtros de un enlace; una pantalla nueva no los hereda.
+  var url = limpia || function () { return undefined; };
+  var base = Date.now().toString(36) + '-', n = 0;
+  var entradas = [], pos = 0, extra = false, capas = [], guardas = [], alSalir = [], ficha = null, directo = false;
+  function nueva(k) { return { id: base + (++n), k: k, estado: {} }; }
+  function marca(e, capa) { return Object.assign({ cuPantalla: e.k, cuId: e.id }, capa ? { cuCapa: true } : null); }
+  function capturar() {
+    var e = entradas[pos];
+    alSalir.forEach(function (f) { Object.assign(e.estado, f() || {}); });
+  }
+  function ponerExtra() {
+    if (extra) return;
+    h.pushState(marca(entradas[pos], true), '');
+    extra = true;
+  }
+  var nav = {
+    // La primera pantalla, o la que queda tras iniciar sesión.
+    iniciar: function (k) {
+      entradas = [nueva(k)]; pos = 0; extra = false; ficha = null;
+      h.replaceState(marca(entradas[0]), '');
+    },
+    actual: function () { return entradas[pos]; },
+    // «Volver a …»: a la pantalla anterior, aunque haya algo desplegado.
+    volver: function () { directo = true; h.back(); },
+    anterior: function () { return entradas[pos - 1] || null; },
+    // A otra pantalla. Lo que había «adelante» se descarta.
+    ir: function (k) {
+      capturar();
+      if (ficha && ficha.destino === k) entradas[pos].estado.ficha = ficha.idx;
+      ficha = null;
+      entradas = entradas.slice(0, pos + 1).concat([nueva(k)]);
+      pos++;
+      // La entrada extra de una capa ya cerrada se vuelve la de la pantalla nueva.
+      if (extra) h.replaceState(marca(entradas[pos]), '', url()); else h.pushState(marca(entradas[pos]), '', url());
+      extra = false;
+    },
+    // La ficha de una visita se cierra al ir a otra pantalla: se repone al volver.
+    dejarFicha: function (idx, destino) { ficha = idx != null ? { idx: idx, destino: destino } : null; },
+    // popstate. → null si ya quedó atendido (una capa, una entrada extra), o la entrada a la que se quiere ir.
+    pop: function (estado) {
+      var st = estado || {}, e = entradas[pos];
+      if (st.cuCapa && !extra) { h.back(); return null; }   // «adelante» sobre una capa que ya no existe
+      if (extra) {
+        extra = false;
+        // Sin mirar en qué entrada cayó: la pregunta de salida se abre cuando el navegador ya retrocedió.
+        if (capas.length && !directo) { nav.cerrarCapa(); return null; }
+        if (st.cuId === e.id) { h.back(); return null; }
+      } else if (st.cuId === e.id) return null;
+      extra = false; directo = false;
+      var i = entradas.findIndex(function (x) { return x.id === st.cuId; });
+      return i >= 0 ? entradas[i] : Object.assign(nueva(st.cuPantalla || 'home'), { ajena: true });
+    },
+    // Se confirmó la salida: la entrada pasa a ser la actual.
+    aceptar: function (entrada) {
+      capturar();
+      if (entrada.ajena) { delete entrada.ajena; entradas = [entrada]; pos = 0; h.replaceState(marca(entrada), ''); }
+      else {
+        pos = entradas.indexOf(entrada);
+        // La pregunta de salida dejó su entrada extra encima: queda como extra de esta pantalla.
+        if (extra) h.replaceState(marca(entrada, true), '');
+      }
+    },
+    // No se quiso salir: vuelve la entrada que el navegador acaba de consumir.
+    reponer: function () { if (extra) h.replaceState(marca(entradas[pos]), ''); else h.pushState(marca(entradas[pos]), ''); extra = false; },
+    // Algo abierto encima. `cerrar` lo cierra; `sucia` (opcional) dice si hay algo escrito sin guardar.
+    // `vista`: un paso dentro de la pantalla (el mes del que se vino); Esc no lo deshace.
+    abrirCapa: function (cerrar, sucia, vista) {
+      var c = { cerrar: cerrar, sucia: sucia, vista: vista };
+      capas.push(c);
+      ponerExtra();
+      return {
+        // Su ×: la cierra a ella y a lo que tenga encima, preguntando una sola vez.
+        cerrar: async function () {
+          var i = capas.indexOf(c);
+          var hay = i >= 0 && capas.slice(i).some(function (x) { return x.sucia && x.sucia(); });
+          if (i >= 0 && (!hay || await confirmar())) c.cerrar();
+        },
+        fuera: function () { var i = capas.indexOf(c); if (i >= 0) capas.splice(i, 1); } };
+    },
+    hayCapa: function () { return capas.length > 0 && !capas[capas.length - 1].vista; },
+    // La de más arriba; si tiene algo escrito, pregunta antes.
+    cerrarCapa: async function () {
+      var c = capas[capas.length - 1];
+      if (!c) return;
+      if (!c.sucia || !c.sucia() || await confirmar()) { if (capas.indexOf(c) >= 0) c.cerrar(); }
+      // Si debajo quedan más, «atrás» debe seguir cerrándolas.
+      setTimeout(function () { if (capas.length) ponerExtra(); }, 0);
+    },
+    guardar: function (sucia) { guardas.push(sucia); return function () { guardas.splice(guardas.indexOf(sucia), 1); }; },
+    antesDeSalir: function (f) { alSalir.push(f); return function () { alSalir.splice(alSalir.indexOf(f), 1); }; },
+    // ¿Se puede dejar la pantalla? Los formularios que no son capa (registrar, editar datos) y los que sí.
+    puedeSalir: async function (destino) {
+      var hay = guardas.concat(capas.map(function (c) { return c.sucia; })).some(function (f) { return f && f(destino); });
+      return !hay || !!(await confirmar());
+    }
+  };
+  nav.iniciar('home');
+  return nav;
+}
+
 // Dirección para PINTAR en listas y tarjetas: si el texto es una coordenada
 // dentro de Bello se dice «Punto GPS» (la coordenada cruda no cabe en una
 // fila y no dice nada al inspector; el title conserva el texto original).
@@ -10270,6 +10386,7 @@ var _cuUtilsExports = {
   describirLog: describirLog,
   puntoDesdeTextoCoord: puntoDesdeTextoCoord,
   direccionVisible: direccionVisible,
+  crearNavApp: crearNavApp,
   claveComunaAgenda: claveComunaAgenda,
   validarPinNuevo: validarPinNuevo,
   seccionesFicha: seccionesFicha,

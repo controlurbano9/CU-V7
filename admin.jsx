@@ -130,8 +130,8 @@ const ADM_REQUIERE = { equipo: ['us', 'vis'], bandeja: ['vis'], evidencias: ['vi
 function AdminScreen({ usuario, onNavegar }) {
   const esAdmin = usuario.rol === 'ADMIN';
   const canManage = puede('administrar', usuario);
-  const [person, setPerson] = useStateA('');
-  const [selectedTab, setTab] = useStateA('equipo');
+  const [person, setPerson] = useSitio('adm_persona', '');
+  const [selectedTab, setTab] = useSitio('adm_pestana', 'equipo');
   const tab = !esAdmin && selectedTab === 'equipo' ? 'bandeja' : !canManage ? 'equipo' : selectedTab;   // equipo | bandeja | evidencias | actividad
   const [usuarios, setUsuarios] = useStateA([]);
   const [visitas, setVisitas]   = useStateA([]);
@@ -492,7 +492,7 @@ function SegmentoAdm({ opciones, valor, onElegir, etiqueta, disabled, clase, tab
 }
 
 function TabEquipo({ onActivity, usuarios, datos, logDesc, logListo, conPanel, yo, onNavegar, recargarUsuarios }) {
-  const [sel, setSel] = useStateA(null);          // nombre de la persona elegida
+  const [sel, setSel] = useSitio('adm_sel', null);          // nombre de la persona elegida
   const [verInactivos, setVerInactivos] = useStateA(false);
   const [edita, setEdita] = useStateA(null);      // «Cambiar acceso»: {rol, marcados}
   const [nuevo, setNuevo] = useStateA(null);      // «Agregar usuario»: {nombre, cargo, rol, conPin}
@@ -947,9 +947,9 @@ const _CAT_ACT = [['', 'Todo'], ['visitas', 'Visitas'], ['audiencias', 'Audienci
   ['seguridad', 'Seguridad'], ['accesos', 'Accesos'], ['sistema', 'Sistema'], ['otros', 'Otros']];
 
 function TabActividad({ person, setPerson, log, total }) {
-  const [filtro, setFiltro] = useStateA('');
-  const [q, setQ] = useStateA('');
-  const [limite, setLimite] = useStateA(200);
+  const [filtro, setFiltro] = useSitio('adm_filtro', '');
+  const [q, setQ] = useSitio('adm_q', '');
+  const [limite, setLimite] = useSitio('adm_limite', 200);
   const [abierto, setAbierto] = useStateA(null);
 
   // Cada fila, dicha en palabras una sola vez; la más nueva primero.

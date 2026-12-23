@@ -21,6 +21,7 @@
 const { useState: useStateVD, useEffect: useEffectVD, useRef: useRefVD } = React;
 
 let _pushVisitaDetail = null;
+let _visitaAbierta = null;
 let _refrescarVisitaDetail = null;
 
 // «Continuar» desde el modal: se cierra primero y luego se abre el formulario,
@@ -90,13 +91,7 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
     return function() { _pushVisitaDetail = null; _refrescarVisitaDetail = null; };
   }, []);
 
-  useEffectVD(() => {
-    if (!fila) return;
-    function onKey(e) { if (e.key === 'Escape') cerrar(); }
-    window.addEventListener('keydown', onKey);
-    return function() { window.removeEventListener('keydown', onKey); };
-  }, [fila]);
-
+  _visitaAbierta = fila ? fila._idx : null;
   if (!fila) return null;
   // Sin la lista todavía no hay barra: con la fila sola, un caso con otra
   // visita pendiente ofrecería «+ Nueva visita».
@@ -105,11 +100,11 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
   const gestionPropia = propia && delCaso ? (
     <GestionVisita f={fila} todas={delCaso} inspectores={inspectores}
       acciones={acciones}
-      onNuevaVisita={onNuevaVisita ? (base, n) => { cerrar(); onNuevaVisita(base, n); } : null} />
+      onNuevaVisita={onNuevaVisita ? (base, n) => { AppNav.dejarFicha(fila._idx, 'nueva-visita'); cerrar(); onNuevaVisita(base, n); } : null} />
   ) : null;
   return <VisitaDetailUI f={fila} onCerrar={cerrar} gestion={gestion || gestionPropia}
     searchDetails={extra && extra.searchDetails} visitas={delCaso || (extra && extra.visitas)} onElegirVisita={delCaso ? elegir : extra && extra.onElegirVisita}
-    onContinuar={onContinuar ? (idx, f) => { cerrar(); onContinuar(idx, f); } : null} />;
+    onContinuar={onContinuar ? (idx, f) => { AppNav.dejarFicha(idx, 'nueva-visita'); cerrar(); onContinuar(idx, f); } : null} />;
 }
 
 // ── Helper de lectura tolerante a variantes de nombre de columna ──
@@ -120,8 +115,9 @@ function _g(f, ...keys) {
   return '';
 }
 
-function VisitaDetailUI({ f, searchDetails, onCerrar, onContinuar, gestion, visitas, onElegirVisita }) {
+function VisitaDetailUI({ f, searchDetails, onCerrar: alCerrar, onContinuar, gestion, visitas, onElegirVisita }) {
   const hojaRef = useRefVD(null);
+  const onCerrar = useCapa(true, alCerrar, { raiz: hojaRef }).cerrar;
   // La sesión da el rol (regla de quién ve qué y el panel de campos crudos).
   const usuario = (typeof SESSION_V6 !== 'undefined' && SESSION_V6.leer()) || {};
   const verPrioridad = veTodasLasVisitas(usuario);
@@ -306,6 +302,9 @@ window.abrirVisitaDetail = function(filaBD, gestion, extra) {
     if (link) window.open(link, '_blank', 'noopener');
   }
 };
+
+// La fila de la visita abierta, o null: para reponerla al volver (AppNav.dejarFicha).
+window.visitaDetailAbierta = function() { return _visitaAbierta; };
 
 // Cierra el modal (p. ej. «Ver en la Agenda» desde la ficha).
 window.cerrarVisitaDetail = function() {

@@ -88,11 +88,9 @@ function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
     return () => { vivoRef.current = false; };
   }, []);
   useEffectPR(() => {
-    function onKey(e) { if (e.key === 'Escape') onCerrar(); }
     function onClick(e) {
       if (ref.current && !ref.current.contains(e.target) && !e.target.closest('[aria-expanded]')) onCerrar();
     }
-    document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onClick);
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick); };
   }, []);
@@ -454,6 +452,15 @@ function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja, owners
 }
 
 // ── La hoja Audiencias ─────────────────────────────────────────
+// Del Mes a la Semana o la Lista de un día: «atrás» y «Volver al mes» lo reponen con ese día abierto.
+function useVueltaMesPR(clave, modo, setModo, setMes, setDia) {
+  const [desde, salir] = useSitio(clave + 'desdeMes', null);
+  const activo = !!desde && modo !== 'mes';
+  const volver = function () { setModo('mes'); setMes(desde.mes); setDia(desde.dia); salir(null); };
+  useCapa(activo, volver, { vista: true });
+  return { salir, enlace: activo ? <button type="button" className="ph-enlace-osc" onClick={volver}>Volver al mes</button> : null };
+}
+
 function HojaAudiencias(p) {
   const { usuario, canManageSlots, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores,
     pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita, estadoRef } = p;
@@ -480,6 +487,7 @@ function HojaAudiencias(p) {
   const [mesRef, setMesRef] = useStatePR(function () { const h = _auHoy(); return antes.mes || { anio: h.getFullYear(), mes: h.getMonth() }; });
   // El día abierto en el Mes ('' = ninguno).
   const [diaMes, setDiaMes] = useStatePR(antes.diaMes || '');
+  const delMes = useVueltaMesPR('au_', modo, setModo, setMesRef, setDiaMes);
   // La tabla completa vive en una caja con su propio desplazamiento (la
   // cabecera queda fija); al entrar se coloca en hoy y se queda en hoy hasta
   // que la persona la mueve (`tocoRef`).
@@ -694,7 +702,7 @@ function HojaAudiencias(p) {
     const libres = cuposDe('libre'), bloq = cuposDe('bloqueado'), apartar = cuposDe('apartar');
     return (
       <DiaFranjaPR fechaTxt={diaMes} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMes(''); }}
-        acciones={<>{agendarAqui(diaMes)}<button type="button" className="ph-enlace-osc" onClick={function () { irADia(diaMes); }}>Ver la semana</button></>}>
+        acciones={<>{agendarAqui(diaMes)}<button type="button" className="ph-enlace-osc" onClick={function () { delMes.salir({ mes: mesRef, dia: diaMes }); irADia(diaMes); }}>Ver la semana</button></>}>
         <ListaAudienciasLA onNavegar={onNavegar} rows={citas} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
           hoyTxt={hoyTxt} indice={indice} puedeAnotar={anota}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={emptyHistory || vacio} />
@@ -856,6 +864,7 @@ function _prAbrirFicha(f) { if (f && window.abrirVisitaDetail) window.abrirVisit
 // el foco vuelve al ancla.
 function PopoverPR({ rect, etiqueta, onCerrar, children }) {
   const ref = useRefPR(null);
+  useCapa(true, function () { onCerrar(true); });
   useEffectPR(function () {
     const el = ref.current;
     if (!el) return undefined;
@@ -873,10 +882,8 @@ function PopoverPR({ rect, etiqueta, onCerrar, children }) {
     const b = el.querySelector('button[aria-pressed="true"], button:not(:disabled)');
     if (b) b.focus();
     function fuera(e) { if (!el.contains(e.target)) onCerrar(false); }
-    function tecla(e) { if (e.key === 'Escape') { e.preventDefault(); onCerrar(true); } }
     document.addEventListener('mousedown', fuera);
-    el.addEventListener('keydown', tecla);
-    return function () { if (ro) ro.disconnect(); document.removeEventListener('mousedown', fuera); el.removeEventListener('keydown', tecla); };
+    return function () { if (ro) ro.disconnect(); document.removeEventListener('mousedown', fuera); };
   }, []);
   return ReactDOM.createPortal(
     <div className="ph-mov" role="dialog" aria-label={etiqueta} ref={ref}>{children}</div>, document.body);
@@ -948,19 +955,19 @@ function HojaVisitas({ usuario }) {
   // ancla arriba —hoy, o el día que pidió otra pantalla— y de ahí en adelante
   // la caja es de quien la mueve (`tocoRef`).
   const cajaRef = useRefPR(null);
-  const tocoRef = useRefPR(false);
+  const tocoRef = useSitioRef('av_toco', false);
   // Fecha ancla de la caja ('' = hoy) y contador para recolocarla aunque la
   // fecha no cambie (el botón «Hoy» con la caja ya anclada en hoy).
-  const [anclaFecha, setAnclaFecha] = useStatePR('');
+  const [anclaFecha, setAnclaFecha] = useSitio('av_ancla', '');
   const [anclaN, setAnclaN] = useStatePR(0);
   // Tramos: los renglones anteriores al ancla entran de a 200 (todo lo del
   // ancla en adelante se ve de entrada); `altoAntesRef` conserva la vista al
   // agregar un tramo.
-  const [nAntes, setNAntes] = useStatePR(200);
+  const [nAntes, setNAntes] = useSitio('av_antes', 200);
   const altoAntesRef = useRefPR(null);
   // «Casos de» en «Por agendar» (2026-12-09): 'dia' | 'mas' (+ extra) | 'todas' | 'vencidas'.
   // No se guarda entre sesiones.
-  const [casosDe, setCasosDe] = useStatePR({ modo: 'dia', extra: [] });
+  const [casosDe, setCasosDe] = useSitio('av_casos', { modo: 'dia', extra: [] });
   // Filtros de estado e inspector (Lista, Semana y Mes); se recuerdan en la sesión.
   const [filtroAg, setFiltroAgRaw] = useStatePR(function () {
     try { const v = JSON.parse(sessionStorage.getItem('cu_prog_filtro_visitas_v1') || '{}'); return { estado: v.estado || '', inspector: overview ? v.inspector || '' : '' }; }
@@ -976,24 +983,25 @@ function HojaVisitas({ usuario }) {
   const [menuCasos, setMenuCasos] = useStatePR(null);
   // Lista: «Agendar» abre bajo ese día su «Por agendar»; uno a la vez.
   // `verTodosDia`: más allá de los primeros AV_MAX.
-  const [diaAbierto, setDiaAbierto] = useStatePR('');
+  const [diaAbierto, setDiaAbierto] = useSitio('av_abierto', '');
   const [verTodosDia, setVerTodosDia] = useStatePR(false);
   // En el celular la Semana es una tira de días y lo del día tocado (`diaVer`).
   const [angosto, setAngosto] = useStatePR(_prAngosto);
-  const [diaVer, setDiaVer] = useStatePR('');
+  const [diaVer, setDiaVer] = useSitio('av_ver', '');
   // «Programar inspección al lugar» de «Más opciones»: el buscador pide el caso.
   const [buscaInsp, setBuscaInsp] = useStatePR(false);
   const buscarRef = useRefPR(null), masRef = useRefPR(null);
-  const [q, setQ] = useStatePR('');
+  const [q, setQ] = useSitio('av_q', '');
   // El día a planear: de entrada el siguiente hábil, pero se elige (‹ ›,
   // por días hábiles, desde hoy). «Proponer», «Por agendar» (la zona de ese
   // día) y los cupos lo siguen (decisión del usuario 2026-12-02).
   const diaManana = useMemoPR(function () { return diaPlanHoja(new Date()); }, []);
-  const [diaPlan, setDiaPlan] = useStatePR(diaManana);
-  const [lunes, setLunes] = useStatePR(function () { return lunesInspecciones(diaPlanHoja(new Date())); });
-  const [mesRef, setMesRef] = useStatePR(function () { const h = new Date(); return { anio: h.getFullYear(), mes: h.getMonth() }; });
+  const [diaPlan, setDiaPlan] = useSitio('av_plan', diaManana);
+  const [lunes, setLunes] = useSitio('av_lunes', function () { return lunesInspecciones(diaPlanHoja(new Date())); });
+  const [mesRef, setMesRef] = useSitio('av_mes', function () { const h = new Date(); return { anio: h.getFullYear(), mes: h.getMonth() }; });
   // El día abierto en el Mes ('' = ninguno).
-  const [diaMesV, setDiaMesV] = useStatePR('');
+  const [diaMesV, setDiaMesV] = useSitio('av_diaMes', '');
+  const delMes = useVueltaMesPR('av_', modo, setModo, setMesRef, setDiaMesV);
   // Edición en la celda (paso 3): lo que se está cambiando por fila (ov: fecha,
   // inspector, hora y estado 'medias' | 'guardando' | 'ok' | 'error' | 'prop'),
   // el menú de horas abierto y el aviso de abajo.
@@ -2638,7 +2646,8 @@ function HojaVisitas({ usuario }) {
       {cabecera}
       {/* Buscando, la barra (vista, fechas, filtros) no aplica a los resultados. */}
       {!buscando && <div className="ph-barra">
-        <SegPR etiqueta="Forma de ver" valor={modo} onCambio={setModo}
+        {delMes.enlace}
+        <SegPR etiqueta="Forma de ver" valor={modo} onCambio={function (m) { delMes.salir(null); setModo(m); }}
           opciones={[{ k: 'tabla', texto: 'Lista' }, { k: 'semana', texto: 'Semana' }, { k: 'mes', texto: 'Mes' }]} />
         {modo === 'semana' && _prNavPR(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && _prNavPR(_auMayus(_AU_MESES[mesRef.mes]) + ' de ' + mesRef.anio, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
@@ -2698,9 +2707,9 @@ function HojaVisitas({ usuario }) {
               acciones={<React.Fragment>
                 {etiquetasBloq(diaMesV)}
                 {verPend && recibeDia(diaMesV) && <button type="button" className="btn-neutro" onClick={function () {
-                  setFiltroAg({ estado: '' }); setModo('tabla'); setDiaPlan(parsearFecha(diaMesV)); setDiaAbierto(diaMesV); anclarLista(diaMesV); setDiaMesV('');
+                  delMes.salir({ mes: mesRef, dia: diaMesV }); setFiltroAg({ estado: '' }); setModo('tabla'); setDiaPlan(parsearFecha(diaMesV)); setDiaAbierto(diaMesV); anclarLista(diaMesV); setDiaMesV('');
                 }}>Agendar</button>}
-                <button type="button" className="btn-neutro" onClick={function () { setDiaVer(diaMesV); irADia(diaMesV); }}>Ver la semana</button>
+                <button type="button" className="btn-neutro" onClick={function () { delMes.salir({ mes: mesRef, dia: diaMesV }); setDiaVer(diaMesV); irADia(diaMesV); }}>Ver la semana</button>
               </React.Fragment>}>
               {rowsDiaMesV.length > 0 && <ul className="av-dia">{rowsDiaMesV.map(renglon)}</ul>}
             </DiaFranjaPR>

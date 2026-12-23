@@ -61,7 +61,7 @@ function EditorResumenRA({ id, radicado, valor, rotulo = 'Resumen de la audienci
     }
   }
   return (
-    <div className="ra-ed">
+    <div className="ra-ed" data-sin-aviso="">
       <textarea autoFocus rows={4} maxLength={RESUMEN_MAX} value={texto} disabled={guardando} aria-label={rotulo}
         onKeyDown={e => {
           e.stopPropagation();

@@ -415,11 +415,18 @@ function OfflineBanner() {
 // ══════════════════════════════════════════════════════════════
 //   APP PRINCIPAL
 // ══════════════════════════════════════════════════════════════
+// Un enlace de Buscar (#f=…) o del Tablero abre esa pantalla.
+function pantallaInicial() {
+  const h = window.location.hash || '';
+  return /[#&]f=/.test(h) ? 'buscar' : /^#(%7B|\{)/i.test(h) ? 'tablero' : 'home';
+}
+AppNav.iniciar(pantallaInicial());
+
 function AppV6() {
   const [usuario, setUsuario] = useStateApp(() => SESSION_V6.leer());
   // Pantalla elegida por navegación. La que se pinta es `pantalla` (más abajo):
   // el inspector no tiene Inicio y su 'home' se lee como Mis visitas.
-  const [pantallaBase, setPantalla] = useStateApp('home');
+  const [pantallaBase, setPantalla] = useStateApp(() => AppNav.actual().k);
   const [contextoNueva, setContextoNueva] = useStateApp(null);
   const [winW, setWinW] = useStateApp(window.innerWidth);
   // PIN temporal: cualquier respuesta con debeCambiarPin (api.js emite el
@@ -430,6 +437,8 @@ function AppV6() {
   const [menuPerfil, setMenuPerfil] = useStateApp(false);    // cabecera móvil: iniciales → menú
   const [menuMas, setMenuMas] = useStateApp(false);          // «+» → Nueva visita / Pedir cita
   const [pidiendoCita, setPidiendoCita] = useStateApp(false);
+  useCapa(menuPerfil, () => setMenuPerfil(false));
+  useCapa(menuMas, () => setMenuMas(false));
   // Admin y supervisor: «Mis visitas» solo si figuran en alguna (punto 9 de la
   // revisión de arquitectura). Arranca oculta; la copia local responde al instante.
   const [conMisVisitas, setConMisVisitas] = useStateApp(false);
@@ -475,62 +484,72 @@ function AppV6() {
     apartarCuposAudiencias().catch(() => {});
   }, [usuario]);
 
-  // ── Botón "atrás" del navegador / gesto atrás de Android ──────
-  // La navegación es puro state, sin History API: el botón atrás sacaba al
-  // usuario de la aplicación entera. Dentro del formulario eso significaba
-  // perder la visita a medio diligenciar (beforeunload no se dispara en una
-  // navegación de historia dentro de la misma página).
-  //
-  // Se empuja una entrada de historia por pantalla y popstate vuelve a la
-  // anterior. Si el formulario está montado, expone su propia confirmación en
-  // window._cuGuardSalir y aquí se respeta.
-  const pilaRef = React.useRef(['home']);
+  // ── «Atrás» del navegador / gesto atrás de Android ────────────
+  // AppNav (crearNavApp, utils.js) lleva el historial: «atrás» cierra primero
+  // lo que esté abierto encima y después vuelve a la pantalla anterior, que se
+  // repone como quedó. Nada escrito sin guardar se descarta sin preguntar.
+  const [entradaId, setEntradaId] = useStateApp(() => AppNav.actual().id);
+  const [target, setTarget] = useStateApp(null);
+  useEffectApp(() => { if (target) setTarget(null); }, [target]);
   const saltarGuardRef = React.useRef(false);   // salida ya confirmada por el propio formulario
+  const contextoRef = React.useRef(null);
+  contextoRef.current = contextoNueva;
+  // El guard es de la pantalla montada (formulario, Procesos, Administración).
+  async function puedeDejar(destino) {
+    if (typeof window._cuGuardSalir === 'function' && !(await window._cuGuardSalir())) return false;
+    return AppNav.puedeSalir(destino);
+  }
+  function dejarFormulario() {
+    const e = AppNav.actual();
+    if (e.k !== 'nueva-visita') return;
+    e.estado.contexto = contextoRef.current;
+    setContextoNueva(null);
+  }
+  async function reponerEntrada(entrada) {
+    const { contexto, ficha } = entrada.estado;
+    if (entrada.k === 'nueva-visita' && contexto) {
+      // La fila al día: con la de antes, guardar daría conflicto.
+      const datos = contexto.fila ? await obtenerFilaVigente(contexto.fila, contexto.datos).catch(() => contexto.datos) : contexto.datos;
+      if (AppNav.actual() !== entrada) return;
+      setContextoNueva(Object.assign({}, contexto, { datos }));
+    }
+    setTarget(null);
+    setEntradaId(entrada.id);
+    setPantalla(entrada.k);
+    setTimeout(() => reponerDesplazamiento(entrada.estado), 0);
+    if (ficha != null) {
+      delete entrada.estado.ficha;
+      const r = await leerVisitas().catch(() => null);
+      const f = r && r.datos.concat(r.noCompetencia || []).find(x => x._idx === ficha);
+      if (f && AppNav.actual() === entrada) window.abrirVisitaDetail(f);
+    }
+  }
   useEffectApp(() => {
-    history.replaceState({ cuPantalla: 'home' }, '');
     async function onPop(e) {
       // Con el visor de fotos abierto, «atrás» solo cierra la foto (lo hace él).
       if (window._cuVisorFotos) return;
-      const destino = (e.state && e.state.cuPantalla) || 'home';
-      const actual = pilaRef.current[pilaRef.current.length - 1];
-      if (['nueva-visita', 'procesos', 'admin'].includes(actual) && !saltarGuardRef.current
-          && typeof window._cuGuardSalir === 'function') {
-        const ok = await window._cuGuardSalir();
-        if (!ok) {
-          // Cancelado: reponer la entrada que el navegador acaba de consumir.
-          history.pushState({ cuPantalla: actual }, '');
-          return;
-        }
-        setContextoNueva(null);
-      }
+      const entrada = AppNav.pop(e.state);
+      if (!entrada) return;
+      const confirmada = saltarGuardRef.current;
       saltarGuardRef.current = false;
-      pilaRef.current = pilaRef.current.slice(0, -1);
-      if (!pilaRef.current.length) pilaRef.current = [destino];
-      setPantalla(destino);
+      if (!confirmada && !(await puedeDejar(entrada.k))) { AppNav.reponer(); return; }
+      dejarFormulario();
+      AppNav.aceptar(entrada);
+      reponerEntrada(entrada);
     }
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // navegar() sustituye a setPantalla en todos los puntos de navegación:
-  // mantiene sincronizados el state, la pila y el historial del navegador.
-  // Si hay formulario montado, se consulta el mismo guard que popstate:
-  // sin esto, el sidebar (desktop) y el atajo ⚙ (móvil) sacaban al inspector
-  // del formulario sin la confirmación que sí tiene el botón atrás.
-  const [target, setTarget] = useStateApp(null);
-  useEffectApp(() => { if (target) setTarget(null); }, [target]);
+  // navegar() sustituye a setPantalla en todos los puntos de navegación. `id`:
+  // lo que debe abrir la pantalla (un proceso, un cupo) o { cita } / { filtros }.
   async function navegar(destino, id) {
-    if (destino === pilaRef.current[pilaRef.current.length - 1]) return;
-    if (['nueva-visita', 'procesos', 'admin'].includes(pantallaBase) && typeof window._cuGuardSalir === 'function') {
-      const ok = await window._cuGuardSalir();
-      if (!ok) return;
-      setContextoNueva(null);
-    }
-    // Audiencias se repone como estaba solo al volver de Procesos.
-    if (destino === 'audiencias' && pilaRef.current[pilaRef.current.length - 1] !== 'procesos') window._cuVueltaAudiencias = null;
-    setTarget(typeof id === "string" || (id && id.cita) ? id : null);
-    pilaRef.current = pilaRef.current.concat([destino]);
-    history.pushState({ cuPantalla: destino }, '');
+    if (destino === AppNav.actual().k) return;
+    if (!(await puedeDejar(destino))) return;
+    dejarFormulario();
+    AppNav.ir(destino);
+    setTarget(typeof id === 'string' || (id && (id.cita || id.filtros)) ? id : null);
+    setEntradaId(AppNav.actual().id);
     setPantalla(destino);
     // Cada pantalla abre arriba: sin esto heredaba el desplazamiento de la
     // anterior y el formulario abría a media altura, sin su cabecera.
@@ -554,7 +573,8 @@ function AppV6() {
   useEffectApp(() => {
     const ir = (e) => {
       try { sessionStorage.setItem('cu_prog_inspeccion', JSON.stringify(e.detail || {})); } catch (err) {}
-      if (window.cerrarVisitaDetail) window.cerrarVisitaDetail();
+      AppNav.dejarFicha(window.visitaDetailAbierta(), 'agenda');
+      window.cerrarVisitaDetail();
       navegarRefApp.current('agenda');
       // Con Programación ya abierta navegar no hace nada: la hoja toma la marca
       // con este aviso (si no está montada, la lee al montar).
@@ -567,7 +587,8 @@ function AppV6() {
   // «Ver proceso» desde la ficha de la visita (2026-12-22).
   useEffectApp(() => {
     const ir = (e) => {
-      if (window.cerrarVisitaDetail) window.cerrarVisitaDetail();
+      AppNav.dejarFicha(window.visitaDetailAbierta(), 'procesos');
+      window.cerrarVisitaDetail();
       navegarRefApp.current('procesos', e.detail && e.detail.id);
     };
     window.addEventListener('cu-ir-proceso', ir);
@@ -741,9 +762,9 @@ function AppV6() {
       <OfflineColaBadge />
       <LoginScreen onLogin={u => {
         setUsuario(u);
-        pilaRef.current = ['home'];
-        history.replaceState({ cuPantalla: 'home' }, '');
-        setPantalla('home');
+        AppNav.iniciar(pantallaInicial());
+        setEntradaId(AppNav.actual().id);
+        setPantalla(AppNav.actual().k);
       }} />
       <ModalHost />
     </>;
@@ -778,10 +799,7 @@ function AppV6() {
   // abierto: sin el guard, salir desde ahí se llevaba los cambios sin avisar.
   // Es la misma confirmación que ya usa popstate más arriba.
   async function salir() {
-    if (enFormulario && typeof window._cuGuardSalir === 'function') {
-      const ok = await window._cuGuardSalir();
-      if (!ok) return;
-    }
+    if (!(await puedeDejar())) return;
     registrarLog(usuario.usuario, 'Logout V6');
     // Los borradores locales son de quien acaba de cerrar sesión y llevan datos
     // personales de terceros (nombre e identificación de quien atiende). En un
@@ -862,6 +880,7 @@ function AppV6() {
     navegar('nueva-visita');
   };
   function cancelarApertura() {
+    AppNav.dejarFicha(null);
     aperturaRef.current = null;
     abriendoVisitaRef.current = false;
     marcarAbriendoVisita(null);
@@ -1023,16 +1042,16 @@ function AppV6() {
         {/* ── CONTENT ──
             <main> (F25): un punto de salto «principal» para el lector de
             pantalla. Los modales van fuera, al nivel de #app-principal. */}
-        <main id="content-desktop">
+        <main id="content-desktop" key={entradaId}>
           {pantalla === 'home' && <HomeScreen usuario={usuario} onContinuar={irContinuar} onNavegar={navegar} />}
           {pantalla === 'mis-visitas' && <MisVisitasScreen usuario={usuario} onContinuar={irContinuar} />}
-          {pantalla === 'buscar' && <BuscarScreen usuario={usuario}
+          {pantalla === 'buscar' && <BuscarScreen usuario={usuario} target={target}
             onContinuar={esRadicador(usuario.rol) ? null : irContinuar} onNuevaVisita={puedeNuevaVisita ? irNuevaVisitaRadicado : null} />}
           {(pantalla === 'agenda' || pantalla === 'programacion') && access.agenda && <HojaVisitas key={permissionKey} usuario={usuario} onNavegar={navegar} />}
           {pantalla === 'audiencias' && access.audiencias && (access.fullHearings
             ? <AudienciasScreen target={target} key={permissionKey} usuario={usuario} modo="hoja" onNavegar={navegar} />
             : <AudienciasScreen target={target} onNavegar={navegar} key={permissionKey} usuario={usuario} />)}
-          {pantalla === 'procesos' && access.procesos && <ProcesosScreen usuario={usuario} target={target} desde={pilaRef.current[pilaRef.current.length - 2]} onNavegar={navegar} />}
+          {pantalla === 'procesos' && access.procesos && <ProcesosScreen usuario={usuario} target={target} desde={(AppNav.anterior() || {}).k} onNavegar={navegar} />}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}
           {pantalla === 'nueva-visita' && <NuevaVisitaScreen
             usuario={usuario}

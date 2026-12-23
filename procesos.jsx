@@ -91,7 +91,7 @@ async function procesosConVisitas(pedido) {
 const PRC_VOLVER = { audiencias: 'Audiencias', home: 'Inicio', buscar: 'Buscar', agenda: 'Agenda de visitas', 'mis-visitas': 'Mis visitas', tablero: 'Tablero' };
 
 function ProcesosScreen({ usuario, target, desde, onNavegar }) {
-  const [volverA] = useStatePRC(target && PRC_VOLVER[desde] || '');
+  const [volverA] = useSitio('prc_volver', target && PRC_VOLVER[desde] || '');
   const manage = puede('procesosGestionar', usuario);
   const canMove = puede('carpetas', usuario);   // quien lleva el archivo: mueve la carpeta sin editar (2026-12-23)
   const openSlot = screenAccess(usuario).audiencias && onNavegar
@@ -99,21 +99,23 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const [datos, setDatos] = useStatePRC(null);
   const [error, setError] = useStatePRC('');
   const [cargando, setCargando] = useStatePRC(false);
-  const [sel, setSel] = useStatePRC(target || null);
-  const [q, setQ] = useStatePRC('');
-  const [filtro, setFiltro] = useStatePRC(PRC_EMPTY_FILTERS);
-  const [orden, setOrden] = useStatePRC('num');
-  const [tope, setTope] = useStatePRC(PRC_TRAMO);
+  const [sel, setSel] = useSitio('prc_sel', target || null);
+  const [q, setQ] = useSitio('prc_q', '');
+  const [filtro, setFiltro] = useSitio('prc_filtro', PRC_EMPTY_FILTERS);
+  const [orden, setOrden] = useSitio('prc_orden', 'num');
+  const [tope, setTope] = useSitio('prc_tope', PRC_TRAMO);
   const [menu, setMenu] = useStatePRC(false);      // «Otras consultas»
   const [etapaInicial, setEtapaInicial] = useStatePRC(null);   // { id, etapa } al seguir con la siguiente audiencia
-  const [restore, setRestore] = useStatePRC(null);
+  const [restore, setRestore] = useSitio('prc_antes', null);
   const [destination, setDestination] = useStatePRC(target ? { id: target } : null);
   const listRef = useRefPRC(null);
-  const position = useRefPRC(0);
+  const position = useSitioRef('prc_pos', 0);
+  const aMano = useSitioRef('prc_mano', false);   // la lista se ocultó al tocar un caso (celular)
+  const topeVuelta = useRefPRC(0), entrando = useRefPRC(true);
   const requestId = useRefPRC(0);
-  const procesosRef = useRefPRC(null);   // cómo estaba «Procesos» al salir a otra consulta
+  const procesosRef = useSitioRef('prc_consulta', null);   // cómo estaba «Procesos» al salir a otra consulta
   const menuRef = useRefPRC(null);
-  const [listaOculta, setListaOculta] = useStatePRC(!!target);
+  const [listaOculta, setListaOculta] = useSitio('prc_oculta', !!target);
   const [borr, setBorr] = useStatePRC({});
   const [tocados, setTocados] = useStatePRC({});
   const [hoja, setHoja] = useStatePRC(null);       // { tipo: 'abrir'|'suelto'|'mover', ... }
@@ -194,17 +196,19 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
     setQ(''); setFiltro(f => ({ ...PRC_EMPTY_FILTERS, tipo: f.tipo })); setListaOculta(false); setRestore(null);
   }
   function abrirConsulta(tipo, texto = '') {
-    if (!consulta) procesosRef.current = { q, filtro, sel, scroll: listRef.current?.scrollTop || 0 };
+    if (!consulta) procesosRef.current = { q, filtro, sel, tope, mano: true, scroll: listRef.current?.scrollTop || 0 };
     setMenu(false); setQ(texto); setFiltro({ ...PRC_EMPTY_FILTERS, tipo }); setSel(null); setRestore(null); setListaOculta(false);
   }
   function volverAProcesos() {
     const antes = procesosRef.current;
     procesosRef.current = null;
+    topeVuelta.current = antes?.tope || 0;
     setQ(antes?.q || ''); setFiltro(antes?.filtro || PRC_EMPTY_FILTERS); setSel(antes?.sel || null); setRestore(null); setListaOculta(false);
-    if (antes) requestAnimationFrame(() => { if (listRef.current) listRef.current.scrollTop = antes.scroll; });
+    if (antes) setTimeout(() => { if (listRef.current) listRef.current.scrollTop = antes.scroll; }, 60);
   }
   function collapse() {
     position.current = listRef.current?.scrollTop || 0;
+    aMano.current = true;
     setListaOculta(true);
   }
   function choose(id, etapa) {
@@ -212,6 +216,9 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
     setEtapaInicial(etapa ? { id, etapa } : null);
     if (!listaOculta && window.matchMedia('(max-width: 999px)').matches) collapse();
   }
+  // «Atrás»: del caso a la lista (celular) y de otra consulta a Procesos, antes de salir.
+  useCapa(consulta && !!procesosRef.current?.mano, volverAProcesos, { vista: true });
+  useCapa(listaOculta && aMano.current && window.matchMedia('(max-width: 999px)').matches, () => setListaOculta(false), { vista: true });
   React.useLayoutEffect(() => {
     if (!listaOculta && listRef.current) listRef.current.scrollTop = position.current;
   }, [listaOculta, listRef, position]);
@@ -233,7 +240,11 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
     });
   }, [destination, vistas, visibles]);
   // Otra búsqueda u otro filtro: la lista vuelve arriba y al primer tramo.
-  useEffectPRC(() => { setTope(PRC_TRAMO); if (listRef.current) listRef.current.scrollTop = 0; }, [q, filtro, orden]);
+  useEffectPRC(() => {
+    if (entrando.current) { entrando.current = false; return; }
+    setTope(topeVuelta.current || PRC_TRAMO); topeVuelta.current = 0;
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [q, filtro, orden]);
   useEffectPRC(() => {
     if (!menu) return;
     const outside = e => { if (!menuRef.current?.contains(e.target)) setMenu(false); };
@@ -326,7 +337,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
 
   return (
     <div className="prc">
-      {volverA && <button type="button" className="prc-enl prc-volver" onClick={() => window.history.back()}><Icon.ArrowLeft size={16} />Volver a {volverA}</button>}
+      {volverA && <button type="button" className="prc-enl prc-volver" onClick={() => AppNav.volver()}><Icon.ArrowLeft size={16} />Volver a {volverA}</button>}
       <div className="prc-cab">
         <h1>{nombreVista}</h1>
         {consulta
@@ -735,7 +746,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
   const [editing, setEditing] = useStatePRC({});
-  const [abiertas, setAbiertas] = useStatePRC(etapaInicial ? { [etapaInicial]: true } : {});
+  const [abiertas, setAbiertas] = useSitio('prc_etapas_' + v.id, etapaInicial ? { [etapaInicial]: true } : {});
   const [verAvisos, setVerAvisos] = useStatePRC(false);
   const { form } = plan;
   // Una audiencia vieja sin resultado ya la dice su renglón: arriba va lo que tiene plazo.
@@ -1105,13 +1116,13 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
 // al cerrar el foco vuelve al control que la abrió (auditoría de diseño, F31:
 // tenía role="dialog" sin nombre ni manejo completo del foco).
 const PRC_HOJA_T = 'prc-hoja-t';
-function HojaPRC({ onCerrar, children }) {
+function HojaPRC({ onCerrar: alCerrar, children }) {
   const ref = useRefPRC(null);
+  const onCerrar = useCapa(true, alCerrar, { raiz: ref }).cerrar;
   const previoRef = useRefPRC(null);
   useEffectPRC(() => {
     previoRef.current = document.activeElement;
     const k = e => {
-      if (e.key === 'Escape') { e.preventDefault(); onCerrar(); return; }
       if (e.key !== 'Tab' || !ref.current) return;
       // Trampa de Tab: sin esto sale al formulario de atrás, que sigue en el
       // DOM bajo el velo.

@@ -119,7 +119,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   const escalonTB = useEscalera(carga === 'cargando');
   const [idxBarrios, setIdxBarrios] = useStateTB(undefined);   // undefined = cargando; null = no se pudo
   const [inspectores, setInspectores] = useStateTB([]);
-  const [S, setS] = useStateTB(_initTB);
+  const [S, setS] = useSitio('tb_filtros', _initTB);
   // La apertura pertenece a la pantalla, nunca al enlace compartido.
   const [filtersOpen, setFiltersOpen] = useStateTB(false);
   const filterToggle = useRefTB(null);
@@ -129,7 +129,8 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
     wide.addEventListener('change', reset);
     return () => wide.removeEventListener('change', reset);
   }, []);
-  const [cajon, setCajon] = useStateTB(null);     // { titulo, filas }
+  const [cajon, setCajon] = useSitio('tb_cajon', null);     // { titulo, filas }
+  useCapa(!!cajon, () => setCajon(null));
   const [toast, setToast] = useStateTB('');
   const toastT = useRefTB(null);
   const panelRef = useRefTB(null);
@@ -240,8 +241,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
     } else avisar('No se pudo copiar el enlace');
   }
   function verEnBuscar() {
-    location.hash = '#f=' + encodeURIComponent(JSON.stringify(_aBuscarTB(S, hoy)));
-    onNavegar('buscar');
+    onNavegar('buscar', { filtros: _aBuscarTB(S, hoy) });
   }
   function abrirLista(titulo, fs) {
     setCajon({ titulo, filas: fs });
@@ -264,9 +264,6 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
     }
     if (!abridorRef.current) abridorRef.current = document.activeElement;
     if (cajonXRef.current) cajonXRef.current.focus();
-    const esc = e => { if (e.key === 'Escape') setCajon(null); };
-    document.addEventListener('keydown', esc);
-    return () => document.removeEventListener('keydown', esc);
   }, [cajon]);
 
   // ── Indicadores (§6.3): cada uno abre su lista ──

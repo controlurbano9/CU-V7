@@ -29,8 +29,7 @@ var _AU_ENFOCABLES = 'button:not([disabled]), [href], input:not([disabled]), sel
   'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 function useHojaTecladoAU(onCerrar) {
   const ref = useRefAU(null);
-  const cerrarRef = useRefAU(onCerrar);
-  cerrarRef.current = onCerrar;
+  const capa = useCapa(true, onCerrar, { raiz: ref });
   useEffectAU(function () {
     const previo = document.activeElement;
     const x = ref.current && ref.current.querySelector('.au-x');
@@ -45,7 +44,6 @@ function useHojaTecladoAU(onCerrar) {
       // foco está en la de adentro y es ella la que responde.
       const otra = act && act.closest ? act.closest('.au-hoj-ovl') : null;
       if (otra && otra !== hoja) return;
-      if (e.key === 'Escape') { cerrarRef.current(); return; }
       if (e.key !== 'Tab') return;
       const foco = hoja.querySelectorAll(_AU_ENFOCABLES);
       if (!foco.length) return;
@@ -59,7 +57,7 @@ function useHojaTecladoAU(onCerrar) {
       if (previo && previo.focus && document.contains(previo)) previo.focus();
     };
   }, []);
-  return ref;
+  return [ref, capa.cerrar];
 }
 
 // Copia local de la agenda por rol (2026-10-22): la pestaña abre al instante
@@ -137,8 +135,8 @@ var _AU_SVG_COPIAR = (
 // Velo, hoja y cabecera con título y ×, con el teclado de useHojaTecladoAU.
 // Antes cada hoja repetía este marco a mano (siete copias).
 // `cabeza`: lo que va en la cabecera en vez del título (que sigue siendo el nombre accesible).
-function HojaAU({ titulo, cabeza, clase, onCerrar, children }) {
-  const hojaRef = useHojaTecladoAU(onCerrar);
+function HojaAU({ titulo, cabeza, clase, onCerrar: alCerrar, children }) {
+  const [hojaRef, onCerrar] = useHojaTecladoAU(alCerrar);
   return (
     <div ref={hojaRef} className="au-hoj-ovl on" role="dialog" aria-modal="true" aria-label={titulo}
       onClick={function (e) { if (e.target === e.currentTarget) onCerrar(); }}>
@@ -499,7 +497,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
           )}
           {/* Sin agenda de hoy la casilla es el caso: sin el rótulo «Otro caso». */}
           <label className="au-potro">{agendaHoy.length ? 'Otro caso' : null}
-            <input type="text" value={texto} autoComplete="off" placeholder="Radicado o N° de orden" aria-label="Radicado o N° de orden"
+            <input type="text" data-sin-aviso="" value={texto} autoComplete="off" placeholder="Radicado o N° de orden" aria-label="Radicado o N° de orden"
               onChange={function (e) { setTexto(e.target.value); setCaso(null); }} />
           </label>
           {lugares.length > 0 && <p className="au-res-nota" role="status">Este radicado tiene varias direcciones: elige una.</p>}
@@ -599,7 +597,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
           {hayOtrosDias && !yaTiene && (
             <div className="au-otro-dia">
               <label>Otro día
-                <input type="date" value={otroDia}
+                <input type="date" data-sin-aviso="" value={otroDia}
                   min={puedeMano ? isoAU(formatearFecha(new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate() + 1))) : isoAU(formatearFecha(todos[0].fecha))}
                   max={puedeMano ? isoAU(formatearFecha(new Date(hoyD.getFullYear() + 1, hoyD.getMonth(), hoyD.getDate()))) : isoAU(formatearFecha(todos[todos.length - 1].fecha))}
                   onChange={function (e) { elegirOtroDia(e.target.value); }} />
@@ -1022,15 +1020,27 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
   const [b, setB] = useStateAU({});
   const [vuelta, setVuelta] = useStateAU(0);
   const [elegido, setElegido] = useStateAU('');     // el expediente, cuando el caso está en varios
+  const [entrada] = useStateAU(() => AppNav.actual());
+  const borradorK = 'res_' + c.idCupo + (c.idAct || '');
+  const vueltaRef = useRefAU(0), bRef = useRefAU(b);
+  bRef.current = b;
   useEffectAU(function () { setElegido(''); }, [c.idCupo]);
   useEffectAU(function () {
     let vivo = true;
-    setDatos(null); setB({});
+    // Lo diligenciado sin guardar vuelve al regresar a la pantalla; tras guardar, empieza de cero.
+    const guardado = vueltaRef.current === vuelta && entrada.estado[borradorK];
+    vueltaRef.current = vuelta;
+    setDatos(null); setB(guardado || {});
     if (!activo) return undefined;
     _auProcesosAsociables().then(function (r) { if (vivo) setDatos(r || {}); })
       .catch(function (e) { if (vivo) setDatos({ error: e.message || 'No se pudo leer Procesos.' }); });
     return function () { vivo = false; };
   }, [c.idCupo, activo, vuelta]);
+  useEffectAU(function () { entrada.estado[borradorK] = b; }, [b]);
+  // «Elegir numerales» va a Procesos y vuelve con esto puesto; cualquier otra salida pregunta.
+  useEffectAU(function () {
+    return AppNav.guardar(function (destino) { return destino !== 'procesos' && Object.values(bRef.current).some(Boolean); });
+  }, []);
   // Tras guardar aquí o abrir el expediente del caso, se vuelve a leer.
   useEffectAU(function () {
     const releer = function () { setVuelta(function (n) { return n + 1; }); };
@@ -1118,7 +1128,7 @@ function FormDecisionAU({ R, nombre, onNumerales }) {
       {medidas.length > 0
         ? <fieldset><legend>Medidas <small>Se pueden marcar varias</small></legend><div className="au-res-ops">{medidas.map(casilla)}</div></fieldset>
         : <p className="au-res-nota">Para imponer una medida faltan los numerales del art. 135 en el proceso.
-          {onNumerales && <> <button type="button" className="ct-enl" onClick={onNumerales}>Elegir numerales</button></>}</p>}
+          {onNumerales && <> <button type="button" className="ct-enl" onClick={onNumerales}>Elegir numerales en Procesos</button></>}</p>}
       <fieldset><legend>{medidas.length > 0 ? 'O bien' : 'Decisión'}</legend><div className="au-res-ops">{procSOLAS.map(casilla)}</div></fieldset>
       {marcadas.indexOf('multa') >= 0 && <label className="au-res-campo">Valor de la multa
         <input type="text" inputMode="numeric" placeholder="$" value={R.valDec('valor')} onChange={function (e) { R.ponerDec('valor', e.target.value); }} /></label>}
@@ -1137,7 +1147,7 @@ function FormResultadoAU({ R, opciones, nombre, conDecision, onNumerales }) {
   const res = R.val('res');
   const ops = opciones || AU_RESULTADOS;
   return (
-    <div className="au-res">
+    <div className="au-res" data-sin-aviso="">
       <div className="au-res-ops" role="radiogroup" aria-label="Qué pasó en la audiencia">
         {ops.map(function (o) {
           return <label key={o} className={'au-res-op' + (res === o ? ' on' : '')}>
@@ -1191,7 +1201,7 @@ function FormResultadoAU({ R, opciones, nombre, conDecision, onNumerales }) {
 // guardar, la audiencia queda ligada a ese y deja de salir en los demás.
 function ElegirProcesoAU({ R }) {
   return (
-    <div className="au-res">
+    <div className="au-res" data-sin-aviso="">
       <p className="au-res-nota">Este caso está en {R.procs.length} expedientes. ¿A cuál corresponde la audiencia?</p>
       <div className="au-res-ops" role="group" aria-label="Expediente de la audiencia">
         {R.procs.map(function (v) {
@@ -1394,12 +1404,16 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
 // hoja, sin tapar la tabla; Esc o × la cierran.
 function PanelCitaAU({ titulo, cabeza, onCerrar, children }) {
   const ref = useRefAU(null);
+  const [previo] = useStateAU(() => document.activeElement);   // la fila tocada: recupera el foco al cerrar
   useEffectAU(function () {
     const el = ref.current;
     if (el) el.focus();
-    function tecla(e) { if (e.key === 'Escape' && !document.querySelector('.au-hoj-ovl, .prc-velo')) onCerrar(); }
+    function tecla(e) { if (e.key === 'Escape' && !e.defaultPrevented && !AppNav.hayCapa()) onCerrar(); }
     document.addEventListener('keydown', tecla);
-    return function () { document.removeEventListener('keydown', tecla); };
+    return function () {
+      document.removeEventListener('keydown', tecla);
+      if (previo && previo.isConnected) previo.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <aside ref={ref} className="ph-panel au-cita ct" tabIndex={-1} aria-label={titulo}>
@@ -2296,26 +2310,15 @@ function PedidasHoyLinea({ cupos, pendientes, hoyTxt, usuario, yo, clicableCita,
 // cada lectura le cuesta al servidor, aunque ahora la sirva de su caché.
 var _AU_REFRESCO_MS = 15 * 60 * 1000;
 
-// Al ir a Procesos se guarda cómo estaba Audiencias (la cita abierta, la búsqueda, los filtros y el
-// día que se leía) y al volver se repone una sola vez (2026-12-23). app.jsx la descarta si se llega
-// a Audiencias desde otra pantalla.
-function _auLeerVuelta(usuario) {
-  const v = window._cuVueltaAudiencias;
-  return v && v.usuario === usuario.usuario ? v : null;
-}
-
 // modo="hoja": la pestaña Programación (programacion.jsx) usa esta pantalla para
 // cargar y escribir, y pinta la hoja en lugar de las vistas de siempre.
-function AudienciasScreen({ usuario, modo, onNavegar: navegarApp, onHoja, target }) {
-  const [vuelta] = useStateAU(() => _auLeerVuelta(usuario));
-  // Se borra ya montada: React puede empezar el montaje dos veces y la segunda no la encontraría.
-  useEffectAU(() => { window._cuVueltaAudiencias = null; }, []);
+function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
+  // Al salir se guarda cómo quedó (la cita abierta, la búsqueda, los filtros y el día que se leía) en
+  // su entrada del historial; al volver se repone (AppNav, 2026-12-23).
+  const [vuelta] = useStateAU(() => AppNav.actual().estado.aud || null);
   const estadoListaRef = useRefAU(null);
-  const onNavegar = navegarApp && function (destino, id) {
-    if (destino === 'procesos') window._cuVueltaAudiencias = { usuario: usuario.usuario,
-      hoja: hoja && hoja.t === 'cita' ? hoja : null, lista: estadoListaRef.current ? estadoListaRef.current() : null };
-    return navegarApp(destino, id);
-  };
+  const salirRefAU = useRefAU(null);
+  useEffectAU(() => AppNav.antesDeSalir(() => ({ aud: salirRefAU.current() })), []);
   modo = screenAccess(usuario).fullHearings ? 'hoja' : 'lista';
   const [datos, setDatos] = useStateAU(null); // {cupos, novedadesActivas, ultimaFechaConCupo}
   const [novedades, setNovedades] = useStateAU([]);
@@ -2335,6 +2338,17 @@ function AudienciasScreen({ usuario, modo, onNavegar: navegarApp, onHoja, target
   // La hoja abierta de la pantalla, una a la vez: {t:'pedir'} | {t:'cita', cita}
   // | {t:'novedades'}. Las hojas de la vista Cupos viven en VistaCupos.
   const [hoja, setHoja] = useStateAU(!target && vuelta ? vuelta.hoja : null);
+  // La cita sigue debajo de lo que se abre desde ella (`desde`): al cerrarlo, ahí está.
+  const citaAbierta = hoja && (hoja.t === 'cita' ? hoja : hoja.desde) || null;
+  const abrirSobre = nueva => setHoja(h => Object.assign({ desde: h && (h.t === 'cita' ? h : h.desde) || null }, nueva));
+  const cerrarSobre = () => setHoja(h => (h && h.desde) || null);
+  salirRefAU.current = () => ({ hoja: citaAbierta, lista: estadoListaRef.current ? estadoListaRef.current() : null });
+  // Su cupo se liberó mientras tanto (se programó otra audiencia): ya no es esta cita.
+  useEffectAU(() => {
+    if (!datos || !citaAbierta || !citaAbierta.cita.idCupo || citaAbierta.cita.manual) return;
+    const cupo = datos.cupos.find(c => c.idCupo === citaAbierta.cita.idCupo);
+    if (cupo && cupo.estado !== 'RESERVADO') setHoja(h => h && h.t !== 'cita' ? { ...h, desde: null } : null);
+  }, [datos]);
   const canManageSlots = puede('cupos', usuario);
   const canBook = puede('pedirCita', usuario);
   const canInspect = puede('inspecciones', usuario);
@@ -2549,7 +2563,7 @@ function AudienciasScreen({ usuario, modo, onNavegar: navegarApp, onHoja, target
     const todas = ((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []);
     const f = fila || visitaDeCitaAudiencias(todas, c);
     if (!f) throw new Error('No se encontró la visita ' + _casoTxtAU(c || casoDeVisitaAudiencias(fila)) + '.');
-    setHoja({ t: 'decretar', cita: c, fila: f, visitas: todas });
+    abrirSobre({ t: 'decretar', cita: c, fila: f, visitas: todas });
   }
   function decretoListo(h, info) {
     setRecien(function (prev) {
@@ -2692,38 +2706,38 @@ function AudienciasScreen({ usuario, modo, onNavegar: navegarApp, onHoja, target
 
   const hojasModales = (
     <React.Fragment>
+      {citaAbierta && (
+        <CitaHoja usuario={usuario} onNavegar={onNavegar} cita={citaAbierta.cita} observaciones={datos.observaciones} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
+          fila={visitaDeCitaAudiencias(conExpedienteDelCaso(filas || []), citaAbierta.cita)}
+          comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
+          onCerrar={function () { setHoja(null); }}
+          onVerVisita={function () { abrirVisita(citaAbierta.cita); }}
+          abriendoVisita={abriendoVisita}
+          onLiberar={function () { liberarCupoDe(citaAbierta.cita); }}
+          onDecretar={canInspect ? function (c) { return abrirDecreto(c); } : null}
+          inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, citaAbierta.cita), citaAbierta.cita.idCupo)}
+          onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
+          onNuevaAudiencia={canBook && modo === 'hoja' ? function (c) {
+            abrirSobre({ t: 'pedir', originSlotId: c.idCupo, origen: c, caso: { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
+          } : null} />
+      )}
       {canManageDays && hoja && hoja.t === 'novedades' && (
         <NovedadesHoja mias={novedadesVigentes} esAdmin={managesTeamDays} usuario={usuario} sustanciadores={sustanciadores}
-          ocupado={ocupado} onCerrar={function () { setHoja(null); }}
+          ocupado={ocupado} onCerrar={cerrarSobre}
           onQuitar={quitarNovedad} onGuardar={guardarNovedad}
           onReprogramada={function () { cargar({ fresca: true }); }} />
       )}
       {canBook && hoja && hoja.t === 'pedir' && (
         <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
           originSlotId={hoja.originSlotId} origen={hoja.origen || null}
-          onCerrar={function () { setHoja(null); }}
+          onCerrar={cerrarSobre}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
-      )}
-      {hoja && hoja.t === 'cita' && (
-        <CitaHoja usuario={usuario} onNavegar={onNavegar} cita={hoja.cita} observaciones={datos.observaciones} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
-          fila={visitaDeCitaAudiencias(conExpedienteDelCaso(filas || []), hoja.cita)}
-          comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
-          onCerrar={function () { setHoja(null); }}
-          onVerVisita={async function () { const c = hoja.cita; await abrirVisita(c); setHoja(function (h) { return h && h.cita === c ? null : h; }); }}
-          abriendoVisita={abriendoVisita}
-          onLiberar={function () { liberarCupoDe(hoja.cita); }}
-          onDecretar={canInspect ? function (c) { return abrirDecreto(c); } : null}
-          inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, hoja.cita), hoja.cita.idCupo)}
-          onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
-          onNuevaAudiencia={canBook && modo === 'hoja' ? function (c) {
-            setHoja({ t: 'pedir', originSlotId: c.idCupo, origen: c, caso: { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
-          } : null} />
       )}
       {canInspect && hoja && hoja.t === 'decretar' && (
         <DecretarHoja cita={hoja.cita} fila={hoja.fila} visitas={hoja.visitas} usuario={usuario}
-          onCerrar={function () { setHoja(null); }}
+          onCerrar={cerrarSobre}
           onListo={function (info) { decretoListo(hoja, info); }}
-          onSoloDecretar={async function () { await decretarInspeccionDe(hoja.cita, hoja.fila); setHoja(null); }} />
+          onSoloDecretar={async function () { await decretarInspeccionDe(hoja.cita, hoja.fila); cerrarSobre(); }} />
       )}
     </React.Fragment>
   );
@@ -2777,8 +2791,8 @@ function AvisoCopiaAU({ motivo, onReintentar }) {
 }
 
 function CitacionesInspector({ sinDatos, usuario, datos, pendientes, hoyTxt, onAbrirCita }) {
-  const [query, setQuery] = useStateAU('');
-  const [past, setPast] = useStateAU(false);
+  const [query, setQuery] = useSitio('cit_q', '');
+  const [past, setPast] = useSitio('cit_pasadas', false);
   const yo = normNombreAudiencias(usuario.usuario);
   const own = ownHearings(datos.cupos, pendientes, usuario);
   const list = partirListaAudiencias(filtrarListaAudiencias(own, { q: query, incluirPasadas: true }), hoyTxt);

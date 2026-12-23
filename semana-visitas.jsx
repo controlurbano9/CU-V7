@@ -67,10 +67,8 @@ function RutaDia({ dia, datos, miNombre, onCerrar }) {
 
   useEffectSV(() => {
     if (cerrarRef.current) cerrarRef.current.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onCerrar(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
   }, []);
+  useCapa(true, onCerrar);
 
   const lista = alcance === 'mias' ? mias : equipo;
   const nHechas = hechas[alcance];

@@ -22,6 +22,7 @@ function screen(overrides = {}) {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } })
   };
   const context = {
+    useSitio: (k, i) => React.useState(typeof i === 'function' ? i() : i), useSitioRef: (k, i) => ({ current: i }), useCapa: (a, cerrar) => ({ cerrar }), AppNav: { volver() {} },
     ...logic, estadoBuscarDe, claveRadicado, normNombreAudiencias, direccionVisible, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Plus: 'i', Refresh: 'i' },
     Esqueleto: 'i', AvisoEspera: 'i', useEscalera: () => 'nada', puede: () => true, screenAccess: () => ({}), structuredClone, ...overrides
   };

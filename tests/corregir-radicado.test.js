@@ -309,6 +309,7 @@ function mount(width, role) {
     correct: (row, changes) => ctx.corregirRadicado(row, changes),
   };
   const ctx = vm.createContext({
+    useSitio: (k, i) => React.useState(typeof i === 'function' ? i() : i), useSitioRef: (k, i) => ({ current: i }), useCapa: (a, cerrar) => ({ cerrar }), AppNav: { volver() {} },
     ...ui, React, SlotGestionFV: null, Icon: {}, window: { matchMedia: query => ({ matches: width >= Number(query.match(/\d+/)[0]) }) },
     SESSION_V6: { leer: () => user }, usuario: user, puede: key => ui.puede(key, user),
     canRegister: ui.puede('radicar', user), canAssign: false, canComplete: false,

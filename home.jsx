@@ -94,12 +94,12 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // recordaba. La semana visible también vive aquí: su navegación va en esa
   // misma barra.
   const [inspector, setInspector] = useStateH(() => _svPrefs().inspector || '');
-  const [offsetSemana, setOffsetSemana] = useStateH(() => supervisor ? 0 : (_svPrefs().offset || 0));
+  const [offsetSemana, setOffsetSemana] = useSitio('home_semana', () => supervisor ? 0 : (_svPrefs().offset || 0));
   // Admin: «Visitas» (las del equipo) o «Audiencias» (las citas del bloque);
   // nunca mezcladas. Arranca en Visitas. Con Audiencias, el selector «Todo el
   // equipo» filtra por sustanciador.
-  const [modo, setModo] = useStateH(supervisor ? 'audiencias' : 'visitas');
-  const [sustanciador, setSustanciador] = useStateH(supervisor ? miNombre : '');
+  const [modo, setModo] = useSitio('home_modo', supervisor ? 'audiencias' : 'visitas');
+  const [sustanciador, setSustanciador] = useSitio('home_sus', supervisor ? miNombre : '');
   const enAudiencias = modo === 'audiencias';
   const supervisorAgenda = supervisor && enAudiencias;
   const today = formatearFecha(new Date());
@@ -120,7 +120,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const audLeidaRef = useRefH(0);
   // En el celular Atención se pliega a un renglón si no hay urgentes,
   // se abre desde «N por gestionar ›» o desde el renglón.
-  const [atencionAbierta, setAtencionAbierta] = useStateH(false);
+  const [atencionAbierta, setAtencionAbierta] = useSitio('home_atencion', false);
 
   useEffectH(() => { cargar(); }, []);
   // La lista sale de la copia local al instante; si la red trae cambios se

@@ -73,6 +73,7 @@ test('Semana usa el calendario de Inicio durante la carga y abre la ficha del in
       },
       window: { abrirVisitaDetail: f => { opened = f; } },
       Icon: { ChevronLeft: 'left', ChevronRight: 'right' },
+      useSitio: () => [state.shift(), () => {}],
       SemanaInicio: 'SemanaInicio', AvisoEspera: 'AvisoEspera',
       veTodasLasVisitas: () => false, useEscalera: () => 0,
       agruparMisVisitas: () => ({ hechas: [] }), mesesMisVisitas: () => [],

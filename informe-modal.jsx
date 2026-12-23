@@ -66,13 +66,8 @@ function InformeModalHost() {
     };
   }, []);
 
-  // Esc cierra el modal.
-  useEffectIF(() => {
-    if (!params) return;
-    function onKey(e) { if (e.key === 'Escape') setParams(null); }
-    window.addEventListener('keydown', onKey);
-    return function() { window.removeEventListener('keydown', onKey); };
-  }, [params]);
+  // Esc y «atrás» cierran el modal (el informe guarda su borrador solo).
+  useCapa(!!params, function() { setParams(null); });
 
   if (!params) return null;
   return <InformeIframeUI params={params} onCerrar={function() { setParams(null); }} />;
