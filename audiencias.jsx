@@ -206,7 +206,8 @@ function _auCasoConVisita(base, f) {
 // `origen` (2026-12-21, «Programar nueva audiencia»): la cita de la que viene. La hoja pide primero qué
 // pasó con ella (con expediente, el resultado de Procesos). La que aún no llega se reemplaza: un caso no
 // queda con dos audiencias (2026-12-23, regla del usuario).
-function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar, onReservada, originSlotId, origen }) {
+// `diaInicial` (DD/MM/AAAA, «Agendar aquí»): abre con ese día puesto en «Otro día».
+function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen }) {
   const [filas, setFilas] = useStateAU([]);
   const hoyTxtO = formatearFecha(_auHoy());
   const R = useResultadoCitaAU(origen || {}, hoyTxtO, !!origen && puede('procesosVer', usuario));
@@ -223,7 +224,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, onCerrar,
   // (2026-12-17, decisión del usuario: la app sugiere, pero siempre se puede
   // elegir otro día que tenga cupo). Sin señal no hay «Otro día»: solo apartados.
   const [todos, setTodos] = useStateAU(null);
-  const [otroDia, setOtroDia] = useStateAU('');
+  const [otroDia, setOtroDia] = useStateAU(diaInicial ? isoDeFechaHoja(diaInicial) : '');
   // A mano (2026-12-22, decisión del usuario): el administrador y los sustanciadores ponen la audiencia en
   // cualquier día hábil, también un viernes, aunque no haya cupo. El visitador elige entre los cupos.
   const puedeMano = puede('procesosGestionar', usuario);
@@ -2602,7 +2603,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           onReprogramada={function () { cargar({ fresca: true }); }} />
       )}
       {canBook && hoja && hoja.t === 'pedir' && (
-        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={cuposPedir} casoInicial={hoja.caso || null}
+        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
           originSlotId={hoja.originSlotId} origen={hoja.origen || null}
           onCerrar={function () { setHoja(null); }}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
@@ -2640,7 +2641,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           ocupado={ocupado} sinConexion={sinConexion} onReintentar={function () { cargar(); }} clicableCita={clicableCita} onAbrirCita={abrirCita}
           decreto={decretoDe}
           onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
-          onPedirCita={canBook ? function (caso) { setHoja({ t: 'pedir', caso: caso || null }); } : null}
+          onPedirCita={canBook ? function (caso, dia) { setHoja({ t: 'pedir', caso: caso || null, dia: dia || '' }); } : null}
           onNavegar={onNavegar || function () {}} onHoja={onHoja}
           cuposEl={(canManageSlots || overview) ? (
             <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}

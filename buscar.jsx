@@ -741,7 +741,7 @@ function BuscarScreen({ usuario, onContinuar, onNuevaVisita }) {
   const copiarEnlace = () => copyLinkBQ(S, toast);
 
   // ── Ver datos (<1200) con la gestión del admin dentro ──
-  const gestionDe = (rep) => !canAssign && !canComplete ? null : (
+  const gestionDe = (rep) => !canAssign && !canComplete && !puede('inspecciones', usuario) ? null : (
     <GestionVisita f={rep.f} todas={rep.todas.map(c => c.f)}
       inspectores={inspectores} acciones={gestionAdmin} onNuevaVisita={onNuevaVisita} />
   );

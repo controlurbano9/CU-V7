@@ -7205,6 +7205,9 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .la-enl { border: 0; background: none; padding: 0; font: 600 var(--fs-2)/1.35 var(--font-sans); color: var(--ink); text-align: left; cursor: pointer;
   text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; position: relative; }
 .la-enl::after { content: ''; position: absolute; inset: -11px -8px; }
+.la-dia h2 .la-agendar { margin-left: auto; }
+.la-agendar { flex: none; font-size: var(--fs-1); white-space: nowrap; }
+.la-agendar::after { inset: -14px -8px; }
 .la-lapiz { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-4); cursor: pointer; }
 .la-lapiz:hover { background: var(--surface-2); color: var(--ink); }
 .la :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

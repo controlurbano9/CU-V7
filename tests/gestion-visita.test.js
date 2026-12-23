@@ -116,3 +116,16 @@ test('Buscar y ficha asignan y crean el seguimiento aunque el destino pase el m�
   assert.ok(!messages.some(message => message.includes('ya tiene')));
 });
 
+
+// Inspección al lugar sin iniciar (2026-12-23): la barra sale y su botón abre
+// el panel «Mover» de la Agenda. Se comprueba el código, que es JSX.
+test('la barra de gestión sale en una inspección al lugar sin iniciar', () => {
+  assert.match(source, /const conPrincipal = conInspeccion \|\|/);
+  assert.match(source, /conInspeccion = inspSinIniciar[\s\S]{0,120}!bloqueoEdicionHoja\(f, SESSION_V6\.leer\(\)\)/);
+  assert.match(source, /'cu-ir-agenda-inspeccion'/);
+  assert.match(source, /Cambiar día, hora o inspector/);
+  const insp = { _idx: 9, 'ESTADO VISITA': 'ASIGNADO', DILIGENCIA: 'INSPECCION AL LUGAR' };
+  assert.equal(ui.bloqueoEdicionHoja(insp, 'ADMIN'), '');
+  assert.equal(ui.bloqueoEdicionHoja(insp, 'SUPERVISOR'), '');
+  assert.ok(ui.bloqueoEdicionHoja(insp, 'INSPECTOR'));
+});

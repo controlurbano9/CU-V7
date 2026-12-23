@@ -266,7 +266,7 @@ function _prBloque(r, onAbrir, puedeAbrir, filas, owners, filtered) {
   return <span className={'ph-bq ' + r.tipo}>{txt}{nombreSus ? ' · ' + nombreSus : ''}{r.tipo === 'bloqueado' && r.nota ? ' · ' + r.nota : ''}</span>;
 }
 
-function SemanaHojaAU({ semana, hoyTxt, onAbrir, puedeAbrir, filas, soloInsp, owners, filtered }) {
+function SemanaHojaAU({ semana, onAgendar, hoyTxt, onAbrir, puedeAbrir, filas, soloInsp, owners, filtered }) {
   const hhmm = function (h) { return h <= 12 ? h + ':00' : (h - 12) + ':00'; };
   const cols = { gridTemplateColumns: '64px repeat(5, minmax(150px, 1fr))' };
   return (
@@ -282,6 +282,7 @@ function SemanaHojaAU({ semana, hoyTxt, onAbrir, puedeAbrir, filas, soloInsp, ow
             <div key={d.fecha} className={'ph-sem-h' + (hoy ? ' hoy' : '')} role="columnheader">
               <b>{_prDiaCorto(d.fecha)}{hoy && <span className="ph-hoy">Hoy</span>}</b>
               <span>{resumen}</span>
+              {onAgendar && onAgendar(d.fecha)}
             </div>
           );
         })}
@@ -560,6 +561,13 @@ function HojaAudiencias(p) {
     if (q.trim()) cajaRef.current.scrollTop = 0; else irHoy();
   }, [q]);
 
+  // «Agendar aquí» (2026-12-23, pedido del usuario): «Pedir cita» con ese día ya puesto.
+  function agendarAqui(fecha) {
+    if (!onPedirCita || soloInsp || !diaParaAgendarAudiencia(fecha, cupos, anota, parsearFecha(hoyTxt))) return null;
+    return <button type="button" className="la-enl la-agendar" aria-haspopup="dialog" aria-label={'Agendar una audiencia el ' + fechaLargaAgenda(parsearFecha(fecha))}
+      onClick={function () { onPedirCita(null, fecha); }}>Agendar aquí</button>;
+  }
+
   const pedidas = canManageSlots ? _auPedidasTodas(cupos, pendientes, hoyTxt) : [];
 
   const buscando = !!q.trim();
@@ -644,7 +652,7 @@ function HojaAudiencias(p) {
     const libres = cuposDe('libre'), bloq = cuposDe('bloqueado'), apartar = cuposDe('apartar');
     return (
       <DiaFranjaPR fechaTxt={diaMes} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMes(''); }}
-        acciones={<button type="button" className="ph-enlace-osc" onClick={function () { irADia(diaMes); }}>Ver la semana</button>}>
+        acciones={<>{agendarAqui(diaMes)}<button type="button" className="ph-enlace-osc" onClick={function () { irADia(diaMes); }}>Ver la semana</button></>}>
         <ListaAudienciasLA rows={citas} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
           hoyTxt={hoyTxt} indice={indice} puedeAnotar={anota}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={vacio} />
@@ -728,7 +736,7 @@ function HojaAudiencias(p) {
       {enAgenda && !casosPedir.length && (
         <ListaAudienciasLA rows={rowsAgenda} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
-          hoyTxt={hoyTxt} cajaRef={cajaRef} indice={indice} puedeAnotar={anota}
+          hoyTxt={hoyTxt} cajaRef={cajaRef} onAgendar={agendarAqui} indice={indice} puedeAnotar={anota}
           onToco={function () { tocoRef.current = true; }}
           vacio={buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.')} />
       )}
@@ -738,7 +746,7 @@ function HojaAudiencias(p) {
           : <p className="ph-vacio">Hoy no se han pedido citas.</p>
       )}
       {modo === 'tabla' && vista === 'cupos' && cuposEl && <div className="ph-cupos">{cuposEl}</div>}
-      {modo === 'semana' && <SemanaHojaAU semana={semana} hoyTxt={hoyTxt} onAbrir={abrir} puedeAbrir={puedeAbrir} filas={filas} soloInsp={soloInsp} owners={owners} filtered={!!sus} />}
+      {modo === 'semana' && <SemanaHojaAU semana={semana} onAgendar={agendarAqui} hoyTxt={hoyTxt} onAbrir={abrir} puedeAbrir={puedeAbrir} filas={filas} soloInsp={soloInsp} owners={owners} filtered={!!sus} />}
       {modo === 'mes' && <MesHojaAU owners={owners} onOpen={abrir} canOpen={puedeAbrir} mes={mes} filas={filas} hoyTxt={hoyTxt} soloInsp={soloInsp} diaSel={diaMes}
         onDia={function (f) { setDiaMes(diaMes === f ? '' : f); }} franja={franjaMes} />}
     </div>
@@ -1087,7 +1095,7 @@ function HojaVisitas({ usuario }) {
         const d = parsearFecha(m.inspeccion.fecha || '');
         if (d && m.inspeccion.fila != null) {
           setQ(''); setFiltroAgRaw({ estado: '', inspector: '' });
-          setLunes(lunesInspecciones(d)); setModo('semana');
+          setLunes(lunesInspecciones(d)); setModo('semana'); setDiaVer(formatearFecha(d));
           marcaInspRef.current = { fila: m.inspeccion.fila, en: Date.now() };
           setMarcaN(function (n) { return n + 1; });
         } else if (m.inspeccion.radicado) {

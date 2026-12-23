@@ -6645,6 +6645,17 @@ function audienciaAMano(iso, hora, sustanciador, cupos) {
     hora: (+m[1] % 12 || 12) + ':' + m[2] + (+m[1] < 12 ? 'AM' : 'PM') } };
 }
 
+// ¿Se ofrece «Agendar aquí» en ese día de Audiencias? (2026-12-23, pedido del usuario). Día hábil con los
+// 3 días hábiles de anticipación que exige el servidor (ANTICIPACION_MIN_HABILES) y dentro del próximo año.
+// Quien pone audiencias a mano (`aMano`), cualquiera de esos días; los demás, solo si queda un cupo libre.
+function diaParaAgendarAudiencia(fecha, cupos, aMano, hoy) {
+  var d = parsearFecha(fecha), h = _soloFecha(hoy || new Date());
+  if (!d || !esDiaHabil(d) || _diasHabilesEntre(h, d) < 3) return false;
+  if (d > new Date(h.getFullYear() + 1, h.getMonth(), h.getDate())) return false;
+  var txt = formatearFecha(d);
+  return !!aMano || (cupos || []).some(function (c) { return c.estado === 'LIBRE' && formatearFecha(c.fecha) === txt; });
+}
+
 // «Otro día» en «Pedir cita» (2026-12-17, decisión del usuario: la app sugiere
 // los cupos, pero el sustanciador siempre puede elegir otro día que tenga cupo).
 // `todos` = todos los cupos libres que mandó el servidor (ya filtrados por sus
@@ -9804,7 +9815,7 @@ var _cuUtilsExports = {
   normOrdenAudiencias: normOrdenAudiencias,
   mismoCasoAudiencias: mismoCasoAudiencias,
   opcionesPedirCita: opcionesPedirCita,
-  audienciaAMano: audienciaAMano,
+  audienciaAMano: audienciaAMano, diaParaAgendarAudiencia: diaParaAgendarAudiencia,
   cuposOtroDiaPedirCita: cuposOtroDiaPedirCita,
   esErrorSinRed: esErrorSinRed,
   casosAgendaHoyAudiencias: casosAgendaHoyAudiencias, casoDeVisitaAudiencias: casoDeVisitaAudiencias,

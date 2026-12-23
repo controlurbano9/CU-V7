@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const {
   normNombreAudiencias, horaAudienciasMin, horaBonitaAudiencias,
   filtrarListaAudiencias,
-  normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, audienciaAMano, casosAgendaHoyAudiencias,
+  normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, audienciaAMano, diaParaAgendarAudiencia, casosAgendaHoyAudiencias,
   sugerirCasosAudiencias, citaVigenteDelCaso, pedidasHoyAudiencias, esErrorSinRed,
 } = require('../utils.js');
 
@@ -162,6 +162,19 @@ test('opcionesPedirCita: desde la fecha del servidor y nunca un viernes', () => 
     .map(f => cita({ idCupo: f, estado: 'LIBRE', fecha: f }));
   assert.deepEqual(opcionesPedirCita(cupos, 5, '01/05/2027').map(c => c.idCupo), ['03/05/2027', '06/05/2027', '10/05/2027']);
   assert.deepEqual(opcionesPedirCita(cupos, 5, '').map(c => c.idCupo), ['28/04/2027', '03/05/2027', '06/05/2027', '10/05/2027']);
+});
+
+test('diaParaAgendarAudiencia: hábil, con 3 días de anticipación, y con cupo si no se pone a mano', () => {
+  const hoy = new Date(2026, 11, 23);
+  const cupos = [{ fecha: '08/04/2027', estado: 'LIBRE' }, { fecha: '06/04/2027', estado: 'RESERVADO' }];
+  assert.equal(diaParaAgendarAudiencia('08/04/2027', cupos, false, hoy), true);
+  assert.equal(diaParaAgendarAudiencia('06/04/2027', cupos, false, hoy), false);   // sin cupo libre
+  assert.equal(diaParaAgendarAudiencia('06/04/2027', cupos, true, hoy), true);     // a mano
+  assert.equal(diaParaAgendarAudiencia('28/12/2026', cupos, true, hoy), false);    // 2 días hábiles
+  assert.equal(diaParaAgendarAudiencia('29/12/2026', cupos, true, hoy), true);
+  assert.equal(diaParaAgendarAudiencia('25/03/2027', cupos, true, hoy), false);    // Jueves Santo
+  assert.equal(diaParaAgendarAudiencia('22/12/2026', cupos, true, hoy), false);
+  assert.equal(diaParaAgendarAudiencia('24/12/2027', cupos, true, hoy), false);    // más de un año
 });
 
 test('audienciaAMano: un viernes sí; festivo, fin de semana, hora rara o cruce no', () => {

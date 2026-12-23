@@ -361,16 +361,23 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   const casoAnulable = canAssign && puedeAnularCaso(todas);
   const anulando = asignandoFila === ('anular:' + f._idx);
   // «Más» (tarjeta única, 2026-12-18): lo poco usado — desasignar, anular,
-  // agregar reiterado. «Cambiar en la Agenda» ya no va: el recorrido de la
-  // ficha trae «Ver en la Agenda de visitas». Tampoco los avisos («ya tiene
+  // agregar reiterado. Tampoco los avisos («ya tiene
   // una visita abierta», «Visita N en curso»): la ficha enlaza la otra visita.
   const conDesasignar = canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspection;
   const conReiterado = puede('reiterados') && radicadoReal && est !== 'CERRADO';
   const hayMas = conDesasignar || casoAnulable || conReiterado;
-  const conPrincipal = (canAssign && est === 'PENDIENTE' && !inspSinIniciar)
+  // Inspección al lugar sin iniciar (2026-12-23, decisión del usuario): la
+  // barra sale también aquí y su botón abre el panel «Mover» de la Agenda,
+  // que revisa las horas. Mismo permiso que esa hoja: admin y supervisores.
+  const conInspeccion = inspSinIniciar && (est === 'PENDIENTE' || est === 'ASIGNADO')
+    && !bloqueoEdicionHoja(f, SESSION_V6.leer());
+  const irInspeccion = () => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion', { detail: {
+    fecha: esInspeccionLugar(f) ? formatearFecha(f['FECHA ASIGNACION VISITA'] || '') : '',
+    fila: f._idx, radicado: String(f['RADICADO'] || '').trim() } }));
+  const conPrincipal = conInspeccion || (canAssign && est === 'PENDIENTE' && !inspSinIniciar)
     || (canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspSinIniciar)
     || (canComplete && est === 'INICIADO') || puedeReabrir || conNueva;
-  // Sin acciones propias no hay barra (p. ej. una inspección asignada).
+  // Sin acciones propias no hay barra.
   if (!conPrincipal && !hayMas) return null;
   // Con solo «Agregar reiterado» tampoco: la barra no se abre para eso en una
   // visita que no tiene nada más que gestionar.
@@ -390,6 +397,11 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
         {canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspSinIniciar && (
           <button type="button" className="vc-btn" disabled={busy} onClick={() => abrirPanel(f._idx)}>
             {abierto ? 'Cancelar' : 'Reasignar'}
+          </button>
+        )}
+        {conInspeccion && (
+          <button type="button" className="vc-btn" onClick={irInspeccion}>
+            {esInspeccionLugar(f) ? 'Cambiar día, hora o inspector' : 'Programar inspección'}
           </button>
         )}
         {/* Lleno solo con la visita lista para cerrar; si falta algo es un

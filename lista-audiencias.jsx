@@ -160,9 +160,10 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
 // `rows` = renglones de tablaHojaAudiencias / _renglonesHojaAudiencias, ya en orden.
 //   indice → procIndiceCitas(...) o null mientras no se sepa
 //   puedeAnotar → permiso de gestionar procesos (resultado y expediente)
+//   onAgendar → función del día (DD/MM/AAAA) que devuelve el «Agendar aquí» de ese día, o null
 //   cajaRef → la caja con su propio desplazamiento; sinDias → sin el título del día (el Mes ya lo dice)
 function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, hoyTxt, cajaRef, onToco, sinDias,
-  observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto }) {
+  observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto, onAgendar }) {
   const [edita, setEdita] = useStateLA({ k: '', que: '' });
   const [hechos, setHechos] = useStateLA({});     // idCupo → resultado recién guardado, hasta que llegue la recarga
   const [abrir, setAbrir] = useStateLA(null);     // cupo cuyo expediente se abre
@@ -223,7 +224,8 @@ function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, ho
           return (
             <section key={d.fecha + ':' + i} className={'la-dia' + (esHoy ? ' hoy' : hoyD && f && f < hoyD ? ' pas' : '')} data-ancla={i === ancla ? 'hoy' : undefined}>
               {!sinDias && <h2>{esHoy && <b className="la-hoy">Hoy</b>}{_laFecha(d.fecha, hoyD)}
-                <small>{[nA ? pluralEs(nA, 'audiencia', 'audiencias') : '', nI ? pluralEs(nI, 'inspección', 'inspecciones') : ''].filter(Boolean).join(' · ')}</small></h2>}
+                <small>{[nA ? pluralEs(nA, 'audiencia', 'audiencias') : '', nI ? pluralEs(nI, 'inspección', 'inspecciones') : ''].filter(Boolean).join(' · ')}</small>
+                {onAgendar && onAgendar(d.fecha)}</h2>}
               <ul>{d.rows.map(pintar)}</ul>
             </section>
           );

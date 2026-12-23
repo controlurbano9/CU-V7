@@ -33,11 +33,11 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
 
   // Gestión propia: la ficha la abrió una pantalla que no trae la suya
   // (Inicio, Audiencias, Mis visitas en el celular) y quien mira es admin
-  // (el supervisor ve, no gestiona). Buscar sigue mandando la suya. Las
+  // (el supervisor solo cambia las inspecciones al lugar). Buscar sigue mandando la suya. Las
   // visitas del caso salen de la lista en memoria, la misma de las pantallas.
   const usuario = (typeof SESSION_V6 !== 'undefined' && SESSION_V6.leer()) || {};
   const propia = !!fila && gestion == null &&
-    (puede('asignar', usuario) || puede('completar', usuario));
+    (puede('asignar', usuario) || puede('completar', usuario) || puede('inspecciones', usuario));
   const [datos, setDatos] = useStateVD([]);
   const [inspectores, setInspectores] = useStateVD([]);
   // Lista nueva: la ficha abierta pasa a su fila de ahí (estado, inspector y
