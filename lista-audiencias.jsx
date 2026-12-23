@@ -39,7 +39,7 @@ function useIndiceCitasLA(usuario, hoyTxt) {
 
 // El resultado de la audiencia, anotado en la misma fila: el formulario y el
 // guardado de la hoja de la cita.
-function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar }) {
+function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar, onNavegar }) {
   const R = useResultadoCitaAU(cupo, hoyTxt, true);
   const [error, setError] = useStateLA('');
   const [guardando, setGuardando] = useStateLA(false);
@@ -63,12 +63,13 @@ function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar }) {
   }
   return (
     <div className="la-form" onKeyDown={function (e) { if (e.key === 'Escape') { e.stopPropagation(); onCerrar(); } }}>
-      <FormResultadoAU R={R} nombre={'la-res-' + cupo.idCupo} />
+      <FormResultadoAU R={R} nombre={'la-res-' + cupo.idCupo} conDecision
+        onNumerales={onNavegar ? function () { onNavegar('procesos', R.vista.id); } : null} />
       {error && <p className="au-perror" role="alert">{error}</p>}
       <div className="la-form-pie">
         <button type="button" className="btn-neutro" onClick={onCerrar}>Cancelar</button>
         <button type="button" className="btn-principal" disabled={!R.val('res') || guardando} onClick={guardar}>
-          {guardando ? 'Guardando…' : 'Guardar resultado'}</button>
+          {guardando ? 'Guardando…' : R.decide ? 'Guardar resultado y decisión' : 'Guardar resultado'}</button>
       </div>
     </div>
   );
@@ -149,7 +150,7 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
       </div>
       {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar' : 'Escribir') + ' la observación de ' + (insp || accionado ? titulo : ref)}
         title={texto ? 'Editar la observación' : 'Escribir una observación'} onClick={function () { onEditar('obs'); }}><Icon.Edit size={18} /></button>}
-      {editando === 'res' && <div className="la-abajo"><ResultadoFilaLA cupo={r.cupo} hoyTxt={onAnotar.hoyTxt} onListo={onAnotar.listo} onCerrar={function () { onEditar(''); }} /></div>}
+      {editando === 'res' && <div className="la-abajo"><ResultadoFilaLA cupo={r.cupo} hoyTxt={onAnotar.hoyTxt} onListo={onAnotar.listo} onNavegar={onAnotar.navegar} onCerrar={function () { onEditar(''); }} /></div>}
       {editando === 'obs' && onObs
         ? <div className="la-abajo"><ObsFilaLA id={onObs.id} radicado={onObs.radicado} valor={obs} onGuardado={onObs.guardada} onCerrar={function () { onEditar(''); }} /></div>
         : texto && <p className="la-abajo la-obs" title={autor}>{texto}</p>}
@@ -163,7 +164,7 @@ function FilaLA({ r, fila, people, estado, hecho, onAbrir, obs, onObs, onAnotar,
 //   onAgendar → función del día (DD/MM/AAAA) que devuelve el «Agendar aquí» de ese día, o null
 //   cajaRef → la caja con su propio desplazamiento; sinDias → sin el título del día (el Mes ya lo dice)
 function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, hoyTxt, cajaRef, onToco, sinDias,
-  observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto, onAgendar }) {
+  observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto, onAgendar, onNavegar }) {
   const [edita, setEdita] = useStateLA({ k: '', que: '' });
   const [hechos, setHechos] = useStateLA({});     // idCupo → resultado recién guardado, hasta que llegue la recarga
   const [abrir, setAbrir] = useStateLA(null);     // cupo cuyo expediente se abre
@@ -199,7 +200,7 @@ function ListaAudienciasLA({ rows, filas, people, onAbrir, puedeAbrir, vacio, ho
     const x = info.get(r);
     const idObs = idObservacionHoja(r, x.fila);
     const id = r.cupo && r.cupo.idCupo;
-    const anotar = puedeAnotar && id ? Object.assign(function () { setEdita(edita.k === x.k && edita.que === 'res' ? { k: '', que: '' } : { k: x.k, que: 'res' }); }, { hoyTxt: hoyTxt,
+    const anotar = puedeAnotar && id ? Object.assign(function () { setEdita(edita.k === x.k && edita.que === 'res' ? { k: '', que: '' } : { k: x.k, que: 'res' }); }, { hoyTxt: hoyTxt, navegar: onNavegar,
       listo: function (res) { setHechos(function (p) { return Object.assign({}, p, { [id]: res }); }); setEdita({ k: '', que: '' }); } }) : null;
     return <FilaLA key={x.k} r={r} fila={x.fila} people={people} estado={x.estado} hecho={id ? hechos[id] : ''}
       onAbrir={puedeAbrir(r) ? function () { onAbrir(r, x.fila); } : null}

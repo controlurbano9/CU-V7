@@ -46,6 +46,8 @@ function _prcDetalleRec(r) {
 }
 function _prcByline(name) { return /^IMPORTACI[OÓ]N$/i.test(name || '') ? 'Registro importado' : 'Registró ' + _prcProp(name); }
 function _prcActLabel(record) { return 'Acta' + (record.numero ? ' N° ' + record.numero : '') + (record.fecha ? ' del ' + record.fecha : ''); }
+// 'lun 14/12/2026 · 9:00 · Víctor'
+function _prcAudDec(x) { return [procCorta(x.fecha), x.hora, x.sus && _prcProp(x.sus)].filter(Boolean).join(' · '); }
 function _prcFolder(location) {
   if (!location) return 'Carpeta sin ubicación';
   if (/^no está en el archivo$/i.test(location)) return 'Carpeta fuera del archivo';
@@ -815,8 +817,9 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
   const c = { v, bv, poner, errDe, tocar, recDe, per, cambiarPer, remove, sustanciadores: procOpcionesSustanciador(v.sus).map(_prcProp), form, numCur, ponerNum };
   // ── Decisión ──
   const { measures: medidas, selected: marc, editing: editando, missing: sinDec, noFine: noMulta, compliance: porCumplir } = form;
-  const razonDec = k => { if (marc.indexOf(k) >= 0) return ''; const sola = marc.find(x => procSOLAS.indexOf(x) >= 0);
-    if (sola) return 'No se combina con «' + procDEC[sola] + '».'; if (procSOLAS.indexOf(k) >= 0 && marc.length) return 'No se combina con otra decisión.'; return ''; };
+  const razonDec = k => procRazonDecision(marc, k);
+  // La decisión se toma en una audiencia: se elige cuál y su fecha sale sola.
+  const audDec = procAudienciasDecision(v, form.fields);
   const conc = v.rec.find(r => r.tipo === 'Concesión del término de 60 días');
   const empezarEditar = () => cambiarB(x => { x.dec_edit = '1'; v.decision.forEach(k => { x['dec_' + k] = '1'; }); x.dec_mot = v.motivo || ''; x.dec_otro = v.motivoOtro || ''; x.dec_valor = v.valorMulta || ''; return x; });
   const noEditar = () => cambiarB(x => { Object.keys(x).filter(k => k.indexOf('dec_') === 0).forEach(k => { delete x[k]; }); return x; });
@@ -854,7 +857,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
             <li key={r.id} className={r.pend ? 'pend-a' : ''}>
               <span className="ag-f">{r.fecha}{r.hora ? <small>{r.hora}</small> : null}</span>
               <div className="ag-c"><b>{r.tipo}</b>
-        {openSlot && r.idCupo && <button type="button" className="prc-btn" style={{minHeight:44}} onClick={() => openSlot(r.idCupo)}>Ver cita</button>}{r.prox && <span className="prc-tag">Programada</span>}
+        {openSlot && r.idCupo && <button type="button" className="prc-btn" style={{minHeight:44}} onClick={() => openSlot(r.idCupo)}>Ver cita</button>}{r.prox && <span className="prc-tag">Programada</span>}{procAudienciaDecidio(v, r) && <span className="prc-tag">Se decidió</span>}
                 {(r.resultado || r.detalle) && <span className="r-d">{_prcDetalleRec(r)}</span>}
                 {r.por && <span className="r-q">{_prcByline(r.por)}</span>}
                 {r.pend && <div className="prc-pend-box"><ResultadoAudPRC c={c} r={r} /></div>}</div></li>))}</ol>
@@ -878,9 +881,11 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
             <p className="r-d">{v.actaDecision ? _prcActLabel(v.actaDecision) : ''}{v.valorMulta ? ' · multa de ' + v.valorMulta : ''}</p>
             <button type="button" className="prc-enl" onClick={empezarEditar}>Cambiar la decisión</button></FrowPRC>
         </> : <>
-          <FrowPRC nombre="Acta de audiencia">{v.actaDecision
-            ? <p className="r-d">{_prcActLabel(v.actaDecision)}</p>
-            : <RejPRC><FechaPRC c={c} k="dec_fecha" label="Fecha del acta" /></RejPRC>}</FrowPRC>
+          {v.actaDecision ? <FrowPRC nombre="Acta de audiencia"><p className="r-d">{_prcActLabel(v.actaDecision)}</p></FrowPRC>
+            : <FrowPRC nombre="Audiencia" sub="En la que se decidió">
+              {audDec.length === 1 ? <p className="prc-dato" data-k="dec_fecha" tabIndex={-1}><b>{_prcAudDec(audDec[0])}</b></p>
+                : audDec.length ? <RejPRC><SelPRC c={c} k="dec_fecha" label="Decisión tomada en la audiencia del" ops={audDec.map(x => [x.fecha, _prcAudDec(x)])} def={audDec[audDec.length - 1].fecha} /></RejPRC>
+                  : <RejPRC><FechaPRC c={c} k="dec_fecha" label="Fecha de la audiencia" ayuda="Este proceso no tiene audiencias realizadas anotadas." /></RejPRC>}</FrowPRC>}
           {medidas.length > 0
             ? <FrowPRC nombre="Medidas" sub="Se pueden marcar varias" ancho><div className="prc-opc-rej">{medidas.map(k => { const r = razonDec(k); return <ChkPRC c={c} key={k} k={'dec_' + k} label={procDEC[k]} por={r} off={!!r} />; })}</div></FrowPRC>
             : <FrowPRC nombre="Medidas" off><p className="prc-no-ap">Elige los numerales del art. 135 para ver las medidas. <button type="button" className="prc-enl" onClick={() => editField('dc_num')}>Elegir numerales</button></p></FrowPRC>}

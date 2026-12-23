@@ -1016,6 +1016,7 @@ function _auProcesosAsociables() { return procesosConVisitas(procesosRecientes()
 // estado: 'cargando' | 'error' | 'sinExpediente' | 'varios' | 'futura' | 'anotado' | 'pendiente'.
 const AU_RESULTADOS = ['Se realizó', 'No compareció el citado', 'Cancelada', 'Reprogramada'];
 const AU_RES_REPO = ['Confirma la decisión', 'Revoca la decisión', 'Modifica la decisión'];
+const DEC_CLAVES_AU = procMEDIDAS.map(function (m) { return m[0]; }).concat(procSOLAS);
 function useResultadoCitaAU(c, hoyTxt, activo) {
   const [datos, setDatos] = useStateAU(null);       // respuesta de listarProcesos, o {error}
   const [b, setB] = useStateAU({});
@@ -1062,11 +1063,21 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
   const k = function (s) { return 'a_' + (info.rec ? info.rec.id : '') + '_' + s; };
   const poner = function (s, v) { setB(function (p) { return Object.assign({}, p, { [k(s)]: v }); }); };
   const val = function (s) { return b[k(s)] || ''; };
-  // El plan de Procesos con solo este resultado. → { faltas, nuevas, datos } o null.
+  // La decisión que se tomó en esta audiencia (2026-12-23): las mismas claves «dec_…» de Procesos. Una
+  // decisión ya guardada se corrige en Procesos, que pide el motivo.
+  const puedeDecidir = !!info.rec && !(info.vista.decision || []).length && !info.vista.actaDecision &&
+    (info.estado === 'pendiente' ? val('res') === 'Se realizó' : info.estado === 'anotado' && info.rec.resultado === 'Se realizó');
+  const decide = puedeDecidir && b.dec_si === 'SI';
+  const ponerDec = function (s, v) { setB(function (p) { return Object.assign({}, p, { ['dec_' + s]: v }); }); };
+  const valDec = function (s) { return b['dec_' + s] || ''; };
+  // El plan de Procesos con solo esta audiencia. → { faltas, nuevas, datos } o null.
   const plan = function () {
-    if (info.estado !== 'pendiente' || !val('res')) return null;
+    if (info.estado === 'anotado' ? !decide : info.estado !== 'pendiente' || !val('res')) return null;
     const f = Object.assign({}, b);
-    if (val('res') === 'Se realizó') {
+    if (decide) f.dec_fecha = info.rec.fecha;   // la fecha de la decisión es la de la audiencia
+    else Object.keys(f).forEach(function (x) { if (x.indexOf('dec_') === 0) delete f[x]; });
+    delete f.dec_si;
+    if (info.estado === 'pendiente' && val('res') === 'Se realizó') {
       if (!f[k('pre')]) f[k('pre')] = info.defSus;
       if (!f[k('sus')]) f[k('sus')] = info.defSus;
     }
@@ -1075,22 +1086,51 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
   // Guarda el resultado. → '' si quedó, o el error en palabras.
   async function guardar() {
     const p = plan();
-    if (!p) return 'Elige qué pasó en la audiencia.';
+    if (!p) return info.estado === 'anotado' ? 'Marca la decisión.' : 'Elige qué pasó en la audiencia.';
+    if (decide && !DEC_CLAVES_AU.some(function (x) { return valDec(x) === '1'; })) return 'Marca qué se decidió.';
     if (p.faltas && p.faltas.length) return p.faltas[0].t;
     try {
       const r = await guardarActuaciones({ procesoId: info.vista.id, conocido: info.vista.conocido, nuevas: p.nuevas, datos: p.datos });
       if (r && r.conflicto) { setVuelta(function (n) { return n + 1; }); return r.error || 'Otra persona cambió este proceso. Revisa y vuelve a guardar.'; }
-      if (!r || r.ok === false) return (r && r.error) || 'No se pudo guardar el resultado.';
+      if (!r || r.ok === false) return (r && r.error) || 'No se pudo guardar.';
       return '';
     } catch (e) {
-      return esErrorSinRed(e) ? 'Sin señal: el resultado no se guardó. Inténtalo con señal.' : (e.message || 'No se pudo guardar el resultado.');
+      return esErrorSinRed(e) ? 'Sin señal: no se guardó. Inténtalo con señal.' : (e.message || 'No se pudo guardar.');
     }
   }
-  return Object.assign({}, info, { val, poner, plan, guardar, elegir: setElegido, recargar: function () { vencerProcesos(); setVuelta(function (n) { return n + 1; }); } });
+  return Object.assign({}, info, { val, poner, valDec, ponerDec, puedeDecidir, decide, plan, guardar, elegir: setElegido, recargar: function () { vencerProcesos(); setVuelta(function (n) { return n + 1; }); } });
+}
+
+// Qué se decidió en la audiencia: las medidas que permiten los numerales del proceso, o una de las que van solas.
+function FormDecisionAU({ R, nombre, onNumerales }) {
+  const medidas = procMedidasProceso(R.vista);
+  const marcadas = medidas.concat(procSOLAS).filter(function (k) { return R.valDec(k) === '1'; });
+  const casilla = function (k) {
+    const por = procRazonDecision(marcadas, k), on = marcadas.indexOf(k) >= 0;
+    return <label key={k} className={'au-res-op' + (on ? ' on' : '') + (por ? ' off' : '')} title={por || undefined}>
+      <input type="checkbox" checked={on} disabled={!!por} onChange={function (e) { R.ponerDec(k, e.target.checked ? '1' : ''); }} />{procDEC[k]}</label>;
+  };
+  return (
+    <div className="au-res au-dcs">
+      {medidas.length > 0
+        ? <fieldset><legend>Medidas <small>Se pueden marcar varias</small></legend><div className="au-res-ops">{medidas.map(casilla)}</div></fieldset>
+        : <p className="au-res-nota">Para imponer una medida faltan los numerales del art. 135 en el proceso.
+          {onNumerales && <> <button type="button" className="ct-enl" onClick={onNumerales}>Elegir numerales</button></>}</p>}
+      <fieldset><legend>{medidas.length > 0 ? 'O bien' : 'Decisión'}</legend><div className="au-res-ops">{procSOLAS.map(casilla)}</div></fieldset>
+      {marcadas.indexOf('multa') >= 0 && <label className="au-res-campo">Valor de la multa
+        <input type="text" inputMode="numeric" placeholder="$" value={R.valDec('valor')} onChange={function (e) { R.ponerDec('valor', e.target.value); }} /></label>}
+      {marcadas.indexOf('abstiene') >= 0 && <label className="au-res-campo">Por qué se abstiene
+        <select value={R.valDec('mot')} onChange={function (e) { R.ponerDec('mot', e.target.value); }}>
+          <option value="">Elegir…</option>{procMOTIVOS_ABSTENCION.map(function (s) { return <option key={s}>{s}</option>; })}</select></label>}
+      {marcadas.indexOf('abstiene') >= 0 && R.valDec('mot') === 'Otro' && <label className="au-res-campo">¿Cuál?
+        <input type="text" value={R.valDec('otro')} onChange={function (e) { R.ponerDec('otro', e.target.value); }} /></label>}
+    </div>
+  );
 }
 
 // El formulario del resultado (las mismas opciones de Procesos). `opciones` limita las de arriba.
-function FormResultadoAU({ R, opciones, nombre }) {
+// `conDecision`: además pregunta si en la audiencia se tomó la decisión.
+function FormResultadoAU({ R, opciones, nombre, conDecision, onNumerales }) {
   const res = R.val('res');
   const ops = opciones || AU_RESULTADOS;
   return (
@@ -1124,6 +1164,16 @@ function FormResultadoAU({ R, opciones, nombre }) {
             onChange={function (e) { R.poner('conc', e.target.checked ? 'SI' : ''); }} />
             <span>Se concedió el término de 60 días<small>Vencería el {procCorta(procMasHabiles(procPd(R.rec.fecha), 60))}</small></span></label>}
         </div>
+      )}
+      {conDecision && R.puedeDecidir && (
+        <fieldset className="au-dcs-preg"><legend>¿Se tomó la decisión en esta audiencia?</legend>
+          <div className="au-res-ops">{[['', 'No'], ['SI', 'Sí']].map(function (o) {
+            const on = (R.decide ? 'SI' : '') === o[0];
+            return <label key={o[1]} className={'au-res-op' + (on ? ' on' : '')}>
+              <input type="radio" name={nombre + '-dec'} checked={on} onChange={function () { R.ponerDec('si', o[0]); }} />{o[1]}</label>;
+          })}</div>
+          {R.decide && <FormDecisionAU R={R} onNumerales={onNumerales} />}
+        </fieldset>
       )}
       {(res === 'Reprogramada' || res === 'Cancelada') && (
         <label className="au-res-campo">Motivo (opcional)
@@ -1207,6 +1257,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
     setResGuardando(false);
     if (e) setResError(e);
   }
+  const irNumerales = function () { onNavegar('procesos', R.vista.id); };
   const acc = accionanteAudiencia(fila, R.vista, usuario);
   // El resultado de esta misma cita no se avisa: su formulario está aquí.
   const aviso = R.vista ? (procSortedAlerts(R.vista, dH) || []).filter(function (a) { return !(a.id && R.rec && a.id === R.rec.id); })[0] : null;
@@ -1273,19 +1324,31 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
       {R.estado === 'pendiente' && anota && (
         <section className="ct-bloque" aria-label="Resultado de la audiencia">
           <h3>¿Qué pasó en la audiencia?</h3>
-          <FormResultadoAU R={R} nombre={'au-res-' + c.idCupo} />
+          <FormResultadoAU R={R} nombre={'au-res-' + c.idCupo} conDecision onNumerales={irNumerales} />
           {resError && <p className="au-perror" role="alert">{resError}</p>}
           {/* El botón sale al elegir: apagado no decía nada y pesaba más que las opciones. */}
           {R.val('res') && <button type="button" className="btn-principal ct-lleno" disabled={resGuardando}
-            onClick={guardarResultado}>{resGuardando ? 'Guardando…' : 'Guardar resultado'}</button>}
+            onClick={guardarResultado}>{resGuardando ? 'Guardando…' : R.decide ? 'Guardar resultado y decisión' : 'Guardar resultado'}</button>}
         </section>
       )}
       {anotado && (
         <section className="ct-bloque" aria-label="Resultado de la audiencia">
           <h3>Resultado</h3>
           <ResultadoAnotadoAU rec={R.rec} />
-          {realizada && anota && <button type="button" className="btn-principal ct-lleno"
-            onClick={function () { onNavegar('procesos', R.vista.id); }}>Anotar la decisión</button>}
+          {realizada && R.vista.decision.length > 0 && <p className="ct-dec">
+            <b>{procAudienciaDecidio(R.vista, R.rec) ? 'Decisión en esta audiencia' : 'Decisión' + (R.vista.fechaDec ? ' del ' + R.vista.fechaDec : '')}</b>
+            {procTextoDec(R.vista)}{R.vista.valorMulta ? ' · multa de ' + R.vista.valorMulta : ''}</p>}
+          {anota && R.puedeDecidir && !R.decide && <button type="button" className="btn-principal ct-lleno"
+            onClick={function () { setResError(''); R.ponerDec('si', 'SI'); }}>Anotar la decisión</button>}
+        </section>
+      )}
+      {anotado && anota && R.decide && (
+        <section className="ct-bloque" aria-label="Decisión tomada en esta audiencia">
+          <h3>¿Qué se decidió en esta audiencia?</h3>
+          <FormDecisionAU R={R} onNumerales={irNumerales} />
+          {resError && <p className="au-perror" role="alert">{resError}</p>}
+          <button type="button" className="btn-principal ct-lleno" disabled={resGuardando} onClick={guardarResultado}>{resGuardando ? 'Guardando…' : 'Guardar la decisión'}</button>
+          <button type="button" className="ct-enl" disabled={resGuardando} onClick={function () { setResError(''); R.ponerDec('si', ''); }}>Cancelar</button>
         </section>
       )}
       {aviso && <div className={'ct-aviso' + (aviso.c === 'rojo' ? ' urg' : '')}><p>{aviso.largo}</p>

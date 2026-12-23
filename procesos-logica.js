@@ -569,6 +569,40 @@ function procMedidasProceso(v) {
   return out;
 }
 
+// Audiencias en las que pudo tomarse la decisión (2026-12-23, decisión del usuario: la fecha de la decisión es
+// la de la audiencia y no se escribe). Cuentan las realizadas —también la que se está anotando en `b`— y las
+// que ya tienen su acta (lo importado trae a veces solo el acta). → [{ fecha, hora, sus }], de la más vieja a la
+// más nueva, una por día. Vacío: el proceso no tiene ninguna y la fecha se escribe a mano.
+function procAudienciasDecision(v, b) {
+  var out = [], otras = {};
+  function res(r) { return r.pend ? _str((b || {})['a_' + r.id + '_res']) : r.resultado; }
+  (v.rec || []).forEach(function (r) {
+    if (r.tipo === 'Audiencia' && procFechaOk(r.fecha) && res(r) && res(r) !== 'Se realizó') otras[r.fecha] = true;
+  });
+  (v.rec || []).forEach(function (r) {
+    if (!procFechaOk(r.fecha) || r.prox || otras[r.fecha]) return;   // si ese día otra no se realizó, el servidor no lo acepta
+    var aud = r.tipo === 'Audiencia' && res(r) === 'Se realizó';
+    if (!aud && r.tipo !== 'Acta de audiencia') return;
+    var ya = out.filter(function (x) { return x.fecha === r.fecha; })[0];
+    if (!ya) out.push(ya = { fecha: r.fecha, hora: '', sus: '' });
+    if (aud) { ya.hora = ya.hora || r.hora; ya.sus = ya.sus || r.sustancio; }
+  });
+  return out;
+}
+
+// ¿En esta audiencia se tomó la decisión vigente?
+function procAudienciaDecidio(v, r) {
+  return !!(v.decision || []).length && r.tipo === 'Audiencia' && r.resultado === 'Se realizó' && !!v.fechaDec && r.fecha === v.fechaDec;
+}
+
+// Por qué no se puede marcar la decisión `k` con lo ya marcado ('' = se puede)
+function procRazonDecision(marcadas, k) {
+  if (marcadas.indexOf(k) >= 0) return '';
+  var sola = marcadas.filter(function (x) { return procSOLAS.indexOf(x) >= 0; })[0];
+  if (sola) return 'No se combina con «' + procDEC[sola] + '».';
+  return procSOLAS.indexOf(k) >= 0 && marcadas.length ? 'No se combina con otra decisión.' : '';
+}
+
 // Una sola regla para la ficha y el envío. Se trabaja sobre una copia para que
 // al revertir la respuesta reaparezcan los valores del borrador original.
 function procFormState(v, draft, today) {
@@ -612,6 +646,14 @@ function procFormState(v, draft, today) {
   if (b.dec_mot !== 'Otro') omit('dec_otro');
   if (selected.indexOf('multa') < 0) omit('dec_valor');
   if (!editing || v.actaDecision) omit('dec_fecha');
+  else {
+    // Con audiencias realizadas la fecha es la de una de ellas: la elegida o, si no, la última.
+    var held = procAudienciasDecision(v, b);
+    if (held.length && !held.some(function (x) { return x.fecha === _str(b.dec_fecha); })) {
+      delete b.dec_fecha;
+      if (selected.length) b.dec_fecha = held[held.length - 1].fecha;
+    }
+  }
   if (_tiene(v, 'Licencia aportada')) delete b.dc_licAp;
   row('lic', 'Licencia aportada', b.dc_licAp !== 'Sí' ? 'No hay licencia registrada' : '');
   row('ape', 'Apelación', missing || (subsidy ? 'Apelada en subsidio en la audiencia.' : ''));
@@ -1845,6 +1887,7 @@ var _procFront = {
   procVista: procVista, procViews: procViews,
   procMatchesSupervisor: procMatchesSupervisor, procIndiceCitas: procIndiceCitas, procExpedienteDelCaso: procExpedienteDelCaso, procSustanciadoresAudiencias: procSustanciadoresAudiencias, procSupervisorWeek: procSupervisorWeek,
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
+  procAudienciasDecision: procAudienciasDecision, procAudienciaDecidio: procAudienciaDecidio, procRazonDecision: procRazonDecision,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar,
   procAvisoLista: procAvisoLista, procOrdenar: procOrdenar, procETAPAS: procETAPAS, procActosEtapa: procActosEtapa, procResumenEtapas: procResumenEtapas,

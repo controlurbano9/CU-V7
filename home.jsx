@@ -511,7 +511,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           onAbrirAudiencia={abrirAudiencia}
           cargandoAudiencias={cargandoAud}
           listaAudiencias={enAudiencias ? (
-            <ListaAudienciasLA rows={rowsAud} filas={filasAud} people={owners} hoyTxt={today} indice={indiceAud}
+            <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAud} filas={filasAud} people={owners} hoyTxt={today} indice={indiceAud}
               onAbrir={r => abrirAudiencia(r)} puedeAbrir={() => true}
               puedeAnotar={puede('procesosGestionar', usuario)}
               observaciones={observaciones} puedeObs={puede('observaciones', usuario)}

@@ -1670,3 +1670,36 @@ test('Un radicado con varias direcciones: cada visita va a su expediente y el re
   const { conExpedienteDelCaso } = require('../utils.js');
   assert.deepEqual(conExpedienteDelCaso([V('v1', d1, { EXPEDIENTE: '10' }), V('v2', d2), V('v3', d1)]).map(f => f.EXPEDIENTE || ''), ['10', '', '10']);
 });
+
+test('La decisión es de una audiencia: la fecha sale de ella y no se escribe', () => {
+  const realizada = (id, fecha, extra) => Object.assign({ ID: id, PROCESO: 'P-1310', TIPO: 'Audiencia', FECHA: fecha, HORA: '9:00', RESULTADO: 'Se realizó', SUSTANCIO: 'Víctor' }, extra);
+  const dec = { dec_multa: '1', dec_valor: '5000000' };
+  // Sin ninguna realizada no hay de cuál tomarla; la que se está anotando ya cuenta
+  assert.deepEqual(L.procAudienciasDecision(vista(), {}), []);
+  assert.deepEqual(L.procAudienciasDecision(vista(), { 'a_A-3_res': 'Se realizó' }).map(x => x.fecha), ['11/12/2026']);
+  let p = L.procPlan(vista(), Object.assign({ 'a_A-3_res': 'Se realizó' }, dec), HOY);
+  assert.deepEqual(p.faltas, []);
+  assert.equal(acto(p, 'Acta de audiencia').FECHA, '11/12/2026');
+  // Varias: la última, o la elegida; una fecha que no es de audiencia no vale
+  const dos = vista({}, [realizada('B-1', '01/10/2026'), realizada('B-2', '02/11/2026')]);
+  assert.equal(acto(L.procPlan(dos, dec, HOY), 'Acta de audiencia').FECHA, '02/11/2026');
+  assert.equal(acto(L.procPlan(dos, Object.assign({ dec_fecha: '01/10/2026' }, dec), HOY), 'Acta de audiencia').FECHA, '01/10/2026');
+  assert.equal(acto(L.procPlan(dos, Object.assign({ dec_fecha: '05/11/2026' }, dec), HOY), 'Acta de audiencia').FECHA, '02/11/2026');
+  // Sin marcar nada no hay cambios pendientes
+  assert.deepEqual(L.procPlan(dos, {}, HOY).nuevas, []);
+  assert.deepEqual(L.procPlan(dos, {}, HOY).faltas, []);
+  // Un acta importada sin su audiencia también dice cuándo fue; un día con otra audiencia no realizada, no
+  assert.deepEqual(L.procAudienciasDecision(vista({}, [{ ID: 'C-1', TIPO: 'Acta de audiencia', FECHA: '03/11/2026' }]), {}).map(x => x.fecha), ['03/11/2026']);
+  assert.deepEqual(L.procAudienciasDecision(vista({}, [realizada('B-1', '01/10/2026'), realizada('B-2', '01/10/2026', { HORA: '14:00', RESULTADO: 'Cancelada' })]), {}), []);
+});
+
+test('procAudienciaDecidio y procRazonDecision', () => {
+  const v = L.procVista(Object.assign({}, PROCESO, CON_MULTA, { ACTA_DECISION: 'C-1' }), [
+    { ID: 'B-1', TIPO: 'Audiencia', FECHA: '01/10/2026', RESULTADO: 'Se realizó' }, { ID: 'B-2', TIPO: 'Audiencia', FECHA: '02/11/2026', RESULTADO: 'Se realizó' },
+    { ID: 'C-1', TIPO: 'Acta de audiencia', FECHA: '02/11/2026' }], PERSONAS, HOY);
+  assert.deepEqual(v.rec.filter(r => L.procAudienciaDecidio(v, r)).map(r => r.id), ['B-2']);
+  assert.equal(L.procRazonDecision([], 'multa'), '');
+  assert.equal(L.procRazonDecision(['multa'], 'demolicion'), '');
+  assert.match(L.procRazonDecision(['multa'], 'archivo'), /No se combina/);
+  assert.match(L.procRazonDecision(['archivo'], 'multa'), /«Archivo»/);
+});
