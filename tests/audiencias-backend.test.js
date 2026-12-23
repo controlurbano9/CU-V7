@@ -737,3 +737,57 @@ test('procesos: compacto, la app arma los mismos objetos; «sin cambios» no abr
   const d = pide({ compacto: 1, firma: c.firma });
   assert.notEqual(d.sinCambios, true); assert.notEqual(d.firma, c.firma);
 });
+
+// ── Un caso, una sola audiencia vigente (2026-12-23, regla del usuario) ──
+function conReiterados(m, dato) {
+  const bd = m.hojas['BD VISITAS']._v; bd[0].push('RADICADOS REITERADOS');
+  Object.keys(dato).forEach(id => { bd.find(r => r[1] === id)[BD.length] = dato[id]; });
+  return m;
+}
+const reserva = (m, o, ses) => m.post({ accion: 'reservarCupo', idCupo: CUPO_A, ...o, ...(ses || m.ses.insp) });
+
+test('una audiencia por caso: el reiterado es el mismo caso, en los dos sentidos', opts, () => {
+  let m = conReiterados(mundo(), { 'V-2': '20271110077 / 20271110078' });
+  const r = reserva(m, { radicado: '20271110077' });
+  assert.equal(r.motivo, 'yaCitado', r.error);
+  assert.match(r.error, /12\/04\/2027 a las 9:00 AM/);
+  m = conReiterados(mundo(), { 'V-3': '20271110077' });
+  assert.equal(reserva(m, { radicado: '20271110077' }).ok, true);
+  assert.equal(reserva(m, { radicado: '20271110003', idCupo: CUPO_C }).motivo, 'yaCitado', 'la del principal ve la del reiterado');
+});
+
+test('una audiencia por caso: la pedida con la orden y la pedida con el radicado son la misma', opts, () => {
+  const m = mundo();
+  m.hojas['BD VISITAS']._v[3][4] = '2027-09-015';
+  assert.equal(reserva(m, { radicado: '20271110003' }).ok, true);
+  assert.equal(reserva(m, { ordenPolicia: '2027-09-15', idCupo: CUPO_C }).motivo, 'yaCitado');
+});
+
+test('una audiencia por caso: la escrita en la visita sin cupo también cuenta; la pasada no', opts, () => {
+  const m = mundo();
+  m.hojas['BD VISITAS']._v[3][5] = '20/04/2027 · 9:00 AM';
+  const r = reserva(m, { radicado: '20271110003' });
+  assert.equal(r.motivo, 'yaCitado');
+  assert.match(r.error, /20\/04\/2027 a las 9:00 AM, anotada en la visita/);
+  assert.equal(reserva(m, { radicado: '20271110003', idCupo: '20270420-0900-VICTOR' }).ok, true, 'el cupo de esa misma fecha y hora es esa audiencia');
+  assert.equal(reserva(mundo(), { radicado: '20271110001' }).ok, true, 'la del 01/04 ya pasó');
+});
+
+test('una audiencia por caso: al mover o liberar no queda la fecha vieja en otra visita', opts, () => {
+  const m = mundo();
+  m.hojas['BD VISITAS']._v.push(['20271110002', 'V-8', 'INICIADO', 'CR 48 # 63-21', '', '12/04/2027 · 9:00 AM']);
+  assert.equal(m.post({ accion: 'reprogramarCupo', idCupo: '20270412-0900-VICTOR', idCupoNuevo: CUPO_A, ...m.ses.admin }).ok, true);
+  assert.deepEqual([m.citacion('V-2'), m.citacion('V-8')], ['14/04/2027 · 9:00 AM', '14/04/2027 · 9:00 AM']);
+  assert.equal(m.post({ accion: 'liberarCupo', idCupo: CUPO_A, ...m.ses.admin }).ok, true);
+  assert.deepEqual([m.citacion('V-2'), m.citacion('V-8')], ['', '']);
+});
+
+test('una audiencia por caso: guardar otra visita con otra fecha a mano deja la que ya tiene', opts, () => {
+  const m = mundo();
+  m.hojas['BD VISITAS']._v[3][5] = '20/04/2027 · 9:00 AM';
+  const H = ['ATENCION PQR', 'RADICADO', 'DIRECCION INFRACCION', 'FECHA CITACION'];
+  const queda = (cit, fila) => { const v = ['20271110003', 'CL 45 # 75A-12', cit]; m.ctx._aplicarCitacionReservada(m.ss, H, v, fila); return v[2]; };
+  assert.equal(queda('22/04/2027 · 10:00 AM', 9), '20/04/2027 · 9:00 AM');
+  assert.equal(queda('22/04/2027 · 10:00 AM', 4), '22/04/2027 · 10:00 AM', 'la propia visita sí cambia su fecha');
+  assert.equal(queda('No se deja citación', 9), 'No se deja citación');
+});

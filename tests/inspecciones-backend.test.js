@@ -334,3 +334,34 @@ test('el router lee el máximo editable bajo lock y pasarlo no frena', opts, () 
   assert.equal(hojas['BD VISITAS'].getLastRow(), 10);
 });
 
+// ── Un caso, una sola inspección agendada (2026-12-23, regla del usuario) ──
+test('una sola inspección por caso: ni en otra fila, ni por el reiterado, ni en visita nueva, ni decretarla', opts, () => {
+  const m = mundo(), bd = m.hojas['BD VISITAS']._v;
+  bd[0].push('RADICADOS REITERADOS');
+  bd[2][BD.length] = '20271110099';                       // la 3 (inspección el 07/04) reitera el 099
+  const nueva = (o) => { bd.push(fila(o).concat('')); return bd.length; };
+  const pedir = (n, rad, modo) => m.programar({ modo: modo || 'montar', fila: n, radicadoConocido: rad,
+    inspector: 'MAURICIO HERRERA', fecha: '09/04/2027', hora: '8:00AM' }).resultados[0];
+  const misma = nueva({ RADICADO: '20271110011', 'ESTADO VISITA': 'PENDIENTE', DIRECCION: 'CR 48 # 63-21' });
+  const otraDir = nueva({ RADICADO: '20271110011', 'ESTADO VISITA': 'PENDIENTE', DIRECCION: 'CL 10 # 20-30' });
+  const reit = nueva({ RADICADO: '20271110099', 'ESTADO VISITA': 'PENDIENTE', DIRECCION: 'CARRERA 48 63-21' });
+  assert.match(pedir(misma, '20271110011').error, /ya tiene una inspección al lugar el 07\/04\/2027 a las 10:00AM con ALEJANDRO/);
+  assert.equal(pedir(reit, '20271110099').motivo, 'yaInspeccion');
+  assert.equal(pedir(3, '20271110011', 'nueva').motivo, 'yaInspeccion');
+  assert.equal(m.val(misma, 'ESTADO VISITA'), 'PENDIENTE', 'no escribe nada');
+  const dec = m.post(Object.assign({ accion: 'decretarInspeccion', fila: misma, radicadoConocido: '20271110011' }, m.ses));
+  assert.equal(dec.motivo, 'yaInspeccion');
+  // Otra dirección del mismo radicado es otro caso; y una completada no estorba.
+  assert.equal(pedir(otraDir, '20271110011').ok, true);
+  bd[2][BD.indexOf('ESTADO VISITA')] = 'COMPLETADO';
+  bd[otraDir - 1][BD.indexOf('ESTADO VISITA')] = 'COMPLETADO';
+  assert.equal(pedir(misma, '20271110011').ok, true);
+});
+
+test('una sola inspección por caso: tampoco dos en el mismo envío', opts, () => {
+  const m = mundo();
+  const it = (n, hora) => ({ modo: 'montar', fila: n, radicadoConocido: '20271110013', inspector: 'MAURICIO HERRERA', fecha: '09/04/2027', hora });
+  m.hojas['BD VISITAS']._v[7][BD.indexOf('DIRECCION')] = 'CL 32 # 7-40';
+  const r = m.programar(it(7, '8:00AM'), { items: [it(7, '8:00AM'), it(8, '9:00AM')] });
+  assert.deepEqual(r.resultados.map(x => x.ok), [true, false], JSON.stringify(r));
+});

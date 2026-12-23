@@ -45,7 +45,7 @@ function cargarBackend(stubs = {}) {
     '_idCupoAS', '_idCupoUnico', '_claveCupoAS', '_planAgregarCupos', '_decisionEliminarCupo',
     // 2026-11-04: liberar y reprogramar.
     '_decisionLiberarCupo', '_decisionReprogramarCupo',
-    '_hasHearingResult', '_checkHearingOrigin', '_procFecha', '_procEsDate', '_procClaveDia',
+    '_hasHearingResult', '_checkHearingOrigin', '_veAudienciasTodas', '_casoParaCitar', '_citasVigentesDelCaso', '_textoYaCitado', '_ponerCitacionEnCaso', '_textoCitacionCupo', '_fechaTextoCupo', '_procFecha', '_procEsDate', '_procClaveDia',
     '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', 'reservarCupo', 'listarCupos',
     // 2026-12-21: emparejar por el cupo guardado y por la hora en cualquier forma.
     '_procStr', '_procMinutosHoraAud', '_procesosDeCita'
@@ -725,7 +725,7 @@ test('D07: reserva con resultado, reintento, competencia y origen incorrecto', o
       writes++;
       Object.assign(slots.find(s=>s.fila===row), {estado:fields.ESTADO,radicado:fields.RADICADO});
     },
-    _cupoACliente:c=>c, _invalidarAgendaAudiencias:()=>{}, registrarLog:()=>{},
+    Logger:{log(){}}, _cupoACliente:c=>c, _invalidarAgendaAudiencias:()=>{}, registrarLog:()=>{},
     Utilities:{formatDate:()=>source.fechaTexto}
   });
   const auth = {usuario:{nombre:'ANA', permisos:['verTodo','pedirCita']}};
@@ -784,7 +784,7 @@ test('Programar nueva audiencia (2026-12-21): de cualquier día, sin expediente,
       const s = slots.find(x=>x.fila===row);
       Object.assign(s, {estado:fields.ESTADO, radicado:fields.RADICADO, cupoAnterior:fields.CUPO_ANTERIOR});
     },
-    _cupoACliente:c=>c, _invalidarAgendaAudiencias:()=>{}, registrarLog:()=>{},
+    Logger:{log(){}}, _cupoACliente:c=>c, _invalidarAgendaAudiencias:()=>{}, registrarLog:()=>{},
     Utilities:{formatDate:()=>'19/10/2026 10:00'}
   });
   const auth = {usuario:{nombre:'ANA', permisos:['verTodo','pedirCita']}};
@@ -805,7 +805,7 @@ test('Programar nueva audiencia (2026-12-21): de cualquier día, sin expediente,
   assert.equal(B.reservarCupo({}, data, auth).motivo, 'sinResultado');
   records.push({ PROCESO:'P', TIPO:'Audiencia', FECHA:'26/10/2026', HORA:'', ID_CUPO:'A', RESULTADO:'Reprogramada' });
   assert.equal(B.reservarCupo({}, {...data, liberarOrigen:false}, auth).ok, true);
-  assert.equal(source.estado, 'RESERVADO', 'sin liberarOrigen el caso queda con las dos');
+  assert.equal(source.estado, '', 'la que aún no llega se libera aunque no se pida: nunca quedan dos (2026-12-23)');
 });
 
 test('cuposOtroDiaPedirCita: cupos del día elegido y el día con cupo más cercano', () => {

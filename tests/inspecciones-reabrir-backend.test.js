@@ -72,6 +72,7 @@ function setup(rows, available = true) {
     'asignarRadicado', 'confirmarAgendaVisitas', '_decisionAsignarAgenda', 'crearNuevaVisitaAsignada',
     '_agendaRows', '_agendaDay', '_cargaDiaInspector', '_decisionTopeAgenda', '_mismoVisitadorBD',
     '_decisionDevolverInspeccion', '_limpiarInspeccionDecretada', 'programarInspecciones',
+    '_otraInspeccionDelCaso', '_textoOtraInspeccion', '_tokensReiterados', '_formaRadicadoValida', '_procOtroLugar', '_procPlaca', '_procStr',
     'desasignarRadicado', 'devolverInspeccion', 'reabrirVisita'];
   const pieces = functions.map(name => new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}'));
   pieces.push(/var _ESTADOS_VIVOS_VISITA = \{[\s\S]*?\};/, /var DILIGENCIA_INSPECCION = .*;/,

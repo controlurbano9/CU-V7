@@ -7361,8 +7361,6 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .au-res-chk input { accent-color: var(--ink); width: 18px; height: 18px; margin-top: 1px; flex: none; }
 .au-res-chk small { display: block; font-weight: 400; color: var(--ink-4); }
 .au-res-nota { margin: 8px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
-.au-res-lib { margin-top: 12px; }
-.au-res-lib p { margin: 0 0 6px; font-size: var(--fs-1); color: var(--ink-3); }
 .au-res-guardar { margin-top: 12px; }
 .au-res-hecho { display: flex; gap: 10px; align-items: flex-start; }
 .au-res-hecho .pt { width: 10px; height: 10px; border-radius: 50%; background: var(--green); margin-top: 6px; flex: none; }

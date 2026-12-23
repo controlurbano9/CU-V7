@@ -4186,6 +4186,19 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     }, 800);
     return () => { vivo = false; clearTimeout(t); };
   }, [d.radicado, d.orden, _placaVisita, citaVuelta]);
+  // Un caso no tiene dos audiencias (2026-12-23): la fecha escrita aquí no puede ser otra que la de otra visita.
+  const _citaEscrita = !d.noCitacion && d.citacionFecha && !(citaReservada && citaReservada.estadoCita !== 'fallo') ? d.citacionFecha : '';
+  const [visitasCitaBD, setVisitasCitaBD] = React.useState(null);
+  React.useEffect(() => {
+    if (fase !== 'formulario' || !_citaEscrita || visitasCitaBD) return;
+    let vivo = true;
+    leerVisitas().then(r => { if (vivo) setVisitasCitaBD((r && r.datos) || []); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [fase, !!_citaEscrita]);
+  const _otraCita = _citaEscrita && visitasCitaBD ? otraCitacionDelCaso(visitasCitaBD,
+    { radicado: d.radicado, ordenPolicia: normOrdenAudiencias(d.orden) ? d.orden : '', direccion: d.direccion },
+    filaEditando, _isoAFecha(_citaEscrita), _isoAFecha(_hoyISO())) : null;
+  const _errOtraCita = _otraCita ? 'Este caso ya tiene audiencia: ' + textoAudienciaVigente(_otraCita) + '. No se puede dejar otra' : '';
   // Acta ↔ informe cambia qué se revisa (con informe no hay conclusiones): una
   // revisión abierta deja de valer y se cierra. Antes, pasar a informe sin
   // elegir las conclusiones dejaba «Aplicar» deshabilitado para siempre
@@ -5748,6 +5761,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (!d.noCitacion && citacionAntesDeVisita(d.citacionFecha, d.fechaVisita)) {
       errs.push('Fecha de citación anterior a la fecha de visita (visita: ' + _isoAFecha(d.fechaVisita) + ')');
     }
+    if (_errOtraCita) errs.push(_errOtraCita);
     return errs;
   }
 
@@ -6061,6 +6075,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       if (citacionAntesDeVisita(d.citacionFecha, d.fechaVisita)) {
         req(false, 'Fecha de citación anterior a la visita (' + _isoAFecha(d.fechaVisita) + ')');
       }
+      if (_errOtraCita) req(false, _errOtraCita);
     }
 
     sec = 'Funcionarios que realizan la inspección';

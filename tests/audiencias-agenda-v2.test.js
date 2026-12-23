@@ -131,3 +131,25 @@ test('coincideRenglonAudiencias: expediente con «Exp.» y radicado del caso', (
   assert.equal(coincideRenglonAudiencias(r, '2027111'), true);
   assert.equal(coincideRenglonAudiencias(r, 'inspeccion'), false);
 });
+
+test('audienciaVigenteDelCaso: cupo, cola sin señal, fecha escrita y reiterado; nunca dos del mismo caso', () => {
+  const { audienciaVigenteDelCaso, casoPrincipalAudiencias, otraCitacionDelCaso } = require('../utils.js');
+  const hoyTxt = '01/04/2027', caso = { radicado: '20271034512', ordenPolicia: '', direccion: 'CL 50 # 32-10' };
+  const f = (o) => Object.assign({ _idx: 7, RADICADO: '20271034512', 'RADICADOS REITERADOS': '20271034599',
+    'ESTADO VISITA': 'COMPLETADO', 'DIRECCION INFRACCION': 'CL 50 # 32-10', 'FECHA CITACION': '' }, o);
+  const ve = (o) => audienciaVigenteDelCaso(Object.assign({ cupos: [], pendientes: [], filas: [f()], caso, hoyTxt }, o));
+  assert.equal(ve({}), null);
+  assert.equal(ve({ cupos: [cupo()] }).idCupo, 'c1');
+  assert.equal(ve({ cupos: [cupo()], caso: { radicado: '20271034599' } }).idCupo, 'c1', 'por el reiterado');
+  const p = { caso, cupo: { idCupo: 'z', fecha: '06/04/2027' }, estado: 'cola' };
+  assert.equal(ve({ pendientes: [p] }).enCola, true);
+  assert.equal(ve({ pendientes: [{ ...p, estado: 'fallo' }] }), null);
+  const nota = f({ 'FECHA CITACION': '20/04/2027 · 9:00 AM' });
+  assert.equal(ve({ filas: [nota] }).anotada, true);
+  assert.equal(ve({ filas: [nota], caso: { ...caso, direccion: 'CR 9 # 9-9' } }), null, 'otra dirección es otro caso');
+  assert.equal(ve({ filas: [f({ 'FECHA CITACION': '20/03/2027 · 9:00 AM' })] }), null, 'la que ya pasó no impide otra');
+  assert.equal(casoPrincipalAudiencias([f()], { radicado: '20271034599' }).radicado, '20271034512');
+  assert.equal(otraCitacionDelCaso([nota], caso, 9, '22/04/2027', hoyTxt).fecha, '20/04/2027');
+  assert.equal(otraCitacionDelCaso([nota], caso, 7, '22/04/2027', hoyTxt), null, 'la propia visita');
+  assert.equal(otraCitacionDelCaso([nota], caso, 9, '20/04/2027', hoyTxt), null, 'la misma fecha');
+});

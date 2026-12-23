@@ -6515,6 +6515,50 @@ function mismoCasoAudiencias(c, caso) {
   return !!(ra && rb && ra === rb) && !otroLugar(c.direccion, caso.direccion);
 }
 
+// Un caso, una sola audiencia vigente (2026-12-23, regla del usuario). El radicado que se escribe puede ser un
+// reiterado: su caso es el del principal. → el mismo caso, o el del principal con `reiterado`.
+function casoPrincipalAudiencias(filas, caso) {
+  var k = claveRadicado(caso && caso.radicado);
+  if (k.length < 8 || (filas || []).some(function (f) { return claveRadicado(f['RADICADO']) === k; })) return caso;
+  var suyas = (filas || []).filter(function (f) { return radicadosReiterados(f).indexOf(k) >= 0; });
+  if (!suyas.length) return caso;
+  var f = suyas[suyas.length - 1], c = casoDeVisitaAudiencias(f);
+  return Object.assign({}, c, { direccion: caso.direccion || c.direccion, reiterado: caso.radicado });
+}
+// La audiencia vigente del caso, esté donde esté: en un cupo, en la cola sin señal o escrita en la visita
+// (`anotada`). La misma regla que _citasVigentesDelCaso del servidor, que es quien manda.
+//   o: { cupos, pendientes, filas, caso, hoyTxt, originSlotId }
+function audienciaVigenteDelCaso(o) {
+  var caso = casoPrincipalAudiencias(o.filas, o.caso);
+  if (!caso) return null;
+  var c = citaVigenteDelCaso(o.cupos, caso, o.hoyTxt, o.originSlotId) || citaVigenteDelCaso(o.cupos, o.caso, o.hoyTxt, o.originSlotId);
+  if (c) return c;
+  var h = parsearFecha(o.hoyTxt);
+  var viva = function (fecha) { var f = parsearFecha(fecha); return !!f && (!h || f >= h); };
+  var p = (o.pendientes || []).find(function (x) {
+    return x.estado !== 'fallo' && x.cupo && viva(x.cupo.fecha) && (mismoCasoAudiencias(x.caso, caso) || mismoCasoAudiencias(x.caso, o.caso));
+  });
+  if (p) return Object.assign({}, p.cupo, { enCola: true });
+  // Desde otra cita la fecha escrita puede ser la de esa: lo comprueba el servidor.
+  if (o.originSlotId) return null;
+  var v = _citasVisitaViejas(o.filas, {}).filter(function (x) { return viva(x.fechaTxt) && mismoCasoAudiencias(x.caso, caso); })
+    .sort(function (a, b) { return parsearFecha(a.fechaTxt) - parsearFecha(b.fechaTxt); })[0];
+  return v ? { fecha: v.fechaTxt, hora: v.hora, sustanciador: '', anotada: true, _idx: v.fila._idx } : null;
+}
+// La fecha de citación que se escribe en la visita `fila` choca con la de otra visita del caso → esa otra, o null.
+function otraCitacionDelCaso(filas, caso, fila, fechaTxt, hoyTxt) {
+  var d = parsearFecha(fechaTxt), h = parsearFecha(hoyTxt);
+  if (!d || (h && d < h)) return null;
+  var otras = (filas || []).filter(function (f) { return !fila || String(f._idx) !== String(fila); });
+  var c = audienciaVigenteDelCaso({ filas: otras, caso: caso, hoyTxt: hoyTxt });
+  return c && +parsearFecha(c.fecha) !== +d ? c : null;
+}
+function textoAudienciaVigente(c) {
+  var d = parsearFecha(c.fecha);
+  return [d ? formatearFecha(d) : c.fecha, c.hora ? horaBonitaAudiencias(c.hora) : '', c.sustanciador ? titleCaseNombre(c.sustanciador) : '',
+    c.enCola ? 'en cola' : c.anotada ? 'anotada en la visita' : ''].filter(Boolean).join(' · ');
+}
+
 // Las `n` primeras opciones de cupo, tal como vienen (por fecha y hora, y en la
 // misma hora primero el sustanciador con menos citas del mes). Cada cupo es una
 // opción: el inspector elige también con quién (decisión del usuario 2026-10-22).
@@ -9707,6 +9751,10 @@ var _cuUtilsExports = {
   casosAgendaHoyAudiencias: casosAgendaHoyAudiencias, casoDeVisitaAudiencias: casoDeVisitaAudiencias,
   sugerirCasosAudiencias: sugerirCasosAudiencias,
   citaVigenteDelCaso: citaVigenteDelCaso,
+  casoPrincipalAudiencias: casoPrincipalAudiencias,
+  audienciaVigenteDelCaso: audienciaVigenteDelCaso,
+  textoAudienciaVigente: textoAudienciaVigente,
+  otraCitacionDelCaso: otraCitacionDelCaso,
   pedidasHoyAudiencias: pedidasHoyAudiencias,
   // Vista «Hoy»
   audienciasDelDia: audienciasDelDia,
