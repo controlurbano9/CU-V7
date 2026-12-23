@@ -164,7 +164,7 @@ const HOY = [
   ['decretarInspeccion', 'inspecciones', AS], ['programarInspecciones', 'inspecciones', AS],
   ['devolverInspeccion', 'inspecciones', AS],
   ['guardarObservacionAudiencia', 'observaciones', AS],
-  ['listarProcesos', 'procesosVer', AS],
+  ['listarProcesos', 'procesosVer', AS], ['abrirActaAudiencia', 'procesosVer', AS], ['guardarActaAudiencia', 'procesosGestionar', AS],
   ['abrirProceso', 'procesosGestionar', AS], ['guardarActuaciones', 'procesosGestionar', AS],
   ['moverCarpeta', 'carpetas', AS], ['marcarPendienteRevisado', 'procesosGestionar', AS], ['pedirNumeroSuelto', 'procesosGestionar', AS],
   // hoy: cualquiera menos RADICADOR (lo frena _requireAuth)
@@ -701,7 +701,7 @@ test('radicador: cada permiso agregado abre también lo que su pantalla necesita
   assert.deepEqual(de('pedirCita'), ['agendaAudiencias', 'apartarCupos', 'listarCupos', 'reservarCupo']);
   assert.deepEqual(de('observaciones'), ['agendaAudiencias', 'guardarObservacionAudiencia']);
   assert.deepEqual(de('inspecciones'), ['agendaAudiencias', 'decretarInspeccion', 'devolverInspeccion', 'leerConfigAgenda', 'programarInspecciones']);
-  assert.deepEqual(de('procesosGestionar'), ['abrirProceso', 'guardarActuaciones', 'listarProcesos', 'marcarPendienteRevisado', 'moverCarpeta', 'pedirNumeroSuelto']);
+  assert.deepEqual(de('procesosGestionar'), ['abrirActaAudiencia', 'abrirProceso', 'guardarActaAudiencia', 'guardarActuaciones', 'listarProcesos', 'marcarPendienteRevisado', 'moverCarpeta', 'pedirNumeroSuelto']);
   ['agendaAudiencias', 'listarCupos', 'liberarCupo', 'guardarNovedad', 'desactivarNovedad'].forEach(a => assert.ok(de('cupos').includes(a), a));
   assert.deepEqual(de(''), []);
   // Ninguna acción de apoyo es una escritura de otro permiso: o es lectura, o la función exige cupos.

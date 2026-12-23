@@ -282,16 +282,22 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const diasSemana = useMemoH(() => rangoSemana(new Date(), offsetSemana).dias, [offsetSemana]);
   const indiceAud = useMemoH(() => (enAudiencias && !processes.loading && !processes.error ? procIndiceCitas(processes.views) : null),
     [enAudiencias, processes.views, processes.loading, processes.error]);
-  const audienciasPorDia = useMemoH(() => {
-    const accionante = accionantesAudiencias(datos, indiceAud, usuario);
-    return procSupervisorWeek(datos, cupos, diasSemana, processes.views, sustanciador)
-      .map(dia => dia.map(r => ({ ...r, accionante: enAudiencias ? accionante(r) : '' })));
-  }, [datos, cupos, diasSemana, processes.views, sustanciador, indiceAud, enAudiencias, usuario]);
-
-  // Audiencias › Lista: la semana elegida con los renglones de la pestaña Audiencias.
+  // La semana y su Lista parten de las mismas citas, incluidas las actuaciones del período.
   const filasAud = useMemoH(() => (enAudiencias ? conExpedienteDelCaso(datos) : []), [enAudiencias, datos]);
-  const rowsAud = useMemoH(() => _renglonesHojaAudiencias(diasSemana.map((d, i) => ({ fecha: formatearFecha(d), citas: audienciasPorDia[i] }))),
-    [diasSemana, audienciasPorDia]);
+  const rowsAud = useMemoH(() => {
+    if (!enAudiencias) return [];
+    const dates = diasSemana.map(formatearFecha);
+    const accionante = accionantesAudiencias(filasAud, indiceAud, usuario);
+    const week = procSupervisorWeek(filasAud, cupos, diasSemana, processes.views, sustanciador);
+    const base = _renglonesHojaAudiencias(week.map((day, i) => ({
+      fecha: dates[i], citas: day.map(r => ({ ...r, accionante: accionante(r) }))
+    })));
+    return procHearingRows(processes.views, today, base, { user: usuario, sustanciador, days: new Set(dates), owners: sustanciadores.map(s => s.nombre) });
+  }, [enAudiencias, diasSemana, filasAud, cupos, processes.views, sustanciador, indiceAud, usuario, today, sustanciadores]);
+  const audienciasPorDia = useMemoH(() => diasSemana.map(day => {
+    const date = formatearFecha(day);
+    return rowsAud.filter(row => row.fecha === date);
+  }), [diasSemana, rowsAud]);
 
   // Los que tienen cita y los sustanciadores de hoy, no los nombres viejos de los procesos.
   const otherOwners = useMemoH(() => {
@@ -326,6 +332,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // Una audiencia del bloque abre su cita en Audiencias (por idCupo). Las
   // anotadas a mano en una visita no tienen cupo: se abre la visita.
   function abrirAudiencia(cita) {
+    if (cita.proceso) return onNavegar('procesos', cita.proceso);
     const r = resumenAudiencia(cita);
     if (r.idCupo) return onNavegar('audiencias', r.idCupo);
     if (cita && cita.fila) return abrirFicha(cita.fila);
@@ -482,6 +489,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           inspecciones con su hora) se conserva. ── */}
       <div className="home-sem">
         <AvisoEspera escalon={escalon} que="las visitas" />
+        {enAudiencias && processes.loading && <p className="au-copia" role="status">Consultando audiencias anteriores…</p>}
+        {enAudiencias && processes.error && !errorAud && <p className="au-copia" role="alert">No se pudieron actualizar las audiencias anteriores.
+          <button type="button" className="btn-neutro" onClick={processes.retry}>Reintentar</button></p>}
         {enAudiencias && errorAud && (
           <ErrorCarga titulo="No se pudo cargar la agenda de audiencias." detalle={errorAud}
             onReintentar={() => { audLeidaRef.current = 0; setErrorAud(''); setReintAud(reintAud + 1); }} />

@@ -1205,7 +1205,7 @@ function ResultadoAnotadoAU({ rec }) {
     <div><b>{rec.resultado}</b>{rec.detalle && <small>{_auMayus(String(rec.detalle).replace(/^.*?Resultado: [^·]*·?\s*/i, ''))}</small>}</div></div>;
 }
 
-function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, abriendoVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
+function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSlots, ocupado, onCerrar, onVerVisita, abriendoVisita, onLiberar, onDecretar, inspeccion, onReprogramada, fila, comoPanel, onNuevaAudiencia }) {
   // Inspección al lugar (2026-12-02): «Decretar» abre la hoja que la programa
   // en el mismo paso (DecretarHoja). `inspeccion` = { programada } | { decretada } | null.
   const [decreto, setDecreto] = useStateAU('');   // '' | 'enviando' | mensaje de error
@@ -1238,7 +1238,7 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
   const Marco = comoPanel ? PanelCitaAU : HojaAU;
   const casoC = _auCasoConVisita({ radicado: c.radicado, ordenPolicia: c.ordenPolicia, direccion: c.direccion,
     expediente: c.expediente }, fila);
-  const listaDocs = [['PQR', docs.pqr], ['Acta', docs.acta], ['Informe', docs.informe], ['Orden', docs.orden]].filter(function (d) { return d[1]; });
+  const listaDocs = [['PQR', docs.pqr], ['Acta de visita', docs.acta], ['Informe', docs.informe], ['Orden', docs.orden]].filter(function (d) { return d[1]; });
   const prog = onDecretar && !c.sinVisita && inspeccion && inspeccion.programada;
   // Proceso y resultado en la cita (2026-12-21): el resumen del expediente y el resultado de la
   // audiencia se anotan aquí mismo (el mismo registro de Procesos).
@@ -1281,6 +1281,10 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
   const futura = !!(dC && dH && dC > dH);
   const esHoy = !!(dC && dH && !pasada && !futura);
   const doc = String(c.documentoCitado || '').trim();
+  // El resumen y el acta de esta audiencia. El acta, desde que tiene resultado anotado en Procesos.
+  const idResumen = idObservacionHoja({ tipo: 'cita', cupo: c.manual ? null : c, idAct: c.idAct, caso: c, fecha: c.fecha, fila }, fila);
+  const acta = c.idAct ? { id: c.idAct, proceso: c.idProceso, enlace: c.enlace, fecha: c.fecha }
+    : anotado ? { id: R.rec.id, proceso: R.vista.id, enlace: R.rec.enlace, fecha: R.rec.fecha } : null;
   return (
     <Marco titulo="Cita" clase="au-cita ct" onCerrar={onCerrar}
       cabeza={<p className="ct-fecha">{esHoy && <span className="ct-hoy">Hoy</span>}{_auMayus(_auFechaLarga(c.fecha))}</p>}>
@@ -1355,6 +1359,9 @@ function CitaHoja({ usuario, onNavegar, cita, hoyTxt, canManageSlots, ocupado, o
         {anota && aviso.accion && <button type="button" className="ct-enl" onClick={function () { onNavegar('procesos', R.vista.id); }}>
           {aviso.tipo === 'audienciaSinResultado' ? 'Anotar resultado' : aviso.accion}</button>}</div>}
 
+      {verProc && (!futura || (observaciones && observaciones[idResumen])) && <section className="ct-bloque" aria-label="Resumen y acta">
+        <ResumenActaRA key={idResumen} titulo={acta ? 'Resumen y acta' : 'Resumen'} idResumen={idResumen}
+          radicado={(fila && fila['RADICADO']) || c.radicado || ''} resumen={observaciones && observaciones[idResumen]} acta={acta} /></section>}
       {listaDocs.length > 0 && (
         <section className="ct-bloque" aria-label="Documentos">
           <h3>Documentos</h3>
@@ -2672,7 +2679,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
       )}
       {hoja && hoja.t === 'cita' && (
-        <CitaHoja usuario={usuario} onNavegar={onNavegar} cita={hoja.cita} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
+        <CitaHoja usuario={usuario} onNavegar={onNavegar} cita={hoja.cita} observaciones={datos.observaciones} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
           fila={visitaDeCitaAudiencias(conExpedienteDelCaso(filas || []), hoja.cita)}
           comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
           onCerrar={function () { setHoja(null); }}

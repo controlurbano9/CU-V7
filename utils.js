@@ -515,6 +515,15 @@ function _expedienteComparable(f) {
   return expedienteDe(f).toUpperCase().replace(/\s+/g, '').replace(/^0+/, '');
 }
 
+// Las dos referencias son independientes. «NUEVO» y «QUEJA VERBAL» no identifican un caso.
+function hearingCaseKeys(date, info) {
+  const keys = [];
+  if (esRadicadoDeCaso(info.radicado)) keys.push(date + ':r:' + claveRadicado(info.radicado));
+  const file = _expedienteBuscado(info.expediente) || claveRadicado(info.expediente);
+  if (/\d/.test(file)) keys.push(date + ':e:' + file);
+  return keys;
+}
+
 // Clave de caso de una fila: su radicado si identifica un caso; si no (V2
 // sin número), la fila sola — no tiene visitas hermanas.
 function _claveCaso(f) {
@@ -2399,7 +2408,7 @@ var TEXTO_PERMISO = {
   cancelarInspeccion: ['Cancelar inspecciones al lugar', 'cancela inspecciones al lugar'],
   pedirCita: ['Pedir cita', 'pide citas'],
   cupos: ['Administrar cupos y citas', 'administra cupos y citas'],
-  observaciones: ['Escribir observaciones', 'escribe observaciones de audiencia'],
+  observaciones: ['Escribir el resumen de las audiencias', 'escribe el resumen de las audiencias'],
   procesosVer: ['Ver procesos', 've los procesos'],
   carpetas: ['Mover carpetas', 'mueve carpetas'],
   procesosGestionar: ['Gestionar procesos', 'gestiona procesos'],
@@ -6345,18 +6354,71 @@ function _tramosDireccion(s) {
     .replace(/(\d)([A-Z])/g, '$1 $2').replace(/([A-Z])(\d)/g, '$1 $2')
     .replace(/[^0-9A-Z]+/g, ' ').trim();
 }
-function coincideDireccionAudiencias(direccion, q) {
-  var k = _tramosDireccion(q);
-  if (!direccion || !/^(CL|CR|DG|TV|AV|CQ) \d|^\d+( [A-Z]+)* \d/.test(k)) return false;
-  return (' ' + _tramosDireccion(direccion)).indexOf(' ' + k) >= 0;
+function hearingAddressQuery(q) {
+  const parts = _tramosDireccion(q);
+  return /^(CL|CR|DG|TV|AV|CQ) \d|^\d+( [A-Z]+)* \d/.test(parts) ? ' ' + parts : '';
 }
+function coincideDireccionAudiencias(direccion, q) {
+  const address = hearingAddressQuery(q);
+  return !!(direccion && address && (' ' + _tramosDireccion(direccion)).includes(address));
+}
+// Solo se interpreta la consulta completa. Un número suelto puede ser carpeta,
+// y una placa o un radicado pueden contener fragmentos parecidos a fechas.
+function fechaBuscadaAudiencias(q) {
+  const text = String(q || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  let day, month, year;
+  let match = /^(\d{1,2})([/-])(\d{1,2})(?:\2(\d{4}))?$/.exec(text);
+  if (match) {
+    [, day, , month, year] = match;
+  } else if ((match = /^(\d{1,2})\/(\d{4})$/.exec(text))) {
+    [, month, year] = match;
+  } else {
+    match = /^(?:(\d{1,2}) (?:de )?)?([a-z]+)\.?(?: (?:de )?(\d{4}))?$/.exec(text);
+    if (!match || (!match[1] && !match[3])) return null;
+    [, day, , year] = match;
+    month = _MESES_ES.findIndex(name => name === match[2] || name.slice(0, 3) === match[2]) + 1;
+  }
+  if (+month < 1 || +month > 12 || (year && +year < 1000)) return null;
+  // Sin año, el 29 de febrero también es posible.
+  if (day && (+day < 1 || +day > new Date(+(year || 2000), +month, 0).getDate())) return null;
+  const date = { mes: +month };
+  if (day) date.dia = +day;
+  if (year) date.anio = +year;
+  return date;
+}
+
 // Lo que se busca en un renglón de la Agenda: del bloque, de una cita anotada
 // en la visita o de una inspección al lugar.
-function coincideRenglonAudiencias(r, q) {
+function hearingSearchFields(r) {
   var c = r.caso || {}, cupo = r.cupo || {};
-  return coincideDireccionAudiencias(r.direccion, q) || coincideTextoAudiencias([r.citado, r.accionante, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
-    cupo.documentoCitado, r.direccion, r.barrio, r.nota, r.sustanciador, r.inspector,
-    r.fuente === 'inspeccion' ? 'inspeccion al lugar' : ''], q);
+  return [r.citado, r.accionante, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
+    cupo.documentoCitado, r.direccion, r.barrio || c.barrio, r.nota, r.sustanciador, r.inspector,
+    r.fuente === 'inspeccion' || r.tipo === 'inspeccion' ? 'inspeccion al lugar' : ''];
+}
+function coincideRenglonAudiencias(r, q) {
+  return !q || coincideDireccionAudiencias(r.direccion, q) || coincideTextoAudiencias(hearingSearchFields(r), q);
+}
+
+// Se normaliza una vez por cambio de datos, nunca por tecla. El mismo renglón
+// puede coincidir por su fecha y por texto, y se devuelve una sola vez.
+function hearingSearchIndex(rows) {
+  const index = rows.map(row => ({
+    row,
+    text: hearingSearchFields(row).map(_normBusquedaAudiencias).join('\n'),
+    address: row.direccion ? ' ' + _tramosDireccion(row.direccion) : ''
+  }));
+  return function (q) {
+    const query = _normBusquedaAudiencias(q).trim();
+    if (!query) return rows;
+    const date = fechaBuscadaAudiencias(q);
+    const address = hearingAddressQuery(q);
+    return index.filter(item => {
+      const d = item.row.fecha;
+      return (date && +d.slice(3, 5) === date.mes && (!date.dia || +d.slice(0, 2) === date.dia)
+        && (!date.anio || +d.slice(6) === date.anio)) || item.text.includes(query)
+        || (address && item.address.includes(address));
+    }).map(item => item.row);
+  };
 }
 
 function hearingCacheKey(user) {
@@ -7104,11 +7166,30 @@ function _renglonesHojaAudiencias(grupos) {
       });
     });
   });
-  var porMin = function (r) { return r.minutos == null ? 24 * 60 : r.minutos; };
-  return out.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) {
-    return (parsearFecha(a.r.fecha) - parsearFecha(b.r.fecha)) || porMin(a.r) - porMin(b.r) ||
-      String(a.r.sustanciador).localeCompare(String(b.r.sustanciador)) || a.i - b.i;
-  }).map(function (x) { return x.r; });
+  return sortHearingRows(out);
+}
+
+// Calcular el día una sola vez por fila, también al mezclar miles de actuaciones.
+function sortHearingRows(rows) {
+  const minutes = r => r.minutos == null ? 24 * 60 : r.minutos;
+  return rows.map(row => ({ row, day: +parsearFecha(row.fecha) }))
+    .sort((a, b) => a.day - b.day || minutes(a.row) - minutes(b.row) ||
+      String(a.row.sustanciador).localeCompare(String(b.row.sustanciador)))
+    .map(item => item.row);
+}
+
+// La lista sin búsqueda se amplía hacia atrás. Los resultados crecen hacia abajo.
+function hearingPage(rows, today, searching, page) {
+  if (searching) {
+    const end = page * 200;
+    return { rows: rows.slice(0, end), more: rows.length > end };
+  }
+  const day = parsearFecha(today);
+  const index = rows.findIndex(row => parsearFecha(row.fecha) >= day);
+  let start = Math.max(0, (index < 0 ? rows.length : index) - page * 60);
+  // El tramo empieza con el día completo: su encabezado cuenta las audiencias que muestra.
+  while (start > 0 && rows[start] && rows[start - 1].fecha === rows[start].fecha) start--;
+  return { rows: rows.slice(start), earlier: start > 0 };
 }
 
 // Renglones de la hoja Audiencias para los días `dias` ('DD/MM/YYYY').
@@ -7131,9 +7212,10 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
   var sus = opts.sustanciador || '';
   var soloInsp = !!opts.soloInspecciones;
   if (!opts.soloLibres) {
-    _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0],
-      { sustanciador: soloInsp ? '' : sus, q: opts.q || '', inspecciones: !sus || soloInsp || opts.inspecciones, soloInspecciones: soloInsp, accionante: opts.accionante }))
-      .forEach(function (r) { if (enDias[r.fecha]) out.push(r); });
+    // Mes, día y semana reutilizan la tabla completa con los mismos filtros.
+    const rows = opts.rows || _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, dias[0],
+      { sustanciador: soloInsp ? '' : sus, q: opts.q || '', inspecciones: !sus || soloInsp || opts.inspecciones, soloInspecciones: soloInsp, accionante: opts.accionante }));
+    rows.forEach(function (r) { if (enDias[r.fecha]) out.push(r); });
   }
   if ((opts.conCupos || opts.soloLibres) && !soloInsp) {
     var q = String(opts.q || '').trim();
@@ -7153,11 +7235,7 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
       });
     });
   }
-  var porMin = function (r) { return r.minutos == null ? 24 * 60 : r.minutos; };
-  return out.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) {
-    return (parsearFecha(a.r.fecha) - parsearFecha(b.r.fecha)) || porMin(a.r) - porMin(b.r) ||
-      String(a.r.sustanciador).localeCompare(String(b.r.sustanciador)) || a.i - b.i;
-  }).map(function (x) { return x.r; });
+  return sortHearingRows(out);
 }
 
 // La Tabla de la hoja Audiencias (2026-12-02, decisión del usuario): una sola
@@ -7171,8 +7249,9 @@ function filasHojaAudiencias(filas, cupos, dias, opts) {
 // Con un sustanciador elegido no salen las inspecciones al lugar (2026-12-03).
 function tablaHojaAudiencias(filas, cupos, opts) {
   opts = opts || {};
-  return _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, '',
-    { sustanciador: opts.sustanciador || '', q: opts.q || '', inspecciones: !opts.sustanciador || opts.inspecciones, soloInspecciones: !!opts.soloInspecciones, accionante: opts.accionante }));
+  const rows = _renglonesHojaAudiencias(agendaAudienciasDias(filas, cupos, '',
+    { sustanciador: opts.sustanciador || '', inspecciones: !opts.sustanciador || opts.inspecciones, soloInspecciones: !!opts.soloInspecciones, accionante: opts.accionante }));
+  return opts.q ? hearingSearchIndex(rows)(opts.q) : rows;
 }
 
 // Nombres con el mismo formato en la tabla de Audiencias (2026-12-03, decisión
@@ -7199,6 +7278,9 @@ function nombrePropio(texto) {
 // visita y la fecha (una nueva audiencia del caso empieza en blanco).
 function idObservacionHoja(r, fila) {
   if (!r) return '';
+  // Anotada en Procesos y sin cupo (las anteriores a la agenda): su actuación.
+  if (r.idAct) return 'act:' + r.idAct;
+  if (r.proceso) return '';
   var caso = r.caso || {};
   var rad = String((fila && fila['RADICADO']) || caso.radicado || caso.ordenPolicia || '').trim();
   if (r.cupo && r.cupo.idCupo) return 'cupo:' + r.cupo.idCupo + ':' + rad;
@@ -9786,6 +9868,7 @@ var _cuUtilsExports = {
   inspeccionesAgendaAudiencias: inspeccionesAgendaAudiencias,
   coincideTextoAudiencias: coincideTextoAudiencias,
   coincideRenglonAudiencias: coincideRenglonAudiencias,
+  fechaBuscadaAudiencias, hearingSearchIndex, sortHearingRows, hearingCaseKeys, hearingPage,
   coincideDireccionAudiencias: coincideDireccionAudiencias,
   accionanteAudiencia: accionanteAudiencia, accionantesAudiencias: accionantesAudiencias,
   partirListaAudiencias: partirListaAudiencias,

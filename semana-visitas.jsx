@@ -617,6 +617,11 @@ function BloqueVisita({ f, options, inspectores, onReasignar, rows, rules, onAbr
   );
 }
 
+function hearingWeekKey(row, index) {
+  if (row.proceso) return 'p:' + row.proceso + ':' + row.fecha + ':' + row.hora;
+  return (row.cupo && row.cupo.idCupo) || (row.fila && 'v' + row.fila._idx) || index;
+}
+
 function BloqueAudiencia({ cita, onAbrir, renglon, options, owners }) {
   return <CaseCard item={cita} options={options} people={owners}
     density={renglon ? 'renglon' : 'bloque'} onOpen={() => onAbrir(cita)} />;
@@ -750,7 +755,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
             <p className="sv-orden-ayuda">Para cambiar el orden, mantén presionada una visita y arrástrala.</p>
           )}
           {aud ? lista.map((c, i) => (
-            <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || i} cita={c} onAbrir={onAbrirAudiencia}
+            <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia}
               owners={owners} options={hearingOptions} />
           )) : lista.map((f, i) => (
             <BloqueVisita key={f._idx || i} f={f} options={visitOptions} onAbrir={onAbrir}
@@ -783,7 +788,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
           {cargandoVer && i === 0 && <Esqueleto tipo="renglon" n={2} />}
           {!cargandoVer && porDiaVer[i].length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
           {aud ? porDiaVer[i].map((c, j) => (
-            <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || j} cita={c} onAbrir={onAbrirAudiencia}
+            <BloqueAudiencia key={hearingWeekKey(c, j)} cita={c} onAbrir={onAbrirAudiencia}
               owners={owners} options={hearingOptions} />
           )) : porDia[i].map((f, j) => (
             // Todas las visitas del día, sin «Ver N más» (decisión del usuario 2026-12-21).
@@ -804,7 +809,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
       {cargandoVer && <Esqueleto tipo="renglon" n={3} />}
       {!cargandoVer && listaDia.length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
       {aud ? listaDia.map((c, i) => (
-        <BloqueAudiencia key={(c.cupo && c.cupo.idCupo) || ('v' + (c.fila && c.fila._idx)) || i} cita={c} onAbrir={onAbrirAudiencia}
+          <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia}
           owners={owners} options={hearingOptions} renglon />
       )) : listaDia.map((f, i) => (
         <BloqueVisita key={f._idx || i} f={f} options={visitOptions} onAbrir={onAbrir} renglon
