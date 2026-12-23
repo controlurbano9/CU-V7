@@ -2367,7 +2367,7 @@ var TEXTO_PERMISO = {
   cancelarInspeccion: ['Cancelar inspecciones al lugar', 'cancela inspecciones al lugar'],
   pedirCita: ['Pedir cita', 'pide citas'],
   cupos: ['Administrar cupos y citas', 'administra cupos y citas'],
-  observaciones: ['Escribir observaciones', 'escribe observaciones de audiencia'],
+  observaciones: ['Escribir el resumen de las audiencias', 'escribe el resumen de las audiencias'],
   procesosVer: ['Ver procesos', 've los procesos'],
   carpetas: ['Mover carpetas', 'mueve carpetas'],
   procesosGestionar: ['Gestionar procesos', 'gestiona procesos'],
@@ -7236,7 +7236,10 @@ function nombrePropio(texto) {
 // la observación no pasa). Cita anotada en la visita o inspección al lugar: la
 // visita y la fecha (una nueva audiencia del caso empieza en blanco).
 function idObservacionHoja(r, fila) {
-  if (!r || r.proceso) return '';
+  if (!r) return '';
+  // Anotada en Procesos y sin cupo (las anteriores a la agenda): su actuación.
+  if (r.idAct) return 'act:' + r.idAct;
+  if (r.proceso) return '';
   var caso = r.caso || {};
   var rad = String((fila && fila['RADICADO']) || caso.radicado || caso.ordenPolicia || '').trim();
   if (r.cupo && r.cupo.idCupo) return 'cupo:' + r.cupo.idCupo + ':' + rad;

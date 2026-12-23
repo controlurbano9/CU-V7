@@ -7226,8 +7226,24 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .la-lapiz:hover { background: var(--surface-2); color: var(--ink); }
 .la :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .la-abajo { grid-column: 2 / -1; margin: 4px 0 0; }
-.la-obs { font-size: var(--fs-1); color: var(--ink-2); white-space: pre-wrap; }
-.la-obs-ed { display: block; width: 100%; min-height: 60px; resize: vertical; font: 400 var(--fs-2)/1.4 var(--font-sans); padding: 8px 10px; border: 1px solid var(--ink); border-radius: var(--r-ctl); background: var(--surface); }
+/* Un resumen largo se corta a tres renglones en la lista; entero, en la cita y en Procesos. */
+.la-obs { font-size: var(--fs-1); color: var(--ink-2); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 90ch; }
+.la-res .la-acta { display: block; margin-top: 4px; }
+/* Resumen y acta de la audiencia (resumen-acta.jsx) */
+.ra { display: grid; justify-items: start; gap: 6px; margin-top: 8px; }
+.ct-bloque > .ra { margin-top: 0; }
+.ra > h3 { font: 700 var(--fs-2)/1.3 var(--font-cond); color: var(--ink); }
+.ra-txt { margin: 0; font-size: var(--fs-2); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; color: var(--ink); }
+.ra small { font-size: var(--fs-1); color: var(--ink-3); }
+.ra-acta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; font-size: var(--fs-2); }
+.ra-enl { white-space: nowrap; min-height: 44px; padding: 0; border: 0; background: none; font: 600 var(--fs-2)/1.3 var(--font-sans); color: var(--ink); text-align: left; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; }
+.ra-enl:hover { text-decoration-color: var(--ink); } .ra-enl:disabled { opacity: .5; cursor: default; }
+.ra-enl:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ra-ed { width: 100%; max-width: 680px; }
+.ra-ed textarea { display: block; width: 100%; min-height: 110px; resize: vertical; padding: 10px 12px; font: 400 var(--fs-2)/1.5 var(--font-sans); border: 1px solid var(--ink); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); }
+.ra-pie { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; } .ra-pie small { margin-right: auto; }
+.ra-pie > button { width: auto; flex: none; min-height: 44px; margin: 0; }
 .la-form { max-width: 620px; padding: 6px 0 8px; cursor: default; }
 .la-form-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; } .la-form-pie > button { width: auto; flex: none; min-height: 44px; }
 .la-nota { margin: 6px 0; font-size: var(--fs-2); color: var(--ink-3); }

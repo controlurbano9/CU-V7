@@ -64,6 +64,7 @@ test('Inicio y Procesos unen por ID las actuaciones, personas y citas, incluso s
     actuaciones: { p1: [{ TIPO: 'Radicado', FECHA: '13/12/2026' }] },
     personas: { p1: [{ ROL: 'Quejoso', NOMBRE: 'Ana' }] }, citas: { p1: [slot] } };
   const views = L.procViews(data, HOY);
+  views[0].rec.forEach(r => { delete r.idResumen; delete r.resumen; });
   assert.deepEqual(views[0], L.procVista(data.procesos[0], data.actuaciones.p1, data.personas.p1, HOY, [slot]));
   assert.deepEqual(views[1].rec, []);
   assert.deepEqual(L.procViews(null, HOY), []);
@@ -1702,4 +1703,19 @@ test('procAudienciaDecidio y procRazonDecision', () => {
   assert.equal(L.procRazonDecision(['multa'], 'demolicion'), '');
   assert.match(L.procRazonDecision(['multa'], 'archivo'), /No se combina/);
   assert.match(L.procRazonDecision(['archivo'], 'multa'), /«Archivo»/);
+});
+
+test('El resumen de la audiencia se busca con la clave de Audiencias', () => {
+  const data = { procesos: [{ ID: 'p1', RADICADO: '20261000001' }], personas: {},
+    actuaciones: { p1: [{ ID: 'A1', TIPO: 'Audiencia', FECHA: '01/10/2026', RESULTADO: 'Se realizó' },
+      { ID: 'A2', TIPO: 'Audiencia', FECHA: '02/10/2026', ID_CUPO: 'c1' }, { ID: 'A3', TIPO: 'Visita', FECHA: '01/10/2026' }] },
+    citas: { p1: [{ idCupo: 'c1', fecha: '02/10/2026', hora: '9:00', radicado: '20261000009' }] },
+    resumenes: { 'act:A1': { texto: 'Compareció.' }, 'cupo:c1:20261000009': { texto: 'Con el reiterado.' }, 'cupo:c1:20269999999': { texto: 'De otro caso.' } } };
+  const rec = L.procViews(data, HOY)[0].rec, de = id => rec.find(r => r.id === id);
+  assert.equal(de('A1').resumen.texto, 'Compareció.');
+  assert.equal(de('A2').resumen.texto, 'Con el reiterado.');
+  assert.equal(de('A3').idResumen, undefined);
+  // Sin resumen todavía, se escribe con el radicado del proceso; nunca se toma el de otro caso.
+  const sin = L.procViews({ ...data, resumenes: { 'cupo:c1:20269999999': { texto: 'De otro caso.' } } }, HOY)[0].rec.find(r => r.id === 'A2');
+  assert.equal(sin.idResumen, 'cupo:c1:20261000001'); assert.equal(sin.resumen, null);
 });

@@ -41,6 +41,7 @@ const ARCHIVOS = [
   // semana-visitas.jsx entre visita-card (consume BotonMapaVisita) y home
   // (que la consume).
   'semana-visitas.jsx',
+  'resumen-acta.jsx',
   'home.jsx',
   // ficha-visita.jsx antes de mis-visitas.jsx (que la consume en el panel)
   'ficha-visita.jsx',

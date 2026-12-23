@@ -1052,6 +1052,21 @@ function procViews(data, today) {
   if (_procVistasHechas) _procVistasHechas.set(data, { dia: dia, vistas: vistas });
   return vistas;
 }
+// El resumen de una audiencia de Procesos: con la misma clave que en Audiencias (idObservacionHoja). Con
+// cupo, el cupo y el caso; la cita pudo pedirse con otro radicado del caso (un reiterado) o con la orden.
+function _procPonerResumen(v, citas, resumenes) {
+  v.rec.forEach(function (r) {
+    if (r.tipo !== 'Audiencia') return;
+    var ids = ['act:' + r.id];
+    if (r.idCupo) {
+      var cita = citas.find(function (c) { return _str(c.idCupo) === r.idCupo; }) || {};
+      ids = [v.rad, _str(cita.radicado)].filter(function (x, i, a) { return x && a.indexOf(x) === i; })
+        .map(function (x) { return 'cupo:' + r.idCupo + ':' + x; });
+    }
+    r.idResumen = ids.find(function (id) { return resumenes[id]; }) || ids[0] || '';
+    r.resumen = resumenes[r.idResumen] || null;
+  });
+}
 function _procArmarVistas(data, today) {
   var casos = procCasosVisitas(data.visitas), placas = new Map();
   if (data.visitas) data.procesos.forEach(function (p) {
@@ -1062,6 +1077,7 @@ function _procArmarVistas(data, today) {
   return data.procesos.map(function (p) {
     var v = procVista(p, actions[p.ID] || [], people[p.ID] || [], today, slots[p.ID] || []);
     // Cuántos datos del Excel tiene por revisar (para la marca de la lista y el filtro); solo si tiene.
+    _procPonerResumen(v, slots[p.ID] || [], data.resumenes || {});
     var porRevisar = (pend[p.ID] || []).length;
     if (porRevisar) v.revisar = porRevisar;
     if (!data.visitas) return v;
@@ -1085,7 +1101,7 @@ function procMatchesSupervisor(name, owner) {
 function procHearingRows(views, today, rows, options = {}) {
   const limit = procPd(today);
   if (!limit || !views || !views.length || options.soloInspecciones) return rows;
-  const slots = new Set(), byCase = new Map(), past = [];
+  const slots = new Set(), byCase = new Map(), past = [], manual = new Map();
   // El selector puede tomar del cupo solo el primer nombre de uno de los tres titulares.
   function fullOwner(name) {
     if (!name || name.includes(' ')) return name;
@@ -1096,6 +1112,7 @@ function procHearingRows(views, today, rows, options = {}) {
   function shownOwner(name) {
     return (options.owners || []).find(person => procMismaPersona(fullOwner(person), fullOwner(name))) || name;
   }
+  const twins = new Map();
   function remember(slot, keys, minutes) {
     if (slot) slots.add(slot);
     for (const key of keys) {
@@ -1105,7 +1122,9 @@ function procHearingRows(views, today, rows, options = {}) {
   }
   for (const row of rows) {
     if (row.tipo !== 'cita') continue;
-    remember(row.cupo && row.cupo.idCupo, _utils.hearingCaseKeys(row.fecha, row.caso || {}), procMinutosHora(row.hora));
+    const keys = _utils.hearingCaseKeys(row.fecha, row.caso || {});
+    remember(row.cupo && row.cupo.idCupo, keys, procMinutosHora(row.hora));
+    if (!row.cupo) keys.forEach(key => manual.set(key, row));
   }
   for (const view of views) {
     if (!_str(view.id)) continue;
@@ -1123,7 +1142,12 @@ function procHearingRows(views, today, rows, options = {}) {
       if (keys.some(key => {
         const times = byCase.get(key);
         return times && (minutes === null || times.has(null) || times.has(minutes));
-      })) continue;
+      })) {
+        // La anotada a mano en la visita es esta misma audiencia: toma su resumen y su acta.
+        const row = manual.get(keys.find(key => manual.has(key)));
+        if (row && !twins.has(row)) twins.set(row, { idAct: rec.id, enlace: rec.enlace, idProceso: view.id });
+        continue;
+      }
       remember(rec.idCupo, keys, minutes);
       // La misma reserva de datos de contacto y la misma leyenda de oficio que en la agenda.
       const complaint = { RADICADO: view.rad, DENUNCIANTE: view.quejoso === '—' ? '' : view.quejoso };
@@ -1133,11 +1157,12 @@ function procHearingRows(views, today, rows, options = {}) {
         citado: view.infractor === '—' ? '' : _utils.nombrePropio(view.infractor),
         accionante: _utils.accionanteAudiencia(complaint, { deOficio: view.deOficio }, options.user),
         caso: info, direccion: view.dir || '', inspector: '', cupo: null, fila: null, nota: '',
-        proceso: view.id, resultado: _str(rec.resultado)
+        proceso: view.id, resultado: _str(rec.resultado), idAct: rec.id, enlace: rec.enlace
       });
     }
   }
-  return past.length ? _utils.sortHearingRows(rows.concat(past)) : rows;
+  const base = twins.size ? rows.map(row => twins.has(row) ? { ...row, ...twins.get(row) } : row) : rows;
+  return past.length ? _utils.sortHearingRows(base.concat(past)) : base;
 }
 
 // Se filtra después de unir y deduplicar las dos fuentes. Las citas manuales
