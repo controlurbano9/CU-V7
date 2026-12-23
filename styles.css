@@ -4806,6 +4806,7 @@ select.login-input {
 .tb-cab { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .tb-titulo { font: 600 var(--fs-5)/1.1 var(--font-serif); letter-spacing: -0.8px; }
 .tb-sub { color: var(--ink-3); font-size: var(--fs-1); }
+.tb-mobile-actions, .tb-mobile-copy { display: none; }
 .tb-cab-der { margin-left: auto; display: flex; gap: 8px; }
 .tb-btn, .tb-chip, .tb-seg button, .tb-q, .tb-kpi { color: inherit; }
 /* Botones en tinte (como .tv-btn); el único lleno es el primario. */
@@ -4857,11 +4858,13 @@ select.login-input {
 .tb-h-der { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .tb-fila-mapa { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; margin-bottom: 14px; }
 .tb-mapa-box, .tb-mapa-wrap { position: relative; }
+/* Separar los dos tonos oscuros para distinguir también los máximos cercanos. */
+.tb-pantalla { --tb-s4: #413f39; }
 .tb-mapa { width: 100%; height: auto; display: block; max-height: 640px; }
 .tb-area { stroke: var(--surface); stroke-width: 1.2; cursor: pointer; transition: opacity .12s; }
 .tb-area.bar { stroke-width: .6; }
 .tb-area.fondo { fill: var(--surface-2); }
-.tb-area:hover { opacity: .82; }
+.tb-area:hover { stroke: var(--ink); stroke-width: 2; }
 /* El foco por defecto en un path del SVG es un rectángulo alrededor de toda el área. */
 .tb-area:focus, .tb-pto:focus { outline: none; }
 .tb-area:focus-visible { stroke: var(--valla); stroke-width: 2.6; }
@@ -4873,18 +4876,15 @@ select.login-input {
 .tb-pto { stroke: var(--surface); stroke-width: 1; cursor: pointer; }
 .tb-pto:hover, .tb-pto:focus-visible { stroke: var(--ink); stroke-width: 1.6; }
 .tb-mapa .tb-lbl { font: 600 var(--fs-1) var(--font-sans); fill: var(--ink); pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tb-mapa .tb-lbl.tb-light { fill: var(--surface); stroke: var(--ink); }
 .tb-mapa .tb-lbl .tb-lbl-n { font-weight: 500; font-size: var(--fs-1); }
 .tb-leyenda { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--fs-1); color: var(--ink-3); margin-top: 8px; }
 .tb-ley-txt { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .tb-ley-txt > span { display: inline-flex; align-items: center; gap: 5px; }
 .tb-ley-cuenta { margin-left: auto; }
-.tb-ley-ayuda { margin-left: auto; font-size: var(--fs-1); color: var(--ink-4); }
-.tb-rampa-caja { display: inline-flex; flex-direction: column; gap: 2px; }
-.tb-rampa { display: inline-flex; gap: 2px; align-items: center; }
-.tb-rampa i { width: 30px; height: 10px; display: inline-block; }
-.tb-rampa i:first-child { border-radius: 3px 0 0 3px; }
-.tb-rampa i:last-child { border-radius: 0 3px 3px 0; }
-.tb-rampa-lbl { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; font-size: var(--fs-1); width: 210px; }
+.tb-rampa { display: inline-flex; flex-wrap: wrap; gap: 6px 12px; font-variant-numeric: tabular-nums; }
+.tb-rampa > span { display: inline-flex; gap: 4px; align-items: center; }
+.tb-rampa i { width: 18px; height: 12px; border-radius: 2px; }
 .tb-mapa-vacio { color: var(--ink-4); font-size: 13px; }
 
 /* ── Panel contextual ── */
@@ -4998,6 +4998,17 @@ button.tb-det-n { cursor: pointer; }
   .tb-detenidas { grid-template-columns: 96px 1fr 44px 56px; }
   .tb-filtros { position: static; }
   .tb-stats { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 899px) {
+  .tb-cab-der, .tb-filtros:not(.tb-open) { display: none; }
+  .tb-mobile-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tb-mobile-actions .tb-btn { display: inline-flex; align-items: center; gap: 6px; }
+  .tb-mobile-copy { display: block; }
+  .tb-filtros { position: static; align-items: flex-start; flex-direction: column; }
+  .tb-filtros .tb-seg { flex-wrap: wrap; }
+  .tb-grupo, .tb-select, .tb-token { max-width: 100%; }
+  .tb-token { overflow-wrap: anywhere; }
+  .tb-token button { flex: none; }
 }
 /* La barra se pega en el borde del relleno del contenedor: sin esto, las
    tarjetas pasaban visibles por encima de ella (mismo arreglo de .titulo-fijo).
@@ -6892,7 +6903,7 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
 .home-al-plegada span:last-child { margin-left: auto; font-size: var(--fs-3); color: var(--ink-3); }
 
 /* ── Celular (<900): la tira de días y la lista del día de siempre, con el
-   bloque nuevo; Atención arriba, plegada a un renglón si no hay urgentes. ── */
+   bloque nuevo; Atención después de la semana, plegada a un renglón si no hay urgentes. ── */
 @media (max-width: 899px) {
   /* La cabecera clásica comparte la barra oscura con la de perfil. */
   .header:has(~ #content-desktop .home-pantalla.activa) :is(h1, p, .btn-logout) { color: var(--surface); }
@@ -6901,6 +6912,18 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
   .home-pantalla .sv-nav-btn { flex: none; }
   .home-pantalla .sv-rango { min-width: 0; white-space: normal; }
   .home-pantalla .ind { padding: 8px 12px; }
+  .home-urg {
+    display: flex; align-items: center; justify-content: space-between; width: 100%;
+    min-height: 44px; margin-bottom: 8px; padding: 0 12px; cursor: pointer;
+    background: var(--surface); border: 0; border-left: 3px solid var(--red);
+    font: 600 var(--fs-2) var(--font-sans); color: var(--ink);
+  }
+  .home-al-tit { scroll-margin-top: calc(var(--home-cab-h, 0px) + var(--header-h, 0px) + 12px); }
+  .home-selectores .person-filter {
+    flex: 0 0 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto;
+    scroll-padding-inline: 3px; scrollbar-width: thin;
+  }
+  .home-selectores .person-filter button { flex: none; min-height: 44px; white-space: nowrap; }
   .home-selectores { width: 100%; justify-content: space-between; gap: 4px; margin-left: 0; }
   .home-pantalla .ag-seg button,
 .home-pantalla .sv-hoy,
@@ -6909,7 +6932,7 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
 .svi-pie .psi-fecha input[type="date"],
 .svi-pie .psi-fecha .vc-btn { min-height: var(--tap); }
   .home-2col { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
-  .home-pantalla .home-al { position: static; max-height: none; order: -1; overflow: visible; width: 100%; }
+  .home-pantalla .home-al { position: static; max-height: none; overflow: visible; width: 100%; }
   /* Título y botón de plegar en un mismo renglón */
   .home-pantalla .al-head { position: static; padding: 4px 4px 4px 12px; display: flex; align-items: center; gap: 8px; }
   .home-al-plegar { width: var(--tap); height: var(--tap); }

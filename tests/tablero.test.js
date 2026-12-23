@@ -220,18 +220,39 @@ test('agregarPorArea — vivos, mas30 y medVisita por comuna', () => {
   assert.equal(med.get('4'), null, 'sin completadas no hay mediana');
 });
 
-test('escalaMapa — 0 da el color neutro y el máximo cae en el último tramo', () => {
-  const e = escalaMapa([0, 3, 7]);
-  assert.deepEqual(e.cortes, [2, 4, 6, 8]);
-  assert.equal(e.max, 10);
-  assert.equal(e.colorDe(0), 0);
-  assert.equal(e.colorDe(null), 0);
-  assert.equal(e.colorDe(3), 2);
-  assert.equal(e.colorDe(7), 4);
-  assert.equal(e.colorDe(10), 5, 'el máximo cae en el último tramo');
-  const chico = escalaMapa([4]);
-  assert.deepEqual(chico.cortes, [1, 2, 3, 4], 'con máximo ≤ 5 el paso es 1');
-  assert.equal(chico.colorDe(4), 4);
+test('escalaMapa — los valores cercanos ocupan tonos distintos entre claro y tinta', () => {
+  const values = Object.freeze([9, 6, 7, 8, 7, null]);
+  const scale = escalaMapa(values);
+  assert.deepEqual([6, 7, 8, 9].map(scale.colorDe), [1, 2, 4, 5]);
+  assert.deepEqual(scale.steps.map(step => step.min), [6, 7, 8, 9]);
+  assert.equal(scale.colorDe(null), 0);
+  const withZero = [0, 6, 7, 8, 9];
+  assert.deepEqual(withZero.map(escalaMapa(withZero).colorDe), [1, 2, 3, 4, 5]);
+  const communes = escalaMapa([8, 8, 7, 12, 8, 9, 6, 8, 9, 8, 12, 10]);
+  assert.deepEqual([6, 7, 8, 9, 10, 12].map(communes.colorDe), [1, 2, 3, 4, 4, 5]);
+});
+
+test('escalaMapa — cero, valor único y ausencia de mediciones', () => {
+  for (const values of [[], [null, undefined, NaN], null]) {
+    const scale = escalaMapa(values);
+    assert.deepEqual(scale.steps, []);
+    assert.equal(scale.colorDe(null), 0);
+  }
+  for (const values of [[0, 0], [8], [8, null, 8]]) {
+    const scale = escalaMapa(values);
+    const value = values[0];
+    assert.ok(scale.colorDe(value) > 0);
+    assert.deepEqual(scale.steps, [{ color: scale.colorDe(value), min: value, max: value }]);
+  }
+});
+
+test('escalaMapa — cinco intervalos entre los extremos reales y leyenda sin tramos vacíos', () => {
+  const values = [70, 71, 73, 75, 77, 79, 80];
+  const scale = escalaMapa(values);
+  assert.deepEqual(values.map(scale.colorDe), [1, 1, 2, 3, 4, 5, 5]);
+  assert.deepEqual(scale.steps.map(step => [step.min, step.max]),
+    [[70, 71], [73, 73], [75, 75], [77, 77], [79, 80]]);
+  assert.deepEqual(escalaMapa([0, 1, 2, 3, 4, 100]).steps.map(step => step.color), [1, 2, 3, 4, 5]);
 });
 
 test('rankingBarrios — orden por mas30 y luego vivos; sin barrio POT fuera', () => {
