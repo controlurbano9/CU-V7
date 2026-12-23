@@ -653,7 +653,7 @@ function HojaAudiencias(p) {
     return (
       <DiaFranjaPR fechaTxt={diaMes} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMes(''); }}
         acciones={<>{agendarAqui(diaMes)}<button type="button" className="ph-enlace-osc" onClick={function () { irADia(diaMes); }}>Ver la semana</button></>}>
-        <ListaAudienciasLA rows={citas} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
+        <ListaAudienciasLA onNavegar={onNavegar} rows={citas} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
           hoyTxt={hoyTxt} indice={indice} puedeAnotar={anota}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={vacio} />
         {(libres.length > 0 || bloq.length > 0 || apartar.length > 0) && (
@@ -734,7 +734,7 @@ function HojaAudiencias(p) {
         </div>
       )}
       {enAgenda && !casosPedir.length && (
-        <ListaAudienciasLA rows={rowsAgenda} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir}
+        <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAgenda} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
           hoyTxt={hoyTxt} cajaRef={cajaRef} onAgendar={agendarAqui} indice={indice} puedeAnotar={anota}
           onToco={function () { tocoRef.current = true; }}

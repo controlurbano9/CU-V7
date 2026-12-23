@@ -545,3 +545,15 @@ test('_procValidarActuaciones: el acta de ejecutoria exige una decisión (en el 
   igual(validar(CON_DEC, [], [{ TIPO: 'Acta de ejecutoria', FECHA: '14/12/2026' }]).errores, []);
 });
 
+
+test('Resultado y decisión en un solo guardado desde la cita: lo que arma la pantalla pasa las reglas del servidor', () => {
+  const L = require('../procesos-logica.js');
+  const proceso = { ID: 'P1', TIPO: 'Proceso', ESTADO: 'Abierto', CARPETA: '12', RADICADO: '20261071310', NUMERALES: 'A-4' };
+  const hoy = new Date(2026, 11, 14);
+  const cita = { idCupo: 'CU1', fecha: '14/12/2026', hora: '9:00', sustanciador: 'Víctor' };
+  const v = L.procVista(proceso, [], [], hoy, [cita]);
+  const p = L.procPlan(v, { 'a_cupo:CU1_res': 'Se realizó', dec_multa: '1', dec_valor: '5000000' }, hoy);
+  igual(p.faltas, []);
+  igual(p.nuevas.map(a => a.TIPO + ' ' + a.FECHA), ['Audiencia 14/12/2026', 'Acta de audiencia 14/12/2026']);
+  igual(_procValidarActuaciones(Object.assign({}, proceso, p.datos), [], p.nuevas, hoy, { citas: [cita] }).errores, []);
+});
