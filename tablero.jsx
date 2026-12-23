@@ -235,6 +235,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
     _urlTB(S);
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(location.href)
+        .then(() => avisar('Enlace copiado'))
         .catch(() => avisar('No se pudo copiar el enlace'));
     } else avisar('No se pudo copiar el enlace');
   }
