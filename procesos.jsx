@@ -118,6 +118,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const [listaOculta, setListaOculta] = useSitio('prc_oculta', !!target);
   const [borr, setBorr] = useStatePRC({});
   const [tocados, setTocados] = useStatePRC({});
+  const [nuevaAud, setNuevaAud] = useStatePRC(null);   // «Programar nueva audiencia»: { caso, origen }
   const [hoja, setHoja] = useStatePRC(null);       // { tipo: 'abrir'|'suelto'|'mover', ... }
   const [aviso, setAviso] = useStatePRC('');
   const [guardando, setGuardando] = useStatePRC(false);
@@ -409,7 +410,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
         <div className="prc-ficha" key={actual?.id || "empty"}>
           {actual
             ? (actual.tipo === 'Proceso'
-              ? <FormularioPRC etapaInicial={etapaInicial?.id === actual.id ? etapaInicial.etapa : ''} siguiente={siguiente} openSlot={openSlot} key={actual.id} v={actual} b={b} plan={plans.get(actual.id) || procPlan(actual, b, hoy)} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
+              ? <FormularioPRC etapaInicial={etapaInicial?.id === actual.id ? etapaInicial.etapa : ''} siguiente={siguiente} openSlot={openSlot} onNuevaAud={puede('pedirCita', usuario) ? (caso, origen) => setNuevaAud({ caso, origen }) : null} key={actual.id} v={actual} b={b} plan={plans.get(actual.id) || procPlan(actual, b, hoy)} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
                   cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando}
                   citasError={!!(datos && datos.citasError)} onMover={canMove ? () => setHoja({ tipo: 'mover', v: actual }) : null}
                   pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente}
@@ -421,6 +422,8 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
         </div>
       </div>}
 
+      {nuevaAud && <PedirCitaGlobal usuario={usuario} casoInicial={nuevaAud.caso} origen={nuevaAud.origen}
+        onReservada={() => cargar()} onCerrar={() => { setNuevaAud(null); cargar(); }} />}
       {hoja && <HojaPRC onCerrar={() => setHoja(null)}>
         {hoja.tipo === 'suelto' && <HojaSueltoPRC visitas={visitas || []} vistas={vistas} sueltas={sueltas} usuario={usuario} hoy={hoy} onCerrar={() => setHoja(null)} onDado={() => cargar()} />}
         {hoja.tipo === 'mover' && <HojaMoverPRC v={hoja.v} personas={personasEquipo} usuario={usuario} onCerrar={() => setHoja(null)}
@@ -742,7 +745,7 @@ function ResultadoAudPRC({ c, r }) {
   </>;
 }
 
-function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, citasError, onMover, pendientes, manage, onRevisar, base, onBase }) {
+function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, citasError, onMover, pendientes, manage, onRevisar, base, onBase }) {
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
   const [editing, setEditing] = useStatePRC({});
@@ -872,6 +875,16 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
   const hechos = bv('dc_hechos', v.hechos);
   const edit = manage ? editField : null;
 
+  // «Programar nueva audiencia» (2026-12-23): si no hay otra por venir. La última con cupo de la agenda se
+  // sigue desde su cita (el servidor la valida); la que vino del Excel, aquí mismo.
+  const casoAud = procCasoDeVista(v), ultAud = casoAud.ultima;
+  const puedeNuevaAud = onNuevaAud && v.estado !== 'Cerrado' && !casoAud.proxima && (casoAud.radicado || casoAud.ordenPolicia);
+  function nuevaAudiencia() {
+    if (ultAud && ultAud.idCupo && openSlot) return openSlot(ultAud.idCupo);
+    onNuevaAud(casoAud, ultAud && !ultAud.idCupo && manage ? procCitaDeRenglon({ idAct: ultAud.id, proceso: v.id, fecha: ultAud.fecha, hora: ultAud.hora,
+      sustanciador: ultAud.sustancio || v.sus, direccion: v.dir, caso: { radicado: casoAud.radicado, ordenPolicia: casoAud.ordenPolicia, expediente: v.carpeta } }) : null);
+  }
+
   // Lo que hay dentro de cada etapa.
   const contenido = {
     agenda: () => <>
@@ -886,6 +899,9 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
                 {r.pend && <div className="prc-pend-box"><ResultadoAudPRC c={c} r={r} /></div>}
                 <ResumenActaAudPRC v={v} r={r} /></div></li>))}</ol>
           : <p className="prc-vacia">Sin audiencias ni visitas todavía.</p>}
+        {puedeNuevaAud && <div className="prc-nueva-aud">
+          <button type="button" className="prc-btn" aria-haspopup="dialog" disabled={plan.hay || guardando} onClick={nuevaAudiencia}><Icon.Audiencia size={18} />Programar nueva audiencia</button>
+          {plan.hay && <span>Guarda primero los cambios.</span>}</div>}
     </>,
     licencia: () => <>
         {licRec.length ? <FrowPRC nombre="Licencia aportada"><ListaRecPRC rs={licRec} sinNombre /></FrowPRC> : <>

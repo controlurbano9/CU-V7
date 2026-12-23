@@ -7473,3 +7473,14 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ct-pie .ct-enl { font-weight: 500; color: var(--ink-3); }
 .ct :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .ct .ct-acc:focus-visible { outline-offset: -3px; }
+
+/* «Pedir cita» · buscar el caso y el día elegido (2026-12-23) */
+.au-pres { display: flex; flex-direction: column; margin-top: 8px; }
+.au-pres .au-pcaso:disabled { opacity: .6; cursor: not-allowed; }
+.au-potro ~ .au-ficha { margin: 12px 0 0; }
+.au-ficha-cit > small { font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
+.au-pedir .au-otro-dia:first-child { margin-top: 0; }
+.au-dia-t { flex: 1 1 100%; font: 700 var(--fs-4)/1.2 var(--font-cond); color: var(--ink); }
+.au-otro-dia + .au-pdia, .au-otro-dia + .au-res-nota { margin-top: 12px; }
+.au-pedir .au-dec-resumen { margin: 0 0 10px; }
+.prc-nueva-aud { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; font-size: var(--fs-1); color: var(--ink-3); }

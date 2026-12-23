@@ -1972,7 +1972,91 @@ function procPlan(v, b, hoy) {
 // ─────────────────────────────────────────────────────────────────────────────
 // 7) Exportación: <script> en el navegador, require() en Node (como utils.js)
 // ─────────────────────────────────────────────────────────────────────────────
+// ── Buscar el caso al que se le programa una audiencia (2026-12-23, pedido del usuario) ──
+// Un proceso como caso de «Pedir cita»: lo que se manda (radicado, orden, dirección) y lo que ayuda a
+// reconocerlo (expediente, presunto infractor, última audiencia).
+function procCasoDeVista(v) {
+  var aud = (v.rec || []).filter(function (r) { return r.tipo === 'Audiencia' && procPd(r.fecha); });
+  var pasadas = aud.filter(function (r) { return !r.prox; });
+  return { idProceso: v.id, expediente: v.carpeta || '', radicado: _utils.esRadicadoDeCaso(v.rad) ? v.rad : '',
+    ordenPolicia: _utils.normOrdenAudiencias(v.numOrden) ? v.numOrden : '', direccion: _utils.direccionVisible(v.dir) || '',
+    barrio: v.barrio || '', persona: v.infractor === '—' ? '' : _utils.nombrePropio(v.infractor), sustanciador: v.sus || '',
+    ultima: pasadas[pasadas.length - 1] || null, proxima: aud.filter(function (r) { return r.prox; })[0] || null };
+}
+var _dirBuscada = typeof WeakMap === 'function' ? new WeakMap() : null;
+function _claveDirVista(v) {
+  var k = _dirBuscada && _dirBuscada.get(v);
+  if (k === undefined || k === null) { k = v.dir ? _utils.claveBusquedaDireccion(v.dir) : ''; if (_dirBuscada) _dirBuscada.set(v, k); }
+  return k;
+}
+// Lo escrito (expediente, radicado, N° de orden, dirección o nombre) → casos, primero los exactos.
+// `exacto`: 'caso' = ese radicado u orden completos; 'exp' = ese expediente. Una visita cuyo caso ya tiene
+// proceso sale como el proceso. Los nombres solo se buscan en Procesos.
+function procBuscarCasosCita(filas, vistas, texto) {
+  var q = _str(texto).trim();
+  if (q.length < 2) return [];
+  var procs = (vistas || []).filter(function (v) { return v.tipo === 'Proceso'; });
+  var qRad = _utils.claveRadicado(q), qOrd = _utils.normOrdenAudiencias(q.replace(/^oficio-?/i, ''));
+  var exp = /^(?:EXP(?:EDIENTE)?\.?)?0*(\d{1,6}[A-Z]?)$/.exec(q.toUpperCase().replace(/\s+/g, ''));
+  var num = /^[\d\s-]+$/.test(q), dir = !num && /\d/.test(q) && !exp ? _utils.claveBusquedaDireccion(q) : '';
+  var palabras = !/\d/.test(q) && q.length >= 3 ? _norm(q).split(' ') : [];
+  function radsDe(v) { return [v.rad].concat(v.radAd || [], v.reits || []).filter(Boolean).map(_utils.claveRadicado); }
+  function calza(v) {
+    if (exp && _str(v.carpeta).toUpperCase().replace(/^0+/, '') === exp[1]) return 'exp';
+    var rads = radsDe(v);
+    if (qRad.length >= 8 && rads.indexOf(qRad) >= 0) return 'caso';
+    if (qOrd && _utils.normOrdenAudiencias(v.numOrden) === qOrd) return 'caso';
+    if (num && qRad.length >= 5 && rads.some(function (r) { return r.indexOf(qRad) >= 0; })) return 'parte';
+    if (dir.length >= 4 && _claveDirVista(v).indexOf(dir) >= 0) return 'parte';
+    if (palabras.length) {
+      var n = _norm(v.infractor + ' ' + v.quejoso);
+      if (palabras.every(function (p) { return n.indexOf(p) >= 0; })) return 'parte';
+    }
+    return '';
+  }
+  var out = [], usados = new Set();
+  function meterProceso(v, c) {
+    if (usados.has(v.id)) return;
+    usados.add(v.id);
+    out.push(Object.assign(procCasoDeVista(v), { exacto: c === 'parte' ? '' : c }));
+  }
+  procs.forEach(function (v) { var c = calza(v); if (c) meterProceso(v, c); });
+  // Las visitas: lo mismo que encuentra «Nueva visita», más un pedazo del radicado; una por dirección.
+  var visitas = [];
+  _utils.buscarCasos(filas, q).casos.forEach(function (c) { c.visitas.forEach(function (f) { visitas.push(_utils.casoDeVisitaAudiencias(f)); }); });
+  if (num && qRad.length >= 5) visitas = visitas.concat(_utils.sugerirCasosAudiencias(filas, q, 40));
+  var vistos = [];
+  visitas.forEach(function (c) {
+    var rad = _utils.claveRadicado(c.radicado), ord = _utils.normOrdenAudiencias(c.ordenPolicia);
+    if (!_utils.esRadicadoDeCaso(c.radicado) && !ord) return;
+    if (vistos.some(function (x) { return x.rad === rad && !_utils.otroLugar(x.c.direccion, c.direccion); })) return;
+    vistos.push({ rad: rad, c: c });
+    var ex = (qRad.length >= 8 && rad === qRad) || (qOrd && ord === qOrd) ? 'caso'
+      : exp && _str(c.expediente).toUpperCase().replace(/^0+/, '') === exp[1] ? 'exp' : 'parte';
+    var suyo = procs.filter(function (v) {
+      if (ord && _utils.normOrdenAudiencias(v.numOrden) === ord) return true;
+      return !_utils.otroLugar(v.dir, c.direccion) && ((rad && radsDe(v).indexOf(rad) >= 0) || (c.expediente && _str(v.carpeta) === _str(c.expediente)));
+    });
+    if (suyo.length) suyo.forEach(function (v) { meterProceso(v, ex); });
+    else out.push(Object.assign({}, c, { radicado: _utils.esRadicadoDeCaso(c.radicado) ? c.radicado : '', exacto: ex === 'parte' ? '' : ex }));
+  });
+  var peso = { exp: 2, caso: 2, '': 0 };
+  return out.map(function (c, i) { return { c: c, i: i, n: _numeroExpediente({ carpeta: c.expediente }) }; })
+    .sort(function (a, b) { return peso[b.c.exacto] - peso[a.c.exacto] || b.n - a.n || a.i - b.i; }).map(function (x) { return x.c; });
+}
+// El caso de lo escrito sin tocar un resultado: ese radicado u orden completos. → { caso, varios }. Un radicado
+// bien escrito que no está en la base también vale (la visita puede registrarse después); lo demás, no.
+function procCasoEscrito(resultados, texto) {
+  var q = _str(texto).trim();
+  var ex = (resultados || []).filter(function (c) { return c.exacto === 'caso'; });
+  if (ex.length) return ex.length > 1 ? { caso: null, varios: true } : { caso: ex[0], varios: false };
+  if (_utils.normOrdenAudiencias(q)) return { caso: { radicado: '', ordenPolicia: q }, varios: false };
+  if (_RE_RADICADO_ABRIR.test(q.toUpperCase().replace(/\s+/g, ''))) return { caso: { radicado: q.toUpperCase().replace(/\s+/g, ''), ordenPolicia: '' }, varios: false };
+  return { caso: null, varios: false };
+}
+
 var _procFront = {
+  procCasoDeVista, procBuscarCasosCita, procCasoEscrito,
   procCitaDeRenglon, procHearingRows,
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
   procRecorrido: procRecorrido, procVisitasRecorrido: procVisitasRecorrido, procCasosVisitas: procCasosVisitas, procRelacion: procRelacion,

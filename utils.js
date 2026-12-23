@@ -6950,6 +6950,18 @@ function opcionesPedirCita(cupos, n, desde) {
 // viernes, a la hora que se escriba y sin que haya cupo. `iso` 'AAAA-MM-DD', `hora` 'HH:MM', `cupos` = la
 // agenda que tenga la pantalla (para avisar el cruce antes; el servidor lo vuelve a revisar).
 //   → { falta } (qué falta o por qué no se puede) o { cupo: { manual, fecha, hora: '9:30AM', sustanciador } }
+// Horas que se ofrecen: cada media hora, de 7:00 a. m. a 4:00 p. m. (2026-12-23, decisión del usuario).
+var HORAS_AUDIENCIA_MANO = (function () {
+  var l = [];
+  for (var m = 7 * 60; m <= 16 * 60; m += 30) l.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + (m % 60 ? '30' : '00'));
+  return l;
+})();
+// Las audiencias ya puestas en un día ('AAAA-MM-DD'), por hora.
+function audienciasDelDiaMano(cupos, iso) {
+  var f = String(iso || '').split('-').reverse().join('/');
+  return (cupos || []).filter(function (c) { return c.estado === 'RESERVADO' && formatearFecha(c.fecha) === f; })
+    .sort(function (a, b) { return horaAudienciasMin(a.hora) - horaAudienciasMin(b.hora); });
+}
 function audienciaAMano(iso, hora, sustanciador, cupos) {
   var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
   if (!p) return { falta: '' };
@@ -6958,7 +6970,7 @@ function audienciaAMano(iso, hora, sustanciador, cupos) {
   var m = /^(\d{1,2}):(\d{2})$/.exec(String(hora || ''));
   if (!m) return { falta: '' };
   var min = +m[1] * 60 + +m[2];
-  if (min < 7 * 60 || min > 18 * 60) return { falta: 'Elige una hora entre las 7:00 a. m. y las 6:00 p. m.' };
+  if (min < 7 * 60 || min > 16 * 60 || min % 30) return { falta: 'Elige una hora entre las 7:00 a. m. y las 4:00 p. m.' };
   if (!sustanciador) return { falta: 'Elige el sustanciador.' };
   var ocupada = (cupos || []).some(function (c) {
     return c.estado === 'RESERVADO' && formatearFecha(c.fecha) === fecha && horaAudienciasMin(c.hora) === min &&
@@ -10160,7 +10172,7 @@ var _cuUtilsExports = {
   normOrdenAudiencias: normOrdenAudiencias,
   mismoCasoAudiencias: mismoCasoAudiencias,
   opcionesPedirCita: opcionesPedirCita,
-  audienciaAMano: audienciaAMano, diaParaAgendarAudiencia: diaParaAgendarAudiencia,
+  audienciaAMano: audienciaAMano, audienciasDelDiaMano: audienciasDelDiaMano, HORAS_AUDIENCIA_MANO: HORAS_AUDIENCIA_MANO, diaParaAgendarAudiencia: diaParaAgendarAudiencia,
   cuposOtroDiaPedirCita: cuposOtroDiaPedirCita,
   esErrorSinRed: esErrorSinRed,
   casosAgendaHoyAudiencias: casosAgendaHoyAudiencias, casoDeVisitaAudiencias: casoDeVisitaAudiencias,
