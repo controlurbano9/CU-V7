@@ -7896,6 +7896,16 @@ function opcionFechaLibreHoja(f, iso, hoy) {
     zona: textoZonaDia(zonaDelDia(d), true), suZona: !!g && d.getDay() === g };
 }
 
+// Una inspección al lugar no se guarda en un día que ya pasó: el servidor lo
+// rechaza (programarInspecciones) aunque solo se cambie el inspector o el
+// expediente. Las visitas sí admiten fecha anterior.
+//   → motivo para mostrar, o '' si la fecha sirve (o no hay fecha).
+function fechaVencidaInspeccionHoja(f, fecha, hoy) {
+  var d = esInspeccionHoja(f) && fecha ? parsearFecha(fecha) : null;
+  if (!d || _soloFecha(d) >= _soloFecha(hoy || new Date())) return '';
+  return 'El ' + formatearFecha(d) + ' ya pasó: elige otro día.';
+}
+
 // 'DD/MM/YYYY' → 'AAAA-MM-DD' para el value de un <input type="date">; '' si no se lee.
 function isoDeFechaHoja(fecha) {
   var d = fecha instanceof Date ? fecha : parsearFecha(fecha);
@@ -10074,7 +10084,7 @@ var _cuUtilsExports = {
   planGuardadoHoja: planGuardadoHoja,
   planDevolverInspeccionHoja: planDevolverInspeccionHoja, planQuitarAsignacionHoja: planQuitarAsignacionHoja, planCancelarInspeccionHoja: planCancelarInspeccionHoja, aplicarCambiosHoja: aplicarCambiosHoja, filasProgramadasDesdeHoja: filasProgramadasDesdeHoja, filasListaAgenda: filasListaAgenda, indiceHoyListaAgenda: indiceHoyListaAgenda, casoHoja: casoHoja, filaRefleja: filaRefleja,
   opcionesFechaHoja: opcionesFechaHoja,
-  opcionFechaLibreHoja: opcionFechaLibreHoja, isoDeFechaHoja: isoDeFechaHoja, DIAS_MAX_OTRO_DIA_HOJA: DIAS_MAX_OTRO_DIA_HOJA,
+  fechaVencidaInspeccionHoja: fechaVencidaInspeccionHoja, opcionFechaLibreHoja: opcionFechaLibreHoja, isoDeFechaHoja: isoDeFechaHoja, DIAS_MAX_OTRO_DIA_HOJA: DIAS_MAX_OTRO_DIA_HOJA,
   horasOcupadasHoja: horasOcupadasHoja,
   CONTRAVENCION_GRUPOS: CONTRAVENCION_GRUPOS,
   CONTRAVENCION_ESPECIAL: CONTRAVENCION_ESPECIAL,

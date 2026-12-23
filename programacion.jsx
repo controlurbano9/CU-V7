@@ -1564,6 +1564,8 @@ function HojaVisitas({ usuario }) {
     const mueve = cambio.fecha !== antes.fecha || normNombreAudiencias(cambio.inspector) !== normNombreAudiencias(antes.inspector);
     const bq = mueve && cambio.fecha && cambio.inspector ? bloqueoDelDia(bloqueos, cambio.fecha, cambio.inspector) : null;
     if (bq) { setAviso({ texto: 'El ' + _prDiaCortoLejos(cambio.fecha).toLowerCase() + ' está bloqueado' + (bq.inspector ? ' para ' + nombrePila(bq.inspector) : '') + ': ' + bq.motivo + '.' }); return; }
+    const vencida = fechaVencidaInspeccionHoja(ff, cambio.fecha);
+    if (vencida) { setAviso({ texto: vencida }); return; }
     const slot = cambio.fecha && cambio.inspector && slotFor(cambio.fecha, cambio.inspector, ff);
     if (slot && slot.reason) { setAviso({ texto: slot.reason }); return; }
     const plan = planGuardadoHoja(ff, cambio, d0, usuario);
@@ -1605,8 +1607,11 @@ function HojaVisitas({ usuario }) {
       const su = opcionesFechaHoja(ff, new Date(), 10).filter(function (o) { return o.suZona; })[0];
       fecha = su ? su.fecha : '';
     }
+    // La inspección cuyo día ya pasó abre sin día: hay que elegir otro.
+    const vencida = fechaVencidaInspeccionHoja(ff, fecha);
+    if (vencida) fecha = '';
     const exp = expedienteDe(ff);
-    setPanelMov({ f: ff, rect: e.currentTarget.getBoundingClientRect(), ancla: e.currentTarget, agendar: !!agendar,
+    setPanelMov({ f: ff, rect: e.currentTarget.getBoundingClientRect(), ancla: e.currentTarget, agendar: !!agendar, vencida: vencida,
       inicial: { fecha: v.fecha, inspector: v.inspector, hora: v.hora, expediente: exp },
       fecha: fecha, inspector: v.inspector, hora: v.hora, expediente: exp });
   }
@@ -1670,7 +1675,7 @@ function HojaVisitas({ usuario }) {
     if (bqPm) res = { aviso: true, t: 'Ese día está bloqueado' + (bqPm.inspector ? ' para ' + nombrePila(bqPm.inspector) : '') + ': ' + bqPm.motivo + '.' };
     else if (reason) res = { t: reason };
     else if (insp && pm.hora && !horaLibre) res = { aviso: true, t: 'Esa hora ya la tiene ocupada. Elige otra.' };
-    else if (!pm.fecha) res = { t: 'Falta elegir el día.' };
+    else if (!pm.fecha) res = pm.vencida ? { aviso: true, t: pm.vencida } : { t: 'Falta elegir el día.' };
     else if (!pm.inspector) res = { t: 'Falta elegir ' + (insp ? 'el inspector.' : 'el visitador.') };
     else if (insp && !pm.hora) res = { t: 'Falta elegir la hora.' };
     else if (!cambio) res = { t: 'Sin cambios.' };

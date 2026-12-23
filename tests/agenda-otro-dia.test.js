@@ -9,7 +9,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { opcionFechaLibreHoja, isoDeFechaHoja, opcionesFechaHoja } = require('../utils.js');
+const { fechaVencidaInspeccionHoja, opcionFechaLibreHoja, isoDeFechaHoja, opcionesFechaHoja } = require('../utils.js');
 
 // Martes 15/12/2026.
 const HOY = new Date(2026, 11, 15);
@@ -51,4 +51,12 @@ test('isoDeFechaHoja: DD/MM/YYYY → AAAA-MM-DD', () => {
   assert.equal(isoDeFechaHoja('5/1/2027'), '2027-01-05');
   assert.equal(isoDeFechaHoja(new Date(2026, 11, 15)), '2026-12-15');
   assert.equal(isoDeFechaHoja(''), '');
+});
+
+test('una inspección no se guarda en un día que ya pasó; una visita sí admite fecha anterior', () => {
+  const insp = Object.assign({}, F, { DILIGENCIA: 'INSPECCIÓN AL LUGAR', HORA_PROGRAMADA: '9:00AM' });
+  assert.equal(fechaVencidaInspeccionHoja(insp, '14/12/2026', HOY), 'El 14/12/2026 ya pasó: elige otro día.');
+  assert.equal(fechaVencidaInspeccionHoja(insp, '15/12/2026', HOY), '');
+  assert.equal(fechaVencidaInspeccionHoja(insp, '', HOY), '');
+  assert.equal(fechaVencidaInspeccionHoja(F, '14/12/2026', HOY), '');
 });
