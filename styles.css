@@ -6883,6 +6883,23 @@ select.prc-f { width: 74px; }
   .prc-cuerpo:not(.sin-lista) .prc-ficha { display: none; }
   .prc-cab { flex-wrap: wrap; }
 }
+/* Celular (2026-12-23: quien lleva el archivo mueve la carpeta desde ahí): buscador a todo el ancho, dónde está
+   la carpeta a la vista y la lista plegada como renglón encima de la ficha. */
+@media (max-width: 640px) {
+  .prc-buscar { order: 5; flex: 1 0 100%; max-width: none; }
+  .prc-der { display: contents; }
+  .prc-der .prc-btn-ico { order: 1; margin-left: auto; }
+  .prc-der .prc-btn { order: 2; flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+  .prc-cab { gap: 10px 8px; }
+  .prc-cuerpo.sin-lista { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+  .prc-lista-abrir { flex-direction: row; justify-content: flex-start; width: 100%; height: 44px; min-height: 44px; padding: 0 14px; }
+  .prc-lista-abrir .prc-lista-abrir-t { writing-mode: horizontal-tb; transform: none; }
+  .prc-acc { flex-wrap: wrap; }
+  .prc-acc .prc-btn ~ .prc-lugar, .prc-acc .prc-lugar { display: block; order: -1; flex-basis: 100%; margin: 0; color: var(--ink); font-weight: 600; }
+}
+/* Con la barra de pestañas abajo: margen a los lados y que no tape el final. */
+@media (max-width: 899px) { .prc { padding: 14px 14px 0; box-sizing: border-box; height: calc(100dvh - var(--header-h) - 76px - env(safe-area-inset-bottom)); } }
+@media (max-width: 899px) { .prc-aviso-breve { bottom: calc(76px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100vw - 32px); } }
 @media (prefers-reduced-motion: reduce) { .prc-et-f { transition: none; } }
 
 /* Hojas */

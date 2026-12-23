@@ -34,7 +34,7 @@ const plain = x => JSON.parse(JSON.stringify(x === undefined ? null : x));
 const orden = a => plain(a).slice().sort();
 const TODOS = ['verTodo', 'radicar', 'asignar', 'editarAjenas', 'completar', 'reiterados', 'exportar',
   'reglasAgenda', 'inspecciones', 'cancelarInspeccion', 'pedirCita', 'cupos', 'observaciones',
-  'procesosVer', 'procesosGestionar', 'administrar'];
+  'procesosVer', 'carpetas', 'procesosGestionar', 'administrar'];
 
 // ── 1 y 4: funciones puras (la sección [INI:Permisos]…[FIN:Permisos]) ──
 function cargar() {
@@ -53,10 +53,10 @@ function cargar() {
 
 const ROLES = ['', 'INSPECTOR', 'SUPERVISOR', 'RADICADOR', 'ADMIN'];
 
-test('catálogo: 16 permisos con clave, grupo y nombre en español, como en la propuesta', opts, () => {
+test('catálogo: 17 permisos con clave, grupo y nombre en español, como en la propuesta', opts, () => {
   const g = cargar();
   const cat = plain(g('PERMISOS_CATALOGO'));
-  assert.equal(cat.length, 16);
+  assert.equal(cat.length, 17);
   assert.deepEqual(orden(cat.map(p => p.clave)), orden(TODOS));
   cat.forEach(p => {
     assert.ok(p.clave && p.grupo && p.nombre, JSON.stringify(p));
@@ -78,9 +78,9 @@ test('_permisosDe: los defaults de cada rol son los de la tabla de la propuesta'
   assert.deepEqual(plain(f({ rol: 'INSPECTOR' })), ['pedirCita']);
   assert.deepEqual(plain(f({ rol: 'JEFE' })), ['pedirCita'], 'rol desconocido = INSPECTOR');
   assert.deepEqual(plain(f({ rol: ' inspector ' })), ['pedirCita'], 'sin importar mayúsculas ni espacios');
-  assert.deepEqual(plain(f({ rol: 'SUPERVISOR' })), ['verTodo', 'radicar', 'exportar', 'inspecciones', 'pedirCita', 'observaciones', 'procesosVer', 'procesosGestionar']);
+  assert.deepEqual(plain(f({ rol: 'SUPERVISOR' })), ['verTodo', 'radicar', 'exportar', 'inspecciones', 'pedirCita', 'observaciones', 'procesosVer', 'carpetas', 'procesosGestionar']);
   assert.deepEqual(plain(f({ rol: 'RADICADOR' })), ['verTodo', 'radicar']);
-  assert.deepEqual(plain(f({ rol: 'ADMIN' })), TODOS, 'el admin trae los 16, en el orden del catálogo');
+  assert.deepEqual(plain(f({ rol: 'ADMIN' })), TODOS, 'el admin trae los 17, en el orden del catálogo');
   assert.deepEqual(plain(f(null)), []);
   assert.deepEqual(plain(f({})), ['pedirCita']);
 });
@@ -100,16 +100,16 @@ test('_permisosDe: extra suma, quitados resta, lo desconocido se ignora; sale en
 
 test('_permisosDe: procesosGestionar exige procesosVer (si alguien tiene gestionar sin ver, se le suma ver)', opts, () => {
   const f = cargar()('_permisosDe');
-  assert.deepEqual(plain(f({ rol: 'INSPECTOR', permisosExtra: ['procesosGestionar'] })), ['pedirCita', 'procesosVer', 'procesosGestionar']);
+  assert.deepEqual(plain(f({ rol: 'INSPECTOR', permisosExtra: ['procesosGestionar'] })), ['pedirCita', 'procesosVer', 'carpetas', 'procesosGestionar']);
   // Al supervisor quitarle solo ver no le quita nada mientras siga con gestionar.
   assert.deepEqual(plain(f({ rol: 'SUPERVISOR', permisosQuitados: 'exportar, procesosVer' })),
-    ['verTodo', 'radicar', 'inspecciones', 'pedirCita', 'observaciones', 'procesosVer', 'procesosGestionar']);
+    ['verTodo', 'radicar', 'inspecciones', 'pedirCita', 'observaciones', 'procesosVer', 'carpetas', 'procesosGestionar']);
   // Sin gestionar, sí se quita ver.
   assert.deepEqual(plain(f({ rol: 'SUPERVISOR', permisosQuitados: ['procesosVer', 'procesosGestionar'] })),
     ['verTodo', 'radicar', 'exportar', 'inspecciones', 'pedirCita', 'observaciones']);
   // Al admin quitarle todo menos gestionar, ver vuelve por gestionar; sin gestionar, no.
   assert.deepEqual(plain(f({ rol: 'ADMIN', permisosQuitados: TODOS.filter(c => c !== 'procesosGestionar').join(', ') })),
-    ['procesosVer', 'procesosGestionar']);
+    ['procesosVer', 'carpetas', 'procesosGestionar']);
   assert.deepEqual(plain(f({ rol: 'ADMIN', permisosQuitados: TODOS.join(', ') })), []);
 });
 
@@ -165,7 +165,7 @@ const HOY = [
   ['guardarObservacionAudiencia', 'observaciones', AS],
   ['listarProcesos', 'procesosVer', AS],
   ['abrirProceso', 'procesosGestionar', AS], ['guardarActuaciones', 'procesosGestionar', AS],
-  ['moverCarpeta', 'procesosGestionar', AS], ['pedirNumeroSuelto', 'procesosGestionar', AS],
+  ['moverCarpeta', 'carpetas', AS], ['marcarPendienteRevisado', 'procesosGestionar', AS], ['pedirNumeroSuelto', 'procesosGestionar', AS],
   // hoy: cualquiera menos RADICADOR (lo frena _requireAuth)
   ['reservarCupo', 'pedirCita', TODO], ['apartarCupos', 'pedirCita', TODO],
 ];
@@ -287,7 +287,7 @@ test('_planPermisosUsuario: normaliza contra el rol (en extra lo que el rol no t
   let r = plain(p('INSPECTOR', ['exportar', 'radicar'], ['pedirCita', 'administrar']));
   assert.deepEqual(r, { ok: true, extra: ['exportar', 'radicar'], quitados: ['pedirCita'] });
   r = plain(p('ADMIN', [], TODOS));
-  assert.deepEqual(r, { ok: true, extra: [], quitados: TODOS }, 'al admin todo lo que trae se le puede quitar');
+  assert.deepEqual(r, { ok: true, extra: [], quitados: TODOS.filter(c => c !== 'carpetas') }, 'al admin todo lo que trae se le puede quitar');
   assert.equal(plain(p('SUPERVISOR', 'exportar', 'exportar')).ok, false, 'mismo permiso en extra y quitados se rechaza aunque el rol lo traiga');
   r = plain(p('RADICADOR ', 'radicar, exportar', 'verTodo'));
   assert.deepEqual(r, { ok: true, extra: ['exportar'], quitados: ['verTodo'] }, 'lo que el radicador ya trae no va en extra');
@@ -437,13 +437,13 @@ test('backend: el login trae permisos, recibeVisitas e inspeccionesLugar sin qui
   const m = mundo();
   const l = m.post({ accion: 'login', nombre: 'PATRICIA LOPEZ', hash: sha('2468') });
   assert.deepEqual([l.ok, l.usuario, l.cargo, l.rol, l.debeCambiarPin], [true, 'PATRICIA LOPEZ', 'Sustanciadora', 'SUPERVISOR', false]);
-  assert.deepEqual(l.permisos, ['verTodo', 'radicar', 'exportar', 'inspecciones', 'pedirCita', 'observaciones', 'procesosVer', 'procesosGestionar']);
+  assert.deepEqual(l.permisos, ['verTodo', 'radicar', 'exportar', 'inspecciones', 'pedirCita', 'observaciones', 'procesosVer', 'carpetas', 'procesosGestionar']);
   assert.deepEqual([l.recibeVisitas, l.inspeccionesLugar], [false, false]);
   // Lo que hay en las columnas nuevas se refleja al instante.
   m.usuarios._v[0].push('PERMISOS_EXTRA', 'PERMISOS_QUITADOS', 'RECIBE_VISITAS', 'INSPECCIONES_LUGAR');
   m.usuarios._v[4].push('asignar', 'observaciones', 'SI', 'SI');
   const l2 = m.post({ accion: 'login', nombre: 'PATRICIA LOPEZ', hash: sha('2468') });
-  assert.deepEqual(l2.permisos, ['verTodo', 'radicar', 'asignar', 'exportar', 'inspecciones', 'pedirCita', 'procesosVer', 'procesosGestionar']);
+  assert.deepEqual(l2.permisos, ['verTodo', 'radicar', 'asignar', 'exportar', 'inspecciones', 'pedirCita', 'procesosVer', 'carpetas', 'procesosGestionar']);
   assert.deepEqual([l2.recibeVisitas, l2.inspeccionesLugar], [true, true]);
 });
 
@@ -556,7 +556,7 @@ test('backend: guardarPermisosUsuario solo deja log cuando cambia algo efectivo'
   assert.equal(r.ok, true);
   assert.equal(r.sinCambios, true);
   assert.deepEqual([r.usuario.permisosExtra, r.usuario.permisosQuitados], [[], []], 'normalizado contra el rol');
-  assert.deepEqual(r.usuario.permisos, ['verTodo', 'radicar', 'exportar', 'inspecciones', 'pedirCita', 'observaciones', 'procesosVer', 'procesosGestionar']);
+  assert.deepEqual(r.usuario.permisos, ['verTodo', 'radicar', 'exportar', 'inspecciones', 'pedirCita', 'observaciones', 'procesosVer', 'carpetas', 'procesosGestionar']);
   assert.equal(m.log().length, 0, 'sin cambios no hay log');
 });
 
@@ -656,4 +656,30 @@ test('backend: migrarAtributosEquipoUnaVez marca a los de la lista fija y a los 
   // Sin hoja de config valen las de fábrica (ALEJANDRO y MAURICIO).
   const m2 = mundo({ USUARIOS: hoja([['NOMBRE', 'HASH', 'ACTIVO', 'CARGO', 'ROL'], ['ALEJANDRO X', sha('1'), 'SI', 'C', 'INSPECTOR'], ['VICTOR Y', sha('2'), 'SI', 'C', 'INSPECTOR']]) });
   assert.equal(m2.ctx.migrarAtributosEquipoUnaVez(true).marcados, 1, 'solo ALEJANDRO: sin config, la lista de fábrica');
+});
+
+// ── Mover la carpeta física sin gestionar procesos (2026-12-23) ──
+test('carpetas: trae ver, no trae gestionar, y viene incluido en gestionar', opts, () => {
+  const g = cargar(), f = u => plain(g('_permisosDe')(u));
+  assert.deepEqual(f({ rol: 'INSPECTOR', permisosExtra: 'carpetas' }), ['pedirCita', 'procesosVer', 'carpetas']);
+  assert.deepEqual(f({ rol: 'RADICADOR', permisosExtra: 'carpetas' }), ['verTodo', 'radicar', 'procesosVer', 'carpetas']);
+  // A quien ya se le había quitado gestionar no le aparece mover carpetas.
+  assert.equal(f({ rol: 'SUPERVISOR', permisosQuitados: 'procesosGestionar' }).includes('carpetas'), false);
+  // Ningún rol lo trae escrito: siempre viene de gestionar o se da a la persona.
+  const roles = plain(g('PERMISOS_POR_ROL'));
+  Object.keys(roles).forEach(r => assert.equal(roles[r].includes('carpetas'), false, r));
+});
+
+test('carpetas: el radicador del archivo ve y mueve, y nada más de Procesos', opts, () => {
+  const a = plain(cargar()('_accionesRadicador')({ rol: 'RADICADOR', permisosExtra: 'carpetas' }));
+  assert.equal(a.listarProcesos, true);
+  assert.equal(a.moverCarpeta, true);
+  ['abrirProceso', 'guardarActuaciones', 'pedirNumeroSuelto', 'marcarPendienteRevisado', 'asignarRadicado', 'actualizar', 'reservarCupo']
+    .forEach(x => assert.equal(a[x], undefined, x));
+});
+
+test('carpetas: en el router solo moverCarpeta lo pide; lo demás de Procesos sigue en gestionar', opts, () => {
+  assert.match(caso(SRC, 'moverCarpeta'), /_exigePermiso\(auth, 'carpetas'\)/);
+  ['abrirProceso', 'guardarActuaciones', 'pedirNumeroSuelto', 'marcarPendienteRevisado'].forEach(x =>
+    assert.match(caso(SRC, x), /_exigePermiso\(auth, 'procesosGestionar'\)/, x));
 });

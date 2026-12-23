@@ -940,6 +940,11 @@ function AppV6() {
                 <Icon.Agenda size={18} /> Agenda de visitas
               </button>
             )}
+            {access.procesos && (
+              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('procesos'); }}>
+                <Icon.Folder size={18} /> Procesos
+              </button>
+            )}
             {veTodas && !isDesktop && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('tablero'); }}>
                 <Icon.Tablero size={18} /> Tablero

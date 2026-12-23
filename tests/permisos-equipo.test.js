@@ -88,3 +88,13 @@ test('resumen «Obtiene / Pierde» con los nombres del catálogo', () => {
   assert.equal(r.texto, 'Obtiene: Asignar · Pierde: Exportar');
   assert.equal(resumenCambioPermisos(['pedirCita'], ['pedirCita'], CATALOGO).texto, '');
 });
+
+test('Procesos por escalones: lo incluido no se guarda como excepción', () => {
+  const plan = m => planPermisosPersona('INSPECTOR', m, POR_ROL);
+  assert.deepEqual(plan(['pedirCita', 'carpetas']), { extra: ['carpetas'], quitados: [] });
+  assert.deepEqual(plan(['pedirCita', 'procesosVer', 'carpetas']), { extra: ['carpetas'], quitados: [] });
+  assert.deepEqual(plan(['pedirCita', 'procesosVer', 'carpetas', 'procesosGestionar']), { extra: ['procesosGestionar'], quitados: [] });
+  // A un supervisor se le cambia gestionar por mover la carpeta.
+  assert.deepEqual(planPermisosPersona('SUPERVISOR', ['verTodo', 'exportar', 'pedirCita', 'carpetas'], POR_ROL),
+    { extra: ['carpetas'], quitados: ['procesosGestionar'] });
+});

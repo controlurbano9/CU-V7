@@ -208,3 +208,15 @@ test('Procesos en consulta no envía escrituras ni impide el número de orden de
   for (const action of actions) await c[action]({});
   assert.deepEqual(calls.slice(2), actions);
 });
+
+test('carpetas: quien lleva el archivo ve Procesos sin gestionarlos; gestionar lo incluye', () => {
+  const archivo = { rol: 'RADICADOR', permisos: ['verTodo', 'radicar', 'procesosVer', 'carpetas'] };
+  assert.equal(screenAccess(archivo).procesos, true);
+  assert.equal(puede('carpetas', archivo), true);
+  assert.equal(puede('procesosGestionar', archivo), false);
+  // Sesión guardada antes de este permiso, y sesión sin lista de permisos.
+  assert.equal(puede('carpetas', { rol: 'SUPERVISOR', permisos: ['procesosVer', 'procesosGestionar'] }), true);
+  assert.equal(puede('carpetas', { rol: 'SUPERVISOR' }), true);
+  assert.equal(puede('carpetas', { rol: 'SUPERVISOR', permisos: ['procesosVer'] }), false);
+  assert.equal(puede('carpetas', { rol: 'INSPECTOR' }), false);
+});

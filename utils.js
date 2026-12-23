@@ -870,7 +870,9 @@ function puede(key, session) {
   var role = String(typeof session === 'string' ? session : session.rol || '').trim().toUpperCase();
   var permissions = Array.isArray(session.permisos) ? session.permisos
     : PERMISOS_POR_ROL_FRONT[role] || PERMISOS_POR_ROL_FRONT.INSPECTOR;
-  return permissions.indexOf(key) !== -1;
+  // Gestionar procesos incluye mover la carpeta (2026-12-23), también en sesiones de antes de ese permiso.
+  return permissions.indexOf(key) !== -1
+    || (key === 'carpetas' && permissions.indexOf('procesosGestionar') !== -1);
 }
 
 // El radicador ve el universo completo de Buscar en solo lectura, sin prioridad ni Tablero.
@@ -2346,18 +2348,22 @@ function marcaExcepcionesPermisos(u) {
   var menos = clavesPermiso(u && u.permisosQuitados).length;
   return [mas ? '+' + mas : '', menos ? '\u2212' + menos : ''].filter(Boolean).join(' ');
 }
+// Procesos va por escalones: gestionar trae mover la carpeta y mover la carpeta trae ver.
+// → la clave del permiso marcado que ya incluye a `clave`, o ''.
+function permisoIncluidoEn(clave, marcados) {
+  var tiene = function (c) { return (marcados || []).indexOf(c) >= 0; };
+  if ((clave === 'procesosVer' || clave === 'carpetas') && tiene('procesosGestionar')) return 'procesosGestionar';
+  return clave === 'procesosVer' && tiene('carpetas') ? 'carpetas' : '';
+}
 // Lo marcado en la lista → lo que se guarda: extra = marcado que el rol no trae;
-// quitados = lo que el rol trae y no está marcado. Gestionar procesos incluye
-// verlos (el servidor lo suma igual), así que ver no cuenta como quitado.
+// quitados = lo que el rol trae y no está marcado. Lo que viene incluido en otro
+// permiso (permisoIncluidoEn) no cuenta como agregado ni como quitado: lo suma el servidor.
 function planPermisosPersona(rol, marcados, porRol) {
   var delRol = clavesPermiso((porRol || {})[String(rol || '').toUpperCase()] || (porRol || {}).INSPECTOR);
   var m = clavesPermiso(marcados);
-  if (m.indexOf('procesosGestionar') >= 0 && m.indexOf('procesosVer') < 0) m.push('procesosVer');
-  var gestiona = m.indexOf('procesosGestionar') >= 0;
   return {
-    // Con gestionar, ver va implícito: no se cuenta como extra.
-    extra: m.filter(function (c) { return delRol.indexOf(c) < 0 && !(gestiona && c === 'procesosVer'); }),
-    quitados: delRol.filter(function (c) { return m.indexOf(c) < 0; })
+    extra: m.filter(function (c) { return delRol.indexOf(c) < 0 && !permisoIncluidoEn(c, m); }),
+    quitados: delRol.filter(function (c) { return m.indexOf(c) < 0 && !permisoIncluidoEn(c, m); })
   };
 }
 // Lo que efectivamente tiene con un plan: lo del rol + extra − quitados.
@@ -2368,7 +2374,8 @@ function permisosEfectivosPersona(rol, extra, quitados, porRol, catalogo) {
   (catalogo || []).forEach(function (p) {
     tiene[p.clave] = qu.indexOf(p.clave) < 0 && (delRol.indexOf(p.clave) >= 0 || ex.indexOf(p.clave) >= 0);
   });
-  if (tiene.procesosGestionar) tiene.procesosVer = true;
+  if (tiene.procesosGestionar) tiene.carpetas = true;
+  if (tiene.carpetas) tiene.procesosVer = true;
   return (catalogo || []).map(function (p) { return p.clave; }).filter(function (c) { return tiene[c]; });
 }
 // «Obtiene: … · Pierde: …» entre dos listas de permisos efectivos.

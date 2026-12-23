@@ -1126,7 +1126,9 @@ function _avisarCambioProcesos() {
   try { window.dispatchEvent(new CustomEvent('cu-procesos-cambio')); } catch (e) { /* sin ventana (pruebas) */ }
 }
 async function sendProcessChange(action, data) {
-  if (!puede('procesosGestionar')) throw new Error('Sin permiso: Gestionar procesos.');
+  if (action === 'moverCarpeta') {
+    if (!puede('carpetas')) throw new Error('Sin permiso: Mover la carpeta física.');
+  } else if (!puede('procesosGestionar')) throw new Error('Sin permiso: Gestionar procesos.');
   let r;
   try { r = await gasPost(Object.assign({ accion: action }, data)); }
   catch (e) {

@@ -838,11 +838,12 @@ function PermisosPersona({ u, esYo, recargarUsuarios }) {
   const plan = planPermisosPersona(u.rol, marcados, porRol);
   const despues = permisosEfectivosPersona(u.rol, plan.extra, plan.quitados, porRol, catalogo);
   const resumen = resumenCambioPermisos(u.permisos, despues, catalogo);
-  const gestiona = marcados.indexOf('procesosGestionar') >= 0;
 
   function abrir() { setMarcados(clavesPermiso(u.permisos)); setEditando(true); }
   function alternar(c) {
-    setMarcados(m => m.indexOf(c) >= 0 ? m.filter(x => x !== c) : m.concat([c]));
+    // Al quitar «gestionar», mover la carpeta venía incluido: también se quita. Se puede marcar aparte.
+    setMarcados(m => m.indexOf(c) < 0 ? m.concat([c])
+      : m.filter(x => x !== c && !(c === 'procesosGestionar' && x === 'carpetas')));
   }
   async function guardar() {
     if (busy || !resumen.texto) return;
@@ -895,15 +896,17 @@ function PermisosPersona({ u, esYo, recargarUsuarios }) {
               <fieldset key={gr} className="adm-perm-grupo">
                 <legend>{gr}</legend>
                 {catalogo.filter(p => p.grupo === gr).map(p => {
-                  const on = marcados.indexOf(p.clave) >= 0 || (p.clave === 'procesosVer' && gestiona);
-                  const delSuRol = delRol.indexOf(p.clave) >= 0;
+                  // Incluido en otro ya marcado (gestionar procesos trae mover la carpeta y ver).
+                  const incluidoEn = permisoIncluidoEn(p.clave, marcados);
+                  const on = marcados.indexOf(p.clave) >= 0 || !!incluidoEn;
+                  const delSuRol = delRol.indexOf(p.clave) >= 0 || !!permisoIncluidoEn(p.clave, delRol);
                   const marca = on && !delSuRol ? 'agregado' : (!on && delSuRol ? 'quitado' : '');
                   return (
                     <label key={p.clave} className="ag-hab">
-                      <input type="checkbox" checked={on} disabled={busy || (p.clave === 'procesosVer' && gestiona)}
+                      <input type="checkbox" checked={on} disabled={busy || !!incluidoEn}
                         onChange={() => alternar(p.clave)} />
                       <b>{p.nombre}</b>
-                      {marca && <span className={'adm-perm-marca ' + marca}>{marca}</span>}
+                      {(incluidoEn || marca) && <span className={'adm-perm-marca ' + (incluidoEn ? 'incluido' : marca)}>{incluidoEn ? 'incluido' : marca}</span>}
                     </label>
                   );
                 })}

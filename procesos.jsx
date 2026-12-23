@@ -87,6 +87,7 @@ async function procesosConVisitas(pedido) {
 
 function ProcesosScreen({ usuario, target, onNavegar }) {
   const manage = puede('procesosGestionar', usuario);
+  const canMove = puede('carpetas', usuario);   // quien lleva el archivo: mueve la carpeta sin editar (2026-12-23)
   const openSlot = screenAccess(usuario).audiencias && onNavegar
     ? id => onNavegar('audiencias', id) : null;
   const [datos, setDatos] = useStatePRC(null);
@@ -392,7 +393,7 @@ function ProcesosScreen({ usuario, target, onNavegar }) {
             ? (actual.tipo === 'Proceso'
               ? <FormularioPRC etapaInicial={etapaInicial?.id === actual.id ? etapaInicial.etapa : ''} siguiente={siguiente} openSlot={openSlot} key={actual.id} v={actual} b={b} plan={plans.get(actual.id) || procPlan(actual, b, hoy)} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
                   cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando}
-                  citasError={!!(datos && datos.citasError)} onMover={() => setHoja({ tipo: 'mover', v: actual })}
+                  citasError={!!(datos && datos.citasError)} onMover={canMove ? () => setHoja({ tipo: 'mover', v: actual }) : null}
                   pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente}
                   base={visitas} onBase={() => { setVisitas(null); leerBase(); }} />
               : <FichaSimplePRC openSlot={openSlot} v={actual} hoy={hoy} pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente} />)
@@ -972,6 +973,9 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
         </FrowPRC>
     </>,
   };
+  // Por dónde ha pasado la carpeta: sin permiso de gestionar se ve de una vez, sin abrir «Editar».
+  const movimientos = v.mov.length > 0 && <ul className="prc-fl prc-mov">{v.mov.map((m, i) => (
+    <li key={i}><span className="r-f">{m.fecha}</span><span className="r-c">{m.detalle}{m.por && <span className="r-q">{_prcByline(m.por)}</span>}</span></li>))}</ul>;
   // Sin permiso de gestionar: lo registrado, sin campos.
   const lectura = id => {
     const rs = procActosEtapa(v, id);
@@ -985,7 +989,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
 
   return (
     <div className="prc-in" ref={scrollRef}>
-      <CabeceraPRC v={v} onFolder={manage ? onMover : null} />
+      <CabeceraPRC v={v} onFolder={onMover} />
       {primera && <div className="prc-avisos"><div className="prc-av">{avisoFila(primera)}
         {avisos.length > 1 && <button type="button" className="prc-enl" aria-expanded={verAvisos} onClick={() => setVerAvisos(x => !x)}>{verAvisos ? 'Ocultar' : avisos.length === 2 ? 'Otro aviso' : 'Otros ' + (avisos.length - 1) + ' avisos'}</button>}</div>
         {verAvisos && avisos.slice(1).map((a, i) => <div key={i} className="prc-av">{avisoFila(a)}</div>)}</div>}
@@ -1027,11 +1031,10 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, v, b, plan, hoy, she
             </RejPRC>
           </DataBlockPRC>
           <DataBlockPRC id="carpeta" title="Carpeta física" open={!!editing.carpeta} toggle={manage && (() => toggle('carpeta'))}
-            summary={<p className="prc-dato">{_prcDonde(v.carpetaEn)}{v.carpetaDesde && <span className="r-d">Desde el {v.carpetaDesde}{v.carpetaEntrego ? ' · la entregó ' + v.carpetaEntrego : ''}</span>}
-              {bv('dc_folios', v.folios) && <span className="r-d">{bv('dc_folios', v.folios)} folios</span>}</p>}>
+            summary={<><p className="prc-dato">{_prcDonde(v.carpetaEn)}{v.carpetaDesde && <span className="r-d">Desde el {v.carpetaDesde}{v.carpetaEntrego ? ' · la entregó ' + v.carpetaEntrego : ''}</span>}
+              {bv('dc_folios', v.folios) && <span className="r-d">{bv('dc_folios', v.folios)} folios</span>}</p>{!manage && movimientos}</>}>
             <RejPRC><DatoPRC c={c} campo="folios" label="Folios" num /></RejPRC>
-            {v.mov.length > 0 && <ul className="prc-fl prc-mov">{v.mov.map((m, i) => (
-              <li key={i}><span className="r-f">{m.fecha}</span><span className="r-c">{m.detalle}{m.por && <span className="r-q">{_prcByline(m.por)}</span>}</span></li>))}</ul>}
+            {movimientos}
           </DataBlockPRC>
         </div>
 
@@ -1173,7 +1176,7 @@ function HojaSueltoPRC({ vistas, sueltas, usuario, hoy, onCerrar, onDado, visita
       <div className="prc-campo ayuda">Queda a tu nombre y no se borra ni se anula.</div>
     </>}
     {dado && <div className="prc-dado"><div className="q">Número dado · {tipo}</div><div className="prc-numero">{dado}</div>
-      <div className="q" style={{ fontWeight: 500 }}>A nombre de {_prcProp((usuario && usuario.nombre) || '') || 'ti'} · {procDmy(hoy)} · radicado {r}</div></div>}
+      <div className="q" style={{ fontWeight: 500 }}>A nombre de {_prcProp((usuario && usuario.usuario) || '') || 'ti'} · {procDmy(hoy)} · radicado {r}</div></div>}
     {error && <p className="prc-err" role="alert">{error}</p>}
     <div className="prc-pie">
       <span className="motivo">{!dado ? motivoS : ''}</span>
@@ -1187,7 +1190,7 @@ function HojaSueltoPRC({ vistas, sueltas, usuario, hoy, onCerrar, onDado, visita
 function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
   const [dest, setDest] = useStatePRC('');
   const [otro, setOtro] = useStatePRC('');
-  const yo = _prcProp((usuario && usuario.nombre) || '');
+  const yo = _prcProp((usuario && usuario.usuario) || '');
   const [quien, setQuien] = useStatePRC(personas.indexOf(v.carpetaEn) >= 0 ? v.carpetaEn : yo);
   const [enviando, setEnviando] = useStatePRC(false);
   const [error, setError] = useStatePRC('');
@@ -1201,14 +1204,15 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
     setEnviando(true); setError('');
     try {
       const r = await moverCarpeta({ procesoId: v.id, conocido: v.conocido, a: lugar, entregadaPor: quien });
+      if (r && r.conflicto) { onHecho('Otra persona cambió este proceso: la carpeta no se movió. Revisa dónde está e intenta de nuevo.'); return; }
       if (!r || r.ok === false) setError((r && r.error) || 'No se pudo mover la carpeta.');
       else onHecho(reporta ? 'Reportado: la carpeta no está en el archivo.' : 'Carpeta movida a ' + lugar + '.');
-    } catch (e) { setError('Sin conexión: no se movió. Intenta de nuevo.'); }
+    } catch (e) { setError(e && e.respuesta ? e.message : 'Sin conexión: no se movió. Intenta de nuevo.'); }
     setEnviando(false);
   }
   return <>
     <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Mover carpeta</h2>
-    <div className="prc-sub">Exp. {v.carpeta} · la carpeta hoy está en <b>{v.carpetaEn || 'sin dato'}</b></div>
+    <div className="prc-sub">Exp. {v.carpeta} · hoy: <b>{_prcDonde(v.carpetaEn)}</b></div>
     <div className="prc-campo"><span className="lbl" id="prc_lDest">¿A dónde va?</span>
       <div className="prc-chips" role="group" aria-labelledby="prc_lDest">{destinos.map(d =>
         <button type="button" key={d} className="prc-chip" aria-pressed={dest === d} onClick={() => setDest(d)}>{d}</button>)}</div></div>
