@@ -3751,20 +3751,33 @@ function agregarPorArea(filas, area, metrica) {
   return out;
 }
 
-// 5 tramos iguales sobre un máximo redondeado a paso entero (maqueta §escala).
-// colorDe(v) → 0 = color neutro (sin dato o cero), 1..5 = tramo de la rampa.
-function escalaMapa(valores) {
-  var max = 1;
-  (valores || []).forEach(function (v) { if (v != null && v > max) max = v; });
-  var paso = max <= 5 ? 1 : Math.ceil(max / 5);
-  return {
-    cortes: [paso, 2 * paso, 3 * paso, 4 * paso],
-    max: paso * 5,
-    colorDe: function (v) {
-      if (v == null || v === 0) return 0;
-      return Math.min(5, Math.floor((v - 1) / paso) + 1);
-    },
-  };
+// Sin dato queda fuera de la rampa. El cero sí es una medición.
+// Un máximo aislado no debe quedarse con casi toda la escala. Unimos
+// los intervalos vecinos de menor amplitud conjunta, empezando por
+// arriba en los empates para conservar el detalle de los valores bajos.
+function escalaMapa(values) {
+  var steps = Array.from(new Set((values || []).filter(Number.isFinite)))
+    .sort(function (a, b) { return a - b; })
+    .map(function (value) { return { min: value, max: value }; });
+  while (steps.length > 5) {
+    var pair = 0, width = Infinity;
+    for (var i = 1; i < steps.length; i++) {
+      var span = steps[i].max - steps[i - 1].min;
+      if (span <= width) { width = span; pair = i - 1; }
+    }
+    steps[pair].max = steps[pair + 1].max;
+    steps.splice(pair + 1, 1);
+  }
+  steps.forEach(function (step, index) {
+    step.color = steps.length === 1 ? (step.min === 0 ? 1 : 3)
+      : 1 + Math.round(4 * index / (steps.length - 1));
+  });
+  function colorDe(value) {
+    if (!steps.length || !Number.isFinite(value)) return 0;
+    var step = steps.find(function (item) { return value <= item.max; });
+    return (step || steps[steps.length - 1]).color;
+  }
+  return { steps: steps, colorDe: colorDe };
 }
 
 // Barrios con más casos vivos: primero por los rezagados (+30 días), luego

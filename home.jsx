@@ -12,8 +12,7 @@
 //     En Visitas recupera los indicadores, la semana y Atención del equipo.
 //   - Atención de visitas en un carril a la derecha: audiencia en ≤3 días hábiles, +5
 //     días sin iniciar o completar. Una tarjeta por visita, texto nada más.
-// Salieron la franja «N urgentes» y «Audiencias de la semana»: repetían la
-// misma visita de Atención.
+// En celular el acceso a las audiencias urgentes lleva a su única tarjeta en Atención.
 // ═══════════════════════════════════════════════════════════════
 const { useState: useStateH, useEffect: useEffectH, useMemo: useMemoH, useRef: useRefH } = React;
 
@@ -119,7 +118,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const [errorAud, setErrorAud] = useStateH('');
   const [reintAud, setReintAud] = useStateH(0);
   const audLeidaRef = useRefH(0);
-  // En el celular Atención va arriba, plegada a un renglón si no hay urgentes;
+  // En el celular Atención se pliega a un renglón si no hay urgentes,
   // se abre desde «N por gestionar ›» o desde el renglón.
   const [atencionAbierta, setAtencionAbierta] = useStateH(false);
 
@@ -256,7 +255,11 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   }) : [], [supervisorAgenda, pending, processes.views, cupos, datos, sustanciador, today]);
   // _idx → el aviso de Atención, para la línea del bloque (y para saber si está).
   const enAtencion = useMemoH(() => new Map(atencion.map(a => [a.f._idx, a])), [atencion]);
-  const hayUrgentes = atencion.some(a => a.cat === 'urgente');
+  // Una apelación también puede ser urgente, pero no es una audiencia.
+  const urgentHearings = supervisorAgenda
+    ? notices.filter(a => a.nivel === 'urgente' && a.tipo === 'faltaActaInforme').length
+    : atencion.filter(a => a.cat === 'urgente').length;
+  const hayUrgentes = urgentHearings > 0;
 
   // Inspectores activos para el selector «Todo el equipo». Misma fuente
   // que Buscar (USUARIOS vía listarInspectoresActivos, cacheado 60 s): sacar
@@ -342,10 +345,13 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // plegado y en todas las medidas lo trae a la vista.
   function irAtencion() {
     setAtencionAbierta(true);
-    try {
-      const al = document.querySelector('.home-al');
-      if (al && al.scrollIntoView) al.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    } catch (e) {}
+    // Esperar a que se monte el título al desplegar el carril.
+    requestAnimationFrame(() => {
+      const target = document.querySelector(movil ? '.home-al-tit' : '.home-al');
+      if (!target) return;
+      if (movil) target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: movil ? 'start' : 'nearest', behavior: 'smooth' });
+    });
   }
 
   // ── Render ──
@@ -377,6 +383,25 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     : [{ key: '', text: 'Todo el equipo' }, ...inspectores.map(name => ({ key: name, name }))];
   const modes = supervisor ? ['audiencias', 'visitas'] : ['visitas', 'audiencias'];
 
+  const selectorsRef = useRefH(null);
+  useEffectH(() => {
+    if (!movil || !selectorsRef.current) return;
+    const row = selectorsRef.current.querySelector('.person-filter');
+    if (!row) return;
+    // Desplazar solo la fila para que la página no salte al restaurar la selección.
+    const reveal = () => {
+      const selected = row.querySelector('[aria-pressed="true"]');
+      if (!selected) return;
+      const box = row.getBoundingClientRect();
+      const item = selected.getBoundingClientRect();
+      if (item.left < box.left + 3) row.scrollLeft += item.left - box.left - 3;
+      else if (item.right > box.right - 3) row.scrollLeft += item.right - box.right + 3;
+    };
+    reveal();
+    window.addEventListener('resize', reveal);
+    return () => window.removeEventListener('resize', reveal);
+  }, [movil, enAudiencias, inspector, sustanciador, inspectores, sustanciadores, otherOwners]);
+
   const attention = supervisorAgenda ? (
     <SupervisorAttention key={sustanciador} notices={notices} slots={cupos}
       visits={datos} loading={pending} incomplete={error || errorAud} processes={processes}
@@ -403,6 +428,13 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         <div className="page-title">Inicio</div>
         <span className="home-fecha">{fechaHoy.charAt(0).toUpperCase() + fechaHoy.slice(1)}</span>
       </div>
+
+      {movil && attention && urgentHearings > 0 && (
+        <button type="button" className="home-urg" onClick={irAtencion}>
+          Ver {pluralEs(urgentHearings, 'audiencia urgente', 'audiencias urgentes')}
+          <Icon.Chevron size={16} />
+        </button>
+      )}
 
       {/* Solo si dejaron de bajar las PQR (admin.jsx) */}
       {usuario.rol === 'ADMIN' && <GestorAcceso soloAviso />}
@@ -449,7 +481,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           )}
         </div>
         {veTodo && (
-          <div className="home-selectores">
+          <div className="home-selectores" ref={selectorsRef}>
             {puedeAudiencias && (
               <div className="ag-seg ph-seg home-modo" role="group" aria-label="Visitas o audiencias">
                 {modes.map(mode => (
@@ -474,13 +506,8 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         )}
       </div>
 
-      {/* ── Semana + Atención: la tarjeta de la semana y, a la derecha, el
-          carril de Atención (fijo al bajar); por debajo de 1250 px Atención va
-          encima, compacta, y en el celular, plegada si no hay urgentes ── */}
+      {/* Una sola lista después de los días conserva el orden de tabulación móvil. */}
       <div className="home-2col">
-      {/* En el celular, Atención va arriba: se pinta antes para que el orden
-          del documento sea el mismo que el de la pantalla. */}
-      {movil && attention}
 
       {/* ── La tarjeta grande de la semana: cada visita se queda en SU día —
           registrar no es visitar, el inspector puede registrar al día
@@ -531,7 +558,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         />
       </div>
 
-      {!movil && attention}
+      {attention}
       </div>{/* .home-2col */}
     </div>
   );
@@ -551,7 +578,6 @@ function SupervisorAttention({ notices, slots, visits, loading, incomplete, proc
   const urgentCount = notices.filter(a => a.nivel === 'urgente').length;
   const partial = incomplete || processes.error;
   const folded = mobile && !expanded && !urgentCount && !loading && !partial;
-  const limit = mobile && !expanded ? 2 : notices.length;
 
   if (folded) return (
     <div className="home-al">
@@ -565,8 +591,8 @@ function SupervisorAttention({ notices, slots, visits, loading, incomplete, proc
   return (
     <aside className="home-al" aria-label="Atención" aria-busy={loading}>
       <div className="al-head">
-        <h2 className="home-al-tit">Atención <span className="home-al-n">{loading ? '—' : notices.length}</span></h2>
-        {mobile && expanded && (
+        <h2 className="home-al-tit" tabIndex={-1}>Atención <span className="home-al-n">{loading ? '—' : notices.length}</span></h2>
+        {mobile && expanded && !urgentCount && !partial && (
           <button type="button" className="home-al-plegar" aria-label="Plegar Atención" onClick={onCollapse}>‹</button>
         )}
       </div>
@@ -575,7 +601,7 @@ function SupervisorAttention({ notices, slots, visits, loading, incomplete, proc
       {loading ? <div className="sv-vacio">Cargando avisos…</div> : (
         <React.Fragment>
           {!notices.length && <div className="sv-vacio">{partial ? 'Faltan datos para revisar los avisos.' : 'Sin pendientes'}</div>}
-          {notices.slice(0, limit).map(notice => {
+          {notices.map(notice => {
             const { ref } = notice;
             const view = ref.idProceso && index.process.get(ref.idProceso);
             const slot = ref.idCupo && index.slot.get(ref.idCupo);
@@ -605,9 +631,6 @@ function SupervisorAttention({ notices, slots, visits, loading, incomplete, proc
               </div>
             );
           })}
-          {limit < notices.length && <button type="button" className="home-notice-link" onClick={onExpand}>
-            Ver {notices.length - limit} más{urgentCount > limit ? ' · ' + pluralEs(urgentCount - limit, 'urgente', 'urgentes') : ''}
-          </button>}
         </React.Fragment>
       )}
     </aside>
@@ -636,11 +659,11 @@ function AtencionCarril({ atencion, mostrarInspector, inspectores, abrirFicha, i
   return (
     <React.Fragment>
       <div className="al-head">
-        <h2 className="home-al-tit">
+        <h2 className="home-al-tit" tabIndex={-1}>
           Atención
           <span className={'home-al-n' + (hayUrg ? ' urg' : '')}>{atencion.length}</span>
         </h2>
-        {movil && plegar && (
+        {movil && plegar && !hayUrg && atencion.length > 0 && (
           <button type="button" className="home-al-plegar" aria-label="Plegar Atención" onClick={plegar}>‹</button>
         )}
       </div>

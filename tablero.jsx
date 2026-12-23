@@ -120,6 +120,15 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   const [idxBarrios, setIdxBarrios] = useStateTB(undefined);   // undefined = cargando; null = no se pudo
   const [inspectores, setInspectores] = useStateTB([]);
   const [S, setS] = useStateTB(_initTB);
+  // La apertura pertenece a la pantalla, nunca al enlace compartido.
+  const [filtersOpen, setFiltersOpen] = useStateTB(false);
+  const filterToggle = useRefTB(null);
+  useEffectTB(() => {
+    const wide = window.matchMedia('(min-width: 900px)');
+    const reset = () => setFiltersOpen(false);
+    wide.addEventListener('change', reset);
+    return () => wide.removeEventListener('change', reset);
+  }, []);
   const [cajon, setCajon] = useStateTB(null);     // { titulo, filas }
   const [toast, setToast] = useStateTB('');
   const toastT = useRefTB(null);
@@ -226,7 +235,6 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
     _urlTB(S);
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(location.href)
-        .then(() => avisar('Enlace copiado: abre el tablero con estos filtros'))
         .catch(() => avisar('No se pudo copiar el enlace'));
     } else avisar('No se pudo copiar el enlace');
   }
@@ -300,8 +308,10 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   ];
 
   // ── Render ──
-  const hayFiltros = !!(S.desde != null || S.hasta != null || S.com || S.bar != null || S.ins ||
-    (S.est && S.est.length < TB_EST_KEYS.length));
+  // El intervalo y el conjunto de estados cuentan una vez cada uno.
+  const filterCount = [S.per !== 'todo' || S.desde != null || S.hasta != null,
+    S.com, S.bar != null, S.ins, S.est.length < TB_EST_KEYS.length].filter(Boolean).length;
+  const hayFiltros = filterCount > 0;
 
   // Solo admin y supervisor (§ 2): la pestaña ya se oculta, esto cubre la
   // llegada por hash o navegación directa. Después de todos los hooks.
@@ -333,8 +343,18 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
         </div>
       </div>
 
-      {/* ── Barra de filtros fija (§6.2) ── */}
-      <div className="tb-filtros" role="group" aria-label="Filtros del tablero">
+      <div className="tb-mobile-actions">
+        <button type="button" className="tb-btn" ref={filterToggle} aria-expanded={filtersOpen}
+          aria-controls="tb-filters" onClick={() => setFiltersOpen(open => !open)}>
+          Filtros{hayFiltros && ' · ' + filterCount}
+          {filtersOpen ? <Icon.ChevronUp size={16} /> : <Icon.Chevron size={16} />}
+        </button>
+        {hayFiltros && <button type="button" className="tb-btn" onClick={() => {
+          limpiar();
+          filterToggle.current.focus();
+        }}>Limpiar</button>}
+      </div>
+      <div id="tb-filters" className={'tb-filtros' + (filtersOpen ? ' tb-open' : '')} role="group" aria-label="Filtros del tablero">
         <div className="tb-grupo"><span className="tb-lbl">Periodo por fecha de</span>
           <div className="tb-seg" role="group" aria-label="Fecha del periodo">
             {[['fr', 'radicado'], ['fv', 'visita']].map(([v, l]) => (
@@ -406,6 +426,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
             )}
           </div>
         )}
+        <button type="button" className="tb-btn tb-mobile-copy" onClick={copiarEnlace}>Copiar enlace</button>
       </div>
 
       {/* ── Indicadores ── */}
@@ -542,19 +563,20 @@ function MapaTB({ filas, mapas, proj, S, parchar, sel }) {
   const teclado = fn => e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
 
   const M = TB_METRICAS[S.met];
-  const porCom = agregarPorArea(filas, 'com', S.met);
-  const porBar = agregarPorArea(filas, 'bar', S.met);
+  const metric = S.met === 'dias' ? 'medVisita' : S.met;
+  const porCom = agregarPorArea(filas, 'com', metric);
+  const porBar = agregarPorArea(filas, 'bar', metric);
 
   let cuerpo = null;
   let leyenda = null;
 
   if (S.vista === 'com') {
-    const vals = mapas.comunas.map(c => porCom.get(String(c.c)) || null);
+    const vals = mapas.comunas.map(c => porCom.get(String(c.c)) ?? null);
     const E = escalaMapa(vals);
     cuerpo = <g>
       {mapas.comunas.map((c, i) => {
         const k = String(c.c);
-        const v = porCom.get(k) || null;
+        const v = porCom.get(k) ?? null;
         const vivos = filas.filter(f => f.com === k);
         const rez = vivos.filter(f => (f.est === 'P' || f.est === 'A' || f.est === 'I') && f.edad > 30).length;
         return (
@@ -568,9 +590,9 @@ function MapaTB({ filas, mapas, proj, S, parchar, sel }) {
       })}
       {mapas.comunas.map(c => {
         const k = String(c.c);
-        const v = porCom.get(k) || null;
+        const v = porCom.get(k) ?? null;
         return (
-          <text key={'l' + k} className="tb-lbl" x={c.cx} y={c.cy} textAnchor="middle" aria-hidden="true">
+          <text key={'l' + k} className={E.colorDe(v) >= 3 ? "tb-lbl tb-light" : "tb-lbl"} x={c.cx} y={c.cy} textAnchor="middle" aria-hidden="true">
             {k === '12' ? 'Rural' : k}
             {v != null && <tspan x={c.cx} dy="15" className="tb-lbl-n">{_n0TB(v)}</tspan>}
           </text>
@@ -579,11 +601,11 @@ function MapaTB({ filas, mapas, proj, S, parchar, sel }) {
     </g>;
     leyenda = <LeyendaRampaTB E={E} M={M} />;
   } else if (S.vista === 'bar') {
-    // Lo rural es un solo polígono grande: pinta, pero no fija la escala (§4).
-    const vals = mapas.barrios.map(b => porBar.get(b.n) || null);
-    const E = escalaMapa(vals);
+    const vals = mapas.barrios.map(b => porBar.get(b.n) ?? null);
     const rural = mapas.comunas.find(c => String(c.c) === '12');
-    const vr = porCom.get('12') || null;
+    const vr = porCom.get('12') ?? null;
+    if (rural) vals.push(vr);
+    const E = escalaMapa(vals);
     cuerpo = <g>
       {rural && (
         <path className="tb-area" d={rural.d} fill={TB_RAMPA[E.colorDe(vr)]}
@@ -594,7 +616,7 @@ function MapaTB({ filas, mapas, proj, S, parchar, sel }) {
         </path>
       )}
       {mapas.barrios.map((b, i) => {
-        const v = porBar.get(b.n) || null;
+        const v = porBar.get(b.n) ?? null;
         return (
           <path key={b.n + i} className="tb-area bar" d={b.d} fill={TB_RAMPA[E.colorDe(v)]}
             tabIndex={0} role="button" aria-pressed={S.bar === b.n}
@@ -653,7 +675,7 @@ function MapaTB({ filas, mapas, proj, S, parchar, sel }) {
   return (
     <div className="tb-mapa-wrap">
       <svg ref={svgRef} className="tb-mapa" viewBox={'0 0 ' + mapas.w + ' ' + mapas.h}
-        role="group" aria-label="Mapa de Bello por comuna">
+        role="group" aria-label={S.vista === 'bar' ? 'Mapa de Bello por barrio' : S.vista === 'com' ? 'Mapa de Bello por comuna' : 'Mapa de visitas de Bello'}>
         {cuerpo}
         {selPath && <path className="tb-sel-base" d={selPath.d} pointerEvents="none" aria-hidden="true" />}
         {selPath && <path className="tb-sel" d={selPath.d} pointerEvents="none" aria-hidden="true" />}
@@ -667,15 +689,15 @@ function LeyendaRampaTB({ E, M }) {
   return (
     <>
       <span>{M.t}</span>
-      <span className="tb-rampa-caja">
-        <span className="tb-rampa" aria-hidden="true">{TB_RAMPA.map(c => <i key={c} style={{ background: c }} />)}</span>
-        <span className="tb-rampa-lbl">
-          <span>0</span>
-          {E.cortes.map(c => <span key={c}>{_n0TB(c)}</span>)}
-          <span>{_n0TB(E.max)}{M.u}</span>
-        </span>
+      <span className="tb-rampa">
+        {E.steps.map(({ color, min, max }) => (
+          <span key={color}>
+            <i aria-hidden="true" style={{ background: TB_RAMPA[color] }} />
+            {_n0TB(min)}{min !== max && '–' + _n0TB(max)}{M.u}
+          </span>
+        ))}
+        <span><i aria-hidden="true" style={{ background: TB_RAMPA[0] }} />Sin datos</span>
       </span>
-      <span className="tb-ley-ayuda">Clic en un área para filtrar todo el tablero</span>
     </>
   );
 }
