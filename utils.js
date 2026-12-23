@@ -1085,7 +1085,9 @@ function direccionVisible(dir) {
 // en Audiencias (casoDeVisitaAudiencias). No cambia lo guardado.
 function direccionFicha(dir) {
   var txt = direccionVisible(dir);
-  if (typeof txt !== 'string' || txt !== dir || txt.indexOf('#') !== -1) return txt;
+  if (typeof txt !== 'string' || txt !== dir) return txt;
+  // Placa sin guion («CL 24A # 58DD 67»): también se completa.
+  if (txt.indexOf('#') !== -1) return txt.replace(/^([^#]*#\s*\d+[a-z]*)\s+(\d+[a-z]*)(?=\s|$)/i, '$1-$2');
   // Solo vías urbanas con placa completa: una N sin placa puede ser norte.
   var upper = txt.trim().toUpperCase();
   if (!_VIAS_DIR.some(function(via) { return via[0].test(upper); })) return txt;

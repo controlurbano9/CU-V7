@@ -122,3 +122,19 @@ test('La placa urbana se muestra con numeral y conserva la vía y el complemento
   }
   assert.equal(direccionFicha('6.3456, -75.5612'), 'Punto GPS');
 });
+
+test('La placa sin guion se completa solo al mostrar', () => {
+  assert.equal(direccionFicha('CL 24A # 58DD 67'), 'CL 24A # 58DD-67');
+  assert.equal(direccionFicha('CL 24A # 58DD 67 AP 301'), 'CL 24A # 58DD-67 AP 301');
+  assert.equal(direccionFicha('CL 24A # 58DD-67 201'), 'CL 24A # 58DD-67 201');
+  assert.equal(direccionFicha('CL 24A # 58 INTERIOR 2'), 'CL 24A # 58 INTERIOR 2');
+});
+
+test('Los datos del expediente: la audiencia que viene manda sobre la última', () => {
+  const { procDatosCaso } = require('../procesos-logica.js');
+  const v = { tipo: 'Proceso', estado: 'Abierto', decision: [], rec: [{ tipo: 'Audiencia', fecha: '07/12/2026', resultado: '' }] };
+  assert.deepEqual(procDatosCaso(v, '23/12/2026'),
+    { estado: 'Abierto', decision: '', audiencia: { fecha: '07/12/2026', proxima: false, resultado: 'Sin resultado' } });
+  v.rec.push({ tipo: 'Audiencia', fecha: '10/02/2027', prox: true });
+  assert.equal(procDatosCaso(v, '23/12/2026').audiencia.fecha, '10/02/2027');
+});

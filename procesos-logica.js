@@ -1603,6 +1603,18 @@ function procNumeralesDeVisita(infraccion) {
 
 // En qué va el proceso, en una línea, para la ficha de la visita: el estado y la audiencia que viene o, si no
 // hay, la última. → 'Abierto · audiencia el 12/11/2026: se realizó'
+// Lo mismo en datos sueltos, para la sección «Expediente» de la ficha de la
+// visita: estado, decisión si la hay y la audiencia que viene o la última.
+function procDatosCaso(v, today) {
+  var H = procPd(today), aud = (v.rec || []).filter(function (r) { return r.tipo === 'Audiencia' && procPd(r.fecha); });
+  var prox = aud.filter(function (r) { return r.prox; })[0], a = prox || aud[aud.length - 1];
+  return {
+    estado: v.tipo === 'Proceso' ? _str(v.estado) : '',
+    decision: v.decision && v.decision.length ? procTextoDec(v) : '',
+    audiencia: a ? { fecha: _str(a.fecha), proxima: !!prox,
+      resultado: prox ? '' : _str(a.resultado) || (H && _dia(procPd(a.fecha)) === _dia(H) ? 'Es hoy' : 'Sin resultado') } : null
+  };
+}
 function procResumenCaso(v, today) {
   var H = procPd(today), aud = (v.rec || []).filter(function (r) { return r.tipo === 'Audiencia' && procPd(r.fecha); });
   var prox = aud.filter(function (r) { return r.prox; })[0], ult = aud.filter(function (r) { return !r.prox; }).pop();
@@ -1955,7 +1967,7 @@ var _procFront = {
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
   procRecorrido: procRecorrido, procVisitasRecorrido: procVisitasRecorrido, procCasosVisitas: procCasosVisitas, procRelacion: procRelacion,
   procLugares: procLugares, procVisitasDelLugar: procVisitasDelLugar,
-  procNumeralesDeVisita: procNumeralesDeVisita, procResumenCaso: procResumenCaso,
+  procNumeralesDeVisita: procNumeralesDeVisita, procResumenCaso: procResumenCaso, procDatosCaso: procDatosCaso,
   procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
   PROC_SUSTANCIADORES: PROC_SUSTANCIADORES, PROC_SUSTANCIADORES_EVENTUALES: PROC_SUSTANCIADORES_EVENTUALES, procOpcionesSustanciador: procOpcionesSustanciador,
   procSupervisorNames: procSupervisorNames, procSelectedName: procSelectedName, procNombreCorto: procNombreCorto, procMismaPersona: procMismaPersona,

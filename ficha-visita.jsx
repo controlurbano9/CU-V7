@@ -104,9 +104,10 @@ function _documentosFV(f) {
   return docs;
 }
 
-// El expediente y su proceso (2026-12-22): en qué va, sin salir de la visita.
-// Primero la copia del equipo y luego lo del servidor. Quien no ve Procesos lee
-// solo el expediente. Mientras llega, el expediente ya está: solo cambia el detalle.
+// El expediente del caso, con su propia sección (2026-12-23, pedido del
+// usuario: «Ver proceso» al final de un renglón no se entendía). Dice en qué va
+// y el botón lleva a él. Primero la copia del equipo y luego lo del servidor.
+// Quien no ve Procesos lee solo el número.
 function ExpedienteFV({ f, usuario }) {
   const ve = !!usuario && screenAccess(usuario).procesos;
   const exp = expedienteDe(f);
@@ -123,26 +124,39 @@ function ExpedienteFV({ f, usuario }) {
   }, [ve, vuelta]);
   const hoy = new Date();
   const relacion = React.useMemo(() => (datos && datos.procesos ? procRelacion(procViews(datos, hoy)) : null), [datos]);
-  const solo = extra => (exp || extra ? <FilaFV l={exp ? 'Expediente' : 'Proceso'}>{exp}{extra}</FilaFV> : null);
+  const seccion = (clave, titulo, lugar, boton, cuerpo) => (
+    <section key={clave} className="fv-sec">
+      <div className="fv-exp">
+        <h3 className="fv-bt">{titulo}{lugar && <span>{lugar}</span>}</h3>
+        {boton}
+      </div>
+      {cuerpo}
+    </section>
+  );
+  const solo = nota => (exp ? seccion('exp', 'Expediente ' + exp, '', null, nota) : null);
   if (!ve) return solo(null);
   if (!relacion) {
-    // Sin expediente en la visita no se anuncia la espera: casi nunca hay proceso y el renglón aparecería para irse.
-    if (!exp && !fallo) return null;
+    // Sin expediente en la visita no se anuncia la espera ni la falla: casi nunca hay proceso.
     return solo(fallo
-      ? <small role="alert">{exp && ' · '}No se pudo consultar el proceso. <button type="button" className="fv-lnk" onClick={() => setVuelta(n => n + 1)}>Reintentar</button></small>
-      : <small role="status">{' · '}Consultando el proceso…</small>);
+      ? <p className="fv-nota" role="alert">No se pudo consultar. <button type="button" className="fv-lnk" onClick={() => setVuelta(n => n + 1)}>Reintentar</button></p>
+      : <p className="fv-nota" role="status">Consultando…</p>);
   }
-  const rel = relacion({ idVisita: f['ID_VISITA'], radicado: f['RADICADO'], ordenPolicia: ordenPoliciaDe(f), expediente: exp });
-  const vistas = rel.views.slice(0, 3);
-  const numero = v => (v.tipo === 'Proceso' ? String(v.carpeta) : procTitulo(v));
+  const vistas = relacion({ idVisita: f['ID_VISITA'], radicado: f['RADICADO'], ordenPolicia: ordenPoliciaDe(f), expediente: exp }).views.slice(0, 3);
   return (<>
-    {!vistas.some(v => numero(v) === exp) && solo(null)}
-    {vistas.map(v => (
-      <FilaFV key={v.id} l={v.tipo === 'Proceso' ? 'Expediente' : 'Proceso'}
-        a={<button type="button" className="fv-lnk fv-lnk-proc" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-proceso', { detail: { id: v.id } }))}>Ver proceso</button>}>
-        {numero(v)}<small>{vistas.length > 1 && v.dir ? ' · ' + v.dir : ''} · {procResumenCaso(v, hoy)}</small>
-      </FilaFV>
-    ))}
+    {!vistas.some(v => v.tipo === 'Proceso' && String(v.carpeta) === exp) && solo(null)}
+    {vistas.map(v => {
+      const esExp = v.tipo === 'Proceso';
+      const d = procDatosCaso(v, hoy), a = d.audiencia;
+      return seccion(v.id, esExp ? 'Expediente ' + v.carpeta : v.tipo, vistas.length > 1 ? v.dir : '',
+        <button type="button" className="fv-btn" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-proceso', { detail: { id: v.id } }))}>
+          {esExp ? 'Ver expediente' : 'Ver en Procesos'} <Icon.ChevronRight size={16} />
+        </button>,
+        <dl className="fv-dl">
+          {d.estado && <FilaFV l="Estado">{d.estado}</FilaFV>}
+          {d.decision && <FilaFV l="Decisión">{d.decision}</FilaFV>}
+          {a && <FilaFV l={a.proxima ? 'Audiencia' : 'Última audiencia'}>{_fechaFV(a.fecha) || a.fecha}{a.resultado && <small> · {a.resultado}</small>}</FilaFV>}
+        </dl>);
+    })}
   </>);
 }
 
@@ -424,10 +438,10 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
         {empezada && bloques.map(b => <_BloqueFV key={b.clave} b={b} />)}
         {anterior && <VisitaAnteriorFV v={anterior} />}
 
+        <ExpedienteFV f={f} usuario={usuario} />
         <section className="fv-sec">
           <h3 className="fv-bt">El caso</h3>
           <dl className="fv-dl">
-            <ExpedienteFV f={f} usuario={usuario} />
             <FilaFV l="Radicado" a={linkPqr && (
               <a className="fv-lnk" href={linkPqr} target="_blank" rel="noopener noreferrer"
                 title="Abrir el PDF de la PQR radicada (pestaña nueva)">Ver PQR</a>

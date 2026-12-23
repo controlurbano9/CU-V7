@@ -2707,6 +2707,9 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 .fv .fv-dl .fv-fa { padding: 0; text-align: right; }
 .fv-dl small { font-size: var(--fs-1); font-weight: 500; color: var(--ink-3); }
 .fv-dl .alta { color: var(--red); }
+/* Expediente: el número manda y el botón que lleva a él va en su renglón. */
+.fv-exp { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.fv .fv-exp .fv-bt { margin: 0; }
 .fv-enlaces { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 4px; }
 .fv-reit { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: 38px; }
 .fv-reit b { font-weight: 600; }
@@ -7348,7 +7351,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .prc-traer { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 8px 12px; margin: 10px 0 12px; font-size: var(--fs-2); }
 .prc-traer legend { padding: 0 4px; font-size: var(--fs-1); color: var(--ink-3); }
 .prc-traer label { display: flex; align-items: center; gap: 10px; min-height: 36px; overflow-wrap: anywhere; }
-@media (pointer: coarse) { .prc-traer label, .fv-lnk-proc { min-height: 44px; } }
+@media (pointer: coarse) { .prc-traer label { min-height: 44px; } }
 .au-potro + .au-ficha { margin-top: 10px; }
 
 /* ── Hoja de la cita (2026-12-23) ────────────────────────────────
