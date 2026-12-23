@@ -2335,25 +2335,6 @@ function clavesPermiso(v) {
   if (Array.isArray(v)) return v.map(function (x) { return String(x || '').trim(); }).filter(Boolean);
   return String(v || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
 }
-// Los permisos que tiene, agrupados en el orden del catálogo, solo los grupos
-// con algo. → [{ grupo, nombres: [...] }]
-function gruposPermisos(catalogo, permisos) {
-  var tiene = clavesPermiso(permisos);
-  var grupos = [];
-  (catalogo || []).forEach(function (p) {
-    if (tiene.indexOf(p.clave) < 0) return;
-    var g = grupos.filter(function (x) { return x.grupo === p.grupo; })[0];
-    if (!g) { g = { grupo: p.grupo, nombres: [] }; grupos.push(g); }
-    g.nombres.push(p.nombre);
-  });
-  return grupos;
-}
-// Marca junto al rol en la lista del equipo: «+2», «−1», «+1 −1» o ''.
-function marcaExcepcionesPermisos(u) {
-  var mas = clavesPermiso(u && u.permisosExtra).length;
-  var menos = clavesPermiso(u && u.permisosQuitados).length;
-  return [mas ? '+' + mas : '', menos ? '\u2212' + menos : ''].filter(Boolean).join(' ');
-}
 // Procesos va por escalones: gestionar trae mover la carpeta y mover la carpeta trae ver.
 // Cupos, observaciones e inspecciones traen ver todas las visitas (igual que _permisosDe).
 // → la clave del permiso marcado que ya incluye a `clave`, o ''.
@@ -2363,6 +2344,49 @@ function permisoIncluidoEn(clave, marcados) {
   if ((clave === 'procesosVer' || clave === 'carpetas') && tiene('procesosGestionar')) return 'procesosGestionar';
   return clave === 'procesosVer' && tiene('carpetas') ? 'carpetas' : '';
 }
+// Cómo se dice cada permiso en Equipo: en su casilla y dentro de una frase («Además: …»).
+var TEXTO_PERMISO = {
+  verTodo: ['Ver todas las visitas y el Tablero', 've todas las visitas'],
+  radicar: ['Registrar radicados', 'registra radicados'],
+  asignar: ['Asignar visitas y anular radicados', 'asigna visitas y anula radicados'],
+  editarAjenas: ['Diligenciar visitas de otros', 'diligencia visitas de otros'],
+  completar: ['Completar y reabrir', 'completa y reabre visitas'],
+  reiterados: ['Agregar y quitar reiterados', 'agrega y quita reiterados'],
+  exportar: ['Exportar desde Buscar', 'exporta desde Buscar'],
+  reglasAgenda: ['Cambiar reglas y bloquear días', 'cambia reglas y bloquea días de la Agenda'],
+  inspecciones: ['Programar inspecciones al lugar', 'programa inspecciones al lugar'],
+  cancelarInspeccion: ['Cancelar inspecciones al lugar', 'cancela inspecciones al lugar'],
+  pedirCita: ['Pedir cita', 'pide citas'],
+  cupos: ['Administrar cupos y citas', 'administra cupos y citas'],
+  observaciones: ['Escribir observaciones', 'escribe observaciones de audiencia'],
+  procesosVer: ['Ver procesos', 've los procesos'],
+  carpetas: ['Mover carpetas', 'mueve carpetas'],
+  procesosGestionar: ['Gestionar procesos', 'gestiona procesos'],
+  administrar: ['Bandeja, Evidencias y Actividad', 'entra a Bandeja, Evidencias y Actividad']
+};
+function textoPermiso(p, enFrase) {
+  var t = TEXTO_PERMISO[p.clave];
+  return t ? t[enFrase ? 1 : 0] : p.nombre;
+}
+function listaConY(l) {
+  return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1];
+}
+// Lo que hay en `a` y no en `b`, sin repetir los pasos de Procesos que otro ya incluye.
+function permisosDeMas(a, b) {
+  var mas = clavesPermiso(a).filter(function (c) { return clavesPermiso(b).indexOf(c) < 0; });
+  return mas.filter(function (c) { return c === 'verTodo' || !permisoIncluidoEn(c, mas); });
+}
+// En qué se sale una persona de lo que trae su rol: ['Además: mueve carpetas', 'No exporta desde Buscar'].
+function diferenciasAcceso(u, porRol, catalogo) {
+  var base = permisosEfectivosPersona(u.rol, [], [], porRol, catalogo);
+  var frase = function (cs) {
+    return listaConY((catalogo || []).filter(function (p) { return cs.indexOf(p.clave) >= 0; })
+      .map(function (p) { return textoPermiso(p, true); }));
+  };
+  var mas = frase(permisosDeMas(u.permisos, base)), menos = frase(permisosDeMas(base, u.permisos));
+  return [mas ? 'Además: ' + mas : '', menos ? 'No ' + menos : ''].filter(Boolean);
+}
+
 // Tocar una casilla. Al quitar un permiso se van también los que solo estaban por venir
 // incluidos en él (si su rol no los trae): dejarlos marcados los daría sin que nadie lo decida.
 function alternarPermiso(clave, marcados, delRol) {
@@ -2401,20 +2425,6 @@ function permisosEfectivosPersona(rol, extra, quitados, porRol, catalogo) {
   if (tiene.carpetas) tiene.procesosVer = true;
   if (tiene.cupos || tiene.observaciones || tiene.inspecciones) tiene.verTodo = true;
   return (catalogo || []).map(function (p) { return p.clave; }).filter(function (c) { return tiene[c]; });
-}
-// «Obtiene: … · Pierde: …» entre dos listas de permisos efectivos.
-function resumenCambioPermisos(antes, despues, catalogo) {
-  var a = clavesPermiso(antes), d = clavesPermiso(despues);
-  var nombre = function (c) {
-    var p = (catalogo || []).filter(function (x) { return x.clave === c; })[0];
-    return p ? p.nombre : c;
-  };
-  var obtiene = d.filter(function (c) { return a.indexOf(c) < 0; }).map(nombre);
-  var pierde = a.filter(function (c) { return d.indexOf(c) < 0; }).map(nombre);
-  var partes = [];
-  if (obtiene.length) partes.push('Obtiene: ' + obtiene.join(', '));
-  if (pierde.length) partes.push('Pierde: ' + pierde.join(', '));
-  return { obtiene: obtiene, pierde: pierde, texto: partes.join(' · ') };
 }
 
 function ordenPoliciaDe(f) {
@@ -4000,8 +4010,8 @@ function ultimaActividad(filas, log, nombre) {
     if (String(f['ULTIMA_MODIFICACION_POR'] || '').trim().toUpperCase() !== n) return;
     mirar(parsearFechaHora(f['ULTIMA_MODIFICACION']));
   });
-  (log || []).forEach(function (f, i) {
-    if (!i || !f) return; // la fila 0 es el encabezado [FECHA, USUARIO, ACCION]
+  (log || []).forEach(function (f) {
+    if (!f) return; // el encabezado no tiene fecha: no cuenta
     if (String(f[1] || '').trim().toUpperCase() !== n) return;
     mirar(parsearFechaHora(f[0]));
   });
@@ -4015,7 +4025,11 @@ function categoriaLog(usuario, accion) {
   var a = String(accion || '').toLowerCase();
   if (a.indexOf('bloqueado') !== -1) return 'seguridad';
   if (String(usuario || '').trim().toUpperCase() === 'SISTEMA') return 'sistema';
-  if (/^login|^logout/.test(a) || a.indexOf('pin reseteado') !== -1) return 'accesos';
+  if (/^login|^logout/.test(a)) return 'accesos';
+  // Quién entra y qué puede hacer.
+  if (/^(pin |eligió su pin|cambió su pin|rol de |permisos de |usuario (activado|desactivado|agregado)|cambió la clave)/.test(a)) return 'seguridad';
+  if (/^procesos: /.test(a)) return 'procesos';
+  if (/^(cupos? |cita |citaciones|novedad agenda)/.test(a)) return 'audiencias';
   if (a.indexOf('visita') !== -1 || a.indexOf('reiterado') !== -1 || a.indexOf('radicado') !== -1) return 'visitas';
   return 'otros';
 }
@@ -4081,7 +4095,11 @@ function _describirLogBase(a) {
     return { texto: 'Pidió una cita', detalle: (x[2] === 'radicado' ? 'Radicado ' : 'Orden ') + x[3] + ' · ' + x[1], tipo: 'visita' };
   if ((x = a.match(/^Cupo LIBERADO \S+ \((.+?)\)(?: del (radicado|orden) (\S+))?(?: · motivo: ([\s\S]+))?$/)))
     return { texto: 'Liberó una cita', detalle: [x[2] ? (x[2] === 'radicado' ? 'Radicado ' : 'Orden ') + x[3] : '', x[1], x[4] ? 'motivo: ' + x[4] : ''].filter(Boolean).join(' · '), tipo: 'visita' };
+  if ((x = a.match(/^Procesos: ([\s\S]+)$/)))
+    return { texto: x[1].charAt(0).toUpperCase() + x[1].slice(1), detalle: '', tipo: 'gestion' };
   // Gestión.
+  if ((x = a.match(/^Permisos de (.+?): ([\s\S]+)$/)))
+    return { texto: 'Cambió los permisos de ' + titleCaseNombre(x[1]), detalle: x[2], tipo: 'gestion' };
   if ((x = a.match(/^Usuario (ACTIVADO|DESACTIVADO): (.+)$/)))
     return { texto: (x[1] === 'ACTIVADO' ? 'Activó a ' : 'Desactivó a ') + titleCaseNombre(x[2]), detalle: '', tipo: 'gestion' };
   if ((x = a.match(/^Usuario agregado: (.+?) \((\w+)\)$/)))
@@ -9786,12 +9804,10 @@ var _cuUtilsExports = {
   inspectoresInspeccion: inspectoresInspeccion,
   hayMarcaRecibeVisitas: hayMarcaRecibeVisitas,
   clavesPermiso: clavesPermiso,
-  gruposPermisos: gruposPermisos,
-  marcaExcepcionesPermisos: marcaExcepcionesPermisos,
-  alternarPermiso: alternarPermiso, veTodasLasAudiencias: veTodasLasAudiencias,
+  alternarPermiso: alternarPermiso, textoPermiso: textoPermiso, listaConY: listaConY, permisosDeMas: permisosDeMas,
+  diferenciasAcceso: diferenciasAcceso, veTodasLasAudiencias: veTodasLasAudiencias,
   planPermisosPersona: planPermisosPersona,
   permisosEfectivosPersona: permisosEfectivosPersona,
-  resumenCambioPermisos: resumenCambioPermisos,
   idArchivoDrive: idArchivoDrive,
   entregablesFaltantes: entregablesFaltantes,
   contarCasos: contarCasos,

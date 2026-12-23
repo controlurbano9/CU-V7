@@ -708,3 +708,23 @@ test('radicador: cada permiso agregado abre también lo que su pantalla necesita
   Object.keys(apoyo).forEach(k => apoyo[k].forEach(a =>
     assert.ok(/^(leer|listar|agenda)/.test(a) || (k === 'cupos' && /Novedad$/.test(a)), k + ' → ' + a)));
 });
+
+test('backend: «Cambiar acceso» guarda rol y permisos en una sola operación', opts, () => {
+  const m = mundo();
+  const pide = x => m.post({ accion: 'guardarPermisosUsuario', fila: 3, nombreConocido: 'MAURICIO HERRERA', ...x, ...m.admin });
+  const r = pide({ rol: 'RADICADOR', extra: ['carpetas'], quitados: ['radicar'] });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.usuario.rol, 'RADICADOR');
+  assert.deepEqual(r.usuario.permisos, ['verTodo', 'procesosVer', 'carpetas']);
+  assert.match(m.log()[0], /^Rol de MAURICIO HERRERA: INSPECTOR → RADICADOR$/);
+  assert.match(m.log()[1], /^Permisos de MAURICIO HERRERA: obtiene /);
+  // Un permiso inválido o un rol inválido no dejan el rol cambiado a medias.
+  assert.equal(pide({ rol: 'ADMIN', extra: ['volar'], quitados: [] }).ok, false);
+  assert.equal(pide({ rol: 'JEFE', extra: [], quitados: [] }).ok, false);
+  assert.equal(m.usuarios._v[2][4], 'RADICADOR');
+  // Sin rol se conserva el que tiene.
+  assert.equal(pide({ extra: [], quitados: [] }).usuario.rol, 'RADICADOR');
+  // Nunca sobre uno mismo.
+  assert.equal(m.post({ accion: 'guardarPermisosUsuario', fila: 2, nombreConocido: 'DANIEL PEDRAZA', rol: 'INSPECTOR', ...m.admin }).ok, false);
+  assert.equal(m.usuarios._v[1][4], 'ADMIN');
+});

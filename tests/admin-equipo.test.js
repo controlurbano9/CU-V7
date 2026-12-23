@@ -152,10 +152,14 @@ test('categoriaLog — un caso por categoría (textos reales del backend)', () =
   assert.equal(categoriaLog('SISTEMA', 'CONFIG_AGENDA actualizada: máx 4/jornada'), 'sistema');
   assert.equal(categoriaLog(YO, 'Login V6'), 'accesos');
   assert.equal(categoriaLog(YO, 'Logout V6'), 'accesos');
-  assert.equal(categoriaLog(YO, 'PIN reseteado para: NELSON …'), 'accesos');
+  assert.equal(categoriaLog(YO, 'PIN reseteado para: NELSON …'), 'seguridad');
   assert.equal(categoriaLog(YO, 'Visita fila 12: ESTADO ASIGNADO → INICIADO'), 'visitas');
   assert.equal(categoriaLog(YO, 'Reiterado AGREGADO: 20261054116 en 20261049145'), 'visitas');
-  assert.equal(categoriaLog(YO, 'Usuario DESACTIVADO: NELSON …'), 'otros');
+  assert.equal(categoriaLog(YO, 'Usuario DESACTIVADO: NELSON …'), 'seguridad');
+  assert.equal(categoriaLog(YO, 'Rol de NELSON: INSPECTOR → RADICADOR'), 'seguridad');
+  assert.equal(categoriaLog(YO, 'Permisos de NELSON: obtiene Asignar, reasignar y quitar visitas'), 'seguridad');
+  assert.equal(categoriaLog(YO, 'Procesos: movió la carpeta 2243 del radicado 2026'), 'procesos');
+  assert.equal(categoriaLog(YO, 'Cupo RESERVADO X (05/04/2027 9:00AM) para el radicado 2026'), 'audiencias');
   assert.equal(categoriaLog(YO, 'CONFIG_AGENDA actualizada: máx 4/jornada'), 'otros');
 });
 

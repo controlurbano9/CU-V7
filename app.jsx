@@ -493,7 +493,7 @@ function AppV6() {
       if (window._cuVisorFotos) return;
       const destino = (e.state && e.state.cuPantalla) || 'home';
       const actual = pilaRef.current[pilaRef.current.length - 1];
-      if (['nueva-visita', 'procesos'].includes(actual) && !saltarGuardRef.current
+      if (['nueva-visita', 'procesos', 'admin'].includes(actual) && !saltarGuardRef.current
           && typeof window._cuGuardSalir === 'function') {
         const ok = await window._cuGuardSalir();
         if (!ok) {
@@ -521,7 +521,7 @@ function AppV6() {
   useEffectApp(() => { if (target) setTarget(null); }, [target]);
   async function navegar(destino, id) {
     if (destino === pilaRef.current[pilaRef.current.length - 1]) return;
-    if (['nueva-visita', 'procesos'].includes(pantallaBase) && typeof window._cuGuardSalir === 'function') {
+    if (['nueva-visita', 'procesos', 'admin'].includes(pantallaBase) && typeof window._cuGuardSalir === 'function') {
       const ok = await window._cuGuardSalir();
       if (!ok) return;
       setContextoNueva(null);
@@ -1042,12 +1042,7 @@ function AppV6() {
             onReabrirConBusqueda={reabrirNuevaConBusqueda}
             onSalir={salirFormulario} />}
           {pantalla === 'consulta-norma' && <ConsultaNormaScreen />}
-          {pantalla === 'admin' && <AdminScreen usuario={usuario} onNavegar={navegar}
-            onAbrirReglasAgenda={() => {
-              // Programación › Visitas abre ⚙ Reglas al montar si encuentra esta marca.
-              try { sessionStorage.setItem('cu_prog_abrir_reglas', '1'); } catch (e) {}
-              navegar('agenda');
-            }} />}
+          {pantalla === 'admin' && <AdminScreen usuario={usuario} onNavegar={navegar} />}
         </main>
 
         {/* ── NAV INFERIOR (móvil) ── */}

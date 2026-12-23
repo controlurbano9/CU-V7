@@ -856,6 +856,10 @@ function catalogoPermisos() { return _permisosCatalogo; }
 async function guardarPermisosUsuario(fila, nombreConocido, cambios) {
   const d = await gasPost(Object.assign({ accion: 'guardarPermisosUsuario', fila, nombreConocido }, cambios || {}));
   if (d && d.ok === false) throw new Error(d.error || 'No se pudieron guardar los permisos.');
+  // Un servidor anterior al 2026-12-23 ignora `rol`: no se da por guardado.
+  if (cambios && cambios.rol && d && d.usuario && d.usuario.rol !== cambios.rol) {
+    throw new Error('El rol no cambió. Recarga la app y vuelve a intentarlo.');
+  }
   // «Recibe visitas» e «Inspecciones al lugar» salen en la lista pública.
   invalidarCache('inspectores');
   return d;
@@ -909,12 +913,6 @@ async function agregarUsuario({ nombre, cargo, rol, conPin }) {
   const d = await gasPost({ accion: 'agregarUsuario', nombre, cargo, rol, conPin: !!conPin });
   invalidarCache('inspectores'); // la lista pública de inspectores cambia
   return { fila: d.fila, nombre: d.nombre, rol: d.rol, pin: d.pin || '', vence: d.vence || '' };
-}
-
-async function cambiarRol(fila, nombreConocido, rol) {
-  const d = await gasPost({ accion: 'cambiarRol', fila, nombreConocido, rol });
-  invalidarCache('inspectores'); // la lista pública lleva el rol
-  return d;
 }
 
 // Acceso al gestor documental (solo ADMIN). La clave viaja una vez al servidor
@@ -2772,7 +2770,7 @@ Object.assign(window, {
   login, listarInspectoresActivos, listarUsuariosAdmin,
   toggleActivo, registrarLog, leerLogAuditoria,
   estadoAccesoGestor, guardarAccesoGestor,
-  generarPinTemporal, cambiarMiPin, cambiarRol, leerPendientesAdmin, marcarHallazgoRevisado,
+  generarPinTemporal, cambiarMiPin, leerPendientesAdmin, marcarHallazgoRevisado,
   leerReportesEvidencias, generarReporteEvidencias,
   registrarExportacion, cargarXLSX,
   leerConfigAgenda, guardarConfigAgenda, bloquearDiaAgenda, quitarBloqueoAgenda,
