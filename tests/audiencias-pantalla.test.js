@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const {
   normNombreAudiencias, horaAudienciasMin, horaBonitaAudiencias,
   filtrarListaAudiencias,
-  normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, audienciaAMano, diaParaAgendarAudiencia, casosAgendaHoyAudiencias,
+  normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, audienciaAMano, HORAS_AUDIENCIA_MANO, diaParaAgendarAudiencia, casosAgendaHoyAudiencias,
   sugerirCasosAudiencias, citaVigenteDelCaso, pedidasHoyAudiencias, esErrorSinRed,
 } = require('../utils.js');
 
@@ -185,6 +185,12 @@ test('audienciaAMano: un viernes sí; festivo, fin de semana, hora rara o cruce 
   assert.equal(audienciaAMano('2027-05-15', '09:00', s, []).noHabil, true);
   assert.equal(audienciaAMano('2027-03-25', '09:00', s, []).noHabil, true);   // Jueves Santo
   assert.match(audienciaAMano('2027-05-14', '21:00', s, []).falta, /entre las 7/);
+  assert.match(audienciaAMano('2027-05-14', '16:30', s, []).falta, /4:00 p. m./);
+  assert.match(audienciaAMano('2027-05-14', '09:15', s, []).falta, /Elige una hora/);
+  assert.equal(HORAS_AUDIENCIA_MANO.length, 19);
+  assert.equal(HORAS_AUDIENCIA_MANO[0], '07:00');
+  assert.equal(HORAS_AUDIENCIA_MANO[18], '16:00');
+  assert.ok(HORAS_AUDIENCIA_MANO.every(h => audienciaAMano('2027-05-14', h, s, []).cupo));
   assert.match(audienciaAMano('2027-05-14', '09:00', '', []).falta, /sustanciador/);
   const agenda = [cita({ fecha: '14/05/2027', hora: '9:00AM', sustanciador: 'JUANSE PINZÓN' })];
   assert.match(audienciaAMano('2027-05-14', '09:00', s, agenda).falta, /ya tiene una audiencia/);

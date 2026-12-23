@@ -6,7 +6,7 @@
 
 // v95: purga las respuestas de servicios de Maps que el patrón anterior había
 // dejado cacheadas (Authenticate, gen_204, GetMapImage firmada).
-const CACHE_NAME = 'cu-v6-cache-v493';
+const CACHE_NAME = 'cu-v6-cache-v494';
 
 // Cachés de datos con nombre fijo: NO se borran al bumpar CACHE_NAME. Hasta
 // v119 todo vivía en CACHE_NAME y cada despliegue (casi diario) tiraba
@@ -266,7 +266,7 @@ self.addEventListener('message', event => {
   }
 });
 
-// Archivos propios que pide la página («bundle.min.js?v=453»). env.js no: no existe en producción.
+// Archivos propios que pide la página («bundle.min.js?v=455»). env.js no: no existe en producción.
 function _archivosDe(html) {
   return Array.from(html.matchAll(/(?:src|href)="([^":]+\?v=\d+)"/g), m => './' + m[1])
     .filter(u => u.indexOf('/env.js') < 0);

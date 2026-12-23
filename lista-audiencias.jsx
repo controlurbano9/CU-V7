@@ -81,7 +81,7 @@ function FilaLA({ r, fila, people, estado, hecho, acta, onAbrir, obs, onObs, onA
   const caso = casoHoja(fila, r.caso);
   const exp = caso.expediente || (estado && estado.view && estado.view.carpeta) || '';
   const hora = /^(\S+)\s+(.*)$/.exec(r.hora ? horaBonitaAudiencias(r.hora) : '');
-  const accionado = nombrePropio(String(r.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
+  const accionado = nombrePropio(String(r.citado || (!insp && estado && estado.view && estado.view.infractor !== '—' && estado.view.infractor) || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
   const barrio = nombrePropio((fila && (fila['BARRIO/VEREDA'] || fila['BARRIO'])) || '');
   const quien = insp ? r.inspector : r.sustanciador;
   const titulo = insp ? 'Inspección al lugar' : accionado || 'Sin registrar';
