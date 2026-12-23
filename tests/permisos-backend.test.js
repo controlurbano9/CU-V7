@@ -246,7 +246,8 @@ test('contrato: ningún case del router sigue decidiendo por rol lo que pasó a 
     .forEach(n => assert.ok(!/rol\s*[!=]==?\s*'ADMIN'|\.rol\b/.test(sinComentarios(fn(SRC, n))), n + ' todavía mira el rol'));
   ['liberarCupo', 'reprogramarCupo'].forEach(n => assert.ok(fn(SRC, n).includes("_exigePermiso(auth, 'cupos')"), n));
   assert.ok(fn(SRC, '_decisionGuardadoVisita').includes('a.puedeEditarAjenas'));
-  assert.ok(fn(SRC, 'agendaAudiencias').includes("_tienePermiso(auth, 'cupos')") && fn(SRC, 'agendaAudiencias').includes("_tienePermiso(auth, 'verTodo')"));
+  assert.ok(fn(SRC, 'agendaAudiencias').includes("_tienePermiso(auth, 'cupos')") && fn(SRC, 'agendaAudiencias').includes('_veAudienciasTodas(auth)') &&
+    fn(SRC, '_veAudienciasTodas').includes("_tienePermiso(auth, 'verTodo')"));
   assert.ok(fn(SRC, '_armarAgendaAudiencias').includes('administraCupos'));
   assert.ok(fn(SRC, 'leerLogAuditoriaBackend').includes("'administrar'"));
   // El case 'actualizar': los tres permisos, y la fecha de asignación con asignar.
@@ -260,7 +261,7 @@ test('contrato: ningún case del router sigue decidiendo por rol lo que pasó a 
     .forEach(a => assert.match(caso(router, a), /_soloAdmin\(auth\)/, a));
   assert.match(fn(SRC, 'listarUsuariosAdminBackend'), /admin\.rol !== 'ADMIN'/);
   // Lo que se queda igual: la regla del sustanciador y la lista del PIN temporal.
-  assert.match(fn(SRC, '_permisoNovedades'), /u\.rol === 'ADMIN'/);
+  assert.match(fn(SRC, '_permisoNovedades'), /_tienePermiso\(auth, 'cupos'\)/);
   assert.match(fn(SRC, '_permisoNovedades'), /u\.rol === 'SUPERVISOR'/);
   assert.match(SRC, /var ACCIONES_CON_PIN_TEMPORAL = \{ 'cambiarMiPin': true, 'log': true \};/);
   // Su base sigue siendo la lista cerrada, ahora con misPermisos.
@@ -682,4 +683,28 @@ test('carpetas: en el router solo moverCarpeta lo pide; lo demás de Procesos si
   assert.match(caso(SRC, 'moverCarpeta'), /_exigePermiso\(auth, 'carpetas'\)/);
   ['abrirProceso', 'guardarActuaciones', 'pedirNumeroSuelto', 'marcarPendienteRevisado'].forEach(x =>
     assert.match(caso(SRC, x), /_exigePermiso\(auth, 'procesosGestionar'\)/, x));
+});
+
+// ── Permisos que quedaban a medias (2026-12-23) ──
+test('cupos, observaciones e inspecciones traen ver todas las visitas', opts, () => {
+  const f = u => plain(cargar()('_permisosDe')(u));
+  ['cupos', 'observaciones', 'inspecciones'].forEach(p =>
+    assert.deepEqual(f({ rol: 'INSPECTOR', permisosExtra: p }).slice().sort(), ['verTodo', 'pedirCita', p].sort(), p));
+  ['asignar', 'pedirCita', 'exportar', 'reglasAgenda', 'cancelarInspeccion'].forEach(p =>
+    assert.equal(f({ rol: 'INSPECTOR', permisosExtra: p }).includes('verTodo'), false, p));
+});
+
+test('radicador: cada permiso agregado abre también lo que su pantalla necesita, y nada de otro', opts, () => {
+  const g = cargar(), base = Object.keys(plain(g('ACCIONES_RADICADOR')));
+  const de = p => Object.keys(plain(g('_accionesRadicador')({ rol: 'RADICADOR', permisosExtra: p }))).filter(a => !base.includes(a)).sort();
+  assert.deepEqual(de('pedirCita'), ['agendaAudiencias', 'apartarCupos', 'listarCupos', 'reservarCupo']);
+  assert.deepEqual(de('observaciones'), ['agendaAudiencias', 'guardarObservacionAudiencia']);
+  assert.deepEqual(de('inspecciones'), ['agendaAudiencias', 'decretarInspeccion', 'devolverInspeccion', 'leerConfigAgenda', 'programarInspecciones']);
+  assert.deepEqual(de('procesosGestionar'), ['abrirProceso', 'guardarActuaciones', 'listarProcesos', 'marcarPendienteRevisado', 'moverCarpeta', 'pedirNumeroSuelto']);
+  ['agendaAudiencias', 'listarCupos', 'liberarCupo', 'guardarNovedad', 'desactivarNovedad'].forEach(a => assert.ok(de('cupos').includes(a), a));
+  assert.deepEqual(de(''), []);
+  // Ninguna acción de apoyo es una escritura de otro permiso: o es lectura, o la función exige cupos.
+  const apoyo = plain(g('ACCIONES_DE_APOYO'));
+  Object.keys(apoyo).forEach(k => apoyo[k].forEach(a =>
+    assert.ok(/^(leer|listar|agenda)/.test(a) || (k === 'cupos' && /Novedad$/.test(a)), k + ' → ' + a)));
 });

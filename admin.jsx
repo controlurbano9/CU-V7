@@ -841,9 +841,7 @@ function PermisosPersona({ u, esYo, recargarUsuarios }) {
 
   function abrir() { setMarcados(clavesPermiso(u.permisos)); setEditando(true); }
   function alternar(c) {
-    // Al quitar «gestionar», mover la carpeta venía incluido: también se quita. Se puede marcar aparte.
-    setMarcados(m => m.indexOf(c) < 0 ? m.concat([c])
-      : m.filter(x => x !== c && !(c === 'procesosGestionar' && x === 'carpetas')));
+    setMarcados(m => alternarPermiso(c, m, delRol));
   }
   async function guardar() {
     if (busy || !resumen.texto) return;

@@ -45,7 +45,7 @@ function cargarBackend(stubs = {}) {
     '_idCupoAS', '_idCupoUnico', '_claveCupoAS', '_planAgregarCupos', '_decisionEliminarCupo',
     // 2026-11-04: liberar y reprogramar.
     '_decisionLiberarCupo', '_decisionReprogramarCupo',
-    '_hasHearingResult', '_checkHearingOrigin', '_procFecha', '_procEsDate', '_procClaveDia',
+    '_hasHearingResult', '_checkHearingOrigin', '_veAudienciasTodas', '_procFecha', '_procEsDate', '_procClaveDia',
     '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', 'reservarCupo', 'listarCupos',
     // 2026-12-21: emparejar por el cupo guardado y por la hora en cualquier forma.
     '_procStr', '_procMinutosHoraAud', '_procesosDeCita'

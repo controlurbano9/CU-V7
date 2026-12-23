@@ -881,14 +881,20 @@ function veTodasLasVisitas(session) {
   return !esRadicador(role) && puede('verTodo', session);
 }
 
+// Quién ve la agenda de audiencias entera (igual que _veAudienciasTodas en el servidor): el
+// radicador no, salvo que tenga un permiso que la trabaja (2026-12-23).
+function veTodasLasAudiencias(session) {
+  return veTodasLasVisitas(session) || puede('cupos', session) || puede('observaciones', session)
+    || puede('inspecciones', session);
+}
+
 // La navegación y las rutas directas usan los mismos permisos.
 function screenAccess(session) {
   var readOnly = esRadicador(session.rol);
   var overview = veTodasLasVisitas(session);
   var schedule = overview || ['asignar', 'reglasAgenda', 'inspecciones', 'cancelarInspeccion']
     .some(function (key) { return puede(key, session); });
-  var hearings = overview || puede('cupos', session) || puede('observaciones', session)
-    || puede('inspecciones', session);
+  var hearings = veTodasLasAudiencias(session);
   return {
     home: overview, tablero: overview, agenda: schedule, programacion: schedule,
     audiencias: hearings || puede('pedirCita', session), fullHearings: hearings,
@@ -2349,11 +2355,28 @@ function marcaExcepcionesPermisos(u) {
   return [mas ? '+' + mas : '', menos ? '\u2212' + menos : ''].filter(Boolean).join(' ');
 }
 // Procesos va por escalones: gestionar trae mover la carpeta y mover la carpeta trae ver.
+// Cupos, observaciones e inspecciones traen ver todas las visitas (igual que _permisosDe).
 // → la clave del permiso marcado que ya incluye a `clave`, o ''.
 function permisoIncluidoEn(clave, marcados) {
   var tiene = function (c) { return (marcados || []).indexOf(c) >= 0; };
+  if (clave === 'verTodo') return ['inspecciones', 'cupos', 'observaciones'].filter(tiene)[0] || '';
   if ((clave === 'procesosVer' || clave === 'carpetas') && tiene('procesosGestionar')) return 'procesosGestionar';
   return clave === 'procesosVer' && tiene('carpetas') ? 'carpetas' : '';
+}
+// Tocar una casilla. Al quitar un permiso se van también los que solo estaban por venir
+// incluidos en él (si su rol no los trae): dejarlos marcados los daría sin que nadie lo decida.
+function alternarPermiso(clave, marcados, delRol) {
+  var m = clavesPermiso(marcados);
+  if (m.indexOf(clave) < 0) return m.concat([clave]);
+  var queda = m.filter(function (c) { return c !== clave; });
+  // En cadena: sin «gestionar» se va «mover la carpeta», y sin ella, «ver procesos».
+  for (var n = -1; n !== queda.length;) {
+    n = queda.length;
+    queda = queda.filter(function (c) {
+      return !permisoIncluidoEn(c, m) || permisoIncluidoEn(c, queda) || clavesPermiso(delRol).indexOf(c) >= 0;
+    });
+  }
+  return queda;
 }
 // Lo marcado en la lista → lo que se guarda: extra = marcado que el rol no trae;
 // quitados = lo que el rol trae y no está marcado. Lo que viene incluido en otro
@@ -2376,6 +2399,7 @@ function permisosEfectivosPersona(rol, extra, quitados, porRol, catalogo) {
   });
   if (tiene.procesosGestionar) tiene.carpetas = true;
   if (tiene.carpetas) tiene.procesosVer = true;
+  if (tiene.cupos || tiene.observaciones || tiene.inspecciones) tiene.verTodo = true;
   return (catalogo || []).map(function (p) { return p.clave; }).filter(function (c) { return tiene[c]; });
 }
 // «Obtiene: … · Pierde: …» entre dos listas de permisos efectivos.
@@ -9764,6 +9788,7 @@ var _cuUtilsExports = {
   clavesPermiso: clavesPermiso,
   gruposPermisos: gruposPermisos,
   marcaExcepcionesPermisos: marcaExcepcionesPermisos,
+  alternarPermiso: alternarPermiso, veTodasLasAudiencias: veTodasLasAudiencias,
   planPermisosPersona: planPermisosPersona,
   permisosEfectivosPersona: permisosEfectivosPersona,
   resumenCambioPermisos: resumenCambioPermisos,

@@ -737,3 +737,20 @@ test('procesos: compacto, la app arma los mismos objetos; «sin cambios» no abr
   const d = pide({ compacto: 1, firma: c.firma });
   assert.notEqual(d.sinCambios, true); assert.notEqual(d.firma, c.firma);
 });
+
+test('agenda y novedades por permiso, no por rol (2026-12-23)', opts, () => {
+  const m = mundo(), u = m.hojas.USUARIOS._v;
+  u[0].push('PERMISOS_EXTRA');
+  const con = (rol, extra) => { u[2][4] = rol; u[2][5] = extra; return m.post({ accion: 'agendaAudiencias', ...m.ses.insp }); };
+  const mias = r => r.cupos.every(c => c.reservadoPor === 'MAURICIO HERRERA');
+  assert.equal(mias(con('INSPECTOR', '')), true);
+  assert.equal(con('RADICADOR', '').ok, false);
+  // El radicador que pide citas ve solo las suyas aunque su rol vea todas las visitas.
+  assert.equal(mias(con('RADICADOR', 'pedirCita')), true);
+  for (const rol of ['INSPECTOR', 'RADICADOR']) for (const p of ['cupos', 'observaciones', 'inspecciones'])
+    assert.equal(mias(con(rol, p)), false, rol + ' · ' + p);
+  // Días sin audiencias: quien administra cupos, cualquiera; quien no, no.
+  const nov = { accion: 'guardarNovedad', desde: '20/04/2027', hasta: '20/04/2027', sustanciador: 'VICTOR QUIROZ', motivo: 'x' };
+  con('INSPECTOR', ''); assert.match(m.post({ ...nov, ...m.ses.insp }).error, /quien administra los cupos/);
+  con('RADICADOR', 'cupos'); const r = m.post({ ...nov, ...m.ses.insp }); assert.equal(r.ok, true, r.error);
+});

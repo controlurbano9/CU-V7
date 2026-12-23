@@ -456,7 +456,7 @@ function HojaAudiencias(p) {
   const { usuario, canManageSlots, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores,
     pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita } = p;
   const canComment = puede('observaciones', usuario);
-  const overview = veTodasLasVisitas(usuario);
+  const overview = veTodasLasAudiencias(usuario);
   const soySus = overview && esSup && sustanciadores.some(function (s) { return s.norm === yo; });
   // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
   const filas = useMemoPR(function () {
@@ -983,7 +983,7 @@ function HojaVisitas({ usuario }) {
         leerVisitas(forzar === true ? { forzar: true } : undefined),
         listarInspectoresActivos(),
         // Sin reglas (o sin permiso para leerlas) se usan las de fábrica, como la Agenda.
-        overview || canSetRules ? leerConfigAgenda({ onActualizado: setCfg }).catch(function () { return null; }) : null
+        overview || canSetRules || canAssign || canInspect || canCancel ? leerConfigAgenda({ onActualizado: setCfg }).catch(function () { return null; }) : null
       ]);
       // Cada visita con el expediente del caso si ella no lo tiene (decisión del usuario 2026-12-02).
       const nuevos = conExpedienteDelCaso(((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []));

@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const {
   inspectoresAsignables, inspectoresInspeccion, hayMarcaRecibeVisitas,
   gruposPermisos, marcaExcepcionesPermisos, planPermisosPersona,
-  permisosEfectivosPersona, resumenCambioPermisos,
+  permisosEfectivosPersona, resumenCambioPermisos, alternarPermiso,
 } = require('../utils.js');
 
 const CATALOGO = [
@@ -97,4 +97,13 @@ test('Procesos por escalones: lo incluido no se guarda como excepción', () => {
   // A un supervisor se le cambia gestionar por mover la carpeta.
   assert.deepEqual(planPermisosPersona('SUPERVISOR', ['verTodo', 'exportar', 'pedirCita', 'carpetas'], POR_ROL),
     { extra: ['carpetas'], quitados: ['procesosGestionar'] });
+});
+
+test('quitar un permiso quita lo que solo venía incluido en él', () => {
+  assert.deepEqual(alternarPermiso('cupos', ['verTodo', 'pedirCita', 'cupos'], ['pedirCita']), ['pedirCita']);
+  // Otro permiso marcado lo sigue trayendo, o lo trae el rol: se queda.
+  assert.deepEqual(alternarPermiso('cupos', ['verTodo', 'cupos', 'inspecciones'], ['pedirCita']), ['verTodo', 'inspecciones']);
+  assert.deepEqual(alternarPermiso('cupos', ['verTodo', 'cupos'], ['verTodo']), ['verTodo']);
+  assert.deepEqual(alternarPermiso('procesosGestionar', ['procesosVer', 'carpetas', 'procesosGestionar'], []), []);
+  assert.deepEqual(alternarPermiso('exportar', ['pedirCita'], ['pedirCita']), ['pedirCita', 'exportar']);
 });

@@ -220,3 +220,14 @@ test('carpetas: quien lleva el archivo ve Procesos sin gestionarlos; gestionar l
   assert.equal(puede('carpetas', { rol: 'SUPERVISOR', permisos: ['procesosVer'] }), false);
   assert.equal(puede('carpetas', { rol: 'INSPECTOR' }), false);
 });
+
+test('radicador con permisos agregados: la pantalla que abre es la que el servidor le llena', () => {
+  const s = (...p) => ({ rol: 'RADICADOR', permisos: ['verTodo', 'radicar', ...p] });
+  const a = (...p) => { const x = screenAccess(s(...p)); return [x.audiencias, x.fullHearings, x.agenda]; };
+  assert.deepEqual(a(), [false, false, false]);
+  assert.deepEqual(a('pedirCita'), [true, false, false]);
+  assert.deepEqual(a('cupos'), [true, true, false]);
+  assert.deepEqual(a('observaciones'), [true, true, false]);
+  assert.deepEqual(a('inspecciones'), [true, true, true]);
+  assert.equal(screenAccess(s('cupos')).tablero, false, 'sigue sin Tablero ni prioridad');
+});
