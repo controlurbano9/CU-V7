@@ -49,7 +49,8 @@ function cargarBackend(stubs = {}) {
     '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', 'reservarCupo', 'listarCupos',
     // 2026-12-21: emparejar por el cupo guardado y por la hora en cualquier forma.
     '_procStr', '_procMinutosHoraAud', '_procesosDeCita'
-  ];
+    // Llega con el permiso «carpetas»: puede no estar todavía en el backend.
+  ].filter(n => n !== '_veAudienciasTodas' || src.includes('function _veAudienciasTodas('));
   let codigo = '';
   const mEstado = /var ESTADO_CUPO_RESERVADO = 'RESERVADO';/.exec(src);
   assert.ok(mEstado, 'no se encontró ESTADO_CUPO_RESERVADO');
