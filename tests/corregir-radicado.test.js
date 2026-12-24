@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 const { transformSync } = require('esbuild');
 const ui = require('../utils.js');
 
@@ -80,7 +81,10 @@ function setup() {
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k), put: (k, v) => cache.set(k, v), remove: k => cache.delete(k) }) },
     LockService: { getScriptLock: () => lock },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ setMimeType: () => JSON.parse(text) }) },
-    Utilities: { formatDate: d => d.toISOString() }, Logger: { log() {} },
+    // computeDigest: la sesión que entra bien deja una marca en caché ([SEC:LoginPin], 2026-12-24).
+    Utilities: { formatDate: d => d.toISOString(), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (_a, t) => Array.from(crypto.createHash('sha256').update(t, 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)) },
+    Logger: { log() {} },
   });
   vm.runInContext(fs.readFileSync(backend, 'utf8'), ctx);
   const user = { nombre: 'ANA', rol: 'SUPERVISOR' };

@@ -156,7 +156,7 @@ function _toQuery(obj) {
 // extensa GitHub Pages respondía «Error: URI Too Long» (414) en vez del
 // generador (caso 20251095297, 2026-11-30). Los valores largos viajan por
 // localStorage (misma origen: sirve al marco y a la pestaña nueva) y la URL
-// lleva solo `qsid` + lo corto (fila, radicado, sesión), para que un enlace
+// lleva solo `qsid` + lo corto (fila, radicado), para que un enlace
 // sin la copia guardada siga identificando la visita.
 // informe/index.html los vuelve a juntar en `_INFORME_QS`.
 const INFORME_QS_MAX = 2000;        // caracteres de query; GitHub corta cerca de 8 KB
@@ -178,6 +178,9 @@ function _purgarQsInforme() {
 }
 
 function _urlInforme(params) {
+  params = Object.assign({}, params);
+  delete params.sesionUsuario;
+  delete params.sesionHash;
   const completa = _toQuery(params);
   if (completa.length <= INFORME_QS_MAX) return INFORME_PATH + '?' + completa;
   const cortos = {};
@@ -238,24 +241,17 @@ window.abrirInformeF43 = function(params, opts) {
     }
     return;
   }
-  // AP1 (auditoría 2026-07): informe/index.html corre fuera de api.js
-  // (iframe o pestaña nueva) y no comparte el auto-adjunto de credenciales
-  // de gasGet/gasPost — se pasan aquí, una sola vez, vía query string.
-  const s = (typeof SESSION_V6 !== 'undefined') ? SESSION_V6.leer() : null;
-  const paramsConSesion = (s && s.usuario && s.hash)
-    ? Object.assign({ sesionUsuario: s.usuario, sesionHash: s.hash }, params || {})
-    : (params || {});
   // Único modo desde el 2026-10-15 (decisión del usuario): el editor con
   // forma de documento. El generador también lo fija por su cuenta.
-  paramsConSesion.ui = 'doc';
+  const opciones = Object.assign({}, params, { ui: 'doc' });
 
   const esDesktop = window.innerWidth >= MIN_DESKTOP;
   if (_pushInforme && esDesktop) {
     if (ventana) { try { ventana.close(); } catch (e) {} }
-    _pushInforme(paramsConSesion);
+    _pushInforme(opciones);
     return;
   }
-  const url = _urlInforme(paramsConSesion);
+  const url = _urlInforme(opciones);
   if (ventana && !ventana.closed) {
     ventana.location.href = url;
     return;

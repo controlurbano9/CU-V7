@@ -3724,6 +3724,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   const [dirty, setDirty]               = React.useState(false);
   const [errorGuardar, setErrorGuardar] = React.useState('');
   const [colaGuardado, setColaGuardado] = React.useState({ ids: [], fallo: false });
+  // El SW puede vaciar la cola antes de avisar qué fila recibió cada visita.
+  const _pendingAddRef = React.useRef(null);
   const enColaGuardado = colaGuardado.ids.length > 0;
   const [fotosInfo, setFotosInfo]       = React.useState({ subidas: 0, enCola: 0 });
   // Puntos ámbar de sección: ocultos mientras se diligencia (si no, diez
@@ -3747,6 +3749,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           localStorage.removeItem(_draftKey);
           console.warn('[autoguardado] borrador descartado: ' + _draftKey + ' es de otro radicado');
         } else if (obj && obj._d) {
+          // Si llega la fila antes del primer autoguardado, migrar también esta copia.
+          _prevDraftKeyRef.current = _draftKey;
           // Los borradores escritos antes del fix de `_dServidor` todavía
           // contienen `ultimaModConocida`; restaurarlo pisaría el timestamp
           // fresco de BD y provocaría un conflicto falso al guardar. Se
@@ -3983,7 +3987,15 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       if (typeof offlineListar !== 'function') return;
       const actual = ++lectura;
       offlineListar().then(function(lista) {
-        if (actual === lectura) setColaGuardado(colaGuardadoVisita(lista, filaEditando, clientId));
+        if (actual !== lectura) return;
+        const cola = colaGuardadoVisita(lista, filaEditando, clientId);
+        if (!filaEditando && cola.ids.length) {
+          // Tras reabrir, el radicado escrito puede diferir del que salió en la cola.
+          const id = cola.ids[cola.ids.length - 1];
+          const item = lista.find(it => it && it.id === id);
+          _pendingAddRef.current = { id, clientId, radicado: String(item.body.valores[0] || '') };
+        }
+        setColaGuardado(cola);
       }).catch(function() { /* conservar el último estado conocido */ });
     }
     _actualizar();
@@ -4067,16 +4079,24 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     return offlineOnItemSynced(function(evt) {
       if (evt.tipo !== 'guardarVisita') return;
       const r = evt.resultado;
-      if (!r || !r.ultimaModConocida) return;
+      if (!r) return;
       // Sin fila, solo el identificador local distingue esta visita de otra.
-      const propio = filaEditando && r.fila
-        ? r.fila === filaEditando : colaGuardado.ids.includes(evt.id);
-      if (!propio) return;
-      setD(function(prev) { return Object.assign({}, prev, { ultimaModConocida: r.ultimaModConocida }); });
+      if (!filaEditando) {
+        const pending = _pendingAddRef.current;
+        if (!pending || pending.clientId !== clientId || pending.id !== evt.id || !r.fila) return;
+        _pendingAddRef.current = null;
+        if (r.idVisita) _idVisitaRef.current = String(r.idVisita);
+        _radicadoFilaRef.current = pending.radicado;
+        setFE(r.fila);
+      } else if (r.fila ? String(r.fila) !== String(filaEditando) : !colaGuardado.ids.includes(evt.id)) return;
+      // Conservar las ediciones y la línea base del borrador mientras cambia su clave.
+      if (r.ultimaModConocida) {
+        setD(function(prev) { return Object.assign({}, prev, { ultimaModConocida: r.ultimaModConocida }); });
+      }
       // offlineOnChange retira el aviso cuando ya no quedan envíos propios.
       setUltimoGuardadoMs(Date.now());
     });
-  }, [filaEditando, colaGuardado]);
+  }, [filaEditando, colaGuardado, clientId]);
 
   // (10) Casos de otro radicado en la misma dirección o con la misma orden
   // (decisión del usuario 2026-09-30: solo avisa, no bloquea). Solo en la 1ª
@@ -4553,10 +4573,12 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         const linkDrive = c.linkCarpeta || '';
         if (!linkDrive) return;
         // Persistir en BD: re-armar payload con linkDrive y actualizar la fila.
-        const vals = _construirPayload(d, estadoVisita, linkDrive, datosIniciales);
+        // Con lo último escrito: la carpeta tarda y `d` es de cuando empezó a crearse.
+        const dAhora = _dRef.current;
+        const vals = _construirPayload(dAhora, estadoVisita, linkDrive, datosIniciales);
         let rBg = null;
         try {
-          rBg = await guardarVisita({ valores: vals, fila: filaEditando, ultimaModConocida: d.ultimaModConocida, radicadoConocido: _radicadoFilaRef.current, idVisita: _idVisitaRef.current });
+          rBg = await guardarVisita({ valores: vals, fila: filaEditando, ultimaModConocida: dAhora.ultimaModConocida, radicadoConocido: _radicadoFilaRef.current, idVisita: _idVisitaRef.current });
           _radicadoFilaRef.current = String(vals[0] || '');
         } catch (e) { /* silencioso, se reintenta al próximo save */ }
         if (cancelado) return;
@@ -5906,6 +5928,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       setDirty(false);
       if (r && r.encolado) {
         // Mostrar el guardado local sin esperar la lectura de IndexedDB.
+        if (!filaEditando) _pendingAddRef.current = { id: r.localId, clientId, radicado: _radicadoFilaRef.current };
         setColaGuardado({ ids: [r.localId], fallo: false });
       }
     } catch (e) {

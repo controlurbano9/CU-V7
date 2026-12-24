@@ -800,10 +800,13 @@ test('Programar nueva audiencia (2026-12-21): de cualquier día, sin expediente,
   assert.equal(escritos[2].ESTADO, '', 'la cita de origen queda libre');
   // Reintento: la nueva ya viene de A → idempotente aunque A ya no esté reservada.
   assert.equal(B.reservarCupo({}, data, auth).yaReservado, true);
-  // Con expediente y sin resultado anotado: lo pide.
+  // Con expediente y sin resultado anotado: lo pide si la cita de origen ya llegó (hoy o pasada, 2026-12-24).
   Object.assign(source, {estado:'RESERVADO', radicado}); Object.assign(next, {estado:'LIBRE', radicado:'', cupoAnterior:''});
   processes = [{ ID:'P', ID_VISITA:'V', RADICADO:radicado }];
+  assert.equal(B._checkHearingOrigin(slots,'A',radicado,'',HOY,auth).ok, true, 'la de origen es futura (26/10): se aplaza sin resultado');
+  source.fecha = HOY;
   assert.equal(B.reservarCupo({}, data, auth).motivo, 'sinResultado');
+  source.fecha = new Date(2026, 9, 26);
   records.push({ PROCESO:'P', TIPO:'Audiencia', FECHA:'26/10/2026', HORA:'', ID_CUPO:'A', RESULTADO:'Reprogramada' });
   assert.equal(B.reservarCupo({}, {...data, liberarOrigen:false}, auth).ok, true);
   assert.equal(source.estado, '', 'la que aún no llega se libera aunque no se pida: nunca quedan dos (2026-12-23)');

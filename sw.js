@@ -6,7 +6,7 @@
 
 // v95: purga las respuestas de servicios de Maps que el patrón anterior había
 // dejado cacheadas (Authenticate, gen_204, GetMapImage firmada).
-const CACHE_NAME = 'cu-v6-cache-v494';
+const CACHE_NAME = 'cu-v6-cache-v495';
 
 // Cachés de datos con nombre fijo: NO se borran al bumpar CACHE_NAME. Hasta
 // v119 todo vivía en CACHE_NAME y cada despliegue (casi diario) tiraba
@@ -192,9 +192,11 @@ async function _idbActualizar(item) {
   if (!db.objectStoreNames.contains(IDB_STORE)) return;
   return new Promise((resolve) => {
     const tx = db.transaction(IDB_STORE, 'readwrite');
-    const req = tx.objectStore(IDB_STORE).put(item);
-    req.onsuccess = () => resolve();
-    req.onerror   = () => resolve();
+    const store = tx.objectStore(IDB_STORE);
+    // Un guardado más reciente pudo reemplazar este id durante el envío.
+    const req = store.getKey(item.id);
+    req.onsuccess = () => { if (req.result !== undefined) store.put(item); };
+    tx.oncomplete = tx.onabort = () => resolve();
   });
 }
 
@@ -225,16 +227,20 @@ async function _swFlushCola() {
   const items = await _idbListar();
   if (!items.length) return true;
   console.log('[sw-sync] procesando', items.length, 'items en cola');
+  const enviados = [];
+  let errorRed;
   for (const item of items) {
     if ((item.intentos || 0) >= MAX_INTENTOS) continue;
     try {
-      await _swGasPost(item.body);
+      const resultado = await _swGasPost(item.body);
       await _idbEliminar(item.id);
+      enviados.push({ id: item.id, tipo: item.tipo, resultado });
       console.log('[sw-sync] sincronizado #' + item.id);
     } catch (e) {
       if (_esErrorDeRedSW(e)) {
-        // Sin red: relanzar para que BackgroundSync reintente más tarde.
-        throw e;
+        // Avisar primero de los que sí salieron y luego pedir el reintento.
+        errorRed = e;
+        break;
       }
       // Error persistente: contar intento pero no bloquear el resto.
       item.intentos = (item.intentos || 0) + 1;
@@ -244,7 +250,8 @@ async function _swFlushCola() {
   }
   // Notificar a cualquier cliente abierto (para que refresque badge / lista de visitas).
   const clientes = await self.clients.matchAll({ includeUncontrolled: true });
-  clientes.forEach(c => c.postMessage({ type: 'OFFLINE_COLA_SYNCED' }));
+  clientes.forEach(c => c.postMessage({ type: 'OFFLINE_COLA_SYNCED', items: enviados }));
+  if (errorRed) throw errorRed;
   return true;
 }
 

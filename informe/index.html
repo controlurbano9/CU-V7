@@ -29,7 +29,23 @@
   function ir() {
     if (ido) return;
     ido = true;
-    location.replace(location.pathname.replace(/^\/cu-v5-dev\/?/i, '/CU-V7/') + location.search + location.hash);
+    var destino = location.pathname.replace(/^\/cu-v5-dev\/?/i, '/CU-V7/');
+    var query = location.search;
+    if (query && typeof URLSearchParams !== 'undefined') {
+      var p = new URLSearchParams(query);
+      if (p.has('sesionHash') || p.has('sesionUsuario')) {
+        // Pasar la sesión vieja solo a esta pestaña durante el salto.
+        var key = 'cu_informe_salto_' + Date.now();
+        try {
+          sessionStorage.setItem(key, JSON.stringify([p.get('sesionUsuario'), p.get('sesionHash')]));
+          p.set('salto', key);
+        } catch (e) {}
+        p.delete('sesionUsuario');
+        p.delete('sesionHash');
+        query = p.toString() ? '?' + p.toString() : '';
+      }
+    }
+    location.replace(destino + query + location.hash);
   }
   window.stop();
   setTimeout(ir, 1500);
@@ -998,9 +1014,6 @@ if (typeof CU_WEBHOOK_URL === 'undefined') {
 }
 var WH = (typeof CU_WEBHOOK_URL !== 'undefined' ? CU_WEBHOOK_URL : 'https://script.google.com/macros/s/AKfycbzKgiwc4AWAvNMMYWwU2Q0ir1V6R9GVbjQo7w2W4AowU9--0_IdJc6dSH8enBil54jr3w/exec');
 
-// AP1 (auditoría 2026-07): esta página corre fuera de api.js (iframe o
-// pestaña nueva) y no comparte su auto-adjunto de credenciales de sesión.
-// informe-modal.jsx las pasa por query string al abrir esta página.
 // Parámetros de la visita: la URL más los valores largos que informe-modal.jsx
 // guardó en localStorage bajo `qsid` (la URL con la descripción entera daba
 // «URI Too Long», 2026-11-30). Toda lectura de parámetros pasa por aquí.
@@ -1023,8 +1036,35 @@ var _INFORME_QS = (function() {
   return p;
 })();
 var _SESION_QS = _INFORME_QS;
-var SESION_USUARIO = _SESION_QS.get('sesionUsuario') || '';
-var SESION_HASH    = _SESION_QS.get('sesionHash') || '';
+var SESION_USUARIO = '', SESION_HASH = '';
+(function () {
+  var p = _SESION_QS;
+  var anterior = [p.get('sesionUsuario'), p.get('sesionHash')];
+  var key = p.get('salto');
+  if (/^cu_informe_salto_\d+$/.test(key)) {
+    try {
+      anterior = JSON.parse(sessionStorage.getItem(key)) || anterior;
+      sessionStorage.removeItem(key);
+    } catch (e) {}
+  }
+  try {
+    SESION_USUARIO = localStorage.getItem('cu_usuario');
+    SESION_HASH = localStorage.getItem('cu_hash');
+  } catch (e) {}
+  // No mezclar el usuario de una sesión con la clave de otra.
+  if (!SESION_USUARIO || !SESION_HASH) {
+    SESION_USUARIO = anterior[0] || '';
+    SESION_HASH = anterior[1] || '';
+  }
+  if (p.has('sesionUsuario') || p.has('sesionHash') || key) {
+    var url = new URL(window.location.href);
+    ['sesionUsuario', 'sesionHash', 'salto'].forEach(function (k) {
+      p.delete(k);
+      url.searchParams.delete(k);
+    });
+    history.replaceState(history.state, '', url);
+  }
+})();
 
 // UI_MODE: siempre 'doc' desde el 2026-10-15 (decisión del usuario: solo el
 // editor con forma de documento, docs/PLAN_2026-10-15_editor-informe.md).
@@ -1032,14 +1072,16 @@ var SESION_HASH    = _SESION_QS.get('sesionHash') || '';
 // DOM sigue en la página, oculto, porque el editor lo usa como almacén de
 // datos (campos, fotos, mapa, firma). Se ignora ?ui= de la URL.
 var UI_MODE = 'doc';
-function _qsConSesion(extra) {
-  var qs = new URLSearchParams(extra || {});
-  if (SESION_USUARIO) qs.set('sesionUsuario', SESION_USUARIO);
-  if (SESION_HASH)    qs.set('sesionHash', SESION_HASH);
-  return qs;
-}
 function _bodyConSesion(obj) {
   return Object.assign({ sesionUsuario: SESION_USUARIO, sesionHash: SESION_HASH }, obj || {});
+}
+function _leerInforme(obj, signal) {
+  return fetch(WH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify(_bodyConSesion(obj)),
+    signal: signal
+  });
 }
 
 var BARRIO_COMUNA = {"Los Sauces": "1", "El Cafetal": "1", "La Pradera": "1", "La Esmeralda": "1", "Paris": "1", "La Maruchenga": "1", "Jose Antonio Galan": "1", "Salvador Allende": "1", "Barrio Nuevo": "2", "La Cabanita": "2", "La Cabana": "2", "La Madera": "2", "La Florida": "2", "Gran Avenida": "2", "San Jose Obrero": "2", "Zona Industrial #1": "2", "Villas de Occidente": "3", "Molinares": "3", "San Simon": "3", "Amazonia": "3", "Santa Ana": "3", "Los Bucaros": "3", "Serramonte": "3", "Salento": "3", "Zona Industrial #2": "3", "Suarez": "4", "Puerto Bello": "4", "Rincon Santos": "4", "Central": "4", "Espiritu Santo": "4", "Centro": "4", "Perez": "4", "Nazaret": "4", "La Meseta": "4", "El Rosario": "4", "Andalucia": "4", "Lopez de Mesa": "4", "El Cairo": "4", "La Milagrosa": "4", "El Congolo": "4", "Las Granjas": "4", "Prado": "4", "Manchester": "4", "La Estacion": "4", "Zona Industrial #3": "4", "La Cumbre": "5", "Altavista": "5", "El Carmelo": "5", "Hato Viejo": "5", "El Porvenir": "5", "Briceno": "5", "Buenos Aires": "5", "El Paraiso": "5", "Riachuelos": "5", "Valadares": "5", "El Trapiche": "5", "Aralias": "5", "Urapanes": "5", "La Primavera": "5", "Villa Maria": "5", "Villas de Comfenalco": "5", "Bellavista": "6", "Playa Rica": "6", "San Gabriel": "6", "San Martin": "6", "Villas del Sol": "6", "Tierradentro": "6", "Villa Linda": "6", "Girasoles": "6", "Pachelly": "6", "Los Alpes": "6", "El Ducado": "6", "La Aldea": "6", "La Selva": "7", "El Mirador": "7", "Niquía Bifamiliares": "7", "Altos de Niquía": "7", "Altos de Quitasol": "7", "Ciudad Niquía": "8", "Panamericano": "8", "Ciudadela del Norte": "8", "Terranova": "8", "Hermosa Provincia": "8", "Zona Industrial #4": "8", "La Navarra": "9", "El Trebol": "9", "Guasimalito": "9", "Zona Industrial #5": "9", "La Virginia": "10", "Fontidueno": "10", "La Mina": "10", "Alcala": "10", "Los Ciruelos": "10", "Estacion Primera": "10", "Las Vegas": "10", "La Camila": "10", "Cinco Estrellas": "10", "Marco Fidel Suarez": "10", "Zona Industrial #6": "10", "La Gabriela": "11", "Belvedere": "11", "Acevedo": "11", "Zamora": "11", "Alpes del Norte": "11", "Santa Rita": "11", "Zona Industrial #7": "11", "Vda. Croacia": "12", "Vda. El Pinar": "12"};
@@ -1536,14 +1578,14 @@ var INSPECTORES_CARGOS = {};
 // o da 404 en ráfagas, aunque el script haya terminado bien. Es una lectura,
 // así que repetirla es seguro. Una respuesta ok:false del script es
 // definitiva (no se reintenta).
-async function _leerWebhookConReintentos(url, limiteMs) {
+async function _leerWebhookConReintentos(obj, limiteMs) {
   var pausas = [1500, 4000];
   var ultimoError = null;
   for (var intento = 0; intento <= pausas.length; intento++) {
     var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function() { ctrl.abort(); }, limiteMs) : null;
     try {
-      var r = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      var r = await _leerInforme(obj, ctrl ? ctrl.signal : undefined);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return await r.json();
     } catch (e) {
@@ -1560,7 +1602,7 @@ async function cargarInspectoresDesdeBD() {
   var sel = document.getElementById('inspector');
   if (!sel) return;
   try {
-    var d = await _leerWebhookConReintentos(WH + '?accion=listarInspectoresActivos', 20000);
+    var d = await _leerWebhookConReintentos({ accion: 'listarInspectoresActivos' }, 20000);
     if (!d.ok) throw new Error(d.error || 'Sin datos');
     var inspectores = d.inspectores || [];
     sel.innerHTML = '<option value="">Seleccione...</option>';
@@ -1608,7 +1650,7 @@ var CATALOGO_HALLAZGOS = null;
 async function cargarCatalogoHallazgos() {
   if (CATALOGO_HALLAZGOS) return CATALOGO_HALLAZGOS;
   try {
-    var r = await fetch(WH + '?' + _qsConSesion({ accion: 'leerHoja', hoja: 'CATALOGO_HALLAZGOS' }).toString());
+    var r = await _leerInforme({ accion: 'leerHoja', hoja: 'CATALOGO_HALLAZGOS' });
     var d = await r.json();
     if (!d.ok || !Array.isArray(d.values) || d.values.length < 2) throw new Error(d.error || 'Catálogo vacío');
     var headers = d.values[0];
@@ -3757,7 +3799,7 @@ async function buildSeccionFotos() {
         var desc   = descEl ? descEl.value : '';
         if (!fid) continue;
         try {
-          var r = await fetch(WH + '?' + _qsConSesion({ accion: 'obtenerFotoBase64', fileId: fid }).toString());
+          var r = await _leerInforme({ accion: 'obtenerFotoBase64', fileId: fid });
           var d = await r.json();
           if (!d.ok || !d.base64) continue;
           var bytes = _b64ToBytes(d.base64);
@@ -4211,12 +4253,12 @@ async function _cargarFotosDeVisita() {
   status.style.color = 'var(--texto-suave)';
   status.textContent = 'Buscando subcarpeta Fotos...';
   try {
-    var rIds = await fetch(WH + '?' + _qsConSesion({ accion: 'obtenerIdFotos', idCarpeta: V6_CTX.idCarpeta }).toString());
+    var rIds = await _leerInforme({ accion: 'obtenerIdFotos', idCarpeta: V6_CTX.idCarpeta });
     var dIds = await rIds.json();
     if (!dIds.ok || !dIds.idFotos) throw new Error(dIds.error || 'Subcarpeta Fotos no encontrada');
 
     status.textContent = 'Listando fotos...';
-    var rList = await fetch(WH + '?' + _qsConSesion({ accion: 'listarFotosActa', idCarpeta: dIds.idFotos }).toString());
+    var rList = await _leerInforme({ accion: 'listarFotosActa', idCarpeta: dIds.idFotos });
     var dList = await rList.json();
     if (!dList.ok) throw new Error(dList.error || 'No se pudo listar fotos');
     var fotos = dList.fotos || [];
@@ -5138,17 +5180,15 @@ async function subirInformeAlDrive(blob) {
     var r = await fetch(WH, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify({
+      body: JSON.stringify(_bodyConSesion({
         accion: 'subirInformeF43',
-        sesionUsuario: SESION_USUARIO,
-        sesionHash: SESION_HASH,
         fila: V6_CTX.fila,
         radicadoConocido: V6_CTX.radicadoFila || '',
         idVisita: V6_CTX.idVisita || '',
         idCarpeta: V6_CTX.idCarpeta,
         nombreArchivo: nombre,
         base64: base64
-      })
+      }))
     });
     var d = await r.json();
     if (!d.ok) throw new Error(d.error || 'Sin respuesta');
@@ -5165,6 +5205,6 @@ async function subirInformeAlDrive(blob) {
      editor.js solo actúa con ?ui=doc y deja el asistente vivo y oculto
      (body.modo-doc) como almacén de datos. -->
 <link rel="stylesheet" href="editor.css?v=17">
-<script src="editor.js?v=23"></script>
+<script src="editor.js?v=24"></script>
 </body>
 </html>

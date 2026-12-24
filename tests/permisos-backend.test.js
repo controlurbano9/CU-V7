@@ -159,7 +159,7 @@ const HOY = [
   ['leerConfigAgenda', 'verTodo', AS],
   ['agendaAudiencias', 'verTodo', AS],           // el recorte a lo propio
   ['agendaAudiencias', 'cupos', A],              // completadas y pegadas del Excel (esAdmin)
-  ['leerLogAuditoria', 'administrar', A],        // leerLogAuditoriaBackend (admin.rol !== 'ADMIN')
+  ['leerLogAuditoria', 'administrar', A],        // leerLogAuditoriaBackend (sin sesión: «Acceso restringido»)
   // _soloAdminOSupervisor
   ['decretarInspeccion', 'inspecciones', AS], ['programarInspecciones', 'inspecciones', AS],
   ['devolverInspeccion', 'inspecciones', AS],
@@ -260,7 +260,8 @@ test('contrato: ningún case del router sigue decidiendo por rol lo que pasó a 
   // Lo que se queda por rol ADMIN, sin permiso, sigue con _soloAdmin.
   ['resetPin', 'toggleActivo', 'generarPinTemporal', 'cambiarRol', 'agregarUsuario', 'guardarPermisosUsuario']
     .forEach(a => assert.match(caso(router, a), /_soloAdmin\(auth\)/, a));
-  assert.match(fn(SRC, 'listarUsuariosAdminBackend'), /admin\.rol !== 'ADMIN'/);
+  // 2026-12-24: decide la sesión ya validada (_soloAdmin), no datos.usuario/datos.hash.
+  assert.match(fn(SRC, 'listarUsuariosAdminBackend'), /_soloAdmin\(auth\)/);
   // Lo que se queda igual: la regla del sustanciador y la lista del PIN temporal.
   assert.match(fn(SRC, '_permisoNovedades'), /_tienePermiso\(auth, 'cupos'\)/);
   assert.match(fn(SRC, '_permisoNovedades'), /u\.rol === 'SUPERVISOR'/);
@@ -407,7 +408,7 @@ function mundo(extraHojas) {
   const col = (n) => hojas.USUARIOS._v[0].indexOf(n);
   // Solo las líneas de LOG_AUDITORIA (sin el encabezado).
   const log = () => hojas.LOG_AUDITORIA._v.slice(1).map(r => r[2]);
-  // listarUsuariosAdmin y leerLogAuditoria autentican además con usuario/hash del payload, como manda el cliente.
+  // El cliente aún manda usuario/hash en listarUsuariosAdmin y leerLogAuditoria: el servidor ya no los mira.
   const admin = ses('DANIEL PEDRAZA', '4826');
   return { hojas, post, ses, ctx, cache, logs, usuarios: hojas.USUARIOS, col, log,
     admin, adminCred: Object.assign({ usuario: 'DANIEL PEDRAZA', hash: sha('4826') }, admin),

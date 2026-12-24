@@ -17,20 +17,22 @@ function montar(respuesta) {
   const c = {
     document: { getElementById: el, querySelectorAll: () => [] }, URLSearchParams, JSON, Error,
     V6_CTX: { fila: 5, idCarpeta: 'X', radicado: '1' }, WH: 'https://x', fotoCount: 0,
-    _qsConSesion: o => new URLSearchParams(o), _bodyConSesion: o => o, _construirPayloadF43Plantilla: () => ({}),
+    _bodyConSesion: o => o, _construirPayloadF43Plantilla: () => ({}),
     crearTarjetaFoto() {}, _nFotosEnLista: () => 0, _avisarInformeSubido() {},
     fetch: async (url, op) => {
-      if (op && op.method === 'POST') { enviados.push(JSON.parse(op.body).accion); return { json: async () => ({ ok: true, link: 'L' }) }; }
-      return { json: async () => respuesta(url) };
+      const { accion } = JSON.parse(op.body);
+      if (accion === 'generarInformeF43Doc') { enviados.push(accion); return { json: async () => ({ ok: true, link: 'L' }) }; }
+      return { json: async () => respuesta(accion) };
     },
   };
   vm.createContext(c);
-  vm.runInContext(corte('async function _cargarFotosDeVisita()', '// ── Analisis IA bajo demanda') +
+  vm.runInContext(corte('function _leerInforme(', 'var BARRIO_COMUNA') +
+    corte('async function _cargarFotosDeVisita()', '// ── Analisis IA bajo demanda') +
     '\nvar cargarFotosDeVisita = _cargarFotosDeVisita;\n' +
     corte('async function generarInformeF43ViaPlantilla', '// Avisa a V6 que el informe'), c);
   return { c, enviados };
 }
-const lista = fotos => url => (/obtenerIdFotos/.test(url) ? { ok: true, idFotos: 'F' } : fotos);
+const lista = fotos => accion => (accion === 'obtenerIdFotos' ? { ok: true, idFotos: 'F' } : fotos);
 
 test('si no se pudieron leer las fotos, no se genera; «Generar sin fotos» sí', async () => {
   const { c, enviados } = montar(lista({ ok: false, error: 'Drive' }));

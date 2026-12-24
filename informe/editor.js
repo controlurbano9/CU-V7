@@ -2516,8 +2516,7 @@ function _ponerQgis() {
 
 function _restaurarQgis(id) {
   if (!id || _qgis.id === id) return;
-  fetch(WH + '?' + _qsConSesion({ accion: 'obtenerFotoBase64', fileId: id }).toString())
-    .then(function (r) { return r.json(); })
+  _postWebhook({ accion: 'obtenerFotoBase64', fileId: id })
     .then(function (r) {
       if (!r || !r.ok || !r.base64) return;
       _qgis = { id: id, base64: r.base64, mime: r.mime || 'image/jpeg' };

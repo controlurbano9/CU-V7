@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 // v6/api.js — Cliente del webhook unificado (sin React)
 // Reglas:
-//   - GETs simples para lecturas
+//   - Lecturas por POST sin requestId
 //   - POSTs siempre con Content-Type: text/plain (evita CORS preflight)
 //   - Devuelve siempre { ok, ... } o lanza Error
 // ═══════════════════════════════════════════════════════════════
@@ -351,12 +351,16 @@ async function _llamarWebhook(hacerFetch, body) {
   throw ultimoError;
 }
 
-// ── GET con accion ─────────────────────────────────────────────
+// Las lecturas también llevan la sesión en el cuerpo, sin agregar requestId.
 async function gasGet(params) {
-  const qs = new URLSearchParams(_conCredencialesSesion(params)).toString();
-  // no-store: sin él, Chrome serializa dos GET idénticos en vuelo (cache lock)
-  // y el pedido de respaldo esperaría al colgado en vez de correr en paralelo.
-  return _llamarWebhook(signal => fetch(CFG.webhook + '?' + qs, { signal, cache: 'no-store' }), params);
+  const cuerpo = JSON.stringify(_conCredencialesSesion(params));
+  return _llamarWebhook(signal => fetch(CFG.webhook, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: cuerpo,
+    signal,
+    cache: 'no-store',
+  }), params);
 }
 
 // ── POST text/plain (sin preflight) ────────────────────────────
@@ -1695,23 +1699,23 @@ async function obtenerIdFotos(idCarpetaVisita) {
 // por uno más nuevo se heredan los que el nuevo no trae.
 const _CAMPOS_EXTRA_GUARDADO = ['ubicacionConfirmada', 'revisionTexto', 'documentoVisita', 'licenciaExtra', 'citadoVisita', 'referenciaDireccion', 'conclusionBase'];
 
-// Saca de la cola los `actualizar` de esa fila. Con `nuevo`, le pasa antes los
-// campos extra que solo traían los encolados (el más reciente gana).
-async function _descartarGuardadosEnCola(fila, nuevo) {
-  if (typeof offlineListar !== 'function' || typeof offlineEliminar !== 'function') return;
-  try {
-    const items = await offlineListar();
-    const viejos = items.filter(it => it && it.tipo === 'guardarVisita' && it.body &&
-      it.body.accion === 'actualizar' && String(it.body.fila) === String(fila));
-    for (let i = viejos.length - 1; i >= 0; i--) {
-      if (nuevo) {
-        _CAMPOS_EXTRA_GUARDADO.forEach(k => {
-          if (nuevo[k] === undefined && viejos[i].body[k] !== undefined) nuevo[k] = viejos[i].body[k];
-        });
-      }
-      await offlineEliminar(viejos[i].id);
+function _guardadosEnCola(items, body) {
+  if (!body.fila && !body.clientId) return [];
+  return items.filter(it => it && it.tipo === 'guardarVisita' && it.body &&
+    it.body.accion === body.accion && (body.fila
+      ? String(it.body.fila) === String(body.fila)
+      : it.body.clientId === body.clientId));
+}
+
+function _previousSaveIds(items, body) {
+  const previous = _guardadosEnCola(items, body).sort((a, b) => b.created - a.created || b.id - a.id);
+  // Si falta un campo, gana el último guardado que sí lo traía.
+  for (const item of previous) {
+    for (const key of _CAMPOS_EXTRA_GUARDADO) {
+      if (body[key] === undefined && item.body[key] !== undefined) body[key] = item.body[key];
     }
-  } catch (e) { /* sin IDB: la cola sigue como estaba */ }
+  }
+  return previous.map(item => item.id);
 }
 
 // Guarda una visita. Si pasa filaExistente actualiza; si no, agrega.
@@ -1773,20 +1777,28 @@ async function guardarVisita(payload) {
     // seguían en cola son versiones anteriores. Si salieran después, chocarían
     // con este mismo guardado (conflicto de ULTIMA_MODIFICACION) y quedarían
     // atascados — o, peor, pisarían lo nuevo con lo viejo.
-    if (body.fila && d && d.ok !== false) await _descartarGuardadosEnCola(body.fila, null);
+    if (d && d.ok !== false && typeof offlineListar === 'function') {
+      try {
+        for (const it of _guardadosEnCola(await offlineListar(), body)) await offlineEliminar(it.id);
+      } catch (e) { /* La base ya confirmó el guardado. */ }
+    }
     return d;
   } catch (e) {
     if (typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {
       // Cada guardado lleva la fila completa: el más nuevo reemplaza a los
       // anteriores de la misma visita. Todos se encolan con el mismo
       // ultimaModConocida, así que mandar varios daba conflicto desde el 2.º.
-      if (body.fila) await _descartarGuardadosEnCola(body.fila, body);
-      const localId = await offlineEnqueue({
-        tipo: 'guardarVisita',
-        body: _conCredencialesSesion(body),
-        descripcion: body.fila ? 'Datos de la visita' : 'Visita nueva',
-      });
-      return { ok: true, encolado: true, localId: localId, fila: body.fila || null };
+      try {
+        const item = {
+          tipo: 'guardarVisita',
+          body: _conCredencialesSesion(body),
+          descripcion: body.fila ? 'Datos de la visita' : 'Visita nueva',
+        };
+        const localId = await offlineReemplazar(item, items => _previousSaveIds(items, item.body));
+        return { ok: true, encolado: true, localId, fila: body.fila || null };
+      } catch (err) {
+        throw new Error('No se pudo guardar en este equipo (sin espacio). No cierres la visita: libera espacio o busca señal y toca Guardar otra vez.');
+      }
     }
     throw e;
   }

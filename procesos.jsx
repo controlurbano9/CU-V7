@@ -1253,7 +1253,7 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
       if (r && r.conflicto) { onHecho('Otra persona cambió este proceso: la carpeta no se movió. Revisa dónde está e intenta de nuevo.'); return; }
       if (!r || r.ok === false) setError((r && r.error) || 'No se pudo mover la carpeta.');
       else onHecho(reporta ? 'Reportado: la carpeta no está en el archivo.' : 'Carpeta movida a ' + lugar + '.');
-    } catch (e) { setError(e && e.respuesta ? e.message : 'Sin conexión: no se movió. Intenta de nuevo.'); }
+    } catch (e) { setError(e && e.respuesta ? e.message : 'No sabemos si quedó movida: se perdió la conexión. Revisa dónde está antes de intentarlo de nuevo.'); }
     setEnviando(false);
   }
   return <>
@@ -1416,7 +1416,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
           (res.visitasAnotadas === null ? '. No se pudo anotar en la visita: avisa al administrador.' : cita ? '.' : '. Completa los datos del caso.')
         : tipo === 'Remitido' ? 'Registrado: se remite a ' + dep + '. Falta el memorando.' : 'Registrado sin infracción. Falta responder al quejoso.',
         tipo === 'Proceso' && !res.proceso?.NUMERO_ORDEN);
-    } catch (e) { setError('Sin conexión: no se abrió. Intenta de nuevo.'); }
+    } catch (e) { setError(e && e.respuesta ? e.message : 'No sabemos si quedó abierto: se perdió la conexión. Busca el radicado en Procesos antes de intentarlo de nuevo.'); }
     setEnviando(false);
   }
   return <>

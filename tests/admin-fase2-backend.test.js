@@ -168,7 +168,7 @@ test('PIN temporal vencido: el login lo dice y no suma intento', opts, () => {
   const l = m.post({ accion: 'login', nombre: 'NELSON CUERVO', hash: sha(g.pin) });
   assert.equal(l.ok, false);
   assert.match(l.error, /venció/);
-  assert.equal(m.cache.get('cu_login_intentos_NELSON CUERVO'), undefined);
+  assert.equal(m.cache.get('cu_pin_fallos_NELSON CUERVO'), undefined);
 });
 
 test('cambiarMiPin sin PIN temporal exige el PIN actual', opts, () => {

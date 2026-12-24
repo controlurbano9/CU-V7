@@ -7,6 +7,7 @@
 //
 // API global (window):
 //   offlineEnqueue(item)      → Promise<id>
+//   offlineReemplazar(item, idsViejos) → Promise<id>
 //   offlineListar()           → Promise<Array>
 //   offlineEliminar(id)      → Promise<void>
 //   offlineReintentar(ids)    → Promise<{exito, fallo}> (los detenidos vuelven a empezar)
@@ -87,22 +88,46 @@
   }
 
   // ── Operaciones CRUD ──
-  async function offlineEnqueue(item) {
+  function offlineEnqueue(item) {
+    return offlineReemplazar(item, []);
+  }
+
+  async function offlineReemplazar(item, idsViejos) {
     const store = await _tx('readwrite');
+    const tx = store.transaction;
     const registro = Object.assign({
       created: Date.now(),
       intentos: 0,
       ultimoError: '',
     }, item);
     return new Promise(function(resolve, reject) {
-      const req = store.add(registro);
-      req.onsuccess = function() {
+      // El alta puede tener éxito y la transacción fallar después por espacio.
+      tx.onabort = function() { reject(tx.error || new Error('No se pudo guardar en la cola')); };
+      let req;
+      function replace(items) {
+        try {
+          const ids = typeof idsViejos === 'function' ? idsViejos(items) : idsViejos;
+          req = store.add(registro);
+          ids.forEach(function(id) { store.delete(id); });
+        } catch (e) {
+          tx.abort();
+          reject(e);
+        }
+      }
+      // Si hay que buscar los ids, hacerlo aquí para que dos guardados
+      // simultáneos no lean ambos la misma versión anterior.
+      if (typeof idsViejos === 'function') {
+        const read = store.getAll();
+        read.onsuccess = function() { replace(read.result); };
+      } else {
+        replace();
+      }
+      tx.oncomplete = function() {
         console.log('[offline-queue] encolado #' + req.result, registro.tipo, '-', registro.descripcion);
         _emitirCambio();
         _registrarBgSync();   // pedir al SW que reintente cuando vuelva la red, aunque la pestaña esté cerrada
         resolve(req.result);
       };
-      req.onerror = function() { reject(req.error); };
     });
   }
 
@@ -146,9 +171,17 @@
   async function offlineActualizar(item) {
     const store = await _tx('readwrite');
     return new Promise(function(resolve, reject) {
-      const req = store.put(item);
-      req.onsuccess = function() { _emitirCambio(); resolve(); };
-      req.onerror   = function() { reject(req.error); };
+      const tx = store.transaction;
+      // Si otro guardado lo reemplazó durante el envío, no recrear el id.
+      const req = store.getKey(item.id);
+      req.onsuccess = function() {
+        if (req.result !== undefined) store.put(item);
+      };
+      tx.onabort = function() { reject(tx.error); };
+      tx.oncomplete = function() {
+        if (req.result !== undefined) _emitirCambio();
+        resolve();
+      };
     });
   }
 
@@ -268,12 +301,14 @@
     setTimeout(function() { if (navigator.onLine) offlineFlush(); }, 2000);
   });
 
-  // Si el SW procesó la cola en segundo plano (con pestaña cerrada),
-  // al volver a abrir la app sus mensajes nos llegan aquí.
+  // El SW avisa a las pestañas abiertas antes de refrescar el indicador.
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', function(e) {
       if (e.data && e.data.type === 'OFFLINE_COLA_SYNCED') {
         console.log('[offline-queue] SW notificó sync completado');
+        (e.data.items || []).forEach(function(item) {
+          _emitirItemSincronizado(item, item.resultado);
+        });
         if (typeof invalidarCache === 'function') {
           try { invalidarCache('visitas'); } catch (err) {}
         }
@@ -285,6 +320,7 @@
   // ── Export ──
   Object.assign(window, {
     offlineEnqueue: offlineEnqueue,
+    offlineReemplazar: offlineReemplazar,
     offlineListar: offlineListar,
     // cambiarMiPin (api.js) reescribe el sesionHash de lo encolado.
     offlineActualizar: offlineActualizar,
