@@ -166,6 +166,7 @@ function mundo(cupos) {
       });
     } } },
     Utilities: { DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' }, Charset: { UTF_8: 'utf8' }, getUuid: () => crypto.randomUUID(),
+      base64Encode: b => Buffer.from(b).toString('base64'),
       computeDigest: (a, t) => Array.from(crypto.createHash(a).update(t, 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)),
       formatDate: (d, z, f) => f.replace('yyyy', d.getFullYear()).replace('dd', dos(d.getDate())).replace('MM', dos(d.getMonth() + 1)).replace('HH', '10').replace('mm', '00') },
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k) || null, put: (k, v) => cache.set(k, v), remove: k => cache.delete(k), getAll: () => ({}), putAll() {}, removeAll() {} }) },
@@ -199,6 +200,20 @@ test('backend: sin columnas valen los de siempre; el primer cambio los deja escr
   assert.equal(m.hojas.USUARIOS._v[3][c], '9:00AM: L M X J');
   assert.equal(m.hojas.USUARIOS._v[5][m.hojas.USUARIOS._v[0].indexOf('NOMBRE_AUDIENCIAS')], 'Carlos Mejia', 'el nombre se conserva');
   assert.match(m.log().pop(), /Audiencias de CARLOS ANDRES MEJIA: no/);
+});
+
+test('backend: los días sin audiencias que un supervisor pone para sí bloquean sus cupos y solo los suyos', opts, () => {
+  const m = mundo(), fecha = '18/01/2027';
+  const cab = m.hojas.AUDIENCIAS._v[0];
+  const fila = o => cab.map(c => o[c] || '');
+  [['D1', 'JUANSE PINZÓN', '9:00AM'], ['D2', 'VICTOR QUIROZ', '9:00AM'], ['D3', 'JUANSE PINZÓN', '2:00PM']].forEach(([id, q, h]) =>
+    m.hojas.AUDIENCIAS._v.push(fila({ ID_CUPO: id, FECHA: fecha, HORA: h, SUSTANCIADOR: q, ESTADO: id === 'D3' ? 'RESERVADO' : '', RADICADO: id === 'D3' ? '20261000001' : '' })));
+  const r = m.post({ accion: 'guardarNovedad', desde: fecha, hasta: fecha, sustanciador: 'JUAN SEBASTIAN PINZON GAONA', franja: 'DIA', ...m.sup });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(r.afectadas.map(c => c.idCupo), ['D3'], 'avisa la cita que cae dentro');
+  const est = id => m.post({ accion: 'agendaAudiencias', incluirPasadas: true, ...m.admin }).cupos.find(c => c.idCupo === id).estado;
+  assert.deepEqual(['D1', 'D2', 'D3'].map(est), ['BLOQUEADO', 'LIBRE', 'RESERVADO']);
+  assert.equal(m.post({ accion: 'guardarNovedad', desde: fecha, hasta: fecha, sustanciador: 'VICTOR QUIROZ', ...m.sup }).ok, false, 'los de otro, no');
 });
 
 test('backend: alguien nuevo recibe cupos hasta donde ya hay, viernes incluido; simular no escribe', opts, () => {
