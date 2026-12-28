@@ -54,7 +54,7 @@ test('inspector: ajena cerrada sin datos personales; la suya y las sin iniciar c
   assert.equal(v(r, 1, 'CORREO ELECTRONICO'), '');
   assert.equal(v(r, 1, 'DOCUMENTO_CITADO'), '');
   assert.equal(v(r, 1, 'DENUNCIANTE/REMITENTE'), '');
-  assert.equal(v(r, 1, 'PRIORIDAD'), '7 - Alto', 'la prioridad no la pidió recortar el usuario');
+  assert.equal(v(r, 1, 'PRIORIDAD'), '', 'la prioridad solo la ven admin y supervisores (@210)');
   assert.equal(v(r, 1, 'RADICADO'), '1');
   assert.equal(v(r, 2, 'NOMBRE PERSONA ATIENDE'), 'Luis', 'donde va de acompañante la ve');
   assert.equal(v(r, 3, 'DENUNCIANTE/REMITENTE'), 'Ana Ruiz');
