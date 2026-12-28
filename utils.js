@@ -3569,7 +3569,6 @@ function _fechaISOaDate(s) {
   return new Date(p[0], p[1] - 1, p[2]);
 }
 
-// Los chips simulan el mismo filtro de estado que se aplica a la lista.
 function matchesSearchState(c, filters) {
   return !filters.estados.length || filters.estados.includes(c.estado) || esExactaBuscar(c, filters.q);
 }

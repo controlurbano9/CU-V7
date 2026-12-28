@@ -125,8 +125,8 @@
   /* ── Piso táctil ─────────────────────────────────────────────
      App de campo: el inspector la usa de pie, en la calle, con una
      mano y a veces con guantes. Apple HIG pide 44pt, Material 48dp.
-     Antes solo .btn-principal (48px) y .fab (54px) llegaban; el resto
-     de los accionables medía entre 25px (.btn-limpiar) y 40px (.btn).
+     Antes solo .btn-principal (48px) llegaba; el resto de los
+     accionables medía entre 25px (.btn-limpiar) y 40px (.btn).
      Los botones "pequeños" siguen viéndose pequeños — lo que crece es
      el área de impacto, no la caja visual. */
   --tap:      44px;
@@ -796,29 +796,6 @@ textarea.input-campo { resize: vertical; min-height: 80px; line-height: 1.5; }
   accent-color: var(--brand);
   cursor: pointer;
 }
-
-/* ── FAB ─────────────────────────────────────────────────── */
-.fab,
-.fab-nueva {
-  position: fixed;
-  /* La barra de pestañas crece con la franja de gestos del sistema
-     (padding-bottom: env(safe-area-inset-bottom)); el «+» sube con ella o
-     queda pisado en teléfonos con barra de gestos. */
-  bottom: calc(76px + env(safe-area-inset-bottom)); right: 16px;
-  width: 54px; height: 54px;
-  background: var(--brand);
-  border-radius: var(--r-full);
-  border: none; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: var(--shadow-md);
-  z-index: 199;
-  color: var(--surface);
-  transition: transform .15s, background .15s;
-}
-@media (hover: hover) and (pointer: fine) {
-.fab:hover, .fab-nueva:hover { background: var(--brand-ink); }
-}
-.fab:active, .fab-nueva:active { transform: scale(0.93); }
 
 /* ── Filtros estado (legacy) → btn estilo unificado ─────── */
 .filtros-estado {
@@ -2022,13 +1999,7 @@ body.is-offline .header {
 @media (min-width: 900px) {
   body { background: var(--paper); }
 
-  .nav-inferior, .fab { display: none !important; }
-
-  .fab-nueva {
-    position: fixed;
-    bottom: 24px; right: 24px;
-    width: 56px; height: 56px;
-  }
+  .nav-inferior { display: none !important; }
 
   /* Marco de escritorio (2026-10-13): sin barra superior. El menú es del
      mismo color que el fondo y sin borde; marca arriba, usuario abajo.
@@ -4130,7 +4101,7 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 }
 
 /* ── Marco: cabecera móvil, menú de perfil y «+» (arquitectura 2026-10-27,
-   pieza 2) ── Un renglón: marca, ↻ e iniciales. El nombre, el cargo,
+   pieza 2) ── Un renglón: marca, ↻, «+» e iniciales. El nombre, el cargo,
    Administración, el PIN y «Salir» viven en el menú de las iniciales. La
    cabecera solo existe <900; en escritorio esto está en la barra lateral. */
 .header { padding: 4px 8px 4px 12px; }
@@ -4146,9 +4117,19 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
   background: var(--ink); color: var(--surface); cursor: pointer;
   font: 600 var(--fs-1) var(--font-sans); letter-spacing: .5px;
 }
+/* La placa mide 36 px; el toque, 44. */
+.cab-mas {
+  width: 44px; height: 44px; padding: 0; flex-shrink: 0; border: 0; background: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.cab-mas span {
+  width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+  background: var(--surface); color: var(--ink); border-radius: var(--r-ctl);
+}
+.cab-mas:active span { background: var(--surface-2); }
 /* Con color: sin él, el texto que el menú tapa se leía como texto cortado. */
 .cab-velo { position: fixed; inset: 0; z-index: 300; background: rgba(31,27,22,.28); }
-.cab-menu, .fab-menu {
+.cab-menu {
   position: fixed; z-index: 301; min-width: 220px; padding: var(--s-1) 0;
   background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-panel);
   box-shadow: var(--shadow-md);
@@ -4157,14 +4138,12 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .cab-menu-yo { padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
 .cab-menu-yo b { display: block; font-weight: 600; color: var(--ink); }
 .cab-menu-yo small { display: block; font-size: var(--fs-1); color: var(--ink-3); }
-.cab-menu button, .fab-menu button {
+.cab-menu button {
   display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 48px;
   padding: 0 var(--s-4); background: none; border: 0; cursor: pointer; text-align: left;
   font: 500 var(--fs-2) var(--font-sans); color: var(--ink);
 }
-.cab-menu button:active, .fab-menu button:active { background: var(--surface-2); }
-.fab-menu { right: 16px; bottom: calc(140px + env(safe-area-inset-bottom)); }
-.fab-menu button { font-weight: 600; }
+.cab-menu button:active { background: var(--surface-2); }
 /* «Pedir cita» bajo «+ Nueva visita» en la barra lateral: acción, no destino. */
 .sidebar-pedir { margin-bottom: var(--s-2); }
 
@@ -4310,9 +4289,8 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
   .sidebar-pedir { color: var(--ink-2); }
 }
 
-/* «+» negro de 56 px; sus menús, placa blanca con filete de 1 px. */
-.fab-nueva { width: 56px; height: 56px; background: var(--ink); box-shadow: var(--shadow-md); }
-.cab-menu, .fab-menu { border: 1px solid var(--line-2); box-shadow: var(--shadow-md); }
+/* Los menús de la cabecera, placa blanca con filete de 1 px. */
+.cab-menu { border: 1px solid var(--line-2); box-shadow: var(--shadow-md); }
 
 /* Tarjeta: dirección en condensada. Lo completado se ATENÚA (2026-10-30, decisión
    del usuario, en vez del sello con filete): opacidad de .tv-e-completado arriba.
@@ -5718,7 +5696,7 @@ button.au-ped-r { cursor: pointer; }
 
 @media print {
   /* Cualquier pantalla: sin el marco de la app. */
-  #sidebar-desktop, .header, .nav-inferior, .fab-nueva, .fab-menu, .cab-velo { display: none !important; }
+  #sidebar-desktop, .header, .nav-inferior, .cab-velo { display: none !important; }
 
   @page { size: letter portrait; margin: 0; }
   body.cn-imprimiendo { background: #fff !important; }
@@ -7514,6 +7492,8 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-card);
 }
 .cab-movil:has(.cola-offline) .desc-sin-senal { display: none; }
+/* Con el aviso y el «+» el nombre no cabe: queda el escudo, y el espacio sigue separando. */
+.cab-movil:has(.cola-offline):has(.cab-mas) .cab-titulo { visibility: hidden; height: 0; }
 .aviso-comprobando {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 10002;
   display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 10px 14px;

@@ -183,12 +183,11 @@ function _nGruposBQ(universo, pred) {
 function toggleStateBQ(states, state) {
   return normEstadosBuscar(states.includes(state) ? states.filter(x => x !== state) : [...states, state]);
 }
-function stateCountsBQ(base, filters) {
+// Cuántos casos están en cada estado, con los demás filtros puestos. El radicado exacto sale en la lista
+// aunque su estado no esté marcado, pero solo se cuenta en el suyo: antes salía «1» en los cinco.
+function stateCountsBQ(base) {
   const counts = {};
-  for (const state of BUSCAR_ESTADOS) {
-    const next = { ...filters, estados: [state] };
-    counts[state] = _nGruposBQ(base, c => matchesSearchState(c, next));
-  }
+  for (const state of BUSCAR_ESTADOS) counts[state] = _nGruposBQ(base, c => c.estado === state);
   return counts;
 }
 
@@ -478,7 +477,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
 
   const conteosEstado = useMemoB(() => {
     const base = filtrarBuscar(universo, S, 'estado');
-    return stateCountsBQ(base, S);
+    return stateCountsBQ(base);
   }, [universo, S]);
   // Bases de «Dónde» y «Cuándo»: todo menos su propio filtro (E5c2).
   const baseLugar = useMemoB(() => filtrarBuscar(universo, S, 'lugar'), [universo, S]);
@@ -611,7 +610,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
     function onKey(e) {
       if (!['/', 'Escape', 'ArrowUp', 'ArrowDown'].includes(e.key) || e.defaultPrevented) return;
       if (filtrosAbiertos || masAbierto || (enTabla && colsAbierto) || exportando ||
-          document.querySelector('.bq-mas-gestion[open], [aria-modal="true"], .cab-menu, .fab-menu')) return;
+          document.querySelector('.bq-mas-gestion[open], [aria-modal="true"], .cab-menu')) return;
       const t = e.target;
       const escribiendo = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if (e.key === '/' && !escribiendo) {
@@ -880,7 +879,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
         </div>
       </div>{/* .bq-cab-fija */}
 
-      {/* Sin selección se ven todos. Cada número anticipa el siguiente toque. */}
+      {/* Sin selección se ven todos. Cada número dice cuántos hay en ese estado. */}
       <div className="bq-estados">
         {BUSCAR_ESTADOS.map(est => (
           <button key={est} type="button" className={'bq-est' + (S.estados.includes(est) ? ' on' : '')}

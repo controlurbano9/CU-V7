@@ -126,20 +126,30 @@ test('cada estado cuenta los radicados de ese estado con los demás filtros, mar
     visit(5, '', 'COMPLETADO'), visit(6, '', 'COMPLETADO')
   ];
   const initial = U.filtrosBuscarVacios();
-  const counts = env.stateCountsBQ(rows, initial);
+  const counts = env.stateCountsBQ(rows);
   assert.equal(counts.INICIADO, 1);
   assert.equal(counts.COMPLETADO, 3);
   assert.equal(counts.ASIGNADO, 0);
   for (const estados of [[], ['PENDIENTE'], ['INICIADO', 'COMPLETADO']]) {
     for (const q of ['', '20261001111', '2026100']) {
       const filters = { ...initial, estados, q };
-      const result = env.stateCountsBQ(U.filtrarBuscar(rows, filters, 'estado'), filters);
+      const result = env.stateCountsBQ(U.filtrarBuscar(rows, filters, 'estado'));
       for (const state of U.BUSCAR_ESTADOS) {
-        const next = { ...filters, estados: [state] };
-        assert.equal(result[state], new Set(U.filtrarBuscar(rows, next).map(c => c.clave)).size);
+        const enEstado = U.filtrarBuscar(rows, { ...filters, estados: [] }).filter(c => c.estado === state);
+        assert.equal(result[state], new Set(enEstado.map(c => c.clave)).size);
       }
     }
   }
+});
+
+test('un radicado exacto cuenta solo en su estado, aunque salga con cualquier filtro', () => {
+  const env = searchContext();
+  const rows = [visit(1, '20261001111', 'COMPLETADA'), visit(2, '20261002222', 'PENDIENTE')];
+  const filters = { ...U.filtrosBuscarVacios(), q: '20261001111', estados: ['PENDIENTE'] };
+  const counts = env.stateCountsBQ(U.filtrarBuscar(rows, filters, 'estado'));
+  assert.deepEqual(U.BUSCAR_ESTADOS.filter(e => counts[e]), ['COMPLETADO']);
+  assert.equal(counts.COMPLETADO, 1);
+  assert.equal(U.filtrarBuscar(rows, filters).length, 1);   // la lista lo sigue mostrando
 });
 
 test('el enlace reemplaza preferencias, descarta filtros retirados y respeta permisos e identidad', () => {

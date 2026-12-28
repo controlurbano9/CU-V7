@@ -999,15 +999,17 @@ function AppV6() {
   const enFormulario = pantalla === 'nueva-visita';
   const iniciales = titleCaseNombre(usuario.usuario).split(/\s+/).filter(Boolean)
     .slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || '?';
-  // Con las dos acciones el «+» abre su menú; con una sola, la hace directo.
+  // El «+» del celular va en la cabecera: flotando tapaba «Iniciar» y «Asignar» al bajar por las listas
+  // (2026-12-28). Con las dos acciones abre su menú; con una sola, la hace directo.
+  const masConMenu = puedePedirCita && puedeNuevaVisita;
   function abrirMas() {
-    if (puedePedirCita && puedeNuevaVisita) setMenuMas(!menuMas);
+    if (masConMenu) setMenuMas(!menuMas);
     else if (puedePedirCita) setPidiendoCita(true);
     else irNueva();
   }
   // Quien diligencia pide ahí también el N° de orden (2026-12-22).
   const etiquetaCita = palabraCita(puedeNuevaVisita ? 'Pedir orden o cita' : 'Pedir cita', usuario);
-  const etiquetaMas = puedePedirCita && puedeNuevaVisita ? 'Nueva visita, orden o cita'
+  const etiquetaMas = masConMenu ? 'Nueva visita, orden o cita'
     : puedePedirCita ? etiquetaCita : 'Nueva visita';
 
   return (
@@ -1030,11 +1032,28 @@ function AppV6() {
             {!isDesktop && <DescargaSinSenal mapa={mapPrecache} datos={dataPrecache} corto />}
             {!isDesktop && <OfflineColaBadge usuario={usuario.usuario} cabecera />}
             {!enFormulario && !isDesktop && <ActualizarDatos ancho={false} soloIcono />}
+            {!enFormulario && !isDesktop && (puedeNuevaVisita || puedePedirCita) && (
+              <button type="button" className="cab-mas" onClick={abrirMas} title={etiquetaMas} aria-label={etiquetaMas}
+                aria-haspopup={masConMenu ? 'menu' : undefined} aria-expanded={masConMenu ? menuMas : undefined}>
+                <span><Icon.Plus size={22} /></span>
+              </button>
+            )}
             <button type="button" className="cab-perfil" aria-haspopup="menu" aria-expanded={menuPerfil}
               aria-label={'Menú de ' + titleCaseNombre(usuario.usuario)} title={titleCaseNombre(usuario.usuario)}
               onClick={() => setMenuPerfil(!menuPerfil)}>{iniciales}</button>
           </div>
         </div>
+        {menuMas && masConMenu && !isDesktop && !enFormulario && (<>
+          <div className="cab-velo" onClick={() => setMenuMas(false)}></div>
+          <div className="cab-menu" role="menu">
+            <button type="button" role="menuitem" onClick={() => { setMenuMas(false); irNueva(); }}>
+              <Icon.Plus size={18} /> Nueva visita
+            </button>
+            <button type="button" role="menuitem" onClick={() => { setMenuMas(false); setPidiendoCita(true); }}>
+              <Icon.Audiencia size={18} /> {etiquetaCita}
+            </button>
+          </div>
+        </>)}
         {menuPerfil && !isDesktop && (<>
           <div className="cab-velo" onClick={() => setMenuPerfil(false)}></div>
           <div className="cab-menu" role="menu">
@@ -1158,30 +1177,6 @@ function AppV6() {
           </nav>
         )}
 
-        {/* ── FAB «+»: solo sin barra lateral. Abre Nueva visita / Pedir cita
-            (decisión 4: el oficio en campo pide la cita solo con el N° de
-            orden, sin abrir el formulario). Lo ven admin, supervisor e
-            inspector; el radicador no. En la Agenda no sale: pisaba el botón
-            «Asignar» de su barra fija (2026-10-30, decisión del usuario). ── */}
-        {!isDesktop && !enFormulario && pantalla !== 'agenda' && puedeNuevaVisita && puedePedirCita && menuMas && (<>
-          <div className="cab-velo" onClick={() => setMenuMas(false)}></div>
-          <div className="fab-menu" role="menu">
-            <button type="button" role="menuitem" onClick={() => { setMenuMas(false); irNueva(); }}>
-              <Icon.Plus size={18} /> Nueva visita
-            </button>
-            <button type="button" role="menuitem" onClick={() => { setMenuMas(false); setPidiendoCita(true); }}>
-              <Icon.Audiencia size={18} /> {etiquetaCita}
-            </button>
-          </div>
-        </>)}
-        {!isDesktop && !enFormulario && pantalla !== 'agenda' && (puedeNuevaVisita || puedePedirCita) && (
-          <button type="button" className="fab-nueva" onClick={abrirMas}
-            title={etiquetaMas} aria-label={etiquetaMas}
-            aria-haspopup={puedePedirCita && puedeNuevaVisita ? 'menu' : undefined}
-            aria-expanded={puedePedirCita && puedeNuevaVisita ? menuMas : undefined}>
-            <Icon.Plus size={26} />
-          </button>
-        )}
       </div>
 
       {puedePedirCita && pidiendoCita && <PedirCitaGlobal usuario={usuario} onCerrar={() => setPidiendoCita(false)} />}
