@@ -6858,6 +6858,12 @@ function _tramosDireccion(s) {
     .replace(/(\d)([A-Z])/g, '$1 $2').replace(/([A-Z])(\d)/g, '$1 $2')
     .replace(/[^0-9A-Z]+/g, ' ').trim();
 }
+// ¿Es el radicado que se busca, con o sin guion? (2025007730 = 2025-007730). Solo si lo escrito tiene forma de
+// radicado: «77-30» es una placa.
+function coincideRadicadoAudiencias(radicado, q) {
+  const text = String(q || '').trim();
+  return /^(\d{5,}|20\d\d-\d*)$/.test(text) && radicadoContiene(radicado, text);
+}
 function hearingAddressQuery(q) {
   const parts = _tramosDireccion(q);
   return /^(CL|CR|DG|TV|AV|CQ) \d|^\d+( [A-Z]+)* \d/.test(parts) ? ' ' + parts : '';
@@ -6900,7 +6906,7 @@ function hearingSearchFields(r) {
     r.fuente === 'inspeccion' || r.tipo === 'inspeccion' ? 'inspeccion al lugar' : ''];
 }
 function coincideRenglonAudiencias(r, q) {
-  return !q || coincideDireccionAudiencias(r.direccion, q) || coincideTextoAudiencias(hearingSearchFields(r), q);
+  return !q || coincideDireccionAudiencias(r.direccion, q) || coincideRadicadoAudiencias((r.caso || {}).radicado, q) || coincideTextoAudiencias(hearingSearchFields(r), q);
 }
 
 // Se normaliza una vez por cambio de datos, nunca por tecla. El mismo renglón
@@ -6920,6 +6926,7 @@ function hearingSearchIndex(rows) {
       const d = item.row.fecha;
       return (date && +d.slice(3, 5) === date.mes && (!date.dia || +d.slice(0, 2) === date.dia)
         && (!date.anio || +d.slice(6) === date.anio)) || item.text.includes(query)
+        || coincideRadicadoAudiencias((item.row.caso || {}).radicado, q)
         || (address && item.address.includes(address));
     }).map(item => item.row);
   };
@@ -6972,7 +6979,7 @@ function filtrarListaAudiencias(cupos, opts) {
     if (!opts.incluirPasadas && hoyT && parsearFecha(c.fecha) && parsearFecha(c.fecha) < parsearFecha(hoyT)) return false;
     if (opts.deQuien && normNombreAudiencias(c.reservadoPor) !== opts.deQuien) return false;
     if (opts.sustanciador && normNombreAudiencias(c.sustanciador) !== opts.sustanciador) return false;
-    return coincideDireccionAudiencias(c.direccion, opts.q) || coincideTextoAudiencias([c.citado, c.radicado, c.ordenPolicia, c.expediente, c.documentoCitado,
+    return coincideDireccionAudiencias(c.direccion, opts.q) || coincideRadicadoAudiencias(c.radicado, opts.q) || coincideTextoAudiencias([c.citado, c.radicado, c.ordenPolicia, c.expediente, c.documentoCitado,
       c.sustanciador, c.reservadoPor, c.direccion], opts.q);
   }).sort(function (a, b) {
     var da = parsearFecha(a.fecha), db = parsearFecha(b.fecha);
@@ -10471,7 +10478,7 @@ var _cuUtilsExports = {
   atencionInicio: atencionInicio,
   agendaAudienciasDias: agendaAudienciasDias,
   inspeccionesAgendaAudiencias: inspeccionesAgendaAudiencias,
-  coincideTextoAudiencias: coincideTextoAudiencias,
+  coincideTextoAudiencias: coincideTextoAudiencias, coincideRadicadoAudiencias: coincideRadicadoAudiencias,
   coincideRenglonAudiencias: coincideRenglonAudiencias,
   fechaBuscadaAudiencias, hearingSearchIndex, sortHearingRows, hearingCaseKeys, hearingPage,
   coincideDireccionAudiencias: coincideDireccionAudiencias,
