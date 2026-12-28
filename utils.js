@@ -308,9 +308,13 @@ function _normRadicado(r) {
 // Un memorando escrito sin guion es el mismo (2025007730 = 2025-007730). Su consecutivo empieza en 0: así no
 // se confunde con una PQR de 11 dígitos a la que le falta uno (2025105782). Copia: _radicadoConGuion (backend).
 function radicadoConGuion(k) { return String(k).replace(/^(20[1-4]\d)(0\d{5})$/, '$1-$2'); }
-// Lo que se teclea para buscar, también a medias: «2025007» encuentra 2025-007730.
-function claveBusquedaRadicado(q) {
-  return claveRadicado(q).replace(/^(20[1-4]\d)(0\d{0,5})$/, '$1-$2');
+// ¿El radicado contiene lo tecleado (o empieza por eso)? En un memorando el guion no cuenta: «2025007» está
+// en 2025-007730.
+function radicadoContiene(rad, q, alInicio) {
+  var k = claveRadicado(rad), n = claveRadicado(q);
+  var esta = function (a, b) { var i = a.indexOf(b); return alInicio ? i === 0 : i >= 0; };
+  if (!n) return false;
+  return esta(k, n) || (/^\d{4}-\d+$/.test(k) && /\d/.test(n) && /^[\d-]+$/.test(n) && esta(k.replace('-', ''), n.replace(/-/g, '')));
 }
 // Clave para comparar/agrupar radicados: sin espacios y en mayúsculas.
 // Caso real (2026-09-29): el inspector tecleó «Oficio-2026-09-239» en el
@@ -492,9 +496,9 @@ function barrioRegistroDesdePot(pot, lista, alias) {
 // ¿La fila tiene `texto` entre sus reiterados? En Buscar se teclea a medias,
 // así que basta que un reiterado lo contenga (mínimo 4 caracteres).
 function coincideReiterado(f, texto) {
-  var q = claveBusquedaRadicado(texto);
+  var q = claveRadicado(texto);
   if (q.length < 4) return false;
-  return radicadosReiterados(f).some(function (r) { return r.indexOf(q) !== -1; });
+  return radicadosReiterados(f).some(function (r) { return radicadoContiene(r, q); });
 }
 
 // Qué tecleó el inspector: 'radicado' (8+ dígitos), 'oficio' (OFICIO-…),
@@ -3450,7 +3454,7 @@ function normEstadosBuscar(estados) {
 // o un reiterado exacto sale siempre, sea cual sea su estado (ver esExactaBuscar).
 function coincideBuscar(c, q) {
   var n = _normBuscar(q); if (!n) return '';
-  if (c.nRad.indexOf(n) !== -1 || c.nRad.indexOf(claveBusquedaRadicado(n)) !== -1) return 'rad';
+  if (c.nRad.indexOf(n) !== -1 || radicadoContiene(c.rad, n)) return 'rad';
   // El expediente son dígitos: cualquier número suelto podría calzar, así que
   // se exige coincidencia por subcadena en el número normalizado, igual que
   // el radicado, pero solo si la fila tiene expediente.
@@ -3476,8 +3480,7 @@ function motivoFilaBuscar(c, q) {
   if (donde === 'atiende') return { texto: 'coincide en persona que atiende:', valor: c.atiende };
   if (donde === 'ref') return { texto: 'coincide en referencia:', valor: c.referencia };
   if (donde === 'reit') {
-    var n = claveBusquedaRadicado(q);
-    var r = c.reit.find(function (x) { return x.indexOf(n) !== -1; });
+    var r = c.reit.find(function (x) { return radicadoContiene(x, q); });
     return { texto: 'coincide en reiterado:', valor: r || c.reit[0] };
   }
   return null;
@@ -7382,12 +7385,12 @@ function casosAgendaHoyAudiencias(filas, miNombre, hoy) {
 function sugerirCasosAudiencias(filas, texto, max) {
   var q = String(texto || '').trim();
   if (q.length < 3) return [];
-  var qRad = claveBusquedaRadicado(q), qOrd = normOrdenAudiencias(q);
+  var qOrd = normOrdenAudiencias(q);
   var vistos = {}, out = [];
   (filas || []).forEach(function (f) {
     if (out.length >= (max || 5)) return;
     var c = casoDeVisitaAudiencias(f);
-    var porRad = c.radicado && claveRadicado(c.radicado).indexOf(qRad) >= 0;
+    var porRad = c.radicado && radicadoContiene(c.radicado, q);
     var porOrd = qOrd ? normOrdenAudiencias(c.ordenPolicia) === qOrd
       : (c.ordenPolicia && c.ordenPolicia.indexOf(q) >= 0);
     if (!porRad && !porOrd) return;
@@ -7837,6 +7840,8 @@ function idObservacionHoja(r, fila) {
   if (r.proceso) return '';
   var caso = r.caso || {};
   var rad = String((fila && fila['RADICADO']) || caso.radicado || caso.ordenPolicia || '').trim();
+  // Como lo busca Procesos (_procPonerResumen), aunque la visita lo tenga sin guion.
+  rad = radicadoConGuion(rad);
   if (r.cupo && r.cupo.idCupo) return 'cupo:' + r.cupo.idCupo + ':' + rad;
   var idv = String((fila && fila['ID_VISITA']) || (r.fila && r.fila['ID_VISITA']) || '').trim();
   var base = idv || rad;
@@ -10658,7 +10663,7 @@ var _cuUtilsExports = {
   primerVisitador: primerVisitador,
   ponerDiligenciadorPrimero: ponerDiligenciadorPrimero,
   borradorEsDeLaFila: borradorEsDeLaFila,
-  claveRadicado: claveRadicado, radicadoConGuion: radicadoConGuion, claveBusquedaRadicado: claveBusquedaRadicado,
+  claveRadicado: claveRadicado, radicadoConGuion: radicadoConGuion, radicadoContiene: radicadoContiene,
   esRadicadoDeCaso: esRadicadoDeCaso,
   radicadoDeOficio: radicadoDeOficio,
   avisoOrdenVisita: avisoOrdenVisita,

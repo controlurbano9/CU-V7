@@ -45,7 +45,7 @@ test('no se ofrece registrar un radicado que ya está sin guion, ni al revés', 
 test('Buscar lo encuentra con guion, sin guion y a medio escribir', () => {
   for (const guardado of ['2025007730', '2025-007730']) {
     const c = u.prepararCasoBuscar(fila(guardado), null, new Date(2026, 11, 28));
-    for (const q of ['2025007730', '2025-007730', '2025007', '2025-007', '2025', '007730']) assert.equal(u.coincideBuscar(c, q), 'rad', guardado + ' ← ' + q);
+    for (const q of ['2025007730', '2025-007730', '2025007', '2025-007', '2025', '007730', '25007']) assert.equal(u.coincideBuscar(c, q), 'rad', guardado + ' ← ' + q);
     assert.ok(u.esExactaBuscar(c, '2025007730') && u.esExactaBuscar(c, '2025-007730'));
     assert.notEqual(u.coincideBuscar(c, '2025008'), 'rad');
     assert.equal(u.sugerirCasosAudiencias([fila(guardado)], '2025007', 5).length, 1);
@@ -58,4 +58,25 @@ test('las visitas escritas de las dos formas son un solo caso', () => {
   assert.equal(u.contarCasos([a, b]), 1);
   assert.equal(u.visitasDelCaso([a, b], a).length, 2);
   assert.equal(pl.procCasosVisitas([a, b]).filas.get('2025-007730').length, 2);
+});
+
+test('buscar a medias no esconde una PQR de 11 dígitos', () => {
+  assert.equal(u.radicadoContiene('20250077301', '2025007'), true);
+  assert.equal(u.radicadoContiene('20251078775', '2025-107'), false);
+  assert.equal(u.radicadoContiene('2025-007730', '2025007', true), true);
+  assert.equal(u.radicadoContiene('2025-007730', '007730', true), false);
+  assert.equal(u.radicadoContiene('2025-007730', '-'), true);
+  assert.equal(u.radicadoContiene('20251078775', '-'), false);
+});
+
+test('Procesos: lo encuentra sin guion y ve el expediente que ya existe', () => {
+  const v = { id: 'P1', tipo: 'Proceso', rad: '2025-007730', dir: 'CL 1 # 2-3', radAd: [], reits: ['2024-009296'], rec: [] };
+  for (const q of ['2025007730', '2025007', '2025-007730', '2024009296']) assert.equal(pl.procFiltrar([v], { q }, '28/12/2026').length, 1, q);
+  assert.equal(pl.procFiltrar([v], { q: '2025008' }, '28/12/2026').length, 0);
+  assert.equal(pl.procExistingCase([v], '2025007730', 'Proceso', 'CL 1 # 2-3'), v);
+  assert.equal(pl.procExistingCase([Object.assign({}, v, { rad: '2025007730' })], '2025-007730', 'Proceso', 'CL 1 # 2-3').id, 'P1');
+});
+
+test('el resumen de la audiencia queda con la clave que busca Procesos', () => {
+  assert.equal(u.idObservacionHoja({ cupo: { idCupo: 'X' }, caso: {} }, { RADICADO: '2025007730' }), 'cupo:X:2025-007730');
 });

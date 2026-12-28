@@ -685,8 +685,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
       const vistos = new Set();
       for (const c of universo) {
         if (vistos.has(c.clave)) continue;
-        const k = claveBusquedaRadicado(n);
-        if (c.nRad.startsWith(k) || c.nReit.some(r => r.startsWith(k))) {
+        if (radicadoContiene(c.rad, n, true) || c.nReit.some(r => radicadoContiene(r, n, true))) {
           vistos.add(c.clave);
           out.push({
             g: 'Caso', titulo: c.rad, sub: c.dir + ' · ' + (BQ_EST_L[c.estado] || c.estado || '').toLowerCase().replace(/s$/, ''), n: null,

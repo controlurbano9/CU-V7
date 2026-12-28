@@ -1373,12 +1373,12 @@ function procOrderPreview(rad, existing, loose, visit, status) {
 // abre (`otra`) y el texto debe ser distinto. La misma regla de _procMotivoNoAbrir (servidor).
 function procExistingCase(views, rad, type, dir, otra) {
   var txt = function (s) { return _str(s).toUpperCase().replace(/\s+/g, ''); };
-  var key = _str(rad).toUpperCase().replace(/\s+/g, '');
+  var key = _utils.claveRadicado(rad);
   if (!key) return null;
   return views.find(function (v) {
     if (_utils.otroLugar(dir, v.dir) || (otra && txt(dir) && !(_placa(dir) && _placa(v.dir)) && txt(dir) !== txt(v.dir))) return false;
     return (v.tipo === 'Proceso' || v.tipo === type) && [v.rad].concat(v.radAd || [], v.reits || []).some(function (x) {
-      return _str(x).toUpperCase().replace(/\s+/g, '') === key;
+      return _utils.claveRadicado(x) === key;
     });
   }) || null;
 }
@@ -1451,7 +1451,7 @@ function procFiltrar(vistas, filtros, hoy) {
     if (carp && v.carpetaEn !== carp) return false;
     if (q) {
       var h = [v.carpeta, v.numOrden, v.rad].concat(v.radAd || [], v.reits || [], [v.dir, v.barrio, v.quejoso, v.infractor], (v.rec || []).map(function (r) { return r.numero; })).join(' ');
-      if (_norm(h).indexOf(q) < 0) return false;
+      if (_norm(h).indexOf(q) < 0 && ![v.rad].concat(v.radAd || [], v.reits || []).some(function (r) { return _utils.radicadoContiene(r, o.q); })) return false;
     }
     return true;
   });
@@ -2031,7 +2031,7 @@ function procBuscarCasosCita(filas, vistas, texto) {
   var q = _str(texto).trim();
   if (q.length < 2) return [];
   var procs = (vistas || []).filter(function (v) { return v.tipo === 'Proceso'; });
-  var qRad = _utils.claveBusquedaRadicado(q), qOrd = _utils.normOrdenAudiencias(q.replace(/^oficio-?/i, ''));
+  var qRad = _utils.claveRadicado(q), qOrd = _utils.normOrdenAudiencias(q.replace(/^oficio-?/i, ''));
   var exp = /^(?:EXP(?:EDIENTE)?\.?)?0*(\d{1,6}[A-Z]?)$/.exec(q.toUpperCase().replace(/\s+/g, ''));
   var num = /^[\d\s-]+$/.test(q), dir = !num && /\d/.test(q) && !exp ? _utils.claveBusquedaDireccion(q) : '';
   var palabras = !/\d/.test(q) && q.length >= 3 ? _norm(q).split(' ') : [];
@@ -2041,7 +2041,7 @@ function procBuscarCasosCita(filas, vistas, texto) {
     var rads = radsDe(v);
     if (qRad.length >= 8 && rads.indexOf(qRad) >= 0) return 'caso';
     if (qOrd && _utils.normOrdenAudiencias(v.numOrden) === qOrd) return 'caso';
-    if (num && qRad.length >= 5 && rads.some(function (r) { return r.indexOf(qRad) >= 0; })) return 'parte';
+    if (num && qRad.length >= 5 && rads.some(function (r) { return _utils.radicadoContiene(r, q); })) return 'parte';
     if (dir.length >= 4 && _claveDirVista(v).indexOf(dir) >= 0) return 'parte';
     if (palabras.length) {
       var n = _norm(v.infractor + ' ' + v.quejoso);
