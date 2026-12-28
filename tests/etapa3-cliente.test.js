@@ -44,3 +44,18 @@ test('la segunda instancia no se notifica antes de resolverse', () => {
   assert.equal(falta(plan(base, { not2_fecha: '10/12/2026' })), false);
   assert.equal(falta(plan(base.slice(0, 2), { seg_fecha: '10/12/2026', seg_res: 'Confirma', not2_fecha: '09/12/2026' })), true);
 });
+
+test('sin poder leer la agenda, la tarjeta dice «sin verificar»', () => {
+  const f = V({ CITA_VIGENTE: 'SIN VERIFICAR', 'FECHA CITACION': f1() });
+  assert.match(U.citaVisitaTexto(f, HOY).texto, /^Audiencia mañana.* · sin verificar$/);
+  assert.doesNotMatch(U.citaVisitaTexto(V({ CITA_VIGENTE: f1() }), HOY).texto, /verificar/);
+});
+test('el formulario sigue con la carpeta que dejó el servidor', () => {
+  const l = x => 'https://drive.google.com/drive/folders/' + x;
+  assert.equal(U.carpetaTrasGuardar({ ok: true }, l('a')), null);
+  assert.equal(U.carpetaTrasGuardar({ linkDrive: l('a') }, l('a')), null);
+  assert.equal(U.carpetaTrasGuardar(null, ''), null);
+  assert.deepEqual(U.carpetaTrasGuardar({ linkDrive: l('b') }, l('a')), { linkDrive: l('b'), idCarpetaVisita: 'b', idCarpetaFotos: '' });
+  assert.equal(U.carpetaTrasGuardar({ linkDrive: '' }, l('a')).idCarpetaVisita, '');
+});
+function f1() { const d = new Date(HOY); d.setDate(d.getDate() + 1); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); }

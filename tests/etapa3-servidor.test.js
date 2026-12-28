@@ -326,3 +326,79 @@ test('dos visitas viejas en la misma carpeta: quien tiene una puede subir su fot
   s.como('EVA PAZ'); assert.equal(s.post({ accion: 'subirFoto', idCarpeta: 'carpeta-fotos-1' }).noEsTuya, true);
   assert.equal(idDe(link('x')), 'x');
 });
+
+// ── Segunda revisión ──
+const pon = (s, f, c, v) => { s.bd[f][HV.indexOf(c)] = v; };
+test('la marca de otra visita no abre su carpeta, ni siquiera sin su enlace guardado', opts, () => {
+  const s = conCarpetas(); s.nodos['carpeta-visita-1'].desc = 'cu-visita:visita-1';
+  pon(s, 1, 'LINK_DRIVE', '');                                  // reservada, enlace sin guardar
+  const subir = mas => s.post({ accion: 'generarActa', idCarpetaVisita: 'carpeta-visita-1', ...mas });
+  assert.equal(s.post({ accion: 'subirFoto', idCarpeta: 'carpeta-fotos-1' }).noEsTuya, true, 'sin decir la visita');
+  pon(s, 2, 'LINK_DRIVE', '');
+  assert.equal(subir({ fila: 3, radicadoConocido: R(2), idVisita: 'visita-2' }).carpetaAjena, true, 'diciendo otra');
+  s.como('LUIS GIL'); assert.equal(subir(ID).ok, true, 'el suyo sí');
+});
+test('pedir una carpeta con el ID de otra visita como id del formulario no la entrega', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1), ID_VISITA: 'visita-1', 'VISITADOR(ES)': 'LUIS GIL' })] });
+  s.como('LUIS GIL'); const de = pedir(s, { idVisita: 'visita-1' }).idCarpeta; pon(s, 1, 'LINK_DRIVE', link(de));
+  s.como('EVA PAZ'); assert.notEqual(pedir(s, { clientId: 'visita-1' }).idCarpeta, de);
+});
+test('al guardar no se enlaza la de fotos, la de la dirección, la raíz ni la reservada por ID; y se avisa cuál quedó', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1), ID_VISITA: 'visita-1' }), V({ RADICADO: R(2), ID_VISITA: 'visita-2' })] });
+  const a = pedir(s, { idVisita: 'visita-1' });
+  const cuidar = (id, f) => { const x = fila(V({ LINK_DRIVE: id && link(id) })).slice(1); const r = s.ctx._cuidarLinkDrive(s.ctx.SpreadsheetApp.openById().getSheetByName('BD VISITAS'), HV, x, f); return [idDe(x[HV.indexOf('LINK_DRIVE') - 1]), r]; };
+  assert.deepEqual(cuidar(a.idCarpeta, 2), [a.idCarpeta, undefined]);
+  assert.deepEqual(cuidar(a.idCarpeta, 3), ['', '']);
+  [a.idFotos, s.nodos[a.idCarpeta].padre, RAIZ].forEach(id => assert.deepEqual(cuidar(id, 2), ['', '']));
+  const b = pedir(s, { clientId: 'eph_bbb_222' }).idCarpeta;
+  assert.equal(cuidar(b, 3)[0], b, 'la que reservó el formulario antes de tener ID');
+  pon(s, 1, 'LINK_DRIVE', link(a.idCarpeta)); assert.deepEqual(cuidar('', 2), [a.idCarpeta, link(a.idCarpeta)]);
+});
+test('con el ID repetido, permiso y carpeta salen de la misma fila', opts, () => {
+  const s = conCarpetas(); pon(s, 2, 'ID_VISITA', 'visita-1');   // Ana tiene la 2; la carpeta 1 es de Luis
+  const p = { accion: 'guardarImagenLocalizacion', idVisita: 'visita-1' };
+  assert.equal(s.post({ ...p, idCarpeta: 'carpeta-visita-1' }).noEsTuya, true);
+  assert.equal(s.post({ ...p, idCarpeta: 'carpeta-visita-2' }).ok, true);
+});
+test('carpeta de dos visitas: no se enlaza el documento de la otra', opts, () => {
+  const s = conCarpetas(); s.como('JEFE', 'ADMIN'); pon(s, 2, 'LINK_DRIVE', link('carpeta-visita-1'));
+  ['a', 'b'].forEach(x => s.nodo('acta-de-la-visita-' + x, 'F-GGO-46', 'carpeta-visita-1', false));
+  const url = x => 'https://docs.google.com/spreadsheets/d/acta-de-la-visita-' + x + '/edit';
+  pon(s, 2, 'LINK_XLSX_ACTA', url('b'));
+  const enlazar = x => s.post({ accion: 'actualizarLinks', ...ID, linkXlsxActa: url(x) });
+  assert.equal(enlazar('b').carpetaAjena, true); assert.equal(enlazar('a').ok, true);
+});
+test('si Drive falla no se da por bueno un archivo; uno que ya no existe no frena los demás', opts, () => {
+  const s = conCarpetas(); s.como('LUIS GIL');
+  const p = { accion: 'generarRegistroFotos', ...PEDIDOS.generarRegistroFotos, fotos: [{ fileId: 'foto-de-visita-1' }, { fileId: 'foto-borrada-del-todo' }] };
+  assert.equal(s.post(p).ok, true);
+  s.ctx.DriveApp.getFileById = () => { throw new Error('Service error: Drive'); };
+  const r = s.post(p); assert.equal(r.ok, false); assert.match(r.error, /Drive no respondió/); assert.equal(s.hechas.length, 1);
+});
+test('un pedido ya hecho se responde aunque después corrijan el radicado', opts, () => {
+  const s = conCarpetas(); s.como('LUIS GIL');
+  const p = { accion: 'subirOrdenPolicia', ...PEDIDOS.subirOrdenPolicia, idVisita: '', requestId: 'req-orden-000001' };
+  assert.equal(s.post(p).ok, true); pon(s, 1, 'RADICADO', R(9));
+  assert.equal(s.post(p).ok, true); assert.equal(s.hechas.length, 1);
+  assert.equal(s.post({ ...p, requestId: 'req-orden-000002' }).ok, false);
+});
+test('iniciada en femenino: otro no la guarda; quien la diligencia sí, sin que cuente como cambio de estado', opts, () => {
+  const s = armar(), d = o => s.ctx._decisionGuardadoVisita(Object.assign({ estadoAnterior: 'INICIADA', estadoNuevo: 'INICIADO', visitadoresAnteriores: 'LUIS GIL', visitadoresNuevos: 'LUIS GIL', nombre: 'LUIS GIL' }, o));
+  assert.equal(d({}), null); assert.equal(d({ nombre: 'EVA PAZ' }).noEsTuya, true);
+});
+test('el enlace de la carpeta compartida se reconoce aunque esté escrito distinto', opts, () => {
+  const c = { 'VISITADOR(ES)': 'LUIS GIL' };
+  const s = armar({ visitas: [V({ RADICADO: R(1), ...c, LINK_DRIVE: link('x') }), V({ RADICADO: R(2), ...c, 'ESTADO VISITA': 'COMPLETADO', LINK_DRIVE: link('x') + '?usp=sharing' })] });
+  assert.deepEqual(s.col(s.leer(), 'LINK_DRIVE'), ['', '']);
+});
+test('sin iniciar, el segundo asignado también anota los enlaces', opts, () => {
+  const p = { accion: 'actualizarLinks', ...ID, linkXlsxActa: 'https://drive.google.com/file/d/foto-de-visita-1/view' };
+  assert.equal(conCarpetas('ASIGNADO').post(p).ok, true); assert.equal(conCarpetas().post(p).noEsTuya, true);
+});
+test('dos direcciones: la orden o el ID dicen de cuál es la cita, y sale en una sola', opts, () => {
+  const D = 'CL 80 # 20-30', v = [V({ RADICADO: R(1), ID_VISITA: 'visita-1', 'N° ORDEN DE POLICIA': '2026-09-100' }), V({ RADICADO: R(1), 'ESTADO VISITA': 'COMPLETADO' }), V({ RADICADO: R(1), 'DIRECCION INFRACCION': D })];
+  const a = armar({ visitas: v, cupos: [RES({ ID_CUPO: 'c', RADICADO: R(1), ORDEN_POLICIA: '2026-09-100' })] }).citas();
+  assert.ok(a[0]); assert.equal(a[1], a[0]); assert.equal(a[2], '');
+  const b = armar({ visitas: v, cupos: [RES({ ID_CUPO: 'c', RADICADO: R(1), ID_VISITA: 'visita-1', DIRECCION: D })] }).citas();
+  assert.ok(b[0]); assert.equal(b[2], '');
+});

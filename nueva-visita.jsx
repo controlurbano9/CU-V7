@@ -3887,7 +3887,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         const vals = _construirPayload(dFinal, estadoVisita, dCur.linkDrive || '', datosIniciales);
         const rAuto = await guardarVisita({ valores: vals, fila: filaEditando, ultimaModConocida: dCur.ultimaModConocida, radicadoConocido: _radicadoFilaRef.current, idVisita: _idVisitaRef.current, ubicacionConfirmada: _origenConfirmadoParaGuardar(dCur), revisionTexto: _revisionParaGuardar(dCur), documentoVisita: dCur.documento || undefined, licenciaExtra: _licenciaExtraParaGuardar(dCur), referenciaDireccion: dCur.referenciaDireccion || '', conclusionBase: dCur.conclusionBase || '', citadoVisita: _citadoParaGuardar(dCur) });
         _radicadoFilaRef.current = String(vals[0] || '');
-        if (rAuto && rAuto.ultimaModConocida) setD(prev => ({ ...prev, ultimaModConocida: rAuto.ultimaModConocida }));
+        if (rAuto && rAuto.ultimaModConocida) setD(prev => ({ ...prev, ultimaModConocida: rAuto.ultimaModConocida, ...carpetaTrasGuardar(rAuto, dCur.linkDrive) }));
         _lastSavedRef.current = snap;
         setUltimoGuardadoMs(Date.now());
         setErrorGuardar('');
@@ -4592,6 +4592,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           ultimaModConocida: (rBg && rBg.ultimaModConocida) || prev.ultimaModConocida,
           idCarpetaVisita: _idCarpetaDeLink(linkDrive),
           idCarpetaFotos: c.idFotos || '',
+          ...carpetaTrasGuardar(rBg, linkDrive),
         }));
         console.log('[carpeta-auto] carpeta Drive creada al reabrir visita');
       } catch (e) {
@@ -5917,14 +5918,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       // 4. Actualizar state local con metadatos derivados
       setEstV('INICIADO');
       const nuevaModConocida = (r && r.ultimaModConocida) || dFinal.ultimaModConocida;
-      const dPersistido = { ...dFinal, linkDrive, idCarpetaVisita, idCarpetaFotos, ultimaModConocida: nuevaModConocida };
+      const carpeta = { linkDrive, idCarpetaVisita, idCarpetaFotos, ...carpetaTrasGuardar(r, linkDrive) };
+      const dPersistido = { ...dFinal, ...carpeta, ultimaModConocida: nuevaModConocida };
       setD(prev => ({
         ...prev,
         barrio: barrioFinal,
         visitador: visitadorFinal,
-        linkDrive,
-        idCarpetaVisita,
-        idCarpetaFotos,
+        ...carpeta,
         ultimaModConocida: nuevaModConocida,
       }));
       // Sincronizar el snapshot del autoguardado: este estado está "limpio"

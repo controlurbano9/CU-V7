@@ -1765,6 +1765,10 @@ async function generarPdfActaDesdeSheet(fila, linkActaSheet, radicado, idCarpeta
       ssId: m[1],
       radicado: radicado || '',
       idCarpetaVisita: idCarpetaVisita || '',
+      // De qué visita es: el servidor comprueba que el acta y la carpeta sean las suyas.
+      fila: fila,
+      radicadoConocido: radicado || '',
+      idVisita: idVisita || '',
     });
     if (!r || !r.linkPdf) return '';
     // Persistir LINK_PDF_ACTA en BD — best-effort, el PDF ya quedó en Drive.

@@ -43,7 +43,7 @@ function armar(rol = 'INSPECTOR', nombre = 'ANA RUIZ') {
     if (!arbol[k]) throw new Error('No existe ' + k);
     return { getId: () => k, getName: () => arbol[k][0],
       getFiles: () => { const l = Object.keys(arbol).filter(x => arbol[x][1] === k); return { hasNext: () => l.length > 0, next: () => nodo(l.shift()) }; },
-      getParents: () => { subidas++; let p = arbol[k][1]; return { hasNext: () => !!p, next: () => { const n = nodo(p); p = null; return n; } }; } };
+      getDescription: () => '', getParents: () => { subidas++; let p = arbol[k][1]; return { hasNext: () => !!p, next: () => { const n = nodo(p); p = null; return n; } }; } };
   };
   const cache = new Map();
   const g = {

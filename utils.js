@@ -3057,6 +3057,13 @@ function citaDeVisita(f) {
   return parsearFecha(vigente.split(' · ')[0]) ? { texto: vigente, sinVerificar: false }
     : { texto: escrita, sinVerificar: vigente === 'SIN VERIFICAR' };
 }
+// Lo que cambia en el formulario si el servidor dejó otra carpeta (la enviada era de otra visita, o esta
+// ya tenía una); null si quedó la que se envió. La de fotos se vuelve a pedir.
+function carpetaTrasGuardar(r, enviada) {
+  if (!r || typeof r.linkDrive !== 'string' || r.linkDrive === (enviada || '')) return null;
+  var m = r.linkDrive.match(/folders\/([A-Za-z0-9_-]+)|[?&]id=([A-Za-z0-9_-]+)/);
+  return { linkDrive: r.linkDrive, idCarpetaVisita: m ? m[1] || m[2] : '', idCarpetaFotos: '' };
+}
 function audienciasProximas(filas, nombre, hoy) {
   var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
   var out = [];
@@ -9601,7 +9608,7 @@ function pendientesMisVisitas(grupos, nombre, hoy) {
 // urgente (en rojo) a ≤3 días hábiles, la regla de las alertas. null si no hay.
 var _DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function citaVisitaTexto(f, hoy) {
-  var raw = citaDeVisita(f).texto;
+  var cita = citaDeVisita(f), raw = cita.texto;
   var d = parsearFecha(raw.split(' · ')[0]);
   if (!d) return null;
   var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
@@ -9613,7 +9620,7 @@ function citaVisitaTexto(f, hoy) {
   var hora = raw.split(' · ')[1] || '';
   var habiles = _diasHabilesEntre(base, dia);
   return {
-    texto: 'Audiencia ' + cuando + (hora ? ' · ' + hora : ''),
+    texto: 'Audiencia ' + cuando + (hora ? ' · ' + hora : '') + (cita.sinVerificar ? ' · sin verificar' : ''),
     urgente: habiles != null && habiles <= DIAS_ALERTA_AUDIENCIA,
   };
 }
@@ -10337,6 +10344,7 @@ var _cuUtilsExports = {
   partirListaAudiencias: partirListaAudiencias,
   citaVisitaTexto: citaVisitaTexto,
   citaDeVisita: citaDeVisita,
+  carpetaTrasGuardar: carpetaTrasGuardar,
   esInspeccionLugar: esInspeccionLugar,
   horaProgramadaDe: horaProgramadaDe,
   inspeccionVisitaTexto: inspeccionVisitaTexto,
