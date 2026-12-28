@@ -335,9 +335,11 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
   const denunciante = deOficio ? '' : String(f['DENUNCIANTE/REMITENTE'] || f['DENUNCIANTE'] || '').trim();
   const prioTxt = verPrioridad ? String(f['PRIORIDAD'] || '').trim() : '';
   const cita = viva ? citaVisitaTexto(f) : null;
-  const citaRaw = String(f['FECHA CITACION'] || '').trim();
+  const { texto: citaRaw, sinVerificar } = citaDeVisita(f);
   const citaPartes = citaRaw.split(' · ');
-  const citaTxt = parsearFecha(citaPartes[0]) ? [_fechaFV(citaPartes[0]), citaPartes[1]].filter(Boolean).join(' · ') : '';
+  // Sin poder leer la agenda no se da a entender que no tiene audiencia.
+  const citaTxt = parsearFecha(citaPartes[0]) ? [_fechaFV(citaPartes[0]), citaPartes[1], sinVerificar && viva && 'sin verificar'].filter(Boolean).join(' · ')
+    : sinVerificar && est === 'INICIADO' ? 'Sin verificar' : '';
   // Quién: «Tú» si es la propia; los acompañantes debajo.
   const nombres = searchDetails ? searchDetails.visitors : quienes.map(titleCaseNombre);
   const inspectorTxt = esMia ? 'Tú' : nombres[0] || '';

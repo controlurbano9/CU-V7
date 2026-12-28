@@ -3047,13 +3047,23 @@ function completadasMesesVisita(hechas, hoy) {
 // Solo visitas INICIADO (sin visita no hay citación pendiente de cierre).
 // Devuelve [{ f, dias }] con la más próxima primero; 0 = hoy.
 var DIAS_ALERTA_AUDIENCIA = 3;
+// La cita de una visita (2026-12-28), «DD/MM/YYYY · 9:00 AM»: la vigente que manda el servidor
+// (CITA_VIGENTE, un campo de lectura: no se guarda ni va al formulario ni al acta) y, si no hay, la
+// escrita en la visita, que se queda atrás cuando la audiencia se pide o se mueve en Audiencias.
+// `sinVerificar`: el servidor no pudo leer la agenda, que no es lo mismo que no tener audiencia.
+function citaDeVisita(f) {
+  var vigente = String((f && f['CITA_VIGENTE']) || '').trim();
+  var escrita = String((f && f['FECHA CITACION']) || '').trim();
+  return parsearFecha(vigente.split(' · ')[0]) ? { texto: vigente, sinVerificar: false }
+    : { texto: escrita, sinVerificar: vigente === 'SIN VERIFICAR' };
+}
 function audienciasProximas(filas, nombre, hoy) {
   var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
   var out = [];
   (filas || []).forEach(function (f) {
     if (!f || !_esVisitaDe(f, nombre)) return;
     if (_normEstadoVisitaBD(f['ESTADO VISITA'] || f[13] || '') !== 'INICIADO') return;
-    var d = parsearFecha(f['FECHA CITACION'] || '');
+    var d = parsearFecha(citaDeVisita(f).texto.split(' · ')[0]);
     if (!d) return;
     var n = _diasHabilesEntre(ref, d);
     if (n == null || n < 0 || n > DIAS_ALERTA_AUDIENCIA) return;
@@ -3356,7 +3366,7 @@ function prepararCasoBuscar(f, idxBarrios, hoy) {
   c.fAsig = parsearFecha(f['FECHA ASIGNACION VISITA'] || '');
   c.fVis = parsearFecha(f['FECHA DE VISITA'] || '');
   c.fCierre = parsearFecha(f['FECHA DEVOLUCION'] || '');
-  c.fCit = parsearFecha(f['FECHA CITACION'] || '');
+  c.fCit = parsearFecha(citaDeVisita(f).texto.split(' · ')[0]);
   var t = Date.parse(f['ULTIMA_MODIFICACION'] || '');
   c.mod = isNaN(t) ? 0 : t;
   c.dCal = c.fRad ? Math.max(0, Math.round((refDia - new Date(c.fRad.getFullYear(), c.fRad.getMonth(), c.fRad.getDate())) / 86400000)) : 0;
@@ -4689,7 +4699,7 @@ function seccionesFicha(f, usuario) {
   var suspRaw = String(_gFicha(f, 'SUSPENSION DE LA OBRA', 43)).toUpperCase().trim();
   campo(s7, 'Suspensión de obra', _siNoFicha(suspRaw));
   campo(s7, 'Cumple retiro quebrada', _siNoFicha(_gFicha(f, 'CUMPLE RETIRO QUEBRADA', 25)));
-  var fechaCit = String(_gFicha(f, 'FECHA CITACION', 45));
+  var fechaCit = citaDeVisita(f).texto || String(_gFicha(f, 'FECHA CITACION', 45));
   if (suspRaw === 'SI' || suspRaw === 'SÍ' || fechaCit !== '') {
     campo(s7, 'Fecha citación', formatearFecha(fechaCit));
   }
@@ -9591,7 +9601,7 @@ function pendientesMisVisitas(grupos, nombre, hoy) {
 // urgente (en rojo) a ≤3 días hábiles, la regla de las alertas. null si no hay.
 var _DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function citaVisitaTexto(f, hoy) {
-  var raw = String((f && f['FECHA CITACION']) || '').trim();
+  var raw = citaDeVisita(f).texto;
   var d = parsearFecha(raw.split(' · ')[0]);
   if (!d) return null;
   var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
@@ -10326,6 +10336,7 @@ var _cuUtilsExports = {
   accionanteAudiencia: accionanteAudiencia, accionantesAudiencias: accionantesAudiencias,
   partirListaAudiencias: partirListaAudiencias,
   citaVisitaTexto: citaVisitaTexto,
+  citaDeVisita: citaDeVisita,
   esInspeccionLugar: esInspeccionLugar,
   horaProgramadaDe: horaProgramadaDe,
   inspeccionVisitaTexto: inspeccionVisitaTexto,

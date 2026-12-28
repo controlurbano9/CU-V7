@@ -21,7 +21,7 @@ const opts = { skip: hay && src.includes('_recortarBdVisitas') ? false : 'backen
 
 function cargar() {
   const fn = n => new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}').exec(src)[0];
-  const vars = ['COLS_PERSONA_ATIENDE_BD', 'COLS_DENUNCIANTE_BD'].map(n => new RegExp('var ' + n + ' = [\\s\\S]*?\\];').exec(src)[0]);
+  const vars = ['COLS_PERSONA_ATIENDE_BD', 'COLS_DENUNCIANTE_BD', 'COLS_ENLACE_EDITABLE_BD'].map(n => new RegExp('var ' + n + ' = [\\s\\S]*?\\];').exec(src)[0]);
   const piezas = vars.concat(['_normNombre', '_colIndex', '_mismoVisitadorBD', '_recorteLecturaBd', '_esVisitaSinIniciarBd',
     '_esVisitaDeBd', '_filaRecortadaBd', '_recortarBdVisitas'].map(fn));
   const ctx = vm.createContext({});

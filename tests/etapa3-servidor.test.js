@@ -1,0 +1,328 @@
+'use strict';
+// Etapa 3 (2026-12-28): la audiencia vigente en cada visita, enlaces que se pueden editar, una carpeta
+// por visita, permisos por visita y archivo. El doPost/doGet real con una hoja y un Drive de mentira.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+const BACKEND = process.env.CU_UNIFICADO || path.join(__dirname, '..', '..', 'apps_script_unificado.js');
+const hay = fs.existsSync(BACKEND);
+const opts = { skip: hay && fs.readFileSync(BACKEND, 'utf8').includes('_rechazoVisitaAjena') ? false : 'backend sin la etapa 3 en esta copia' };
+
+const RAIZ = '1OyRWvGjhju_cLW8u5PiljXTK888B4ZPv';
+const HV = ['ATENCION PQR', 'RADICADO', 'DIRECCION INFRACCION', 'ESTADO VISITA', 'VISITADOR(ES)', 'RADICADOS REITERADOS', 'N° ORDEN DE POLICIA',
+  'FECHA CITACION', 'LINK_DRIVE', 'LINK_XLSX_ACTA', 'LINK_REGISTRO_FOTOS', 'LINK_SOLICITUD_VIGILANCIA', 'LINK_PDF_ACTA', 'ID_VISITA'];
+const HA = ['ID_CUPO', 'FECHA', 'DIA', 'HORA', 'SUSTANCIADOR', 'ESTADO', 'RADICADO', 'ORDEN_POLICIA', 'ID_VISITA', 'DIRECCION'];
+const R = n => '2026100000' + n;
+const fila = o => HV.map(h => o[h] || '');
+const cupo = o => HA.map(h => o[h] || '');
+const link = x => 'https://drive.google.com/drive/folders/' + x;
+const idDe = l => String(l).split('/').pop();
+
+function hoja(v, cuenta) {
+  return {
+    v, getLastColumn: () => v[0].length, getLastRow: () => v.length, appendRow: r => v.push(r),
+    getDataRange: () => ({ getValues: () => { if (cuenta) cuenta.n++; if (cuenta && cuenta.falla) throw new Error('sin AUDIENCIAS'); return v.map(r => r.slice()); } }),
+    getRange: (f, c, nf = 1, nc = 1) => ({
+      getValues: () => v.slice(f - 1, f - 1 + nf).map(r => r.slice(c - 1, c - 1 + nc)),
+      getValue: () => (v[f - 1] || [])[c - 1], setValue: x => { v[f - 1][c - 1] = x; },
+      createTextFinder: t => ({ matchEntireCell: () => ({ findAll: () => v.slice(f - 1, f - 1 + nf).map((r, i) => [r[c - 1], f + i]).filter(x => x[0] === t).map(x => ({ getRow: () => x[1] })) }) }),
+    }),
+  };
+}
+
+function armar({ visitas = [], cupos = [], hoy = '2027-01-04T15:00:00Z' } = {}) {
+  const cuenta = { n: 0, falla: false };
+  const bd = [HV].concat(visitas.map(fila)), aud = [HA].concat(cupos.map(cupo));
+  const hojas = { 'BD VISITAS': hoja(bd), AUDIENCIAS: hoja(aud, cuenta), LOG_AUDITORIA: hoja([['FECHA', 'USUARIO', 'ACCION']]) };
+  const ss = { getSheetByName: n => hojas[n] || null };
+  // Drive
+  const nodos = {}; let n = 0;
+  const iter = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; };
+  const hijos = (p, carpeta) => Object.values(nodos).filter(x => x.padre === p && x.carpeta === carpeta && !x.basura);
+  const nodo = (id, nombre, padre, carpeta) => {
+    const x = { id, nombre, padre, carpeta, desc: '', basura: false,
+      getId: () => id, getName: () => nombre, getParents: () => iter(x.padre ? [nodos[x.padre]] : []), isTrashed: () => x.basura,
+      getDescription: () => x.desc, setDescription: d => { x.desc = d; }, setSharing() {}, getMimeType: () => 'x',
+      getFiles: () => iter(hijos(id, false)), getFolders: () => iter(hijos(id, true)), getFoldersByName: q => iter(hijos(id, true).filter(c => c.nombre === q)),
+      createFolder: q => nodo('carpeta-nueva-' + (++n), q, id, true) };
+    return (nodos[id] = x);
+  };
+  const traer = id => { if (!nodos[id]) throw new Error('No existe ' + id); return nodos[id]; };
+  nodo(RAIZ, 'INSPECCIONES', null, true);
+  const cache = new Map();
+  const g = {
+    console, Logger: { log() {} }, MimeType: { GOOGLE_SHEETS: 'sheet', GOOGLE_DOCS: 'doc' }, __hoy: hoy,
+    SpreadsheetApp: { openById: () => ss, flush() {} },
+    DriveApp: { Access: {}, Permission: {}, getFileById: traer, getFolderById: traer },
+    CacheService: { getScriptCache: () => ({ get: k => cache.get(k) || null, put: (k, v) => cache.set(k, v), remove: k => cache.delete(k) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ setMimeType: () => t }) },
+    Utilities: { DigestAlgorithm: {}, Charset: {}, computeDigest: (a, t) => [...crypto.createHash('md5').update(t).digest()],
+      formatDate: (d, z, f) => { const p = d.toISOString().slice(0, 10).split('-'); return f.startsWith('yyyy-MM-dd') ? p.join('-') : p.reverse().join('/'); } },
+  };
+  const ctx = vm.createContext(g);
+  vm.runInContext('Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(__hoy); } };', ctx);
+  vm.runInContext(fs.readFileSync(BACKEND, 'utf8'), ctx);
+  const hechas = [];
+  g.__hecho = a => { hechas.push(a); return { ok: true }; };
+  vm.runInContext(`_requireAuth = function () { return __auth; };
+    ['subirFotoADrive','subirOrdenPoliciaADrive','subirInformeF43','leerBorradorInforme','guardarBorradorInforme','guardarImagenLocalizacion','generarInformeF43Doc',
+     'generarActaCompleta','generarRegistroFotograficoDoc','recuperarEntregablesCarpeta','obtenerPdfsSolicitud','subirSolicitudUnificada','describirFotoDesdeId','describirFotos','obtenerIdCarpetaFotos']
+     .forEach(function (n) { this[n] = function () { return __hecho(n); }; }, this);`, ctx);
+  const como = (nombre, rol = 'INSPECTOR', mas = []) => {
+    g.__auth = { ok: true, usuario: { nombre, rol, permisos: JSON.parse(vm.runInContext(`JSON.stringify(PERMISOS_POR_ROL['${rol}'] || [])`, ctx)).concat(mas) } };
+  };
+  como('ANA RUIZ');
+  const post = b => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(b) } }));
+  const get = p => JSON.parse(ctx.doGet({ parameter: p }));
+  const leer = (mas = {}) => post(Object.assign({ accion: 'leerHoja', hoja: 'BD VISITAS', compacto: '1' }, mas));
+  const col = (r, c) => r.values.slice(1).map(f => f[r.values[0].indexOf(c)]);
+  return { ctx, bd, aud, cuenta, cache, nodo, nodos, hechas, como, post, get, leer, col, citas: () => col(leer(), 'CITA_VIGENTE'), log: hojas.LOG_AUDITORIA.v };
+}
+const RES = o => Object.assign({ ESTADO: 'RESERVADO', FECHA: '20/01/2027', HORA: '9:00AM' }, o);
+const V = o => Object.assign({ 'ESTADO VISITA': 'INICIADO', 'VISITADOR(ES)': 'ANA RUIZ', 'DIRECCION INFRACCION': 'CL 50 # 40-10' }, o);
+
+// ── 1. La audiencia vigente ──
+test('la cita sale en su visita: por radicado, por orden, por reiterado y por ID', opts, () => {
+  const s = armar({
+    visitas: [V({ RADICADO: R(1), 'FECHA CITACION': '01/12/2026 · 9:00 AM' }), V({ RADICADO: R(2), 'N° ORDEN DE POLICIA': '2026-09-015' }),
+      V({ RADICADO: R(3), 'RADICADOS REITERADOS': R(4) }), V({ RADICADO: R(5), ID_VISITA: 'v5' }), V({ RADICADO: R(6) })],
+    cupos: [RES({ RADICADO: R(1) }), RES({ ORDEN_POLICIA: '2026-9-15', HORA: '2:00PM' }), RES({ RADICADO: R(4), FECHA: '21/01/2027' }), RES({ ID_VISITA: 'v5', FECHA: '22/01/2027' })],
+  });
+  assert.deepEqual(s.citas(), ['20/01/2027 · 9:00 AM', '20/01/2027 · 2:00 PM', '21/01/2027 · 9:00 AM', '22/01/2027 · 9:00 AM', '']);
+  assert.equal(s.bd[1][HV.indexOf('FECHA CITACION')], '01/12/2026 · 9:00 AM', 'lo escrito en la visita no cambia');
+  assert.equal(s.bd[0].includes('CITA_VIGENTE'), false, 'no es una columna de la hoja');
+});
+
+test('solo reservas de hoy en adelante, y la más próxima', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1) }), V({ RADICADO: R(2) }), V({ RADICADO: R(3) })],
+    cupos: [RES({ RADICADO: R(1), FECHA: '03/01/2027' }), RES({ RADICADO: R(1), ESTADO: 'LIBRE' }), RES({ RADICADO: R(2), FECHA: '04/01/2027' }),
+      RES({ RADICADO: R(3), FECHA: '02/02/2027' }), RES({ RADICADO: R(3), FECHA: '05/01/2027', HORA: '2:00PM' }), RES({ RADICADO: R(3), FECHA: '05/01/2027' })] });
+  assert.deepEqual(s.citas(), ['', '04/01/2027 · 9:00 AM', '05/01/2027 · 9:00 AM']);
+});
+
+test('un radicado con dos direcciones: cada cita en la suya; si no se sabe de cuál es, en ninguna', opts, () => {
+  const dos = [V({ RADICADO: R(1), ID_VISITA: 'a' }), V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CR 60 # 30-20', ID_VISITA: 'b' })];
+  assert.deepEqual(armar({ visitas: dos, cupos: [RES({ RADICADO: R(1), DIRECCION: 'Carrera 60 N° 30 - 20' })] }).citas(), ['', '20/01/2027 · 9:00 AM']);
+  assert.deepEqual(armar({ visitas: dos, cupos: [RES({ RADICADO: R(1) })] }).citas(), ['', '']);
+  assert.deepEqual(armar({ visitas: dos, cupos: [RES({ RADICADO: R(1), ID_VISITA: 'a' })] }).citas(), ['20/01/2027 · 9:00 AM', '']);
+  const rural = [V({ RADICADO: R(1) }), V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'VEREDA HATO VIEJO' })];
+  assert.deepEqual(armar({ visitas: rural, cupos: [RES({ RADICADO: R(1), DIRECCION: 'CL 50 # 40-10' })] }).citas(), ['20/01/2027 · 9:00 AM', '']);
+});
+
+test('una anulada no cuenta como otra dirección, y una cita de otro radicado no se cuela por el ID', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1) }), V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CR 60 # 30-20', 'ESTADO VISITA': 'ANULADO' }), V({ RADICADO: R(2), ID_VISITA: 'x' })],
+    cupos: [RES({ RADICADO: R(1) }), RES({ RADICADO: R(7), ID_VISITA: 'x' })] });
+  assert.deepEqual(s.citas(), ['20/01/2027 · 9:00 AM', '']);
+});
+
+test('reprogramar solo en Audiencias cambia la firma; sin cambios responde sinCambios sin leer otra vez', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1) })], cupos: [RES({ RADICADO: R(1) })] });
+  const a = s.leer();
+  assert.deepEqual(a.filas, [2]);
+  assert.equal(s.leer({ firma: a.firma }).sinCambios, true);
+  assert.equal(s.cuenta.n, 1, 'una lectura de AUDIENCIAS para las dos');
+  s.aud[1][HA.indexOf('FECHA')] = '27/01/2027';
+  vm.runInContext('_invalidarAgendaAudiencias()', s.ctx);
+  const b = s.leer({ firma: a.firma });
+  assert.ok(!b.sinCambios);
+  assert.deepEqual(s.col(b, 'CITA_VIGENTE'), ['27/01/2027 · 9:00 AM']);
+});
+
+test('si AUDIENCIAS no se puede leer, las visitas salen y se dice «sin verificar»', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1) })], cupos: [RES({ RADICADO: R(1) })] });
+  s.cuenta.falla = true;
+  assert.deepEqual(s.citas(), ['SIN VERIFICAR']);
+});
+
+test('las filas omitidas no corren la cita de lugar', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(3), 'ESTADO VISITA': 'REITERADO' }), V({ RADICADO: R(1) }), V({ RADICADO: '' }), V({ RADICADO: R(2) })], cupos: [RES({ RADICADO: R(2) })] });
+  assert.deepEqual(s.citas(), ['', '20/01/2027 · 9:00 AM']);
+});
+
+// ── 2. Enlaces ──
+test('iniciada: el enlace editable solo a quien participa, ve todo o puede completar', opts, () => {
+  const e = { RADICADO: R(1), 'VISITADOR(ES)': 'LUIS GIL / ANA RUIZ', LINK_XLSX_ACTA: 'acta', LINK_DRIVE: link('x'), LINK_REGISTRO_FOTOS: 'rf', LINK_SOLICITUD_VIGILANCIA: 'of', LINK_PDF_ACTA: 'pdf' };
+  const s = armar({ visitas: [V(e), V(Object.assign({}, e, { 'ESTADO VISITA': 'COMPLETADO' }))] });
+  const ve = c => s.col(s.leer(), c);
+  assert.deepEqual(ve('LINK_XLSX_ACTA'), ['acta', 'acta'], 'acompañante');
+  s.como('EVA PAZ');
+  ['LINK_XLSX_ACTA', 'LINK_REGISTRO_FOTOS', 'LINK_SOLICITUD_VIGILANCIA'].forEach(c => assert.equal(ve(c)[0], '', c));
+  assert.equal(ve('LINK_DRIVE')[0], '');
+  assert.deepEqual(ve('LINK_PDF_ACTA'), ['pdf', 'pdf']);
+  assert.equal(ve('LINK_XLSX_ACTA')[1], 'acta', 'completada ya es de solo lectura');
+  s.como('NELSON', 'RADICADOR'); assert.equal(ve('LINK_XLSX_ACTA')[0], '');
+  s.como('EVA PAZ', 'INSPECTOR', ['completar']); assert.equal(ve('LINK_XLSX_ACTA')[0], 'acta');
+  s.como('JEFE', 'SUPERVISOR'); assert.equal(ve('LINK_XLSX_ACTA')[0], 'acta');
+});
+
+// ── 3. Carpeta por visita ──
+const pedir = (s, mas) => s.post(Object.assign({ accion: 'crearCarpeta', comuna: '4', direccion: 'CL 50 # 40-10', fecha: '04-01-2027', nvisita: 1 }, mas));
+test('dos visitas nuevas con la misma dirección, fecha y número no comparten carpeta; el reintento sí la repite', opts, () => {
+  const s = armar();
+  const a = pedir(s, { clientId: 'eph_aaa_111' }), b = pedir(s, { clientId: 'eph_bbb_222' });
+  assert.notEqual(a.idCarpeta, b.idCarpeta);
+  assert.equal(s.nodos[b.idCarpeta].nombre, 'Visita 1_04-01-2027 (2)');
+  assert.equal(pedir(s, { clientId: 'eph_aaa_111' }).idCarpeta, a.idCarpeta);
+  assert.equal(pedir(s, { clientId: 'eph_bbb_222' }).idCarpeta, b.idCarpeta);
+  const v = pedir(s, {}).idCarpeta;
+  assert.ok(v !== a.idCarpeta && v !== b.idCarpeta, 'una app vieja no recibe la reservada para otra visita');
+  assert.equal(pedir(s, {}).idCarpeta, v, 'y su reintento repite la suya');
+});
+test('la visita que ya tiene carpeta sigue con esa; la vieja de otra visita no se toma; la vieja sin dueño sí', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1), ID_VISITA: 'visita-1' }), V({ RADICADO: R(2), ID_VISITA: 'visita-2' })] });
+  const vieja = pedir(s, {}).idCarpeta;                       // sin marca, como las de antes
+  s.bd[1][HV.indexOf('LINK_DRIVE')] = link(vieja);
+  assert.equal(pedir(s, { idVisita: 'visita-1', direccion: 'otra' }).idCarpeta, vieja);
+  const dos = pedir(s, { idVisita: 'visita-2' }).idCarpeta;
+  assert.notEqual(dos, vieja);
+  assert.equal(pedir(s, { idVisita: 'visita-2' }).idCarpeta, dos);
+  const t = armar({ visitas: [V({ RADICADO: R(1), ID_VISITA: 'visita-1' })] });
+  const suelta = pedir(t, {}).idCarpeta;
+  assert.equal(pedir(t, { idVisita: 'visita-1' }).idCarpeta, suelta);
+  s.como('EVA PAZ'); assert.equal(pedir(s, { idVisita: 'visita-1' }).noEsTuya, true, 'no entrega la carpeta de una iniciada ajena');
+});
+test('un guardado no borra la carpeta ni toma la de otra visita', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1), LINK_DRIVE: link('AAAAAAAAAAAA') }), V({ RADICADO: R(2) })] });
+  const cuidar = (v, f) => { const x = fila(V({ LINK_DRIVE: v })).slice(1); s.ctx._cuidarLinkDrive(s.ctx.SpreadsheetApp.openById().getSheetByName('BD VISITAS'), HV, x, f); return x[HV.indexOf('LINK_DRIVE') - 1]; };
+  assert.equal(cuidar('', 2), link('AAAAAAAAAAAA'));
+  assert.equal(cuidar(link('AAAAAAAAAAAA'), 2), link('AAAAAAAAAAAA'));
+  assert.equal(cuidar(link('AAAAAAAAAAAA'), 3), '');
+  assert.equal(cuidar(link('AAAAAAAAAAAA'), 0), '');
+  assert.equal(cuidar(link('BBBBBBBBBBBB'), 3), link('BBBBBBBBBBBB'));
+  assert.equal(cuidar(link('BBBBBBBBBBBB'), 2), link('BBBBBBBBBBBB'), 'la suya sí se puede cambiar');
+});
+
+// ── 4. Permisos ──
+function conCarpetas(estado = 'INICIADO', quienes = 'LUIS GIL / ANA RUIZ') {
+  const s = armar({ visitas: [V({ RADICADO: R(1), ID_VISITA: 'visita-1', 'ESTADO VISITA': estado, 'VISITADOR(ES)': quienes, LINK_DRIVE: link('carpeta-visita-1') }),
+    V({ RADICADO: R(2), ID_VISITA: 'visita-2', LINK_DRIVE: link('carpeta-visita-2') })] });
+  [1, 2].forEach(i => { s.nodo('carpeta-visita-' + i, 'Visita 1', RAIZ, true); s.nodo('carpeta-fotos-' + i, 'Fotos', 'carpeta-visita-' + i, true); s.nodo('foto-de-visita-' + i, 'f', 'carpeta-fotos-' + i, false); });
+  return s;
+}
+const ID = { fila: 2, radicadoConocido: R(1), idVisita: 'visita-1' };
+const PEDIDOS = {
+  subirFoto: { idCarpeta: 'carpeta-fotos-1' }, subirOrdenPolicia: { ...ID, idCarpeta: 'carpeta-visita-1' }, subirInformeF43: { ...ID, idCarpeta: 'carpeta-visita-1' },
+  guardarImagenLocalizacion: { idCarpeta: 'carpeta-visita-1' }, leerBorradorInforme: { idVisita: 'visita-1' }, guardarBorradorInforme: { idVisita: 'visita-1' },
+  generarInformeF43Doc: { ...ID, idCarpetaVisita: 'carpeta-visita-1', fotos: [{ fileId: 'foto-de-visita-1' }] }, generarActa: { ...ID, idCarpetaVisita: 'carpeta-visita-1' },
+  generarRegistroFotos: { ...ID, idCarpetaVisita: 'carpeta-visita-1', fotos: [{ fileId: 'foto-de-visita-1' }] }, recuperarEntregables: { ...ID, idCarpetaVisita: 'carpeta-visita-1' },
+  obtenerPdfsSolicitud: ID, subirSolicitudUnificada: { ...ID, idCarpetaVisita: 'carpeta-visita-1' }, describirFotoDesdeId: { fileId: 'foto-de-visita-1' },
+  describirFotos: { ids: ['foto-de-visita-1'] }, obtenerIdFotos: { idCarpeta: 'carpeta-visita-1' },
+};
+test('iniciada: cada acción solo la hace el diligenciador o quien edita ajenas', opts, () => {
+  const s = conCarpetas();
+  Object.keys(PEDIDOS).forEach(accion => {
+    const p = Object.assign({ accion }, PEDIDOS[accion]);
+    s.como('LUIS GIL'); assert.equal(s.post(p).ok, true, accion + ' diligenciador');
+    s.como('ANA RUIZ'); const r = s.post(p); assert.equal(r.noEsTuya, true, accion + ' acompañante'); assert.match(r.error, /LUIS GIL/);
+    s.como('EVA PAZ'); assert.equal(s.post(p).noEsTuya, true, accion + ' ajeno');
+    s.como('JEFE', 'ADMIN'); assert.equal(s.post(p).ok, true, accion + ' admin');
+  });
+  assert.equal(s.hechas.length, 2 * Object.keys(PEDIDOS).length, 'lo rechazado no llegó a ejecutarse');
+  assert.ok(s.log.some(f => /subirFoto BLOQUEADO/.test(f[2])));
+});
+test('sin iniciar, también el co-asignado; sin asignado no se bloquea; completada, el diligenciador', opts, () => {
+  const p = { accion: 'subirFoto', idCarpeta: 'carpeta-fotos-1' };
+  const a = conCarpetas('ASIGNADO'); assert.equal(a.post(p).ok, true); a.como('EVA PAZ'); assert.match(a.post(p).error, /asignada a LUIS GIL/);
+  const b = conCarpetas('INICIADO', ''); assert.equal(b.post(p).ok, true);
+  const c = conCarpetas('COMPLETADO'); assert.equal(c.post(p).noEsTuya, true); c.como('LUIS GIL'); assert.equal(c.post(p).ok, true);
+});
+test('el permiso propio de la acción vale; ver todo no deja escribir', opts, () => {
+  const s = conCarpetas();
+  s.como('EVA PAZ', 'INSPECTOR', ['completar']);
+  assert.equal(s.post({ accion: 'subirSolicitudUnificada', ...PEDIDOS.subirSolicitudUnificada }).ok, true);
+  assert.equal(s.post({ accion: 'subirFoto', ...PEDIDOS.subirFoto }).noEsTuya, true);
+  s.como('SUP', 'SUPERVISOR');
+  assert.equal(s.post({ accion: 'leerBorradorInforme', idVisita: 'visita-1' }).ok, true);
+  assert.equal(s.post({ accion: 'guardarBorradorInforme', idVisita: 'visita-1' }).noEsTuya, true);
+});
+test('la carpeta y las fotos tienen que ser de esa visita, también para el administrador', opts, () => {
+  const s = conCarpetas(); s.como('JEFE', 'ADMIN');
+  const cruzada = { ...ID, idCarpetaVisita: 'carpeta-visita-2' };
+  assert.equal(s.post({ accion: 'generarActa', ...cruzada }).carpetaAjena, true);
+  assert.equal(s.post({ accion: 'generarRegistroFotos', ...PEDIDOS.generarRegistroFotos, fotos: [{ fileId: 'foto-de-visita-1' }, { fileId: 'foto-de-visita-2' }] }).carpetaAjena, true);
+  assert.equal(s.post({ accion: 'actualizarLinks', ...ID, linkPdfActa: 'https://drive.google.com/file/d/foto-de-visita-2/view' }).carpetaAjena, true);
+  assert.equal(s.post({ accion: 'actualizarLinks', ...ID, linkPdfActa: 'https://drive.google.com/file/d/foto-de-visita-1/view' }).ok, true);
+  s.como('ANA RUIZ');   // la visita 2 es suya, la 1 no
+  assert.equal(s.post({ accion: 'describirFotos', ids: ['foto-de-visita-2', 'foto-de-visita-1'] }).noEsTuya, true, 'no basta con que una sea suya');
+  assert.equal(s.post({ accion: 'describirFotos', ids: ['foto-de-visita-2'] }).ok, true);
+  assert.equal(s.hechas.length, 1);
+});
+test('por GET se revisa igual; una carpeta recién creada sirve antes de guardar; un archivo ajeno no', opts, () => {
+  const s = conCarpetas(); s.como('EVA PAZ');
+  assert.equal(s.get({ accion: 'obtenerIdFotos', idCarpeta: 'carpeta-visita-1' }).noEsTuya, true);
+  assert.equal(s.get({ accion: 'describirFotoDesdeId', fileId: 'foto-de-visita-1' }).noEsTuya, true);
+  const nueva = pedir(s, { clientId: 'eph_ccc_333' });
+  assert.equal(s.post({ accion: 'subirFoto', idCarpeta: nueva.idFotos }).ok, true);
+  s.nodo('carpeta-personal', 'Mía', null, true); s.nodo('archivo-personal', 'x', 'carpeta-personal', false);
+  assert.equal(s.post({ accion: 'subirFoto', idCarpeta: 'carpeta-personal' }).ok, false);
+  assert.equal(s.post({ accion: 'describirFotoDesdeId', fileId: 'archivo-personal' }).ok, false);
+});
+test('la fila y el ID que no son de la misma visita se rechazan, también por GET', opts, () => {
+  const s = conCarpetas();   // Ana diligencia la 2, no la 1
+  const p = { accion: 'leerBorradorInforme', idVisita: 'visita-1', fila: 3, radicadoConocido: R(2) };
+  assert.equal(s.get(p).ok, false); assert.equal(s.post(p).ok, false);
+  assert.equal(s.get({ accion: 'leerBorradorInforme', idVisita: 'visita-2', fila: 2, radicadoConocido: R(1) }).filaMovida, true, 'su ID con la fila de otro');
+  assert.equal(s.get({ ...p, idVisita: '', fila: 2, radicadoConocido: R(2) }).ok, false, 'radicado de otra fila');
+  assert.equal(s.hechas.length, 0);
+});
+test('la carpeta de fotos y las fotos por enlace también se revisan; el oficio y el PDF del acta', opts, () => {
+  const s = conCarpetas(); s.como('JEFE', 'ADMIN');
+  const rf = { accion: 'generarRegistroFotos', ...PEDIDOS.generarRegistroFotos };
+  assert.equal(s.post({ ...rf, idCarpetaFotos: 'carpeta-fotos-2' }).carpetaAjena, true);
+  assert.equal(s.post({ ...rf, idCarpetaFotos: 'carpeta-fotos-1' }).ok, true);
+  s.nodo('foto-larga-de-la-visita-2', 'f', 'carpeta-fotos-2', false);
+  assert.equal(s.post({ ...rf, fotos: [{ fileId: 'https://drive.google.com/file/d/foto-larga-de-la-visita-2/view' }] }).carpetaAjena, true);
+  s.como('EVA PAZ');
+  ['generarSolicitudVigilancia', 'generarPdfActa'].forEach(accion => assert.equal(s.post({ accion, ...ID, idCarpetaVisita: 'carpeta-visita-1' }).noEsTuya, true, accion));
+});
+test('un pedido ya hecho se responde aunque la visita cambie de manos; el fallo de otro no borra su marca', opts, () => {
+  const s = conCarpetas(); s.como('LUIS GIL');
+  const p = { accion: 'subirFoto', idCarpeta: 'carpeta-fotos-1', requestId: 'req-1234567890' };
+  assert.equal(s.post(p).ok, true);
+  s.bd[1][HV.indexOf('VISITADOR(ES)')] = 'EVA PAZ';
+  assert.equal(s.post(p).ok, true); assert.equal(s.hechas.length, 1, 'no se sube dos veces');
+  assert.equal(s.post({ ...p, requestId: 'req-otro-000001' }).noEsTuya, true, 'uno nuevo sí se rechaza');
+  const antes = [...s.cache.entries()].length;
+  s.ctx.DriveApp.getFolderById = () => { throw new Error('Drive caído'); };
+  assert.equal(s.post(p).ok, true); assert.equal([...s.cache.entries()].length, antes);
+});
+test('si Drive falla al revisar el permiso, no se borra la marca del mismo pedido que sigue en curso', opts, () => {
+  const s = conCarpetas(); s.como('LUIS GIL');
+  const p = { accion: 'subirFoto', idCarpeta: 'carpeta-fotos-1', requestId: 'req-en-curso-01' }, k = s.ctx._claveRequest(p);
+  s.cache.set(k, s.ctx.REQ_EN_CURSO);
+  s.ctx.DriveApp.getFolderById = () => { throw new Error('Drive caído'); };
+  assert.equal(s.post(p).ok, false); assert.equal(s.cache.get(k), s.ctx.REQ_EN_CURSO);
+});
+test('la cita pedida solo con la orden sale también en la otra visita del mismo caso', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1), 'N° ORDEN DE POLICIA': '2026-09-100' }), V({ RADICADO: R(1), 'ESTADO VISITA': 'COMPLETADO' }), V({ RADICADO: R(2) })],
+    cupos: [RES({ ID_CUPO: 'c', ORDEN_POLICIA: '2026-09-100' })] });
+  const c = s.citas(); assert.ok(c[0]); assert.equal(c[1], c[0]); assert.equal(c[2], '');
+});
+test('una carpeta de fuera o reservada para otra visita no queda enlazada', opts, () => {
+  const s = armar({ visitas: [V({ RADICADO: R(1) })] });
+  const cuidar = (v, claves) => { const x = fila(V({ LINK_DRIVE: v })).slice(1); s.ctx._cuidarLinkDrive(s.ctx.SpreadsheetApp.openById().getSheetByName('BD VISITAS'), HV, x, 0, claves); return x[HV.indexOf('LINK_DRIVE') - 1]; };
+  const mia = pedir(s, { clientId: 'eph_aaa_111' }).idCarpeta;
+  assert.equal(cuidar(link(mia), ['eph_aaa_111']), link(mia));
+  assert.equal(cuidar(link(mia), ['eph_bbb_222']), '');
+  s.nodo('carpeta-de-afuera', 'x', null, true);
+  assert.equal(cuidar(link('carpeta-de-afuera'), []), '');
+});
+test('iniciada en femenino se recorta igual, y su carpeta no sale por otra visita que la comparta', opts, () => {
+  const c = { LINK_DRIVE: link('x'), LINK_XLSX_ACTA: 'acta', 'VISITADOR(ES)': 'LUIS GIL' };
+  const s = armar({ visitas: [V({ RADICADO: R(1), ...c, 'ESTADO VISITA': 'INICIADA' }), V({ RADICADO: R(2), ...c, 'ESTADO VISITA': 'COMPLETADO' })] });
+  assert.deepEqual(s.col(s.leer(), 'LINK_DRIVE'), ['', '']);
+  assert.deepEqual(s.col(s.leer(), 'LINK_XLSX_ACTA'), ['', 'acta']);
+});
+test('dos visitas viejas en la misma carpeta: quien tiene una puede subir su foto', opts, () => {
+  const s = conCarpetas(); s.bd[2][HV.indexOf('LINK_DRIVE')] = link('carpeta-visita-1');
+  assert.equal(s.post({ accion: 'subirFoto', idCarpeta: 'carpeta-fotos-1' }).ok, true);
+  assert.equal(s.post({ accion: 'generarActa', ...PEDIDOS.generarActa }).noEsTuya, true, 'si dice cuál, manda esa');
+  s.como('EVA PAZ'); assert.equal(s.post({ accion: 'subirFoto', idCarpeta: 'carpeta-fotos-1' }).noEsTuya, true);
+  assert.equal(idDe(link('x')), 'x');
+});

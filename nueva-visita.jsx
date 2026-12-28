@@ -4570,6 +4570,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           persona: d.atiendeNombre || '',
           lat:     d.lat || '',
           lon:     d.lon || '',
+          idVisita: _idVisitaRef.current,
+          clientId,
         });
         if (cancelado) return;
         const linkDrive = c.linkCarpeta || '';
@@ -5890,6 +5892,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             persona: d.atiendeNombre || '',
             lat:     d.lat  || '',
             lon:     d.lon  || '',
+            idVisita: _idVisitaRef.current,
+            clientId,
           });
           linkDrive       = c.linkCarpeta || '';
           idCarpetaFotos  = c.idFotos     || '';

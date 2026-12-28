@@ -1917,7 +1917,13 @@ function procPlan(v, b, hoy) {
     else acto('seg_fecha', 'seg_doc', 'Resolución de segunda instancia', 'Segunda instancia',
       (F('seg_doc') ? 'Resolución ' + F('seg_doc') + ' · ' : '') + F('seg_res'), { RESULTADO: F('seg_res') });
   }
-  acto('not2_fecha', null, 'Notificación de segunda instancia', 'Notificación de segunda instancia', '');
+  // Se notifica lo ya resuelto (el mismo día sí); el backend lo repite en _procValidarActuaciones.
+  var resueltas = (v.rec || []).filter(function (r) { return r.tipo === 'Resolución de segunda instancia'; })
+    .map(function (r) { return r.fecha; }).concat(F('seg_fecha')).filter(procPd)
+    .sort(function (x, y) { return _dia(procPd(x)) - _dia(procPd(y)); });
+  if (resueltas.length && procPd(F('not2_fecha')) && _dia(procPd(F('not2_fecha'))) < _dia(procPd(resueltas[0]))) {
+    fal('Notificación de segunda instancia: no puede ser anterior a la resolución (' + resueltas[0] + ').', 'not2_fecha');
+  } else acto('not2_fecha', null, 'Notificación de segunda instancia', 'Notificación de segunda instancia', '');
   acto('notd_fecha', null, 'Notificación de la duplicidad', 'Notificación de la duplicidad', '');
   acto('sscc_fecha', 'sscc_doc', 'Remisión SSCC (demolición)', 'Remisión SSCC');
   acto('fis_fecha', 'fis_doc', 'Remisión a Fiscalía', 'Remisión a Fiscalía');

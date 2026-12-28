@@ -189,6 +189,40 @@ T('_procPlanGuardar: conflicto si otro cambió el proceso', () => {
   assert.equal(r.conflicto, true);
 });
 
+T('_procPlanGuardar: una cita, una sola audiencia anotada, también entre expedientes', () => {
+  const { fn } = cargar();
+  if (!fn('_procPlanGuardar').toString().includes('cuposAnotados')) return;   // backend anterior a la etapa 3
+  const plan = (nuevas, guardadas) => json(fn('_procPlanGuardar')({ conocido: 'v1', nuevas }, { proceso: PROC, actuaciones: guardadas, personas: [] }, CTX()));
+  const nueva = { TIPO: 'Audiencia', FECHA: '11/12/2026', HORA: '9:00AM', RESULTADO: 'Se realizó', ID_CUPO: 'c1' };
+  const mia = Object.assign({}, AUD, { ID_CUPO: 'c1' });
+  assert.equal(plan([nueva], []).error, undefined);
+  assert.match(plan([nueva], [mia]).error, /ya está anotada\. Para corregirla, cambia la que ya está/);
+  assert.match(plan([nueva], [Object.assign({}, mia, { PROCESO: 'p9' })]).error, /ya está anotada en otro expediente/);
+  assert.match(plan([nueva, nueva], []).error, /ya está anotada\./);
+  assert.equal(plan([{ ID: 'a1', RESULTADO: 'Suspendida' }], [mia]).error, undefined, 'corregir la que está sí se puede');
+  const sinCupo = Object.assign({}, nueva, { ID_CUPO: '' });
+  assert.equal(plan([sinCupo], [AUD]).error, undefined, 'sin cupo no se compara por día y hora');
+  // Dos importadas con el mismo cupo no impiden guardar otra cosa.
+  const doble = [mia, Object.assign({}, mia, { ID: 'a2', _fila: 3 })];
+  assert.equal(plan([{ TIPO: 'Citación', FECHA: '14/12/2026', DETALLE: 'x' }], doble).error, undefined);
+});
+
+T('_procPlanGuardar: la notificación de segunda instancia no es anterior a la resolución', () => {
+  const { fn } = cargar();
+  if (!fn('_procPlanGuardar').toString().includes('cuposAnotados')) return;
+  const plan = (nuevas, guardadas) => json(fn('_procPlanGuardar')({ conocido: 'v1', nuevas }, { proceso: PROC, actuaciones: guardadas || [], personas: [] }, CTX())).error;
+  const res = { ID: 'r', PROCESO: 'p1', TIPO: 'Resolución de segunda instancia', FECHA: '10/12/2026', RESULTADO: 'Confirma' };
+  const not = (f, o) => Object.assign({ TIPO: 'Notificación de segunda instancia', FECHA: f }, o);
+  assert.match(plan([not('09/12/2026')], [res]), /no puede ser anterior a la resolución \(10\/12\/2026\)/);
+  assert.equal(plan([not('10/12/2026')], [res]), undefined);
+  assert.match(plan([{ TIPO: 'Notificación', FECHA: '09/12/2026', DETALLE: 'De la segunda instancia' }], [res]), /anterior/);
+  assert.match(plan([{ TIPO: res.TIPO, FECHA: res.FECHA, RESULTADO: 'Confirma' }, not('09/12/2026')]), /anterior/, 'las dos en el mismo guardado');
+  // La resolución que llega después de una notificación mal fechada sí entra: la fecha guardada no se puede corregir.
+  assert.equal(plan([{ TIPO: res.TIPO, FECHA: res.FECHA, RESULTADO: 'Confirma' }], [Object.assign({ ID: 'n', PROCESO: 'p1' }, not('09/12/2026'))]), undefined);
+  // Una importada al revés no impide guardar otra cosa.
+  assert.equal(plan([{ TIPO: 'Citación', FECHA: '14/12/2026', DETALLE: 'x' }], [res, Object.assign({ ID: 'n', PROCESO: 'p1' }, not('09/12/2026'))]), undefined);
+});
+
 T('_procPlanGuardar: las actas ya no reciben número (es del proceso); la decisión queda en el proceso', () => {
   const { fn } = cargar();
   const dados = [{ ID: 'x', PROCESO: 'p9', TIPO: 'Acta de audiencia', NUMERO_ACTO: '2026-09-200' }];

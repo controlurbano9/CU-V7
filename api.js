@@ -1837,6 +1837,9 @@ async function crearCarpetaVisita(comuna, direccion, fechaVisita, nvisita, opts)
     if (opts.persona) p.persona = opts.persona;
     if (opts.lat)     p.lat     = opts.lat;
     if (opts.lon)     p.lon     = opts.lon;
+    // De qué visita es: la carpeta queda reservada para ella.
+    if (opts.idVisita) p.idVisita = opts.idVisita;
+    if (opts.clientId) p.clientId = opts.clientId;
   }
   return gasGet(p);
 }

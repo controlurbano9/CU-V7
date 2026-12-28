@@ -11,7 +11,7 @@ const hay = fs.existsSync(BACKEND);
 const opts = { skip: hay ? false : 'apps_script_unificado.js no está en esta copia' };
 
 const nada = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : nada()), apply: () => nada() });
-function mundo({ llenarFalla, enlaceFalla, faltan, enlazado } = {}) {
+function mundo({ llenarFalla, enlaceFalla, faltan, enlazado, compartida } = {}) {
   const archivos = [];
   let n = 0;
   const crear = (nombre, mime) => {
@@ -22,7 +22,7 @@ function mundo({ llenarFalla, enlaceFalla, faltan, enlazado } = {}) {
   };
   const iter = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; };
   const vivos = () => archivos.filter(f => !f.basura);
-  const carpeta = { getFiles: () => iter(vivos()), getFilesByName: x => iter(vivos().filter(f => f.nombre === x)), createFile: b => crear(b.nombre, b.mime) };
+  const carpeta = { getId: () => 'C', getFiles: () => iter(vivos()), getFilesByName: x => iter(vivos().filter(f => f.nombre === x)), createFile: b => crear(b.nombre, b.mime) };
   const MimeType = { GOOGLE_SHEETS: 'sheet', GOOGLE_DOCS: 'doc' };
   const c = { console, Logger: { log() {} }, MimeType, PropertiesService: nada(), CacheService: nada(), LockService: nada(), SpreadsheetApp: { openById: nada, flush() {} }, DocumentApp: { openById: nada },
     DriveApp: { Access: {}, Permission: {}, getFolderById: () => carpeta, getFileById: () => ({ makeCopy: x => crear(x, /^F-GGO-46/.test(x) ? 'sheet' : 'doc'), setDescription() {}, getDescription: () => '' }) },
@@ -31,6 +31,7 @@ function mundo({ llenarFalla, enlaceFalla, faltan, enlazado } = {}) {
   vm.runInContext(fs.readFileSync(BACKEND, 'utf8'), c);
   const llenar = () => { if (llenarFalla) throw new Error('se cortó'); };
   c._idEnlazado = () => enlazado || '';
+  c._carpetaCompartida = () => !!compartida;
   const fotos = () => { llenar(); return faltan || 0; };
   Object.assign(c, { llenarCaracterizacion: llenar, insertarFotosEnDoc: fotos, llenarMarcadoresDocRF() {}, _llenarMarcadoresF43: llenar,
     _vaciarMarcadoresBloque() {}, _removerBloqueEntreMarcadores() {}, _expandirParrafoMarcador() {}, _clonarFotosEnTabla: fotos, extractDriveId: x => x,
@@ -100,6 +101,21 @@ test('_filaVigente: sigue a la visita por su ID; si ya no está, 0', opts, () =>
   filas = []; assert.equal(real({}, H, 5, 'v'), 0);
   filas = [4, 9]; assert.equal(real({}, H, 5, 'v'), 5);
   assert.equal(real({}, ['RADICADO'], 5, 'v'), 5);
+});
+
+test('carpeta de dos visitas: solo cuenta el documento enlazado, aunque el nombre sea el mismo', opts, () => {
+  Object.keys(CASOS).forEach(k => {
+    const caso = CASOS[k];
+    const m = mundo({ compartida: true, enlazado: 'f2' }); m.crear(caso.nombre, caso.mime); m.crear(caso.nombre, caso.mime);
+    assert.equal(intentar(caso, m.c).ok, true, k);
+    assert.deepEqual(m.vivos(), ['f1', 'f3'], k);
+  });
+  const sin = mundo({ compartida: true }); sin.crear(CASOS.acta.nombre, 'sheet');
+  const r = sin.c.generarActaCompleta(Object.assign({}, D, { regenerar: false }));
+  assert.ok(!r.yaExistia, 'no toma la de la otra visita');
+  assert.deepEqual(sin.vivos(), ['f1', 'f2']);
+  const rec = mundo({ compartida: true }); rec.crear(CASOS.acta.nombre, 'sheet');
+  assert.equal(rec.c.recuperarEntregablesCarpeta({ idCarpetaVisita: 'C', fila: 5 }).linkXlsxActa, '');
 });
 
 test('sin regenerar se devuelve la que ya existe', opts, () => {
