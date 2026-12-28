@@ -65,7 +65,7 @@ function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar, onNavegar }) {
   return (
     <div className="la-form" onKeyDown={function (e) { if (e.key === 'Escape') { e.stopPropagation(); onCerrar(); } }}>
       <FormResultadoAU R={R} nombre={'la-res-' + cupo.idCupo} conDecision
-        onNumerales={onNavegar ? function () { onNavegar('procesos', R.vista.id); } : null} />
+        onNumerales={onNavegar && screenAccess(SESSION_V6.leer() || {}).procesos ? function () { onNavegar('procesos', R.vista.id); } : null} />
       {error && <p className="au-perror" role="alert">{error}</p>}
       <div className="la-form-pie">
         <button type="button" className="btn-neutro" onClick={onCerrar}>Cancelar</button>

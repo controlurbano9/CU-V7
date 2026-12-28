@@ -24,7 +24,7 @@ test('Semana de Inicio: mover de día y ordenar lo ajeno solo con puedeGestionar
   const home = leer('home.jsx');
   assert.match(home, /puedeGestionar=\{puede\('asignar', usuario\)\}/);
   // Quien tiene la Agenda (admin y supervisor) la abre tocando un día.
-  assert.match(home, /onAbrirDia=\{veTodo \?/);
+  assert.match(home, /onAbrirDia=\{acceso\.agenda \?/);
 });
 
 test('Agenda de visitas: las reglas no bloquean la pantalla si no se pueden leer', () => {

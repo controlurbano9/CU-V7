@@ -659,6 +659,8 @@ test('citas por dirección: orden y cita, y guardar la visita toma la fecha de s
 // ── Cupos que se crean solos cada mes (2026-12-22) ──
 test('cupos automáticos: un año por delante, de lunes a jueves, sin festivos, y seguir no repite ni revive', opts, () => {
   const m = mundo(), P = {}, antes = m.aud._v.length;
+  // Quién hace audiencias sale de USUARIOS (2026-12-23): los tres de siempre y Carlos, eventual, sin cupos.
+  ['VICTOR HUGO QUIROZ PORTILLA', 'JUAN SEBASTIAN PINZON GAONA', 'CARLOS ANDRES MEJIA'].forEach(n => m.hojas.USUARIOS._v.push([n, '', 'SI', '', 'SUPERVISOR']));
   m.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => P[k] || null, setProperty: (k, v) => { P[k] = v; } }) };
   const n = m.ctx.crearCuposAutomaticos();                 // hoy: 05/04/2027 → hasta el 30/04/2028
   assert.equal(P.CUPOS_HASTA, '30/04/2028'); assert.equal(m.aud._v.length, antes + n);

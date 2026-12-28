@@ -495,6 +495,7 @@ function TabEquipo({ onActivity, usuarios, datos, logDesc, logListo, conPanel, y
   const [sel, setSel] = useSitio('adm_sel', null);          // nombre de la persona elegida
   const [verInactivos, setVerInactivos] = useStateA(false);
   const [edita, setEdita] = useStateA(null);      // «Cambiar acceso»: {rol, marcados}
+  const [audi, setAudi] = useStateA(null);        // «Hace audiencias»: {hace, nombre, horario, desde, crear, eliminar}
   const [nuevo, setNuevo] = useStateA(null);      // «Agregar usuario»: {nombre, cargo, rol, conPin}
   // Salir con cambios sin guardar: el pie de la ficha pregunta. Guarda la
   // respuesta pendiente de quien pidió salir (otra persona, otra pestaña, el menú).
@@ -529,10 +530,13 @@ function TabEquipo({ onActivity, usuarios, datos, logDesc, logListo, conPanel, y
   const despues = plan ? permisosEfectivosPersona(edita.rol, plan.extra, plan.quitados, porRol, catalogo) : null;
   const obtiene = plan ? permisosDeMas(despues, elegido.permisos) : [];
   const pierde = plan ? permisosDeMas(elegido.permisos, despues) : [];
-  const cambioAcceso = !!plan && (edita.rol !== elegido.rol || obtiene.length + pierde.length > 0);
-  const sucio = nuevo ? !!(nuevo.nombre.trim() || nuevo.cargo.trim()) : cambioAcceso;
+  // Sin `pestanasQuitadas` el servidor es anterior: no se ofrecen pestañas (agregaría el permiso y abriría las demás).
+  const quitadas = edita && elegido && Array.isArray(elegido.pestanasQuitadas) ? quitadasParaGuardar(edita, porRol, catalogo) : null;
+  const cambioPestanas = !!quitadas && quitadas.join() !== quitadasParaGuardar({ rol: elegido.rol, marcados: elegido.permisos, quitadas: elegido.pestanasQuitadas }, porRol, catalogo).join();
+  const cambioAcceso = !!plan && (edita.rol !== elegido.rol || obtiene.length + pierde.length > 0 || cambioPestanas);
+  const sucio = nuevo ? !!(nuevo.nombre.trim() || nuevo.cargo.trim()) : audi && elegido ? audienciasCambio(elegido, audi) : cambioAcceso;
 
-  const cerrarEdicion = () => { setEdita(null); setNuevo(null); };
+  const cerrarEdicion = () => { setEdita(null); setAudi(null); setNuevo(null); };
   function puedeSalir() {
     if (!sucio) { cerrarEdicion(); return Promise.resolve(true); }
     if (salida) salida(false);
@@ -600,9 +604,9 @@ function TabEquipo({ onActivity, usuarios, datos, logDesc, logListo, conPanel, y
         <section className="adm-ficha" aria-label={nuevo ? 'Agregar usuario' : elegido ? 'Ficha de ' + titleCaseNombre(elegido.nombre) : 'Ficha'}>
           {enDetalle && (
             <button type="button" className="adm-volver" onClick={async () => {
-              const deEdicion = !!edita;
+              const deEdicion = !!(edita || audi);
               if (await puedeSalir()) { if (!deEdicion) { setSel(null); setPinNuevo(null); } }
-            }}><Icon.ArrowLeft size={16} /> {edita ? titleCaseNombre(elegido.nombre) : 'Equipo'}</button>
+            }}><Icon.ArrowLeft size={16} /> {edita || audi ? titleCaseNombre(elegido.nombre) : 'Equipo'}</button>
           )}
           {nuevo ? (
             <NuevoUsuario v={nuevo} onCambiar={x => setNuevo(n => Object.assign({}, n, x))} pieSalir={pieSalir} onCancelar={() => setNuevo(null)}
@@ -611,8 +615,11 @@ function TabEquipo({ onActivity, usuarios, datos, logDesc, logListo, conPanel, y
                 setPinNuevo(r.pin ? { nombre: r.nombre, pin: r.pin, vence: r.vence } : null);
                 setNuevo(null); setSel(r.nombre);
               }} />
+          ) : elegido && audi ? (
+            <AudienciasPersona key={elegido.fila} u={elegido} v={audi} setV={setAudi} pieSalir={pieSalir}
+              onListo={async (guardo) => { if (guardo) await recargarUsuarios(); setAudi(null); }} />
           ) : elegido && edita ? (
-            <AccesoPersona key={elegido.fila} u={elegido} edita={edita} setEdita={setEdita} plan={plan} despues={despues}
+            <AccesoPersona key={elegido.fila} u={elegido} edita={edita} setEdita={setEdita} plan={plan} despues={despues} quitadas={quitadas}
               obtiene={obtiene} pierde={pierde} cambio={cambioAcceso} porRol={porRol} catalogo={catalogo} pieSalir={pieSalir}
               onListo={async (guardo) => { if (guardo) await recargarUsuarios(); setEdita(null); }} />
           ) : elegido ? (
@@ -621,7 +628,8 @@ function TabEquipo({ onActivity, usuarios, datos, logDesc, logListo, conPanel, y
               esYo={String(elegido.nombre || '').trim().toUpperCase() === String(yo || '').trim().toUpperCase()}
               onActivity={onActivity} onNavegar={onNavegar} recargarUsuarios={recargarUsuarios}
               pinNuevo={pinNuevo && pinNuevo.nombre === elegido.nombre ? pinNuevo : null} setPinNuevo={setPinNuevo}
-              onCambiarAcceso={() => { setPinNuevo(null); setEdita({ rol: elegido.rol, marcados: clavesPermiso(elegido.permisos) }); }} />
+              onCambiarAcceso={() => { setPinNuevo(null); setSel(elegido.nombre); setEdita({ rol: elegido.rol, marcados: clavesPermiso(elegido.permisos), quitadas: clavesPermiso(elegido.pestanasQuitadas), porPestana: [] }); }}
+              onCambiarAudiencias={() => { setPinNuevo(null); setSel(elegido.nombre); setAudi(audienciasParaEditar(elegido)); }} />
           ) : null}
         </section>
       )}
@@ -648,7 +656,7 @@ function FilaPersona({ u, c, elegida, porRol, catalogo, onElegir }) {
   );
 }
 
-function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onNavegar, recargarUsuarios, pinNuevo, setPinNuevo, onCambiarAcceso }) {
+function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onNavegar, recargarUsuarios, pinNuevo, setPinNuevo, onCambiarAcceso, onCambiarAudiencias }) {
   const [busy, setBusy] = useStateA('');   // '' · 'pin' · 'cuenta' · 'recibeVisitas' · 'inspeccionesLugar'
   const [trabajo, setTrabajo] = useStateA({ recibeVisitas: !!u.recibeVisitas, inspeccionesLugar: !!u.inspeccionesLugar });
   useEffectA(() => setTrabajo({ recibeVisitas: !!u.recibeVisitas, inspeccionesLugar: !!u.inspeccionesLugar }), [u.recibeVisitas, u.inspeccionesLugar]);
@@ -690,7 +698,8 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
     // Cuenta también las asignadas para otro día: inactiva, nadie las vería en Mis visitas.
     const extra = u.activo && abiertas > 0
       ? `\n\nTiene ${abiertas} ${abiertas === 1 ? 'visita abierta' : 'visitas abiertas'}. Mientras esté inactivo nadie las verá en Mis visitas: reasígnalas desde Buscar.` : '';
-    if (!(await appConfirm(`¿${u.activo ? 'Desactivar' : 'Activar'} a ${nombre}?${extra}`, {
+    const cupos = u.activo && u.haceAudiencias === 'SI' ? '\n\nHace audiencias: sus cupos libres se siguen ofreciendo. Para quitarlos, pon antes «Hace audiencias» en No.' : '';
+    if (!(await appConfirm(`¿${u.activo ? 'Desactivar' : 'Activar'} a ${nombre}?${extra}${cupos}`, {
       titulo: u.activo ? 'Desactivar usuario' : 'Activar usuario', btnOk: u.activo ? 'Desactivar' : 'Activar', peligro: u.activo }))) return;
     setBusy('cuenta');
     try {
@@ -742,10 +751,20 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
             <div className="adm-cks">{casilla('recibeVisitas', 'Recibe visitas')}{casilla('inspeccionesLugar', 'Hace inspecciones al lugar')}</div>
           </div>
         )}
+        {typeof u.haceAudiencias === 'string' && (
+          <div className="adm-ren">
+            <h3>Audiencias</h3>
+            <div>{u.haceAudiencias === 'SI' ? 'Hace audiencias' : u.haceAudiencias ? 'Eventualmente' : 'No hace audiencias'}
+              {u.haceAudiencias === 'SI' && textoHorarioAudiencias(u.horarioAudiencias).map(t => <small key={t}>{t}</small>)}
+              {u.haceAudiencias === 'EVENTUAL' && <small>Se puede elegir a mano; no tiene cupos.</small>}</div>
+            {u.activo && <button type="button" className="vc-btn" disabled={!!busy} onClick={onCambiarAudiencias}>Cambiar</button>}
+          </div>
+        )}
         <div className="adm-ren">
           <h3>Acceso</h3>
           <div><b>{_ROL_ADM[u.rol] || u.rol}</b>
             {difs.map(d => <small key={d}>{d}</small>)}
+            {(u.pestanasQuitadas || []).length > 0 && <small>Sin la pestaña {listaConY(u.pestanasQuitadas.map(nombrePestana))}</small>}
             {/* El servidor no deja cambiar el acceso propio: así siempre queda un administrador. */}
             {esYo && <small>Tu propio acceso lo cambia otro administrador.</small>}</div>
           {!esYo && conPermisos && <button type="button" className="vc-btn" disabled={!!busy} onClick={onCambiarAcceso}>Cambiar acceso</button>}
@@ -773,13 +792,17 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
 const _NIVELES_PROC = [['', 'No los ve'], ['procesosVer', 'Solo ver'], ['carpetas', 'Mover carpetas'], ['procesosGestionar', 'Gestionar']];
 
 // «Cambiar acceso»: rol y permisos se deciden y se guardan juntos.
-function AccesoPersona({ u, edita, setEdita, plan, despues, obtiene, pierde, cambio, porRol, catalogo, pieSalir, onListo }) {
+function AccesoPersona({ u, edita, setEdita, plan, despues, quitadas, obtiene, pierde, cambio, porRol, catalogo, pieSalir, onListo }) {
   const [busy, setBusy] = useStateA(false);
   const tit = useRefA(null);
   useEffectA(() => { if (tit.current) tit.current.focus(); }, []);
   const delRol = permisosEfectivosPersona(edita.rol, [], [], porRol, catalogo);
   const marcar = (marcados) => setEdita(e => e && Object.assign({}, e, { marcados }));
-  const soloRol = (rol) => setEdita({ rol, marcados: permisosEfectivosPersona(rol, [], [], porRol, catalogo) });
+  // Solo las que ya tenía: las que abre un permiso nuevo y quedan sin marcar no son un cambio para la persona.
+  const antesVe = PESTANAS.map(p => p[0]).filter(k => estadoPestana(k, { rol: u.rol, marcados: u.permisos || [], quitadas: u.pestanasQuitadas || [] }, porRol, catalogo).on);
+  const sinVer = (quitadas || []).filter(k => antesVe.indexOf(k) >= 0);
+  const vuelveVer = (u.pestanasQuitadas || []).filter(k => estadoPestana(k, edita, porRol, catalogo).on);
+  const soloRol = (rol) => setEdita({ rol, marcados: permisosEfectivosPersona(rol, [], [], porRol, catalogo), quitadas: [], porPestana: [] });
   const nivel = ['procesosGestionar', 'carpetas', 'procesosVer'].find(c => despues.indexOf(c) >= 0) || '';
   const noDiligencia = edita.rol === 'SUPERVISOR' || edita.rol === 'RADICADOR';
   const grupos = [];
@@ -793,7 +816,7 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, obtiene, pierde, cam
     if (busy || !cambio) return;
     setBusy(true);
     try {
-      await guardarPermisosUsuario(u.fila, u.nombre, { rol: edita.rol, extra: plan.extra, quitados: plan.quitados });
+      await guardarPermisosUsuario(u.fila, u.nombre, Object.assign({ rol: edita.rol, extra: plan.extra, quitados: plan.quitados, conocido: u.accesoVersion }, quitadas ? { pestanasQuitadas: quitadas } : {}));
       await onListo(true);
     } catch (e) {
       setBusy(false);
@@ -821,6 +844,28 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, obtiene, pierde, cam
       <div className="adm-f-cuerpo">
         <div className="adm-ed"><h3>Rol</h3>
           <SegmentoAdm etiqueta="Rol" clase="dos" opciones={Object.entries(_ROL_ADM)} valor={edita.rol} disabled={busy} onElegir={soloRol} /></div>
+        {quitadas && (
+          <div className="adm-ed" role="group" aria-label="Pestañas">
+            <h3>Pestañas</h3>
+            <div>
+              <div className="adm-ops">{PESTANAS.map(p => {
+                const est = estadoPestana(p[0], edita, porRol, catalogo);
+                const cita = p[0] === 'audiencias' && despues.indexOf('verTodo') < 0;
+                const nota = est.fija ? 'siempre' : !est.posible ? 'no va con su rol'
+                  : p[0] === 'audiencias' && est.on && !cita && (u.permisos || []).indexOf('verTodo') < 0 ? 'con todas las citas'
+                  : p[0] === 'mis-visitas' && edita.rol === 'ADMIN' && est.on ? 'si tiene visitas' : '';
+                return (
+                  <label key={p[0]} className="adm-ck">
+                    <input type="checkbox" checked={est.on} disabled={busy || est.fija || !est.posible}
+                      onChange={() => setEdita(e => e && alternarPestana(p[0], e, porRol, catalogo))} />
+                    <span>{cita ? 'Citaciones' : p[1]}{nota && <> <i>{nota}</i></>}</span>
+                  </label>
+                );
+              })}</div>
+              <small className="adm-nota">Marcar una agrega el permiso que necesita. Quitarla saca la pantalla, no el permiso.</small>
+            </div>
+          </div>
+        )}
         {grupos.map(g => (
           <div key={g} className="adm-ed" role={g === 'Procesos' ? undefined : 'group'} aria-label={g === 'Procesos' ? undefined : g}>
             <h3>{g}</h3>
@@ -830,7 +875,7 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, obtiene, pierde, cam
               : <div className="adm-ops">{catalogo.filter(p => p.grupo === g).map(casilla)}</div>}
           </div>
         ))}
-        {plan.extra.length + plan.quitados.length > 0 && (
+        {plan.extra.length + plan.quitados.length + (quitadas || []).length > 0 && (
           <button type="button" className="adm-enlace" disabled={busy} onClick={() => soloRol(edita.rol)}>Dejar solo lo que trae {_ROL_ADM[edita.rol]}</button>
         )}
       </div>
@@ -840,10 +885,117 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, obtiene, pierde, cam
             {!cambio && 'Sin cambios'}
             {obtiene.length > 0 && <span><b>Obtiene:</b> {nombres(obtiene)}</span>}
             {pierde.length > 0 && <span><b>Pierde:</b> {nombres(pierde)}</span>}
-            {cambio && !obtiene.length && !pierde.length && 'Cambia el rol; puede hacer lo mismo.'}
+            {sinVer.length > 0 && <span><b>Ya no ve:</b> {listaConY(sinVer.map(nombrePestana))}</span>}
+            {vuelveVer.length > 0 && <span><b>Vuelve a ver:</b> {listaConY(vuelveVer.map(nombrePestana))}</span>}
+            {cambio && !(obtiene.length + pierde.length + sinVer.length + vuelveVer.length) && 'Cambia el rol; puede hacer lo mismo.'}
           </p>
           <button type="button" className="vc-btn" disabled={busy} onClick={() => onListo(false)}>Cancelar</button>
           <button type="button" className="vc-btn vc-btn-cta" disabled={busy || !cambio} onClick={guardar}>{busy ? 'Guardando…' : 'Guardar acceso'}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+const _DIAS_AUD = [[1, 'L', 'lunes'], [2, 'M', 'martes'], [3, 'X', 'miércoles'], [4, 'J', 'jueves'], [5, 'V', 'viernes']];
+
+// «Hace audiencias»: quién sale en los filtros y formularios de Audiencias y Procesos, y sus cupos.
+// El servidor cuenta (simular) lo que cambiaría; las citas dadas nunca se tocan.
+function AudienciasPersona({ u, v, setV, pieSalir, onListo }) {
+  const [busy, setBusy] = useStateA(false);
+  const [cuenta, setCuenta] = useStateA(null);   // null = contando · {error} · {crear, eliminar, citas, apartados, hasta}
+  const [hora, setHora] = useStateA('');
+  const [vuelta, setVuelta] = useStateA(0);      // volver a contar tras un error al guardar
+  const tit = useRefA(null);
+  useEffectA(() => { if (tit.current) tit.current.focus(); }, []);
+  const poner = (x) => setV(o => o && Object.assign({}, o, x));
+  const cambio = audienciasCambio(u, v);
+  const falta = faltaAudiencias(u, v);
+  const pedido = { hace: v.hace, nombre: v.nombre, horario: v.horario, crearDesde: v.crear ? isoADdmm(v.desde) : '', eliminarLibres: v.eliminar };
+  const clave = JSON.stringify([v.hace, v.horario, v.desde, v.nombre, vuelta]);
+  useEffectA(() => {
+    if (!cambio || falta) { setCuenta({}); return; }
+    let vivo = true;
+    setCuenta(null);
+    const t = setTimeout(() => {
+      guardarAudienciasPersona(u, Object.assign({}, pedido, { crearDesde: isoADdmm(v.desde), simular: true }))
+        .then(r => { if (vivo) setCuenta(r); }).catch(e => { if (vivo) setCuenta({ error: e.message }); });
+    }, 500);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [clave, cambio, falta]);
+
+  function alternarDia(h, d) {
+    poner({ horario: v.horario.map(x => x.hora !== h ? x : { hora: h, dias: x.dias.indexOf(d) >= 0 ? x.dias.filter(y => y !== d) : x.dias.concat(d).sort() }) });
+  }
+  function agregarHora() {
+    const h = hora24ACupo(hora);
+    if (!h || v.horario.some(x => x.hora === h)) return;
+    poner({ horario: v.horario.concat({ hora: h, dias: [1, 2, 3, 4] }).sort((a, b) => horaAudienciasMin(a.hora) - horaAudienciasMin(b.hora)) });
+    setHora('');
+  }
+  async function guardar() {
+    if (busy || !cambio || falta || !cuenta || cuenta.error) return;
+    setBusy(true);
+    try { await guardarAudienciasPersona(u, Object.assign({ contado: { crear: cuenta.crear, eliminar: cuenta.eliminar } }, pedido)); await onListo(true); }
+    catch (e) { setBusy(false); setVuelta(x => x + 1); await appAlert(e.message, { tono: 'error', titulo: 'No se guardó' }); }
+  }
+  const n = (x, uno, varios) => x + ' ' + (x === 1 ? uno : varios);
+  const c = cuenta || {};
+
+  return (
+    <>
+      <div className="adm-f-cab"><h2 ref={tit} tabIndex={-1}>Audiencias de {nombrePropio(u.nombre)}</h2></div>
+      <div className="adm-f-cuerpo">
+        <div className="adm-ed"><h3>Hace audiencias</h3>
+          <div><SegmentoAdm etiqueta="Hace audiencias" opciones={[['', 'No'], ['SI', 'Sí'], ['EVENTUAL', 'Eventual']]} valor={v.hace} disabled={busy}
+            onElegir={hace => poner({ hace, horario: hace === 'SI' && !v.horario.length ? [{ hora: '9:00AM', dias: [1, 2, 3, 4] }] : v.horario })} />
+            {v.hace === 'EVENTUAL' && <small className="adm-nota">Se puede elegir a mano; no tiene cupos ni sale en los filtros.</small>}</div></div>
+        {v.hace && !u.nombreAudiencias && (
+          <div className="adm-ed"><h3>Nombre en la agenda</h3>
+            <div><input className="input-campo" aria-label="Nombre en la agenda" value={v.nombre} maxLength={40} autoComplete="off" disabled={busy} onChange={e => poner({ nombre: e.target.value })} />
+              <small className="adm-nota">Así sale en las citas y en Procesos. Después no se cambia.</small></div></div>
+        )}
+        {v.hace === 'SI' && (
+          <div className="adm-ed"><h3>Días y horas</h3>
+            <div>
+              {v.horario.map(h => (
+                <div key={h.hora} className="adm-hor" role="group" aria-label={horaBonitaAudiencias(h.hora)}>
+                  <b>{horaBonitaAudiencias(h.hora)}</b>
+                  {_DIAS_AUD.map(d => <button key={d[0]} type="button" className={'au-chip' + (h.dias.indexOf(d[0]) >= 0 ? ' on' : '')} aria-label={d[2]}
+                    aria-pressed={h.dias.indexOf(d[0]) >= 0} disabled={busy} onClick={() => alternarDia(h.hora, d[0])}>{d[1]}</button>)}
+                </div>
+              ))}
+              <div className="adm-hor"><input type="time" className="input-campo" aria-label="Otra hora" min="07:00" max="18:00" value={hora} disabled={busy} onChange={e => setHora(e.target.value)} />
+                <button type="button" className="vc-btn" disabled={busy || !hora24ACupo(hora)} onClick={agregarHora}>Agregar hora</button></div>
+            </div></div>
+        )}
+        {cambio && !falta && (
+          <div className="adm-ed" aria-live="polite"><h3>Cupos</h3>
+            <div>
+              {!cuenta && <p>Contando los cupos…</p>}
+              {c.error && <p className="adm-rojo" role="alert">{c.error}</p>}
+              {cuenta && !c.error && !(c.crear + c.eliminar + c.citas + c.apartados) && v.hace !== 'SI' && <p>No tiene cupos por delante.</p>}
+              {cuenta && !c.error && v.hace === 'SI' && audienciasFranjasNuevas(u, v) && (
+                <div className="adm-cup">
+                  <label className="adm-ck"><input type="checkbox" checked={v.crear} disabled={busy} onChange={() => poner({ crear: !v.crear })} />
+                    <span>Crear {n(c.crear, 'cupo', 'cupos')} hasta el {c.hasta}</span></label>
+                  <label className="adm-cup-d">Desde <input type="date" className="input-campo" min={mananaIso()} value={v.desde} disabled={busy || !v.crear} onChange={e => e.target.value && poner({ desde: e.target.value })} /></label>
+                </div>
+              )}
+              {c.eliminar > 0 && (
+                <label className="adm-ck"><input type="checkbox" checked={v.eliminar} disabled={busy} onChange={() => poner({ eliminar: !v.eliminar })} />
+                  <span>Eliminar {n(c.eliminar, 'cupo libre', 'cupos libres')} {v.hace === 'SI' ? 'de las horas que quitaste' : 'que le quedan'}</span></label>
+              )}
+              {c.citas > 0 && <p>{n(c.citas, 'cita ya dada sigue', 'citas ya dadas siguen')} igual.</p>}
+              {c.apartados > 0 && <p>{n(c.apartados, 'cupo apartado por un inspector no se toca', 'cupos apartados por inspectores no se tocan')}: si queda libre, se quita en Administrar cupos.</p>}
+            </div></div>
+        )}
+      </div>
+      {pieSalir || (
+        <div className="adm-pie">
+          <p aria-live="polite">{falta || (cambio ? '' : 'Sin cambios')}</p>
+          <button type="button" className="vc-btn" disabled={busy} onClick={() => onListo(false)}>Cancelar</button>
+          <button type="button" className="vc-btn vc-btn-cta" disabled={busy || !cambio || !!falta || !cuenta || !!c.error} onClick={guardar}>{busy ? 'Guardando…' : 'Guardar'}</button>
         </div>
       )}
     </>

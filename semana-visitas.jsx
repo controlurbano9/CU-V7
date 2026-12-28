@@ -601,7 +601,7 @@ function hearingWeekKey(row, index) {
 
 function BloqueAudiencia({ cita, onAbrir, renglon, options, owners }) {
   return <CaseCard item={cita} options={options} people={owners}
-    density={renglon ? 'renglon' : 'bloque'} onOpen={() => onAbrir(cita)} />;
+    density={renglon ? 'renglon' : 'bloque'} onOpen={onAbrir ? () => onAbrir(cita) : null} />;
 }
 
 // La tarjeta grande de Inicio. `modo` 'visitas' (lo propio o el equipo) o

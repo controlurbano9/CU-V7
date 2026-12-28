@@ -938,6 +938,10 @@ function _descargarInspectores() {
     _cacheSet('inspectores', lista);
     _inspectoresSucios = false;
     try { localStorage.setItem(_LS_INSPECTORES, JSON.stringify(lista)); } catch (e) {}
+    // «Hace audiencias» de Equipo: los filtros y formularios abiertos se ponen al día.
+    if (typeof window !== 'undefined' && window.procFijarSustanciadores && window.procFijarSustanciadores(lista)) {
+      window.dispatchEvent(new CustomEvent('cu-equipo-audiencias'));
+    }
     return lista;
   }).finally(() => { _inspectoresEnVuelo = null; });
   return _inspectoresEnVuelo;
@@ -988,6 +992,27 @@ async function guardarPermisosUsuario(fila, nombreConocido, cambios) {
   }
   // «Recibe visitas» e «Inspecciones al lugar» salen en la lista pública.
   invalidarCache('inspectores');
+  return d;
+}
+
+// «Mis pestañas»: ocultar y ordenar las propias. Quedan en la sesión de este equipo y, por el servidor, en los demás.
+async function guardarMisPestanas(ocultas, orden) {
+  const d = await gasPost({ accion: 'guardarMisPestanas', ocultas, orden });
+  if (!d || !d.ok || !d.pestanas) throw new Error((d && d.error) || 'No se guardaron tus pestañas.');
+  const s = SESSION.leer();
+  if (s) {
+    localStorage.setItem('cu_permissions', JSON.stringify(sessionPermissions(Object.assign({}, s, { pestanas: d.pestanas }))));
+    window.dispatchEvent(new CustomEvent('cu-permisos-actualizados'));
+  }
+  return d;
+}
+
+// «Hace audiencias» de una persona y sus cupos (solo ADMIN). Con `simular` solo cuenta qué cambiaría.
+async function guardarAudienciasPersona(u, cambios) {
+  const d = await gasPost(Object.assign({ accion: 'guardarAudienciasPersona', fila: u.fila, nombreConocido: u.nombre,
+    conocido: u.audienciasVersion }, cambios));
+  if (!d || d.ok === false) throw new Error((d && d.error) || 'No se guardó.');
+  if (!cambios.simular) { invalidarCache('inspectores'); listarInspectoresActivos({ forzar: true }).catch(() => {}); }
   return d;
 }
 
@@ -2522,7 +2547,9 @@ function sessionPermissions(data) {
   return {
     permisos: Array.isArray(data.permisos) ? data.permisos : undefined,
     recibeVisitas: !!data.recibeVisitas,
-    inspeccionesLugar: !!data.inspeccionesLugar
+    inspeccionesLugar: !!data.inspeccionesLugar,
+    // Sin el dato (servidor anterior) no hay «Mis pestañas».
+    pestanas: data.pestanas && typeof data.pestanas === 'object' ? data.pestanas : undefined
   };
 }
 
@@ -2551,8 +2578,18 @@ function watchPermissions() {
   }
   esperarPrimeraCargaVisitas().then(refresh);
   window.addEventListener('online', refresh);
+  // Una app que se queda abierta también se entera: al volver a ella, como mucho cada 10 minutos.
+  let ultima = Date.now();
+  function alVolver() {
+    if (document.visibilityState !== 'visible' || Date.now() - ultima < 600000) return;
+    ultima = Date.now();
+    refresh();
+    listarInspectoresActivos({ forzar: true }).catch(function () { /* sin red: vale la copia */ });
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', alVolver);
   return function () {
     active = false;
+    if (typeof document !== 'undefined' && document.removeEventListener) document.removeEventListener('visibilitychange', alVolver);
     window.removeEventListener('online', refresh);
   };
 }
@@ -3036,6 +3073,6 @@ Object.assign(window, {
   buscarCatastroGPS, poligonosCatastroGPS, formatearCOP,
   fichasCatastroTerreno, buscarCatastroPorDireccion, buscarCatastroPorDato,
   puntoMapaCatastro,
-  SESSION_V6: SESSION, watchPermissions,
+  SESSION_V6: SESSION, watchPermissions, guardarMisPestanas, guardarAudienciasPersona,
   invalidarCache,
 });

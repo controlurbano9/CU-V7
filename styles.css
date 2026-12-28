@@ -7507,3 +7507,20 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 10px 14px;
   background: var(--ink); color: var(--surface); border-radius: var(--r-card); font: 600 var(--fs-1) var(--font-sans);
 }
+
+/* ── Pestañas por persona y «Hace audiencias» (2026-12-23) ── */
+.mp-lista { margin: 0; padding: 0; list-style: none; }
+.mp-lista li { display: flex; align-items: center; min-height: var(--tap); border-top: 1px solid var(--line); }
+.mp-lista li:first-child { border-top: 0; }
+.mp-lista .adm-ck { flex: 1; min-height: var(--tap); font-size: var(--fs-2); }
+.mp-mover { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.mp-mover:disabled { color: var(--line-2); cursor: default; }
+.mp-mover.baja svg { transform: rotate(180deg); }
+.sidebar-pestanas { align-self: flex-start; }
+.adm-hor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: var(--tap); padding: 2px 0; }
+.adm-hor b { min-width: 92px; font-weight: 600; }
+.adm-hor .input-campo, .adm-cup-d .input-campo { width: auto; margin: 0; }
+.adm-cup { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; }
+.adm-cup-d { display: inline-flex; align-items: center; gap: 8px; }
+.adm-ed .adm-nota { display: block; margin: 4px 0 0; }
+.adm-ed p { margin: 8px 0; }
