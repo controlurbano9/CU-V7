@@ -393,6 +393,8 @@ function _errorRed(mensaje, causa, marcas) {
 // El mismo pedido (misma acción y mismos datos) que quedó sin confirmar conserva su
 // requestId si la persona vuelve a tocar el botón: el servidor lo reconoce y no duplica.
 const _CLAVE_INCIERTOS = 'cu_pedidos_inciertos_v1';
+// La pantalla y el caso donde estaba al recargar (app.jsx): un solo uso, y no sobrevive al logout.
+const CLAVE_SITIO = 'cu_sitio_v1';
 function _huellaPedido(payload) {
   const t = JSON.stringify(Object.assign({}, payload, { requestId: undefined }));
   let a = 5381, b = 52711;
@@ -2713,6 +2715,7 @@ const SESSION = {
     ['cu_usuario', 'cu_cargo', 'cu_rol', 'cu_permissions', 'cu_sesion_expira', 'cu_hash'].forEach(k => localStorage.removeItem(k));
     sessionStorage.removeItem('cu_hash');
     sessionStorage.removeItem(_CLAVE_INCIERTOS);
+    sessionStorage.removeItem(CLAVE_SITIO);
     // Higiene: el caché de datos del usuario actual no debe vivir a la sesión.
     invalidarCache();
     // La copia local de la BD lleva datos de denunciantes: mismo criterio que
