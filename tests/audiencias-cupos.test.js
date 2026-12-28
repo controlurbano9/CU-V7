@@ -37,7 +37,7 @@ function cargarBackend(stubs = {}) {
     '_visitaEstaCompletada',
     // TASK 3b: cita pedida en campo por radicado u orden, fila del Excel.
     '_normOrdenPolicia', '_cupoDelCaso', '_cuposDelCaso', '_direccionDeCupo', '_procPlaca', '_procOtroLugar', '_reservaVigenteDelCaso',
-    '_direccionConBarrio', '_filaExcelCitacion', '_visitaDeCupo', '_documentoDelCitado',
+    '_direccionConBarrio', '_filaExcelCitacion', '_citadoDeCita', '_mismaPersonaCita', '_variasDirecciones', '_lugarDeCita', '_visitaDeCupo', '_documentoDelCitado',
     // TASK 3a: estado del cupo para la pestaña «Audiencias».
     '_estadoCupoAgenda',
     // «Cupos como lista» (2026-11-03): id del Office Script, plan de agregar,

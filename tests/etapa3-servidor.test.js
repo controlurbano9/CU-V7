@@ -13,9 +13,9 @@ const hay = fs.existsSync(BACKEND);
 const opts = { skip: hay && fs.readFileSync(BACKEND, 'utf8').includes('_rechazoVisitaAjena') ? false : 'backend sin la etapa 3 en esta copia' };
 
 const RAIZ = '1OyRWvGjhju_cLW8u5PiljXTK888B4ZPv';
-const HV = ['ATENCION PQR', 'RADICADO', 'DIRECCION INFRACCION', 'ESTADO VISITA', 'VISITADOR(ES)', 'RADICADOS REITERADOS', 'N° ORDEN DE POLICIA',
+const HV = ['ATENCION PQR', 'NOMBRE PERSONA ATIENDE', 'ID PERSONA ATIENDE', 'CITADO', 'RADICADO', 'DIRECCION INFRACCION', 'ESTADO VISITA', 'VISITADOR(ES)', 'RADICADOS REITERADOS', 'N° ORDEN DE POLICIA',
   'FECHA CITACION', 'LINK_DRIVE', 'LINK_XLSX_ACTA', 'LINK_REGISTRO_FOTOS', 'LINK_SOLICITUD_VIGILANCIA', 'LINK_PDF_ACTA', 'ID_VISITA', 'EXPEDIENTE'];
-const HA = ['ID_CUPO', 'FECHA', 'DIA', 'HORA', 'SUSTANCIADOR', 'ESTADO', 'RADICADO', 'ORDEN_POLICIA', 'ID_VISITA', 'DIRECCION', 'EXPEDIENTE'];
+const HA = ['ID_CUPO', 'FECHA', 'DIA', 'HORA', 'SUSTANCIADOR', 'ESTADO', 'RADICADO', 'ORDEN_POLICIA', 'ID_VISITA', 'DIRECCION', 'EXPEDIENTE', 'CITADO', 'DOCUMENTO_CITADO'];
 const HP = ['ID', 'TIPO', 'CARPETA', 'RADICADO', 'DIRECCION_OBRA'];
 const R = n => '2026100000' + n;
 const fila = o => HV.map(h => o[h] || '');
@@ -523,4 +523,66 @@ test('las citas pasadas no obligan a leer Procesos', opts, () => {
   const c = conCita({ mas }); let n = 0; const ws = c.ss.getSheetByName('PROCESOS'), leer = ws.getLastRow;
   ws.getLastRow = () => { n++; return leer(); };
   assert.equal(c.ficha('CL 83A 66B-01'), 1); assert.equal(n, 1);
+});
+
+// ── La persona citada decide antes que la dirección del expediente (2026-12-28) ──
+const con = (ati, extra = {}) => VS().map((x, i) => ({ ...x, 'NOMBRE PERSONA ATIENDE': ati[i], ...extra }));
+test('la cita es de la visita de la persona citada, aunque el expediente diga la otra dirección', opts, () => {
+  const c = conCita({ visitas: con(['ELKIN AGUIRRE TABARES', 'Humberto de Jesús Sepúlveda Valencia']), cita: { CITADO: 'HUMBERTO DE JESUS SEPULVEDA VALENCIA' } });
+  assert.match(c.agenda().direccion, /^CR 65 66-37/);
+  assert.match(c.agenda().citado, /sep[uú]lveda/i);
+  assert.deepEqual(['CL 83A 66B-01', 'CR 65 66-37'].map(d => c.vigentes(d)), [1, 1], 'se contradicen: no se permite otra en ninguna');
+});
+test('persona y expediente de acuerdo: la otra dirección queda libre', opts, () => {
+  const c = conCita({ visitas: con(['Besaida Betancur Bermudez', 'Digner Velez']), cita: { CITADO: 'BESAIDA BETANCUR BERMUDEZ' } });
+  assert.match(c.agenda().direccion, /^CL 83A 66B-01/);
+  assert.deepEqual(['CL 83A 66B-01', 'CR 65 66-37'].map(d => c.vigentes(d)), [1, 0]);
+});
+test('sin expediente, la persona también ubica la cita', opts, () => {
+  const c = conCita({ dir: '', visitas: con(['Ana Ruiz', 'Luis Mora']), cita: { CITADO: 'ANA RUIZ', EXPEDIENTE: '' } });
+  assert.match(c.agenda().direccion, /^CL 83A 66B-01/);
+});
+test('en la misma placa, la visita de la persona citada (casa 147 y casa 159)', opts, () => {
+  const v = con(['Edgar Escudero Ibarra', 'No atiende']); v[0]['DIRECCION INFRACCION'] = 'DG 55 32-64 (CASA 147)'; v[1]['DIRECCION INFRACCION'] = 'DG 55 32-64 (CASA 159)';
+  v.push(V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'AV 33 55-30', ID_VISITA: 'v3' }));
+  const a = conCita({ dir: 'DG 55 # 32-64 CASA 147', visitas: v, cita: { CITADO: 'EDGAR WILLIAM ESCUDERO IBARRA' } }).agenda();
+  assert.match(a.direccion, /CASA 147/); assert.match(a.citado, /Edgar/);
+});
+test('el citado de la cita no se cambia por quien atendió; con la visita guardada en la cita, sí manda la visita', opts, () => {
+  const una = ati => [{ ...VS()[0], 'NOMBRE PERSONA ATIENDE': ati, 'ID PERSONA ATIENDE': '43123456' }];
+  const cit = (ati, cita, extra = {}) => conCita({ visitas: una(ati).map(x => ({ ...x, ...extra })), cita }).agenda();
+  assert.equal(cit('No se atiende / No suministra datos', { CITADO: 'YUBERLEY GIRALDO' }).citado, 'YUBERLEY GIRALDO');
+  const otra = cit('Un Vecino Cualquiera', { CITADO: 'YUBERLEY GIRALDO' });
+  assert.equal(otra.citado, 'YUBERLEY GIRALDO'); assert.equal(otra.documentoCitado, '', 'no lleva la cédula del vecino');
+  assert.equal(cit('Yuberley Giraldo', { CITADO: 'YUBERLEY GIRALDO' }).citado, 'Yuberley Giraldo');
+  assert.equal(cit('Un Vecino', { CITADO: '' }).citado, 'Un Vecino');
+  assert.equal(cit('Un Vecino', { CITADO: 'YUBERLEY GIRALDO' }, { CITADO: 'Marta Solis' }).citado, 'Marta Solis', 'el CITADO escrito en la visita');
+  assert.equal(cit('Un Vecino', { CITADO: 'YUBERLEY GIRALDO', ID_VISITA: 'v1' }).citado, 'Un Vecino');
+});
+test('la misma persona escrita de otra manera, y dos distintas', opts, () => {
+  const m = conCita().s.ctx._mismaPersonaCita;
+  assert.equal(m('PATRICIA HELENA MAZO', 'Patricia Helena Mazo Cuartas'), true);
+  assert.equal(m('LUISA PELAEZ/JUAN CAMILO AGUDELO', 'Juan Camilo Agudelo Rojas'), true);
+  assert.equal(m('CASTAÑEDA ARLEY', 'Arley Castañeda'), true);
+  assert.equal(m('JUAN CARLOS PEREZ', 'Juan Carlos Gomez'), false);
+  assert.equal(m('No atiende', 'No atiende'), false);
+  assert.equal(m('Elkin', 'Elkin'), false, 'un solo nombre no identifica');
+  assert.equal(m('', ''), false);
+});
+test('la lista de visitas pone la audiencia en la visita de la persona citada', opts, () => {
+  const v = con(['Elkin Aguirre Tabares', 'Humberto Sepulveda Valencia']);
+  assert.deepEqual(conExp(v, ['CALLE 83A # 66B-01'], { CITADO: 'HUMBERTO SEPULVEDA VALENCIA' }), [false, true]);
+  assert.deepEqual(conExp(v, ['CALLE 83A # 66B-01'], { CITADO: 'OTRA PERSONA' }), [true, false], 'sin persona conocida, el expediente');
+});
+test('la fila para el Excel lleva al citado de la cita, sin la cédula de quien atendió', opts, () => {
+  const f = conCita().s.ctx._filaExcelCitacion, v = { atiende: 'Un Vecino', citado: '', idAtiende: '43123456', direccion: 'CL 1 # 2-3' };
+  const c = { citado: 'YUBERLEY GIRALDO', idVisita: '', radicado: R(1), fechaTexto: '20/01/2027', hora: '9:00 AM' };
+  assert.equal(f(c, v, {})[3], 'YUBERLEY GIRALDO');
+  assert.equal(f({ ...c, idVisita: 'v1' }, v, {})[3], 'Un Vecino - C.C. 43123456');
+});
+test('casas de una misma unidad: la lista muestra la audiencia en la del citado y no en las vecinas', opts, () => {
+  const D = [['CASA 147', 'Edgar Escudero Ibarra'], ['CASA 158', 'Alba Lopera'], ['CASA 159', 'No atiende'], ['', '']]
+    .map(([casa, ati], i) => V({ RADICADO: R(1), 'DIRECCION INFRACCION': ('DG 55 32-64 (' + casa + ') UNIDAD').replace('() ', ''), 'NOMBRE PERSONA ATIENDE': ati, ID_VISITA: 'k' + i }));
+  D.push(V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'AV 33 55-30', ID_VISITA: 'k9', EXPEDIENTE: '1982' }));
+  assert.deepEqual(conExp(D, ['DG 55 # 32-64 CASA 147'], { CITADO: 'EDGAR WILLIAM ESCUDERO IBARRA' }), [true, false, false, true, false]);
 });
