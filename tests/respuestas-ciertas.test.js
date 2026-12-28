@@ -48,6 +48,18 @@ test('rechazado: el motivo real; sin llegar: «No quedó»; cortado o sin poder 
   }
 });
 
+test('«Mis pestañas»: A sin confirmar, B guardada y otra vez A: la última A es un pedido nuevo', async () => {
+  let caido = true;
+  const { c, enviados } = montar(() => caido ? perdida() : { ok: true });
+  const A = () => c.gasPost({ accion: 'guardarMisPestanas', ocultas: ['tablero'], orden: [] });
+  await falla(A());
+  caido = false;
+  await c.gasPost({ accion: 'guardarMisPestanas', ocultas: [], orden: [] });
+  await A();
+  const ids = enviados.filter(b => b.accion === 'guardarMisPestanas').map(b => b.requestId);
+  assert.equal(new Set(ids).size, 3);
+});
+
 test('volver a tocar tras quedar sin confirmar manda el mismo pedido; tras confirmarse, uno nuevo', async () => {
   let caido = true;
   const { c, enviados } = montar(() => caido ? perdida() : { ok: true });

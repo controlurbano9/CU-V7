@@ -524,6 +524,11 @@ function AppV6() {
   // La que se pinta: con Inicio quitado u oculto, 'home' es otra (la primera de su menú).
   const pantallaRef = React.useRef('home');
   const inicialRef = React.useRef('home');
+  const avisoSinPestanaRef = React.useRef(false), avisadoRef = React.useRef(false);
+  useEffectApp(() => {
+    if (avisoSinPestanaRef.current && !avisadoRef.current) appAlert('Ya no tienes la pestaña Procesos. Sigue abierta porque hay cambios sin guardar: guárdalos antes de salir.', { titulo: 'Procesos' });
+    avisadoRef.current = avisoSinPestanaRef.current;
+  });
   const saltarGuardRef = React.useRef(false);   // salida ya confirmada por el propio formulario
   const contextoRef = React.useRef(null);
   contextoRef.current = contextoNueva;
@@ -839,7 +844,13 @@ function AppV6() {
   // En el celular la barra lleva las del día a día; las demás van en el menú de las iniciales.
   const enBarra = p => ['home', 'mis-visitas', 'buscar', 'consulta-norma'].includes(p.k) || (p.k === 'audiencias' && access.fullHearings);
   const inicial = pantallaInicial(usuario, isDesktop ? null : menu.filter(enBarra).map(p => p.k));
-  const pantalla = pantallaBase !== 'home' && access[pantallaBase] ? pantallaBase : inicial;
+  // Le quitaron la pestaña Procesos a media edición: sigue abierta hasta que guarde o salga. Si perdió el permiso
+  // no, porque ya no podría guardar.
+  const guard = window._cuGuardSalir;
+  const procesosSinPestana = pantallaBase === 'procesos' && pantallaRef.current === 'procesos' && !access.procesos
+    && puede('procesosGestionar', usuario) && !!guard && !!guard.sucia && guard.sucia();
+  avisoSinPestanaRef.current = procesosSinPestana;
+  const pantalla = pantallaBase !== 'home' && (access[pantallaBase] || procesosSinPestana) ? pantallaBase : inicial;
   pantallaRef.current = pantalla;
   inicialRef.current = inicial;
 
@@ -1075,7 +1086,7 @@ function AppV6() {
           {pantalla === 'audiencias' && access.audiencias && (access.fullHearings
             ? <AudienciasScreen target={target} key={permissionKey} usuario={usuario} modo="hoja" onNavegar={navegar} />
             : <AudienciasScreen target={target} onNavegar={navegar} key={permissionKey} usuario={usuario} />)}
-          {pantalla === 'procesos' && access.procesos && <ProcesosScreen usuario={usuario} target={target} desde={(AppNav.anterior() || {}).k} onNavegar={navegar} />}
+          {pantalla === 'procesos' && (access.procesos || procesosSinPestana) && <ProcesosScreen usuario={usuario} target={target} desde={(AppNav.anterior() || {}).k} onNavegar={navegar} />}
           {pantalla === 'tablero' && <TableroScreen usuario={usuario} onNavegar={navegar} onContinuar={irContinuar} />}
           {pantalla === 'nueva-visita' && <NuevaVisitaScreen
             usuario={usuario}

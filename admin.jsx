@@ -937,7 +937,13 @@ function AudienciasPersona({ u, v, setV, pieSalir, onListo }) {
     if (busy || !cambio || falta || !cuenta || cuenta.error) return;
     setBusy(true);
     try { await guardarAudienciasPersona(u, Object.assign({ contado: { crear: cuenta.crear, eliminar: cuenta.eliminar } }, pedido)); await onListo(true); }
-    catch (e) { setBusy(false); setVuelta(x => x + 1); await appAlert(e.message, { tono: 'error', titulo: 'No se guardó' }); }
+    catch (e) {
+      setBusy(false);
+      if (!e.incierto) setVuelta(x => x + 1);
+      await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se guardó', e) });
+      // Sin confirmar: se vuelve a la ficha con lo que de verdad quedó, no a un formulario viejo.
+      if (e.incierto) await onListo(true);
+    }
   }
   const n = (x, uno, varios) => x + ' ' + (x === 1 ? uno : varios);
   const c = cuenta || {};

@@ -98,8 +98,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // Admin: «Visitas» (las del equipo) o «Audiencias» (las citas del bloque);
   // nunca mezcladas. Arranca en Visitas. Con Audiencias, el selector «Todo el
   // equipo» filtra por sustanciador.
-  const [modo, setModo] = useSitio('home_modo', supervisor ? 'audiencias' : 'visitas');
+  const [modoElegido, setModo] = useSitio('home_modo', supervisor ? 'audiencias' : 'visitas');
   const [sustanciador, setSustanciador] = useSitio('home_sus', supervisor ? miNombre : '');
+  const modo = puedeAudiencias ? modoElegido : 'visitas';   // le pueden quitar Audiencias con esa vista abierta
   const enAudiencias = modo === 'audiencias';
   const supervisorAgenda = supervisor && enAudiencias;
   const today = formatearFecha(new Date());

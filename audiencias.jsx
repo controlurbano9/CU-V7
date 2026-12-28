@@ -334,6 +334,11 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
     const s = susCaso && PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES).find(function (x) { return procMismaPersona(x, susCaso) || normNombreAudiencias(x).split(' ')[0] === normNombreAudiencias(susCaso); });
     if (s) setManoSus(s);
   }, [susCaso]);
+  // Equipo cambió con la hoja abierta: el elegido que ya no hace audiencias se quita.
+  const equipoAud = useEquipoAudiencias();
+  useEffectAU(function () {
+    setManoSus(function (s) { return !s || PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES).indexOf(s) >= 0 ? s : ''; });
+  }, [equipoAud]);
   const ocupadas = useMemoAU(function () { return otroDia ? audienciasDelDiaMano(agenda, otroDia) : []; }, [agenda, otroDia]);
   const mano = puedeMano && otroDia && !sinSenal ? audienciaAMano(otroDia, manoHora, manoSus, agenda) : null;
   // Lo que se va a pedir: un cupo de la lista o la audiencia puesta a mano.

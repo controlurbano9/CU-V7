@@ -411,7 +411,8 @@ function _leerInciertos() {
 function _anotarIncierto(huella, id, payload) {
   try {
     const o = _leerInciertos();
-    const de = [payload.fila, payload.idCupo, payload.procesoId].filter(Boolean).join('|');
+    const de = payload.accion === 'guardarMisPestanas' ? payload.accion   // todas son la misma preferencia
+      : [payload.fila, payload.idCupo, payload.procesoId].filter(Boolean).join('|');
     if (id) o[huella] = { id, ts: Date.now(), de };
     else {
       const sobran = Object.keys(o).filter(k => k === huella || (de && o[k].de === de));

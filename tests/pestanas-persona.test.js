@@ -95,6 +95,19 @@ test('Hace audiencias: helpers de la ficha', () => {
   assert.match(U.textoHorarioAudiencias([{ hora: '9:00AM', dias: [1, 3] }])[0], /lunes y miércoles/);
 });
 
+test('nombre de agenda distinto al del primer nombre: sus audiencias y avisos siguen siendo suyos', () => {
+  const L = require('../procesos-logica.js');
+  const si = L.PROC_SUSTANCIADORES.slice(), ev = L.PROC_SUSTANCIADORES_EVENTUALES.slice(), M = 'MARIA ISABEL GOMEZ RUIZ';
+  const equipo = si.map(n => ({ nombre: n, haceAudiencias: 'SI', nombreAudiencias: n })).concat(ev.map(n => ({ nombre: n, haceAudiencias: 'EVENTUAL', nombreAudiencias: n })));
+  assert.equal(L.procMatchesSupervisor(M, 'Isabel Gomez'), false);
+  assert.equal(L.procFijarSustanciadores(equipo.concat({ nombre: M, haceAudiencias: '', nombreAudiencias: 'Isabel Gomez' })), true, 'avisa aunque los filtros no cambien');
+  assert.equal(L.procMatchesSupervisor(M, 'Isabel Gomez'), true);
+  assert.equal(L.procMatchesSupervisor('Isabel Gomez', M), true);
+  assert.equal(L.procMatchesSupervisor(M, 'Victor Quiroz'), false);
+  assert.deepEqual(L.procSupervisorNames([{ nombre: M, rol: 'SUPERVISOR' }], []), ['Isabel Gomez']);
+  L.procFijarSustanciadores(equipo);
+});
+
 test('procFijarSustanciadores: sin el dato no cambia; con el dato manda Equipo, también vacío', () => {
   const L = require('../procesos-logica.js');
   const si = L.PROC_SUSTANCIADORES.slice(), ev = L.PROC_SUSTANCIADORES_EVENTUALES.slice();

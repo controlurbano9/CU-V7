@@ -1096,8 +1096,11 @@ function _procArmarVistas(data, today) {
 
 // El directorio trae nombres completos y los históricos, la forma corta.
 // No acortar a la vez dos nombres completos distintos.
+// Primero, el nombre de agenda que tiene en Equipo: MARIA ISABEL GOMEZ RUIZ puede ser «Isabel Gomez».
+var _nombreEnAgenda = {};
+function _deAgenda(nombre) { return _nombreEnAgenda[_norm(nombre)] || nombre; }
 function procMatchesSupervisor(name, owner) {
-  return procMismaPersona(name, owner) || procMismaPersona(procNombreCorto(name), owner) ||
+  return procMismaPersona(_deAgenda(name), _deAgenda(owner)) || procMismaPersona(name, owner) || procMismaPersona(procNombreCorto(name), owner) ||
     procMismaPersona(name, procNombreCorto(owner));
 }
 
@@ -1332,7 +1335,7 @@ function procSupervisorNames(team, views) {
   var historicos = (views || []).map(function (view) { return _str(view.sus); }).filter(Boolean);
   (team || []).forEach(function (user) {
     if (!user || _norm(user.rol || user.ROL) !== 'supervisor') return;
-    var corto = procNombreCorto(user.nombre || user.NOMBRE);
+    var completo = user.nombre || user.NOMBRE, corto = _nombreEnAgenda[_norm(completo)] || procNombreCorto(completo);
     add(historicos.filter(function (h) { return procMismaPersona(h, corto); })[0] || corto);
   });
   historicos.forEach(add);
@@ -1409,7 +1412,10 @@ function procFijarSustanciadores(lista) {
     return con.filter(function (u) { return u.haceAudiencias === modo && _str(u.nombreAudiencias); })
       .map(function (u) { return _str(u.nombreAudiencias); }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
   };
-  var cambio = false;
+  var alias = {};
+  con.forEach(function (u) { if (_str(u.nombre) && _str(u.nombreAudiencias)) alias[_norm(u.nombre)] = _str(u.nombreAudiencias); });
+  var cambio = JSON.stringify(alias) !== JSON.stringify(_nombreEnAgenda);
+  _nombreEnAgenda = alias;
   [[PROC_SUSTANCIADORES, de('SI')], [PROC_SUSTANCIADORES_EVENTUALES, de('EVENTUAL')]].forEach(function (p) {
     if (p[0].join('|') === p[1].join('|')) return;
     cambio = true;

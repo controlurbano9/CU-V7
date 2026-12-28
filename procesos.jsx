@@ -256,6 +256,8 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   useEffectPRC(() => {
     window._cuGuardSalir = async () => !guardando && (![...plans.values()].some(plan => plan.hay) ||
       await appConfirm('Hay cambios sin guardar. ¿Salir de Procesos y descartarlos?'));
+    // Sin preguntar: ¿hay algo que se perdería? (app.jsx, si le quitan la pestaña a media edición)
+    window._cuGuardSalir.sucia = () => guardando || [...plans.values()].some(plan => plan.hay);
     return () => { delete window._cuGuardSalir; };
   }, [plans, guardando]);
 
