@@ -2823,7 +2823,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
   function iniciarSinDatos() {
     onResult({
       tipo: 'pqr_manual',
-      radicado: texto.replace(/\s+/g, '').toUpperCase(),
+      radicado: claveRadicado(texto),
     });
   }
 

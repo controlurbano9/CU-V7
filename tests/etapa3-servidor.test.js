@@ -435,3 +435,10 @@ test('si PROCESOS falla, las demás citas salen igual', opts, () => {
   s.ctx.SpreadsheetApp.openById().getSheetByName('PROCESOS').getLastRow = () => { throw new Error('sin PROCESOS'); };
   assert.deepEqual(s.citas().map(Boolean), [false, false, true]);
 });
+
+test('visita sin guion y cita con guion: es el mismo memorando', opts, () => {
+  const v = DOS().map(x => ({ ...x, RADICADO: '2025007730' }));
+  assert.deepEqual(conExp(v, [['Proceso', '1982', '2025-007730', 'CALLE 83A # 66B-01']], { RADICADO: '2025-007730' }), [true, false]);
+  assert.deepEqual(conExp(v.slice(0, 1), [], { RADICADO: '2025-007730' }), [true]);
+  assert.deepEqual(conExp(v.slice(0, 1).map(x => ({ ...x, RADICADO: 2025007730 })), [], { RADICADO: '2025-007730' }), [true], 'la celda es un número');
+});

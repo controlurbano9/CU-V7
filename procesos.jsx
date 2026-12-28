@@ -1363,7 +1363,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
   }
   useEffectPRC(() => { loadVisits(); }, []);
   const clave = s => (typeof claveRadicado === 'function' ? claveRadicado(s) : String(s || '').trim().toUpperCase());
-  const rTxt = rad.trim().toUpperCase().replace(/\s+/g, '');
+  const rTxt = clave(rad);
   // Un reiterado no abre expediente propio: el caso es el principal (`reiterado` = el que se escribió).
   const casos = useMemoPRC(() => procCasosVisitas(visitas || []), [visitas]);
   const reiterado = casos.principal.has(clave(rTxt)) ? rTxt : '';

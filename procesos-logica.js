@@ -983,7 +983,7 @@ function procIndiceCitas(vistas) {
     var rel = de(c), v = rel.views[0];
     if (rel.views.length > 1) return { estado: 'varios', llego: llego };
     if (!v) {
-      var rad = _str(c.radicado).toUpperCase().replace(/\s+/g, '');
+      var rad = _utils.claveRadicado(c.radicado);
       return { estado: llego && _RE_RADICADO_ABRIR.test(rad) ? 'abrir' : 'sinExpediente' };
     }
     if (!rel.seguro || v.tipo !== 'Proceso') return { estado: 'otro', view: v };
@@ -1345,10 +1345,10 @@ function procSupervisorNames(team, views) {
 // la suspensión del libro sin proceso de ese radicado, la más antigua; si no, el N° de orden de la
 // visita; si no, uno nuevo. → { numero, de: 'suspension' | 'visita' | '' , tipo }.
 function procNumeroParaAbrir(rad, sueltas, ordenVisita, dir) {
-  var r = _str(rad).toUpperCase().replace(/\s+/g, ''), mejor = null, fm = null;
+  var r = _utils.claveRadicado(rad), mejor = null, fm = null;
   (sueltas || []).forEach(function (a) {
     if (_str(a.PROCESO) || !_str(a.NUMERO_ACTO) || procTIPOS_SUSPENSION.indexOf(_str(a.TIPO)) < 0) return;
-    if (_str(a.RADICADO).toUpperCase().replace(/\s+/g, '') !== r) return;
+    if (_utils.claveRadicado(a.RADICADO) !== r) return;
     if (_utils.otroLugar(dir, _str(a.DETALLE).split(' · ').pop())) return;   // pedida para otra dirección
     var f = procPd(a.FECHA);
     if (!mejor || (f && (!fm || f < fm))) { mejor = a; fm = f; }
@@ -2031,7 +2031,7 @@ function procBuscarCasosCita(filas, vistas, texto) {
   var q = _str(texto).trim();
   if (q.length < 2) return [];
   var procs = (vistas || []).filter(function (v) { return v.tipo === 'Proceso'; });
-  var qRad = _utils.claveRadicado(q), qOrd = _utils.normOrdenAudiencias(q.replace(/^oficio-?/i, ''));
+  var qRad = _utils.claveBusquedaRadicado(q), qOrd = _utils.normOrdenAudiencias(q.replace(/^oficio-?/i, ''));
   var exp = /^(?:EXP(?:EDIENTE)?\.?)?0*(\d{1,6}[A-Z]?)$/.exec(q.toUpperCase().replace(/\s+/g, ''));
   var num = /^[\d\s-]+$/.test(q), dir = !num && /\d/.test(q) && !exp ? _utils.claveBusquedaDireccion(q) : '';
   var palabras = !/\d/.test(q) && q.length >= 3 ? _norm(q).split(' ') : [];
@@ -2086,7 +2086,7 @@ function procCasoEscrito(resultados, texto) {
   var ex = (resultados || []).filter(function (c) { return c.exacto === 'caso'; });
   if (ex.length) return ex.length > 1 ? { caso: null, varios: true } : { caso: ex[0], varios: false };
   if (_utils.normOrdenAudiencias(q)) return { caso: { radicado: '', ordenPolicia: q }, varios: false };
-  if (_RE_RADICADO_ABRIR.test(q.toUpperCase().replace(/\s+/g, ''))) return { caso: { radicado: q.toUpperCase().replace(/\s+/g, ''), ordenPolicia: '' }, varios: false };
+  if (_RE_RADICADO_ABRIR.test(_utils.claveRadicado(q))) return { caso: { radicado: _utils.claveRadicado(q), ordenPolicia: '' }, varios: false };
   return { caso: null, varios: false };
 }
 

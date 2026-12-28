@@ -685,7 +685,8 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
       const vistos = new Set();
       for (const c of universo) {
         if (vistos.has(c.clave)) continue;
-        if (c.nRad.startsWith(n) || c.nReit.some(r => r.startsWith(n))) {
+        const k = claveBusquedaRadicado(n);
+        if (c.nRad.startsWith(k) || c.nReit.some(r => r.startsWith(k))) {
           vistos.add(c.clave);
           out.push({
             g: 'Caso', titulo: c.rad, sub: c.dir + ' · ' + (BQ_EST_L[c.estado] || c.estado || '').toLowerCase().replace(/s$/, ''), n: null,
@@ -1312,7 +1313,7 @@ function cardOptionsBQ(c, q, visitors, mine, self, overview) {
   const owner = visitors.find(v => c.vis.includes(v)) || (mine ? self : '');
   return {
     location: c.location, owner, self: owner || overview ? '' : self,
-    reference: q && c.nRad.includes(_normBQ(q)) ? c.rad : ''
+    reference: q && coincideBuscar(c, q) === 'rad' ? c.rad : ''
   };
 }
 

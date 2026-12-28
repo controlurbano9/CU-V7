@@ -303,7 +303,14 @@ function ponerDiligenciadorPrimero(visitadores, nombre) {
 //   - Borradores viejos (sin ese campo): se compara el radicado del formulario.
 //   - Si falta alguno de los dos no hay con qué comparar: se acepta.
 function _normRadicado(r) {
-  return String(r == null ? '' : r).replace(/\s+/g, '').toUpperCase();
+  return radicadoConGuion(String(r == null ? '' : r).replace(/\s+/g, '').toUpperCase());
+}
+// Un memorando escrito sin guion es el mismo (2025007730 = 2025-007730). Su consecutivo empieza en 0: así no
+// se confunde con una PQR de 11 dígitos a la que le falta uno (2025105782). Copia: _radicadoConGuion (backend).
+function radicadoConGuion(k) { return String(k).replace(/^(20[1-4]\d)(0\d{5})$/, '$1-$2'); }
+// Lo que se teclea para buscar, también a medias: «2025007» encuentra 2025-007730.
+function claveBusquedaRadicado(q) {
+  return claveRadicado(q).replace(/^(20[1-4]\d)(0\d{0,5})$/, '$1-$2');
 }
 // Clave para comparar/agrupar radicados: sin espacios y en mayúsculas.
 // Caso real (2026-09-29): el inspector tecleó «Oficio-2026-09-239» en el
@@ -444,7 +451,7 @@ function radicadosReiterados(f) {
   var t = textoReiterados(f);
   if (!t) return [];
   var out = [];
-  t.toUpperCase().split(/[^0-9A-Z-]+/).forEach(function (p) {
+  t.toUpperCase().split(/[^0-9A-Z-]+/).map(radicadoConGuion).forEach(function (p) {
     // Sin dígitos es una palabra suelta («Y», «RAD»), no un radicado.
     if (/\d/.test(p) && out.indexOf(p) === -1) out.push(p);
   });
@@ -485,7 +492,7 @@ function barrioRegistroDesdePot(pot, lista, alias) {
 // ¿La fila tiene `texto` entre sus reiterados? En Buscar se teclea a medias,
 // así que basta que un reiterado lo contenga (mínimo 4 caracteres).
 function coincideReiterado(f, texto) {
-  var q = claveRadicado(texto);
+  var q = claveBusquedaRadicado(texto);
   if (q.length < 4) return false;
   return radicadosReiterados(f).some(function (r) { return r.indexOf(q) !== -1; });
 }
@@ -3309,9 +3316,9 @@ function visitasDelCaso(datos, f) {
   if (!f) return [];
   var rad = _colBuscar(f, 'RADICADO');
   if (!esRadicadoDeCaso(rad)) return [f];
-  var k = _normBuscar(rad);
+  var k = claveRadicado(rad);
   return [f].concat((datos || []).filter(function (x) {
-    return x && x._idx !== f._idx && _normBuscar(_colBuscar(x, 'RADICADO')) === k;
+    return x && x._idx !== f._idx && claveRadicado(_colBuscar(x, 'RADICADO')) === k;
   }));
 }
 
@@ -3324,7 +3331,7 @@ function prepararCasoBuscar(f, idxBarrios, hoy) {
 
   // Radicado y tipo de caso
   c.rad = _colBuscar(f, 'RADICADO');
-  c.nRad = _normBuscar(c.rad);
+  c.nRad = radicadoConGuion(_normBuscar(c.rad));
   // Expediente: la casilla de texto libre también lo encuentra (TASK 2).
   c.exp = expedienteDe(f);
   c.nExp = _normBuscar(c.exp);
@@ -3443,7 +3450,7 @@ function normEstadosBuscar(estados) {
 // o un reiterado exacto sale siempre, sea cual sea su estado (ver esExactaBuscar).
 function coincideBuscar(c, q) {
   var n = _normBuscar(q); if (!n) return '';
-  if (c.nRad.indexOf(n) !== -1) return 'rad';
+  if (c.nRad.indexOf(n) !== -1 || c.nRad.indexOf(claveBusquedaRadicado(n)) !== -1) return 'rad';
   // El expediente son dígitos: cualquier número suelto podría calzar, así que
   // se exige coincidencia por subcadena en el número normalizado, igual que
   // el radicado, pero solo si la fila tiene expediente.
@@ -3469,8 +3476,8 @@ function motivoFilaBuscar(c, q) {
   if (donde === 'atiende') return { texto: 'coincide en persona que atiende:', valor: c.atiende };
   if (donde === 'ref') return { texto: 'coincide en referencia:', valor: c.referencia };
   if (donde === 'reit') {
-    var n = _normBuscar(q);
-    var r = c.reit.find(function (x) { return _normBuscar(x).indexOf(n) !== -1; });
+    var n = claveBusquedaRadicado(q);
+    var r = c.reit.find(function (x) { return x.indexOf(n) !== -1; });
     return { texto: 'coincide en reiterado:', valor: r || c.reit[0] };
   }
   return null;
@@ -3478,7 +3485,7 @@ function motivoFilaBuscar(c, q) {
 
 function esExactaBuscar(c, q) {
   var n = _normBuscar(q); if (!n) return false;
-  return c.nRad === n || c.nReit.indexOf(claveRadicado(n)) !== -1;
+  return c.nRad === radicadoConGuion(n) || c.nReit.indexOf(claveRadicado(n)) !== -1;
 }
 
 function _lugarBuscar(c, S) {
@@ -7375,7 +7382,7 @@ function casosAgendaHoyAudiencias(filas, miNombre, hoy) {
 function sugerirCasosAudiencias(filas, texto, max) {
   var q = String(texto || '').trim();
   if (q.length < 3) return [];
-  var qRad = claveRadicado(q), qOrd = normOrdenAudiencias(q);
+  var qRad = claveBusquedaRadicado(q), qOrd = normOrdenAudiencias(q);
   var vistos = {}, out = [];
   (filas || []).forEach(function (f) {
     if (out.length >= (max || 5)) return;
@@ -10651,7 +10658,7 @@ var _cuUtilsExports = {
   primerVisitador: primerVisitador,
   ponerDiligenciadorPrimero: ponerDiligenciadorPrimero,
   borradorEsDeLaFila: borradorEsDeLaFila,
-  claveRadicado: claveRadicado,
+  claveRadicado: claveRadicado, radicadoConGuion: radicadoConGuion, claveBusquedaRadicado: claveBusquedaRadicado,
   esRadicadoDeCaso: esRadicadoDeCaso,
   radicadoDeOficio: radicadoDeOficio,
   avisoOrdenVisita: avisoOrdenVisita,
