@@ -30,6 +30,7 @@ function hoja(v, cuenta) {
     getRange: (f, c, nf = 1, nc = 1) => ({
       getValues: () => v.slice(f - 1, f - 1 + nf).map(r => r.slice(c - 1, c - 1 + nc)),
       getDisplayValues: () => v.slice(f - 1, f - 1 + nf).map(r => r.slice(c - 1, c - 1 + nc).map(String)),
+      getDisplayValue: () => String((v[f - 1] || [])[c - 1] || ''),
       getValue: () => (v[f - 1] || [])[c - 1], setValue: x => { v[f - 1][c - 1] = x; },
       setValues(m) { m.forEach((r, i) => r.forEach((x, j) => { (v[f - 1 + i] = v[f - 1 + i] || [])[c - 1 + j] = x; })); return this; },
       setNumberFormat() { return this; }, setFontWeight() { return this; },
@@ -496,4 +497,30 @@ test('si PROCESOS falla, la agenda y la ficha siguen como antes', opts, () => {
   const c = conCita(); c.ss.getSheetByName('PROCESOS').getLastRow = () => { throw new Error('sin PROCESOS'); };
   assert.ok(c.agenda().direccion);
   assert.equal(c.ficha('CR 65 66-37'), 1);
+});
+test('si Procesos dice una placa que nadie ha visitado, no se cree la de la visita', opts, () => {
+  const v = VS(); v[0].EXPEDIENTE = '1982';
+  const c = conCita({ visitas: v, dir: 'CL 1 # 2-3' });
+  assert.deepEqual(['CL 83A 66B-01', 'CR 65 66-37', 'CL 1 # 2-3'].map(d => c.vigentes(d)), [1, 1, 1], 'ninguna puede tener una segunda');
+});
+test('con N° de orden manda la orden', opts, () => {
+  const v = VS(); v[1]['N° ORDEN DE POLICIA'] = '2026-09-015';
+  const c = conCita({ visitas: v, cita: { ORDEN_POLICIA: '2026-09-015' } });
+  assert.match(c.agenda().direccion, /^CR 65 66-37/);
+  assert.equal(c.ficha('CR 65 66-37'), 1);
+});
+test('liberar la cita borra su fecha de todas las direcciones y no toca otra cita ni una cancelada', opts, () => {
+  const f = 'FECHA CITACION', suya = '20/01/2027 · 9:00 AM', v = VS().map(x => ({ ...x, 'ESTADO VISITA': 'COMPLETADO', [f]: suya }));
+  v.push(V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CR 65 66-37', 'ESTADO VISITA': 'COMPLETADO', [f]: '20/01/2027 · 2:00 PM' }));
+  v.splice(1, 0, V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CL 83A 66B-01', 'ESTADO VISITA': 'CANCELADO', [f]: '10/01/2025' }));
+  const c = conCita({ visitas: v });
+  const r = c.s.ctx.liberarCupo(c.ss, { idCupo: 'c' }, { ok: true, usuario: { nombre: 'DANIEL', rol: 'ADMIN', permisos: ['cupos'] } });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(c.s.bd.slice(1).map(x => x[HV.indexOf(f)]), ['', '10/01/2025', '', '20/01/2027 · 2:00 PM']);
+});
+test('las citas pasadas no obligan a leer Procesos', opts, () => {
+  const mas = [1, 2, 3].map(n => RES({ ID_CUPO: 'p' + n, FECHA: '0' + n + '/12/2026', RADICADO: R(1), EXPEDIENTE: '1982' }));
+  const c = conCita({ mas }); let n = 0; const ws = c.ss.getSheetByName('PROCESOS'), leer = ws.getLastRow;
+  ws.getLastRow = () => { n++; return leer(); };
+  assert.equal(c.ficha('CL 83A 66B-01'), 1); assert.equal(n, 1);
 });
