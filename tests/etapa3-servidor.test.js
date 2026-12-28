@@ -14,8 +14,9 @@ const opts = { skip: hay && fs.readFileSync(BACKEND, 'utf8').includes('_rechazoV
 
 const RAIZ = '1OyRWvGjhju_cLW8u5PiljXTK888B4ZPv';
 const HV = ['ATENCION PQR', 'RADICADO', 'DIRECCION INFRACCION', 'ESTADO VISITA', 'VISITADOR(ES)', 'RADICADOS REITERADOS', 'N° ORDEN DE POLICIA',
-  'FECHA CITACION', 'LINK_DRIVE', 'LINK_XLSX_ACTA', 'LINK_REGISTRO_FOTOS', 'LINK_SOLICITUD_VIGILANCIA', 'LINK_PDF_ACTA', 'ID_VISITA'];
-const HA = ['ID_CUPO', 'FECHA', 'DIA', 'HORA', 'SUSTANCIADOR', 'ESTADO', 'RADICADO', 'ORDEN_POLICIA', 'ID_VISITA', 'DIRECCION'];
+  'FECHA CITACION', 'LINK_DRIVE', 'LINK_XLSX_ACTA', 'LINK_REGISTRO_FOTOS', 'LINK_SOLICITUD_VIGILANCIA', 'LINK_PDF_ACTA', 'ID_VISITA', 'EXPEDIENTE'];
+const HA = ['ID_CUPO', 'FECHA', 'DIA', 'HORA', 'SUSTANCIADOR', 'ESTADO', 'RADICADO', 'ORDEN_POLICIA', 'ID_VISITA', 'DIRECCION', 'EXPEDIENTE'];
+const HP = ['ID', 'TIPO', 'CARPETA', 'RADICADO', 'DIRECCION_OBRA'];
 const R = n => '2026100000' + n;
 const fila = o => HV.map(h => o[h] || '');
 const cupo = o => HA.map(h => o[h] || '');
@@ -28,17 +29,20 @@ function hoja(v, cuenta) {
     getDataRange: () => ({ getValues: () => { if (cuenta) cuenta.n++; if (cuenta && cuenta.falla) throw new Error('sin AUDIENCIAS'); return v.map(r => r.slice()); } }),
     getRange: (f, c, nf = 1, nc = 1) => ({
       getValues: () => v.slice(f - 1, f - 1 + nf).map(r => r.slice(c - 1, c - 1 + nc)),
+      getDisplayValues: () => v.slice(f - 1, f - 1 + nf).map(r => r.slice(c - 1, c - 1 + nc).map(String)),
       getValue: () => (v[f - 1] || [])[c - 1], setValue: x => { v[f - 1][c - 1] = x; },
       createTextFinder: t => ({ matchEntireCell: () => ({ findAll: () => v.slice(f - 1, f - 1 + nf).map((r, i) => [r[c - 1], f + i]).filter(x => x[0] === t).map(x => ({ getRow: () => x[1] })) }) }),
     }),
   };
 }
 
-function armar({ visitas = [], cupos = [], hoy = '2027-01-04T15:00:00Z' } = {}) {
+function armar({ visitas = [], cupos = [], procesos = null, hoy = '2027-01-04T15:00:00Z' } = {}) {
   const cuenta = { n: 0, falla: false };
   const bd = [HV].concat(visitas.map(fila)), aud = [HA].concat(cupos.map(cupo));
   const hojas = { 'BD VISITAS': hoja(bd), AUDIENCIAS: hoja(aud, cuenta), LOG_AUDITORIA: hoja([['FECHA', 'USUARIO', 'ACCION']]) };
+  if (procesos) hojas.PROCESOS = hoja([HP].concat(procesos.map(p => ['p'].concat(p))));
   const ss = { getSheetByName: n => hojas[n] || null };
+  Object.values(hojas).forEach(h => { h.getParent = () => ss; });
   // Drive
   const nodos = {}; let n = 0;
   const iter = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; };
@@ -401,4 +405,33 @@ test('dos direcciones: la orden o el ID dicen de cuál es la cita, y sale en una
   assert.ok(a[0]); assert.equal(a[1], a[0]); assert.equal(a[2], '');
   const b = armar({ visitas: v, cupos: [RES({ ID_CUPO: 'c', RADICADO: R(1), ID_VISITA: 'visita-1', DIRECCION: D })] }).citas();
   assert.ok(b[0]); assert.equal(b[2], '');
+});
+
+// ── La cita sin dirección se ubica por su expediente (2026-12-28) ──
+const DOS = (o1, o2) => [V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CL 83A 66B-01 (INT 103)', ...o1 }), V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CR 65 66-37', ...o2 })];
+const conExp = (visitas, dirs, c) => armar({ visitas, cupos: [RES({ ID_CUPO: 'c', RADICADO: R(1), EXPEDIENTE: '1982', ...c })], procesos: dirs.map(d => Array.isArray(d) ? d : ['Proceso', '1982', R(1), d]) }).citas().map(Boolean);
+test('varias direcciones: la del expediente dice de cuál visita es la cita', opts, () => {
+  assert.deepEqual(conExp(DOS(), ['CALLE 83A # 66B-01']), [true, false]);
+  assert.deepEqual(conExp(DOS(), ['CARRERA 65 # 66-37']), [false, true]);
+  assert.deepEqual(conExp(DOS(), ['CALLE 83A # 66B01 INT 103']), [true, false], 'sin guion');
+  assert.deepEqual(conExp(DOS(), ['CARRERA 65 #66--37']), [false, true], 'con dos guiones');
+  assert.deepEqual(conExp(DOS({ EXPEDIENTE: '1982' }), []), [true, false], 'por el expediente de la visita');
+});
+test('si el expediente no lo aclara, la cita no se muestra', opts, () => {
+  assert.deepEqual(conExp(DOS(), []), [false, false], 'sin expediente en Procesos');
+  assert.deepEqual(conExp(DOS(), ['CL 1 # 2-3']), [false, false], 'otra dirección');
+  assert.deepEqual(conExp(DOS(), [['Proceso', '1982', R(9), 'CARRERA 65 # 66-37']]), [false, false], 'mismo número, otro radicado');
+  assert.deepEqual(conExp(DOS(), [['Remisión', '1982', R(1), 'CARRERA 65 # 66-37']]), [false, false], 'no es un proceso');
+  assert.deepEqual(conExp(DOS(), ['CARRERA 65 # 66-37', 'CALLE 83A # 66B-01']), [false, false], 'dos expedientes iguales');
+  assert.deepEqual(conExp(DOS({ EXPEDIENTE: '1982' }), ['CARRERA 65 # 66-37']), [false, false], 'la visita y Procesos se contradicen');
+  assert.deepEqual(conExp(DOS({ EXPEDIENTE: '1982' }, { EXPEDIENTE: '1982' }), []), [false, false]);
+});
+test('la dirección de la cita manda sobre el expediente, y con una sola dirección nada cambia', opts, () => {
+  assert.deepEqual(conExp(DOS(), ['CALLE 83A # 66B-01'], { DIRECCION: 'CR 65 # 66-37 - Bellavista' }), [false, true]);
+  assert.deepEqual(conExp(DOS().slice(0, 1), ['CL 1 # 2-3']), [true]);
+});
+test('si PROCESOS falla, las demás citas salen igual', opts, () => {
+  const s = armar({ visitas: DOS().concat(V({ RADICADO: R(2) })), cupos: [RES({ ID_CUPO: 'c', RADICADO: R(1), EXPEDIENTE: '1982' }), RES({ ID_CUPO: 'd', RADICADO: R(2) })], procesos: [['Proceso', '1982', R(1), 'CARRERA 65 # 66-37']] });
+  s.ctx.SpreadsheetApp.openById().getSheetByName('PROCESOS').getLastRow = () => { throw new Error('sin PROCESOS'); };
+  assert.deepEqual(s.citas().map(Boolean), [false, false, true]);
 });
