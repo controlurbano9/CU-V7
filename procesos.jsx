@@ -182,6 +182,8 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   // Casos con datos del Excel por revisar (PENDIENTES_IMPORTACION): el conteo del filtro y la marca de la lista.
   const porRevisar = vistas.filter(v => v.revisar > 0).length;
   const actual = procVisibleCase(visibles, sel);
+  const vistoRef = useSitioRef('prc_visto', null);   // el que se ve, para volver a él al recargar
+  React.useEffect(() => { if (actual) vistoRef.current = actual.id; }, [actual, vistoRef]);
   const locations = useMemoPRC(() => [...new Set(['Archivo', 'Apelación', 'No está en el archivo',
     ...personasEquipo, ...vistas.map(v => v.carpetaEn).filter(Boolean)])], [personasEquipo, vistas]);
   const plans = useMemoPRC(() => {

@@ -22,6 +22,7 @@ const { useState: useStateVD, useEffect: useEffectVD, useRef: useRefVD } = React
 
 let _pushVisitaDetail = null;
 let _visitaAbierta = null;
+let _visitaAbiertaId = '';   // ID_VISITA (texto) de la fila abierta, o ''
 let _refrescarVisitaDetail = null;
 
 // «Continuar» desde el modal: se cierra primero y luego se abre el formulario,
@@ -92,6 +93,7 @@ function VisitaDetailModalHost({ onContinuar, onNuevaVisita }) {
   }, []);
 
   _visitaAbierta = fila ? fila._idx : null;
+  _visitaAbiertaId = fila ? String(fila.ID_VISITA || '').trim() : '';
   if (!fila) return null;
   // Sin la lista todavía no hay barra: con la fila sola, un caso con otra
   // visita pendiente ofrecería «+ Nueva visita».
@@ -305,6 +307,10 @@ window.abrirVisitaDetail = function(filaBD, gestion, extra) {
 
 // La fila de la visita abierta, o null: para reponerla al volver (AppNav.dejarFicha).
 window.visitaDetailAbierta = function() { return _visitaAbierta; };
+
+// El ID_VISITA (texto, sin espacios) de la visita abierta, o '': para reponerla al
+// recargar. Sale de la fila misma: el número de fila no identifica una visita.
+window.visitaDetailAbiertaId = function() { return _visitaAbiertaId; };
 
 // Cierra el modal (p. ej. «Ver en la Agenda» desde la ficha).
 window.cerrarVisitaDetail = function() {

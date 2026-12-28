@@ -443,7 +443,38 @@ function pantallaDelEnlace() {
   const h = window.location.hash || '';
   return /[#&]f=/.test(h) ? 'buscar' : /^#(%7B|\{)/i.test(h) ? 'tablero' : 'home';
 }
-AppNav.iniciar(pantallaDelEnlace());
+// Al recargar (a mano, versión nueva, Android que descarta la pestaña) se vuelve a la
+// pantalla y al caso donde estaba: guardarSitio() deja uno solo en sessionStorage y
+// sitioAlArrancar() lo repone, una sola vez y solo con sesión y sin enlace en la
+// dirección. Si el almacenamiento falla, abre como hoy.
+var _sitioFallo = false;     // la app se rompió: no se guarda ni se repone en bucle
+var _sitioRepuesto = null;   // { visita, entrada }: la ficha abierta al recargar, mientras se busca su fila
+// La sesión con que se abrió esta pestaña: si en otra entra alguien más, lo de aquí no se le guarda.
+var _sitioSesion = localStorage.getItem('cu_sesion_expira');
+function sitioAlArrancar() {
+  const k = pantallaDelEnlace();
+  let repuesta = null;
+  try {
+    const texto = sessionStorage.getItem(CLAVE_SITIO);
+    sessionStorage.removeItem(CLAVE_SITIO);   // un solo uso
+    if (k === 'home' && texto && SESSION_V6.leer()) {
+      repuesta = sitioGuardado(texto, localStorage.getItem('cu_sesion_expira'), AppNav.previo);
+    }
+  } catch (e) { repuesta = null; }
+  AppNav.iniciar(k, repuesta);
+  if (repuesta && repuesta.visita) _sitioRepuesto = { visita: repuesta.visita, entrada: AppNav.actual() };
+}
+sitioAlArrancar();
+function guardarSitio() {
+  try {
+    if (_sitioFallo || !SESSION_V6.leer() || localStorage.getItem('cu_sesion_expira') !== _sitioSesion) return;
+    const porAbrir = _sitioRepuesto && _sitioRepuesto.entrada === AppNav.actual() ? _sitioRepuesto.visita : '';
+    const s = sitioParaGuardar(AppNav.actual(), AppNav.anterior(), window.visitaDetailAbiertaId() || porAbrir, _sitioSesion);
+    if (s) sessionStorage.setItem(CLAVE_SITIO, JSON.stringify(s));
+  } catch (e) { /* sin almacenamiento: la siguiente carga abre como hoy */ }
+}
+window.addEventListener('pagehide', guardarSitio);
+document.addEventListener('visibilitychange', () => { if (document.hidden) guardarSitio(); });
 // index.html pregunta antes de recargar con la versión nueva.
 window.cuPuedeRecargar = () => AppNav.actual().k !== 'nueva-visita' && typeof window._cuGuardSalir !== 'function' && AppNav.quieta();
 
@@ -513,6 +544,18 @@ function AppV6() {
     if (!usuario || veTodasLasVisitas(usuario) || !puede('pedirCita', usuario) || !navigator.onLine) return;
     apartarCuposAudiencias().catch(() => {});
   }, [usuario]);
+  // La ficha abierta al recargar vuelve a abrirse: por ID_VISITA, una sola vez y solo si
+  // sigue siendo la entrada actual y no hay otra abierta. Si la fila no aparece, nada.
+  const fichaRepuestaRef = React.useRef(false);
+  useEffectApp(() => {
+    const s = _sitioRepuesto;
+    if (!usuario || debeCambiarPin || !s || fichaRepuestaRef.current) return;
+    fichaRepuestaRef.current = true;
+    leerVisitas().then(r => {
+      const f = r && (r.datos || []).concat(r.noCompetencia || []).find(x => String(x.ID_VISITA || '').trim() === s.visita);
+      if (f && SESSION_V6.leer() && AppNav.actual() === s.entrada && !window.visitaDetailAbierta()) window.abrirVisitaDetail(f);
+    }).catch(() => {}).then(() => { _sitioRepuesto = null; });
+  }, [usuario?.usuario, debeCambiarPin]);
 
   // ── «Atrás» del navegador / gesto atrás de Android ────────────
   // AppNav (crearNavApp, utils.js) lleva el historial: «atrás» cierra primero
@@ -810,6 +853,8 @@ function AppV6() {
       <OfflineBanner />
       <LoginScreen onLogin={u => {
         setUsuario(u);
+        _sitioSesion = localStorage.getItem('cu_sesion_expira');
+        _sitioRepuesto = null;
         AppNav.iniciar(pantallaDelEnlace());
         setEntradaId(AppNav.actual().id);
         setPantalla(AppNav.actual().k);
@@ -862,6 +907,8 @@ function AppV6() {
     registrarLog(usuario.usuario, 'Logout V6');
     cerrarBorradores(usuario.usuario);
     SESSION_V6.borrar();
+    // El enlace (p. ej. la búsqueda de una persona) no le queda en la dirección a la siguiente.
+    if (window.location.hash) history.replaceState(history.state, '', location.pathname + location.search);
     setUsuario(null);
   }
 
@@ -1246,6 +1293,9 @@ class ErrorBoundary extends React.Component {
   }
   componentDidCatch(error, info) {
     console.error('[ErrorBoundary]', error, info.componentStack);
+    // Una pantalla que se rompe no se repone en bucle: no se guarda dónde estaba y se borra lo guardado.
+    _sitioFallo = true;
+    try { sessionStorage.removeItem(CLAVE_SITIO); } catch (e) { /* sin almacenamiento */ }
   }
   render() {
     if (this.state.error) {

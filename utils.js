@@ -1244,7 +1244,8 @@ function puntoDesdeTextoCoord(texto) {
 //   2. Cada entrada del historial guarda cómo quedó su pantalla (`estado`).
 //      Al volver se repone; una navegación nueva empieza limpia.
 //   3. Lo escrito sin guardar no se descarta sin preguntar.
-// Vive en memoria: al recargar la página se empieza de nuevo.
+// Vive en memoria. Al recargar la página se repone la pantalla y el caso donde
+// estaba: app.jsx guarda uno solo (sitioParaGuardar) y lo devuelve a `iniciar`.
 //
 // Con algo abierto hay UNA entrada extra en el historial (`cuCapa`), sin
 // importar cuántas capas haya. Cerrar con la × no toca el historial: la
@@ -1267,12 +1268,21 @@ function crearNavApp(h, confirmar, limpia) {
     h.pushState(marca(entradas[pos], true), '');
     extra = true;
   }
+  // Lo que el navegador tenía arriba antes de arrancar: tras una recarga es la
+  // entrada de la carga anterior (con `cuCapa` si había algo abierto).
+  var previo = null;
+  try { previo = h.state || null; } catch (e) { previo = null; }
   var nav = {
-    // La primera pantalla, o la que queda tras iniciar sesión.
-    iniciar: function (k) {
-      entradas = [nueva(k)]; pos = 0; extra = false; ficha = null;
-      h.replaceState(marca(entradas[0]), '');
+    // La primera pantalla, o la que queda tras iniciar sesión. Con `repuesta`
+    // ({ id, k, estado }, de sitioGuardado) la única entrada es esa, con su id;
+    // si arriba había una capa, la entrada extra sigue en el historial y esta es la suya.
+    iniciar: function (k, repuesta) {
+      entradas = [repuesta ? { id: repuesta.id, k: repuesta.k, estado: repuesta.estado || {} } : nueva(k)];
+      pos = 0; ficha = null;
+      extra = !!(repuesta && previo && previo.cuCapa);
+      h.replaceState(marca(entradas[0], extra), '');
     },
+    previo: previo,
     actual: function () { return entradas[pos]; },
     // «Volver a …»: a la pantalla anterior, aunque haya algo desplegado.
     volver: function () { directo = true; h.back(); },
@@ -1352,6 +1362,46 @@ function crearNavApp(h, confirmar, limpia) {
   };
   nav.iniciar('home');
   return nav;
+}
+
+// Dónde estaba al recargar (2026-12-28). Solo cruzan las claves de esta lista y
+// solo con su tipo: el resto (el contexto del formulario, la ficha por _idx…)
+// no. `prc_mano` en la entrada es { current } y guardado, sí/no.
+function _sitioOtraConsulta(estado) {
+  var f = estado.prc_filtro, c = estado.prc_consulta;
+  return (!!f && f.tipo !== 'Proceso') || !!(c && c.current);   // oficios, visitas…: al volver se abriría otro expediente
+}
+function _sitioEstado(estado, alGuardar) {
+  var out = {};
+  ['home_modo', 'bq_q', 'bq_sel', 'prc_sel', 'prc_q'].forEach(function (c) { if (typeof estado[c] === 'string') out[c] = estado[c]; });
+  // El caso que se veía: si un filtro escondió el elegido, la pantalla muestra otro.
+  if (alGuardar && estado.prc_visto && typeof estado.prc_visto.current === 'string') out.prc_sel = estado.prc_visto.current;
+  if (/^v2:/.test(out.bq_sel || '')) delete out.bq_sel;   // lleva el número de fila, que no identifica una visita
+  if (typeof estado.prc_oculta === 'boolean') out.prc_oculta = estado.prc_oculta;
+  var mano = alGuardar ? estado.prc_mano && estado.prc_mano.current : estado.prc_mano;
+  if (typeof mano === 'boolean') out.prc_mano = alGuardar ? mano : { current: mano };
+  if (alGuardar && _sitioOtraConsulta(estado)) {
+    Object.keys(out).forEach(function (c) { if (c.indexOf('prc_') === 0) delete out[c]; });
+  }
+  return out;
+}
+// → lo que se guarda en sessionStorage, o null sin `actual` o sin `expira` (la sesión).
+// En el formulario queda la pantalla anterior con el id de esta entrada: el
+// formulario tiene su propio borrador.
+function sitioParaGuardar(actual, anterior, idVisita, expira) {
+  if (!actual || !expira) return null;
+  var k = actual.k, estado = _sitioEstado(actual.estado || {}, true), visita = idVisita || '';
+  if (k === 'nueva-visita') { k = anterior ? anterior.k : 'home'; estado = {}; visita = ''; }
+  return { v: 1, expira: String(expira), id: actual.id, k: k, estado: estado, visita: visita };
+}
+// → { id, k, estado, visita } para `iniciar(k, repuesta)`, o null: no es JSON, no
+// es la versión 1, la sesión cambió (expira), no había entrada arriba o es otra.
+function sitioGuardado(texto, expira, previo) {
+  var o = null;
+  try { o = JSON.parse(texto); } catch (e) { return null; }
+  if (!o || typeof o !== 'object' || o.v !== 1 || o.expira !== String(expira)) return null;
+  if (!previo || previo.cuId !== o.id || typeof o.k !== 'string') return null;
+  return { id: o.id, k: o.k, estado: _sitioEstado(o.estado || {}, false), visita: typeof o.visita === 'string' ? o.visita : '' };
 }
 
 // Dirección para PINTAR en listas y tarjetas: si el texto es una coordenada
@@ -10723,6 +10773,7 @@ var _cuUtilsExports = {
   puntoDesdeTextoCoord: puntoDesdeTextoCoord,
   direccionVisible: direccionVisible,
   crearNavApp: crearNavApp,
+  sitioParaGuardar: sitioParaGuardar, sitioGuardado: sitioGuardado,
   claveComunaAgenda: claveComunaAgenda,
   validarPinNuevo: validarPinNuevo,
   seccionesFicha: seccionesFicha,
