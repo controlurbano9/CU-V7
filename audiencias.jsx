@@ -205,11 +205,12 @@ function _auCasoConVisita(base, f) {
 // pasó con ella (con expediente, el resultado de Procesos). La que aún no llega se reemplaza: un caso no
 // queda con dos audiencias (2026-12-23, regla del usuario).
 // `diaInicial` (DD/MM/AAAA, «Agendar aquí»): abre con ese día puesto en «Otro día».
-function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen }) {
+// `reprogramar` (con `origen` por venir, desde la ficha): ya se sabe qué pasa con ella; solo pide la fecha nueva.
+function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen, reprogramar }) {
   const [filas, setFilas] = useStateAU([]);
   const hoyTxtO = formatearFecha(_auHoy());
   const R = useResultadoCitaAU(origen || {}, hoyTxtO, !!origen && puede('procesosVer', usuario));
-  const [quePaso, setQuePaso] = useStateAU('');     // sin expediente o cita que aún no llega
+  const [quePaso, setQuePaso] = useStateAU(reprogramar ? 'Reprogramada' : '');     // sin expediente o cita que aún no llega
   const [motivoO, setMotivoO] = useStateAU('');
   // Sus citas pedidas sin señal: también cuentan como audiencia del caso.
   const [enCola, setEnCola] = useStateAU([]);
@@ -401,7 +402,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
       const opts = origen ? { liberarOrigen: origenNoLlega || (origen.fecha === hoyTxt && noSeHizo), motivo: [resO, motO.trim()].filter(Boolean).join(': ') } : null;
       const r = await reservarCupoAudiencias(casoFinal, pedido, originSlotId, opts);
       setHecha({ cupo: r.cupo || pedido, caso: casoFinal, encolado: !!r.encolado });
-      onReservada();
+      onReservada({ ...pedido, ...(r.cupo || {}), enCola: !!r.encolado });
     } catch (e) {
       setError(e.message || 'No se pudo reservar.');
       setElegido(null);
@@ -422,7 +423,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
       pedidoRef.current = null;
       setHecha({ orden: r.numero, aviso: avisoOrdenVisita(r), cupo: r.cupo || null, oficio: oficio,
         caso: Object.assign({}, casoFinal, { radicado: r.radicado, ordenPolicia: r.numero }) });
-      if (r.cupo) onReservada();
+      if (r.cupo) onReservada(r.cupo);
     } catch (e) {
       const resp = e && e.respuesta;
       if (!e.definitivo) {
@@ -443,7 +444,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
     : plan.falta === 'Elige la fecha de audiencia' && mano && !mano.noHabil && !(otro && otro.cupos.length)
       ? (!manoHora ? 'Elige la hora' : String(mano.falta || plan.falta).replace(/\.$/, ''))
     : plan.falta || faltaOrigen;
-  const boton = origen || diaInicial || (casoInicial && casoInicial.idProceso) ? 'Programar audiencia' : plan.boton;
+  const boton = reprogramar ? 'Reprogramar audiencia' : origen || diaInicial || (casoInicial && casoInicial.idProceso) ? 'Programar audiencia' : palabraCita(plan.boton, usuario);
   const resumen = !falta && plan.cita && pedido ? [
     casoFinal.expediente ? 'Exp. ' + casoFinal.expediente : casoFinal.radicado || (casoFinal.ordenPolicia ? 'Orden ' + casoFinal.ordenPolicia : ''),
     _auFechaLarga(pedido.fecha), horaBonitaAudiencias(pedido.hora), titleCaseNombre(pedido.sustanciador || '')].filter(Boolean).join(' · ') : '';
@@ -483,7 +484,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
             </div>
   );
   return (
-    <HojaAU titulo={origen || (casoInicial && casoInicial.idProceso) ? 'Programar nueva audiencia' : diaInicial ? 'Programar audiencia' : puedeOrden ? 'Pedir orden o cita' : 'Pedir cita'} clase="au-pedir" onCerrar={onCerrar}>
+    <HojaAU titulo={reprogramar ? 'Reprogramar audiencia' : origen || (casoInicial && casoInicial.idProceso) ? 'Programar nueva audiencia' : diaInicial ? 'Programar audiencia' : palabraCita(puedeOrden && !fijo ? 'Pedir orden o cita' : 'Pedir cita', usuario)} clase="au-pedir" onCerrar={onCerrar}>
       {hecha ? (<>
         <div className={'au-pconf ' + (hecha.encolado ? 'cola' : 'ok')}>
           {hecha.orden && (<>
@@ -584,12 +585,12 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
               : R.estado === 'varios' ? <ElegirProcesoAU R={R} />
               : !originSlotId ? <p className="au-res-nota" role="alert">No se pudo leer el proceso. <button type="button" className="au-otro-volver" onClick={R.recargar}>Reintentar</button></p>
               : (<>
-                <div className="au-res-ops" role="radiogroup" aria-label="Qué pasó con la audiencia anterior">
+                {!reprogramar && <div className="au-res-ops" role="radiogroup" aria-label="Qué pasó con la audiencia anterior">
                   {opsOrigen.map(function (o) {
                     return <label key={o} className={'au-res-op' + (quePaso === o ? ' on' : '')}>
                       <input type="radio" name="au-quepaso" checked={quePaso === o} onChange={function () { setQuePaso(o); }} />{o}</label>;
                   })}
-                </div>
+                </div>}
                 {(quePaso === 'Reprogramada' || quePaso === 'Cancelada') && (
                   <label className="au-res-campo">Motivo (opcional)
                     <input type="text" value={motivoO} onChange={function (e) { setMotivoO(e.target.value); }} /></label>
@@ -685,7 +686,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
         {resumen && <p className="au-dec-resumen">{resumen}</p>}
         <button type="button" className="btn-principal au-preservar"
           disabled={!!falta || enviando}
-          onClick={reservar}>{enviando ? (boton === 'Programar audiencia' ? 'Programando…' : 'Pidiendo…') : falta || boton}</button>
+          onClick={reservar}>{enviando ? (reprogramar ? 'Reprogramando…' : boton === 'Programar audiencia' ? 'Programando…' : 'Pidiendo…') : falta || boton}</button>
         {plan.orden && <p className="au-res-nota au-noanula">El número queda a tu nombre y no se anula.</p>}
       </>)}
     </HojaAU>
@@ -707,12 +708,15 @@ function DatosProcesoAU({ caso, sinUltima }) {
 // la hay; si no, lo da el servidor al reservar, con la fecha de la cita
 // (2026-11-04: antes esta hoja leía la agenda entera cada vez que se abría).
 // Sin señal, la hoja ofrece los cupos apartados.
-function PedirCitaGlobal({ usuario, casoInicial, origen, onCerrar, onReservada }) {
+function PedirCitaGlobal({ usuario, casoInicial, origen, reprogramar, onCerrar, onReservada }) {
   const agenda = useMemoAU(function () {
+    // Al reprogramar, el origen lo acaba de dar el servidor: la copia puede traer la que ya se movió.
+    if (reprogramar) return [];
     const c = _auLeerCopia(hearingCacheKey(usuario));
     return (c && c.cupos) || [];
   }, []);
   return <PedirCitaHoja usuario={usuario} agenda={agenda} casoInicial={casoInicial} origen={origen || null}
+    reprogramar={!!reprogramar} originSlotId={reprogramar ? origen.idCupo : undefined}
     onCerrar={onCerrar} onReservada={onReservada || function () {}} />;
 }
 
@@ -2842,7 +2846,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
 
   return <div className="au-pantalla">
     <header className="au-cab"><h1>Citaciones</h1>
-      {canBook && <button type="button" className="btn-principal" onClick={() => setHoja({t:'pedir'})}>Pedir cita</button>}
+      {canBook && <button type="button" className="btn-principal" onClick={() => setHoja({t:'pedir'})}>{palabraCita('Pedir cita', usuario)}</button>}
     </header>
     <AvisoCopiaAU motivo={sinConexion} onReintentar={() => cargar()} />
     <CitacionesInspector sinDatos={sinConexion === 'vacio'} usuario={usuario} datos={datos} pendientes={pendientes} hoyTxt={hoyTxt} onAbrirCita={abrirCita} />

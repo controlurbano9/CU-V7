@@ -959,9 +959,9 @@ function AppV6() {
     else irNueva();
   }
   // Quien diligencia pide ahí también el N° de orden (2026-12-22).
-  const etiquetaCita = puedeNuevaVisita ? 'Pedir orden o cita' : 'Pedir cita';
+  const etiquetaCita = palabraCita(puedeNuevaVisita ? 'Pedir orden o cita' : 'Pedir cita', usuario);
   const etiquetaMas = puedePedirCita && puedeNuevaVisita ? 'Nueva visita, orden o cita'
-    : puedePedirCita ? 'Pedir cita' : 'Nueva visita';
+    : puedePedirCita ? etiquetaCita : 'Nueva visita';
 
   return (
     <div id="app-principal" style={{ display: 'block' }}>

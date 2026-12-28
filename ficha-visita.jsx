@@ -5,9 +5,10 @@
 // visitas, Buscar, «Ver datos» y el Tablero, y en todos los estados:
 //   · Dirección, y debajo cuándo y quién con su botón al lado (la gestión lo
 //     pinta ahí con un portal: GestionVisita, SlotGestionFV).
-//   · Lo encontrado y la decisión si ya se hizo, la visita anterior del caso,
-//     y el caso en filas rótulo · valor.
-//   · A la derecha el mapa a sangre, los documentos y el predio.
+//   · Lo encontrado y la decisión si ya se hizo, lo que denuncia la PQR, la
+//     visita anterior y los otros casos de la misma placa.
+//   · A la derecha el mapa a sangre, el caso, los documentos y el predio
+//     (2026-12-28: sin mapa, esa columna quedaba para un solo botón).
 //   · Un solo pie con las acciones; llena, solo la principal.
 //   · Nada sale repetido ni vacío: la sección sin datos no aparece. Sin
 //     pestañas ni pliegues, sin faltantes ni demoras (decisiones del usuario).
@@ -108,7 +109,7 @@ function _documentosFV(f) {
 // usuario: «Ver proceso» al final de un renglón no se entendía). Dice en qué va
 // y el botón lleva a él. Primero la copia del equipo y luego lo del servidor.
 // Quien no ve Procesos lee solo el número.
-function ExpedienteFV({ f, usuario }) {
+function ExpedienteFV({ f, usuario, citaFecha }) {
   const ve = !!usuario && screenAccess(usuario).procesos;
   const exp = expedienteDe(f);
   const [datos, setDatos] = useStateFV(null);
@@ -154,7 +155,8 @@ function ExpedienteFV({ f, usuario }) {
         <dl className="fv-dl">
           {d.estado && <FilaFV l="Estado">{d.estado}</FilaFV>}
           {d.decision && <FilaFV l="Decisión">{d.decision}</FilaFV>}
-          {a && <FilaFV l={a.proxima ? 'Audiencia' : 'Última audiencia'}>{_fechaFV(a.fecha) || a.fecha}{a.resultado && <small> · {a.resultado}</small>}</FilaFV>}
+          {/* La próxima ya sale en «El caso». */}
+          {a && !(a.proxima && citaFecha && formatearFecha(a.fecha) === formatearFecha(citaFecha)) && <FilaFV l={a.proxima ? 'Audiencia' : 'Última audiencia'}>{_fechaFV(a.fecha) || a.fecha}{a.resultado && <small> · {a.resultado}</small>}</FilaFV>}
         </dl>);
     })}
   </>);
@@ -164,6 +166,64 @@ function ExpedienteFV({ f, usuario }) {
 function _fechaFV(x) {
   const d = parsearFecha(x);
   return d ? d.getDate() + ' ' + _MESES_ES[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear() : '';
+}
+
+// Lo que denuncia la PQR, para no tener que abrir el PDF. Con el PDF ya descargado se anuncia la espera; si
+// no hay análisis o no se pudo leer, la sección no sale: «Ver PQR» sigue en «El caso».
+function DenunciaFV({ f }) {
+  const rad = claveRadicado(f['RADICADO']);
+  const [r, setR] = useStateFV({ rad: '', d: null });
+  useEffectFV(() => {
+    if (!formaRadicadoValida(rad)) return undefined;
+    let vivo = true;
+    resumenPqr(rad).then(x => { if (vivo) setR({ rad, d: denunciaFicha(x) }); }).catch(() => { if (vivo) setR({ rad, d: null }); });
+    return () => { vivo = false; };
+  }, [rad]);
+  if (!formaRadicadoValida(rad)) return null;
+  const espera = r.rad !== rad;
+  if (espera ? !linkPdfRadicado(f) : !r.d) return null;
+  return (
+    <section className="fv-sec fv-denuncia" aria-busy={espera || undefined}>
+      <h3 className="fv-bt">Lo que se denuncia<span>Según la PQR, sin verificar</span></h3>
+      {espera ? <Esqueleto tipo="renglon" n={2} /> : <>
+        {r.d.texto && <p className="fv-den-t">{r.d.texto}</p>}
+        {r.d.datos.length > 0 && <dl className="fv-dl">{r.d.datos.map(x => <FilaFV key={x.l} l={x.l}>{x.v}</FilaFV>)}</dl>}
+      </>}
+    </section>
+  );
+}
+
+// Otros radicados en la misma placa: abren su ficha. Los más nuevos; el resto se busca por la dirección.
+function OtrosCasosFV({ f }) {
+  const [filas, setFilas] = useStateFV(null);
+  useEffectFV(() => {
+    let vivo = true;
+    leerVisitas().then(r => { if (vivo) setFilas((r && r.datos) || []); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [f._idx]);
+  const casos = React.useMemo(() => (filas ? otrosCasosFicha(filas, f) : []), [filas, f]);
+  if (!casos.length) return null;
+  return (
+    <section className="fv-sec">
+      <h3 className="fv-bt">Otros casos en esta dirección</h3>
+      <ul className="fv-ents">
+        {casos.slice(0, 4).map(c => {
+          const u = c.ultima, est = estadoBuscarDe(u);
+          const fecha = _fechaFV(u['FECHA DE VISITA']) || _fechaFV(u['FECHA RADICADO']);
+          return (
+            <li key={c.clave}>
+              <button type="button" className="fv-doc fv-otro" onClick={() => window.abrirVisitaDetail(u, null, { visitas: c.visitas })}>
+                <EstadoAnillo estado={est} />
+                <span>{c.radicado}<small>{[_PALABRA_FV[est], fecha].filter(Boolean).join(' · ')}</small></span>
+                <Icon.ChevronRight size={16} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {casos.length > 4 && <p className="fv-nota">Y {casos.length - 4} más: búscalos por la dirección.</p>}
+    </section>
+  );
 }
 
 // La visita anterior del caso: qué se encontró y sus documentos, que es lo que
@@ -208,6 +268,50 @@ function useReiteradosFV(f) {
   return { reits, links, estado, reintentar: () => setVuelta(v => v + 1) };
 }
 
+// La audiencia vigente del caso (2026-12-28): la fecha escrita en la visita no se entera de la que se programa
+// en Audiencias. Primero la copia del equipo y la cola sin señal; después manda el servidor.
+function useAudienciaCasoFV(f, usuario) {
+  const activo = !!usuario && (puede('pedirCita', usuario) || veTodasLasAudiencias(usuario));
+  const caso = casoDeVisitaAudiencias(f);
+  const conCaso = activo && !!(caso.radicado || caso.ordenPolicia);
+  const [r, setR] = useStateFV({ clave: '', cita: null, consultando: true });
+  const [vuelta, setVuelta] = useStateFV(0);
+  const clave = [f._idx, caso.radicado, caso.ordenPolicia, caso.direccion].join('|');
+  useEffectFV(() => {
+    if (!conCaso) return undefined;
+    let vivo = true;
+    const hoyTxt = formatearFecha(_auHoy());
+    const copia = _auLeerCopia(hearingCacheKey(usuario));
+    const local = vuelta ? null : citaVigenteDelCaso(copia && copia.cupos, caso, hoyTxt);
+    setR(prev => ({ clave, cita: vuelta && prev.clave === clave ? prev.cita : local, consultando: true }));
+    (async () => {
+      let cola = null;
+      try {
+        cola = (await citasPendientes()).find(x => x.estado !== 'fallo' && x.cupo && mismoCasoAudiencias(x.caso, caso)) || null;
+      } catch (e) { /* sin cola */ }
+      const enCola = cola ? { ...cola.cupo, enCola: true } : null;
+      try {
+        const s = await listarCuposAudiencias(caso);
+        let cita = ((s && s.propias) || [])[0] || enCola;
+        if (!cita) {
+          const v = await leerVisitas().catch(() => null);
+          cita = audienciaPorOtraVia(copia && copia.cupos, (v && v.datos) || [], caso, hoyTxt);
+        }
+        if (vivo) setR({ clave, cita, consultando: false });
+      } catch (e) {
+        // Sin respuesta vale lo que ya se sabía; al reservar, el servidor vuelve a mirar.
+        if (vivo) setR(prev => ({ clave, cita: enCola || prev.cita, consultando: false }));
+      }
+    })();
+    return () => { vivo = false; };
+  }, [clave, conCaso, vuelta]);
+  // En el primer pintado de otra visita, `r` todavía es de la anterior.
+  const vale = conCaso && r.clave === clave;
+  return { cita: vale ? r.cita : null, consultando: conCaso && (!vale || r.consultando), 
+    // Con la recién reservada en la mano: si la consulta siguiente falla, no se vuelve a ofrecer otra.
+    recargar: cupo => { if (cupo) setR({ clave, cita: cupo, consultando: true }); setVuelta(n => n + 1); } };
+}
+
 function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onCerrar, gestion, visitas, onElegirVisita }) {
   const raizRef = useRefFV(null);
   const tituloRef = useRefFV(null);
@@ -218,8 +322,10 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
   // La visita se está abriendo (irContinuar, app.jsx): el botón lo dice.
   const abriendoIdx = useAbriendoVisita();
   const abriendo = !!f && abriendoIdx === f._idx;
-  // «Pedir cita» desde la ficha: la misma hoja del «+», con el caso ya puesto.
-  const [pidiendoCita, setPidiendoCita] = useStateFV(false);
+  // Programar o reprogramar la audiencia desde la ficha: la misma hoja del «+», con el caso ya puesto.
+  // Guarda con qué se abrió: { origen } = la cita que se mueve.
+  const [pidiendoCita, setPidiendoCita] = useStateFV(null);
+  const audiencia = useAudienciaCasoFV(f, usuario);
   const { reits, links: linksReits, estado: estadoReits, reintentar: reintentarReits } = useReiteradosFV(f);
   const linkMapa = useLinkMapaVisita(f);
   // «Agregar reiterado» vive en «Más» de la gestión (gestion-visita.jsx), que
@@ -311,7 +417,6 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
 
   const linkPqr = linkPdfRadicado(f);
   // Cada bloque solo con lo diligenciado; sin dato, el bloque no sale.
-  const bloques = bloquesFicha(f, usuario).filter(b => b.campos.length > 0);
   const predio = _predioFV(f);
   const addressPoint = puntoDesdeTextoCoord(dir);
   const coordsGps = addressPoint ? _coordsFV(f, addressPoint) : '';
@@ -334,12 +439,18 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
     !(gestion && est !== 'INICIADO' && !bloqueoEdicionHoja(f, usuario));
   const denunciante = deOficio ? '' : String(f['DENUNCIANTE/REMITENTE'] || f['DENUNCIANTE'] || '').trim();
   const prioTxt = verPrioridad ? String(f['PRIORIDAD'] || '').trim() : '';
-  const cita = viva ? citaVisitaTexto(f) : null;
-  const { texto: citaRaw, sinVerificar } = citaDeVisita(f);
+  // La que respondió el servidor al abrir; mientras, la que trae la lista (CITA_VIGENTE, etapa 3).
+  const vigente = audiencia.cita;
+  const deLista = citaDeVisita(f), sinVerificar = !vigente && deLista.sinVerificar;
+  const citaRaw = vigente ? [formatearFecha(vigente.fecha), vigente.hora && horaBonitaAudiencias(vigente.hora)].filter(Boolean).join(' · ') : deLista.texto;
+  const cita = viva ? citaVisitaTexto({ 'FECHA CITACION': citaRaw }) : null;
+  const citaCon = vigente ? [vigente.sustanciador && 'con ' + titleCaseNombre(vigente.sustanciador), vigente.enCola && 'en cola'].filter(Boolean).join(' · ') : '';
   const citaPartes = citaRaw.split(' · ');
   // Sin poder leer la agenda no se da a entender que no tiene audiencia.
   const citaTxt = parsearFecha(citaPartes[0]) ? [_fechaFV(citaPartes[0]), citaPartes[1], sinVerificar && viva && 'sin verificar'].filter(Boolean).join(' · ')
     : sinVerificar && est === 'INICIADO' ? 'Sin verificar' : '';
+  const citaDia = parsearFecha(citaPartes[0]) ? _fechaFV(citaPartes[0]) : citaTxt;
+  const citaDetalle = citaDia === citaTxt ? citaCon : [citaTxt.slice(citaDia.length + 3), citaCon.replace(/^con /, '')].filter(Boolean).join(' · ');
   // Quién: «Tú» si es la propia; los acompañantes debajo.
   const nombres = searchDetails ? searchDetails.visitors : quienes.map(titleCaseNombre);
   const inspectorTxt = esMia ? 'Tú' : nombres[0] || '';
@@ -349,8 +460,12 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
 
   // El supervisor pide cita desde la entrada global o Audiencias, como antes.
   const ordenCita = ordenPoliciaDe(f);
-  const puedePedirCita = viva && usuario && puede('pedirCita', usuario) && usuario.rol !== 'SUPERVISOR' &&
-    !citaVisitaTexto(f) && !!(rad || normOrdenAudiencias(ordenCita));
+  // La audiencia ya va arriba: no se repite en «Decisión».
+  const bloques = bloquesFicha(f, usuario).map(b => (citaTxt ? { ...b, campos: b.campos.filter(c => c.l !== 'Fecha citación') } : b)).filter(b => b.campos.length > 0);
+  const accCita = accionAudienciaFicha({ usuario, cita: vigente, consultando: audiencia.consultando, anotada: !!citaVisitaTexto(f),
+    hoyTxt: formatearFecha(_auHoy()),
+    puede: !!(viva && usuario && puede('pedirCita', usuario) && usuario.rol !== 'SUPERVISOR' && (rad || normOrdenAudiencias(ordenCita))) });
+  const abrirCita = () => setPidiendoCita({ origen: accCita && accCita.modo === 'reprogramar' ? vigente : null });
 
   // Acción principal (una sola). Va llena salvo que la gestión del admin ya
   // tenga su «Completar» lleno, que pasa solo con la visita lista para cerrar
@@ -384,15 +499,19 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
         : nVisita && <span className="fv-tipo">Visita {nVisita}</span>}
     </div>
   );
-  const conPie = !!(gestion || principal || puedePedirCita || motivo);
+  const conPie = !!(gestion || principal || accCita || motivo);
 
   return (
-    <SlotGestionFV.Provider value={{ slot, pedirCita: puedePedirCita ? () => setPidiendoCita(true) : null }}>
+    <SlotGestionFV.Provider value={{ slot, cita: accCita && { ...accCita, abrir: abrirCita } }}>
     <div className={'fv' + (ladoFijo ? ' fv-lado-fijo' : '') + (empezada ? ' fv-empezada' : '')} ref={raizRef}>
-      {puedePedirCita && pidiendoCita && (
-        <PedirCitaGlobal usuario={usuario}
-          casoInicial={{ radicado: rad, ordenPolicia: normOrdenAudiencias(ordenCita) ? ordenCita : '', direccion: String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '') }}
-          onCerrar={() => setPidiendoCita(false)} />
+      {/* No depende de accCita: al reservar cambia, y la hoja sigue mostrando la confirmación. */}
+      {pidiendoCita && (
+        <PedirCitaGlobal usuario={usuario} origen={pidiendoCita.origen} reprogramar={!!pidiendoCita.origen}
+          onReservada={audiencia.recargar}
+          casoInicial={pidiendoCita.origen ? { radicado: pidiendoCita.origen.radicado || rad, ordenPolicia: pidiendoCita.origen.ordenPolicia || '',
+            direccion: pidiendoCita.origen.direccion || String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || ''), expediente: pidiendoCita.origen.expediente || '' }
+            : { radicado: rad, ordenPolicia: normOrdenAudiencias(ordenCita) ? ordenCita : '', direccion: String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '') }}
+          onCerrar={() => setPidiendoCita(null)} />
       )}
 
       {/* Celular: volver y de qué visita se trata, siempre a la vista. */}
@@ -427,6 +546,8 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
           <div className="fv-cq">
             {cuando && <dl><dt>{cuando.rotulo}</dt><dd>{cuando.valor}</dd>{cuando.detalle && <dd className="fv-nota">{cuando.detalle}</dd>}</dl>}
             {inspectorTxt && <dl><dt>Inspector</dt><dd>{inspectorTxt}</dd>{acompanan && <dd className="fv-nota">con {acompanan}</dd>}</dl>}
+            {citaTxt && <dl><dt>Audiencia</dt><dd className={cita && cita.urgente ? 'alta' : undefined}>{citaDia}</dd>
+              {citaDetalle && <dd className="fv-nota">{citaDetalle}</dd>}</dl>}
             <div className="fv-slot">
               <div className="fv-slot-in" ref={setSlot} />
               {verEnAgenda && (
@@ -438,36 +559,11 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
         </header>
 
         {empezada && bloques.map(b => <_BloqueFV key={b.clave} b={b} />)}
+        {!deOficio && <DenunciaFV f={f} />}
         {anterior && <VisitaAnteriorFV v={anterior} />}
 
-        <ExpedienteFV f={f} usuario={usuario} />
-        <section className="fv-sec">
-          <h3 className="fv-bt">El caso</h3>
-          <dl className="fv-dl">
-            <FilaFV l="Radicado" a={linkPqr && (
-              <a className="fv-lnk" href={linkPqr} target="_blank" rel="noopener noreferrer"
-                title="Abrir el PDF de la PQR radicada (pestaña nueva)">Ver PQR</a>
-            )}>{rad || '—'}{fRadicado && !(cuando && cuando.rotulo === 'Radicada') && <small> · {fRadicado}</small>}</FilaFV>
-            {citaTxt && <FilaFV l="Audiencia"><span className={cita && cita.urgente ? 'alta' : undefined}>{citaTxt}</span></FilaFV>}
-            {denunciante && <FilaFV l="Denunciante">{denunciante}</FilaFV>}
-            {/* «7 - Alto» como viene de la BD; rojo desde 8. */}
-            {prioTxt && <FilaFV l="Prioridad"><span className={parseInt(prioTxt, 10) >= 8 ? 'alta' : undefined}>{prioTxt.replace(/\s*-\s*/, ' · ')}</span></FilaFV>}
-            {/* Quien gestiona los ve con «Quitar» en su sección, más abajo. */}
-            {!canRepeat && reits.map(x => (
-              <FilaFV key={x} l="Reiterado" a={linksReits[x] && (
-                <a className="fv-lnk" href={linksReits[x]} target="_blank" rel="noopener noreferrer"
-                  title="Abrir el PDF de la PQR reiterada">Ver PQR</a>
-              )}>{x}</FilaFV>
-            ))}
-          </dl>
-          {!canRepeat && estadoReits === 'error' && (
-            <p className="fv-nota" role="alert">No se pudo comprobar el PDF de los reiterados.{' '}
-              <button type="button" className="fv-lnk" onClick={reintentarReits}>Reintentar</button></p>
-          )}
-        </section>
-        {canRepeat && (reits.length > 0 || agregandoReit) && (
-          <ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} abrir={agregandoReit} />
-        )}
+        <ExpedienteFV f={f} usuario={usuario} citaFecha={citaTxt ? citaPartes[0] : ''} />
+        <OtrosCasosFV f={f} />
       </div>
 
       <aside className="fv-lado" aria-label="El lugar y los documentos">
@@ -481,6 +577,32 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
                 title="Abrir la ubicación en Google Maps (pestaña nueva)"><Icon.Pin size={18} /> Cómo llegar</a>
             )}
           </div>
+          <section className="fv-lat fv-lat-caso">
+            <h3 className="fv-bt">El caso</h3>
+            <dl className="fv-dl">
+              <FilaFV l="Radicado" a={linkPqr && (
+                <a className="fv-lnk" href={linkPqr} target="_blank" rel="noopener noreferrer"
+                  title="Abrir el PDF de la PQR radicada (pestaña nueva)">Ver PQR</a>
+              )}>{rad || '—'}{fRadicado && !(cuando && cuando.rotulo === 'Radicada') && <small> · {fRadicado}</small>}</FilaFV>
+              {denunciante && <FilaFV l="Denunciante">{denunciante}</FilaFV>}
+              {/* «7 - Alto» como viene de la BD; rojo desde 8. */}
+              {prioTxt && <FilaFV l="Prioridad"><span className={parseInt(prioTxt, 10) >= 8 ? 'alta' : undefined}>{prioTxt.replace(/\s*-\s*/, ' · ')}</span></FilaFV>}
+              {/* Quien gestiona los ve con «Quitar» en su sección, más abajo. */}
+              {!canRepeat && reits.map(x => (
+                <FilaFV key={x} l="Reiterado" a={linksReits[x] && (
+                  <a className="fv-lnk" href={linksReits[x]} target="_blank" rel="noopener noreferrer"
+                    title="Abrir el PDF de la PQR reiterada">Ver PQR</a>
+                )}>{x}</FilaFV>
+              ))}
+            </dl>
+            {!canRepeat && estadoReits === 'error' && (
+              <p className="fv-nota" role="alert">No se pudo comprobar el PDF de los reiterados.{' '}
+                <button type="button" className="fv-lnk" onClick={reintentarReits}>Reintentar</button></p>
+            )}
+          </section>
+          {canRepeat && (reits.length > 0 || agregandoReit) && (
+            <div className="fv-lat fv-lat-reit"><ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} abrir={agregandoReit} /></div>
+          )}
           {docs.length > 0 && (
             <section className="fv-lat fv-lat-docs">
               <h3 className="fv-bt">Documentos</h3>
@@ -508,7 +630,7 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
           derecha (en el celular, primero y a lo ancho). */}
       {conPie && (
         <div className="fv-pie">
-          {puedePedirCita && <button type="button" className="fv-btn fv-pie-cita" onClick={() => setPidiendoCita(true)}>Pedir cita</button>}
+          {accCita && <button type="button" className="fv-btn fv-pie-cita" disabled={accCita.espera} aria-busy={accCita.espera || undefined} onClick={abrirCita}>{accCita.texto}</button>}
           {gestion}
           {motivo && <p className="fv-motivo">{motivo}</p>}
           {principal}

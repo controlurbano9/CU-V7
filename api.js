@@ -180,7 +180,7 @@ const _ACCIONES_SOLO_LECTURA = {
   leerHoja: true, estadoAccesoGestor: true, listarInspectoresActivos: true, login: true, misPermisos: true,
   listarUsuariosAdmin: true, leerConfigAgenda: true, leerLogAuditoria: true,
   obtenerIdFotos: true, geocode: true, obtenerPdfsSolicitud: true,
-  linksPdfReiterados: true, estadoPedido: true, leerPendientesAdmin: true, leerReportesEvidencias: true,
+  linksPdfReiterados: true, resumenPqr: true, estadoPedido: true, leerPendientesAdmin: true, leerReportesEvidencias: true,
   // El PDF de la PQR: el reintento solo repite la línea del log de auditoría.
   // Audiencias (TASK 3a): agenda completa y novedades se pueden repetir.
   agendaAudiencias: true, listarNovedades: true, listarCupos: true,
@@ -1681,6 +1681,22 @@ async function corregirRadicado(row, changes) {
 // Enlaces a los PDF de los reiterados, buscados por nombre en Drive. No hay
 // columna en la BD para ellos: se piden al abrir el detalle del caso.
 // Devuelve { ok, links: { <radicado>: <url> } } (sin entrada = aún sin PDF).
+// Lo que denuncia la PQR (ficha de la visita). Se recuerda mientras la app está abierta: no cambia.
+const _resumenesPqr = new Map();
+function resumenPqr(radicado) {
+  const k = claveRadicado(radicado);
+  if (!_resumenesPqr.has(k)) {
+    const p = gasPost({ accion: 'resumenPqr', radicado: k }).then(r => {
+      // Sin analizar todavía: la próxima vez se vuelve a preguntar.
+      if (!r || !r.resumen) _resumenesPqr.delete(k);
+      return (r && r.resumen) || null;
+    });
+    _resumenesPqr.set(k, p);
+    p.catch(() => _resumenesPqr.delete(k));
+  }
+  return _resumenesPqr.get(k);
+}
+
 async function linksPdfReiterados(radicados) {
   return gasPost({ accion: 'linksPdfReiterados', radicados: radicados || [] });
 }

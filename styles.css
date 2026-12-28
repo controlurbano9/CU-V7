@@ -2656,12 +2656,8 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 .fv-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 40%, 392px); align-items: stretch; }
 .fv-prin { min-width: 0; padding: 24px var(--fv-pad) 28px; }
 .fv-lado { min-width: 0; border-left: 1px solid var(--line); }
-/* Sin mapa, documentos ni predio no hay columna: solo «Cómo llegar». */
+/* La derecha siempre tiene contenido: ahí va «El caso», con mapa o sin él. */
 .fv-cuerpo { flex: 1 0 auto; }
-@container (min-width: 700.02px) {
-  .fv-cuerpo:has(.mv-bloque[hidden]):not(:has(.fv-lat)) { grid-template-columns: minmax(0, 1fr) auto; }
-  .fv-cuerpo:has(.mv-bloque[hidden]):not(:has(.fv-lat)) .fv-lado { border-left: 0; }
-}
 /* La derecha se queda a la vista al bajar (ladoTop, ficha-visita.jsx). */
 .fv-lado-fijo .fv-lado-in { position: sticky; top: var(--fv-lado-top, 0px); }
 
@@ -2686,6 +2682,7 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 .fv-cq dl { min-width: 0; }
 .fv-cq dt { font-size: var(--fs-1); color: var(--ink-3); }
 .fv-cq dd:not(.fv-nota) { font: 700 var(--fs-4)/1.2 var(--font-cond); overflow-wrap: anywhere; }
+.fv-cq .alta { color: var(--red); }
 .fv-slot { margin-left: auto; align-self: center; max-width: 100%; }
 .fv-slot:not(:has(button)) { display: none; }
 .fv-slot-in { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -2711,6 +2708,13 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 .fv .fv-dl .fv-fa { padding: 0; text-align: right; }
 .fv-dl small { font-size: var(--fs-1); font-weight: 500; color: var(--ink-3); }
 .fv-dl .alta { color: var(--red); }
+.fv-den-t { max-width: 60ch; font-size: var(--fs-3); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.fv-den-t + .fv-dl { margin-top: 8px; }
+.fv-lat .fv-dl dt, .fv-lat .fv-dl dd, .fv-denuncia .fv-dl dt, .fv-denuncia .fv-dl dd { padding: 6px 0; }
+.fv-lat-reit .fv-sec { margin: 0; }
+.fv-lat-reit:empty { display: none; }
+.fv-otro { width: 100%; padding: 6px 0; border-width: 1px 0 0; background: none; font-size: var(--fs-2); text-align: left; cursor: pointer; }
+.fv-otro small { margin-left: 8px; font-weight: 500; color: var(--ink-3); }
 /* Expediente: el número manda y el botón que lleva a él va en su renglón. */
 .fv-exp { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
 .fv .fv-exp .fv-bt { margin: 0; }
@@ -2775,7 +2779,7 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 
 /* Muy ancha (Mis visitas en monitores grandes): más mapa. */
 @container (min-width: 1200px) {
-  .fv-cuerpo:has(.fv-lat, .mv-bloque:not([hidden])) { grid-template-columns: minmax(0, 1fr) 460px; }
+  .fv-cuerpo { grid-template-columns: minmax(0, 1fr) 460px; }
   .fv-mapa .mv-mapa { height: 380px; }
 }
 
@@ -2802,7 +2806,9 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
   .fv-empezada .fv-mapa { order: 4; }
   .fv-mapa:has(.mv-bloque[hidden]), .fv-mapa:has(.mv-bloque[hidden]).con-cerrar { min-height: 0; margin-top: 16px; padding: 0 var(--fv-pad); }
   .fv-mapa:has(.mv-bloque[hidden]) .fv-llegar { width: 100%; }
+  .fv-sec.fv-denuncia { order: 1; }
   .fv-lat { order: 3; padding: 20px var(--fv-pad) 0; }
+  .fv-lat.fv-lat-caso { order: 2; }
   .fv-lat.fv-lat-predio { order: 5; padding-bottom: 0; }
   .fv-lnk, .fv-copiar { min-height: 44px; }
   .fv-dl dt, .fv-dl dd { padding: 11px 0; }

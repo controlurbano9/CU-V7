@@ -4789,6 +4789,56 @@ function bloquesFicha(f, usuario) {
   return out;
 }
 
+// «Lo que se denuncia» (2026-12-28): el análisis de la PQR que ya hace la priorización. Es lo que dice el
+// ciudadano, no lo comprobado: lo que la PQR no dice no sale, y la licencia se atribuye a la queja.
+// → null | { texto, datos: [{ l, v }] }
+function denunciaFicha(r) {
+  if (!r) return null;
+  var limpio = function (v) {
+    var t = String(v == null ? '' : v).trim();
+    return /^(no (especifica|determina|aplica|indica|menciona|reporta|registra)\w*|ningun[oa]?s?|n\/?a|error.*|-+)\.?$/i.test(t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? '' : t;
+  };
+  var siNo = function (v) { var t = _normBuscar(limpio(v)); return t === 'SI' ? 'si' : t === 'NO' ? 'no' : t === 'PROBABLE' ? 'probable' : ''; };
+  var texto = limpio(r.texto), datos = [];
+  var poner = function (l, v) { if (v && _normBuscar(v).replace(/\W+$/, '') !== _normBuscar(texto).replace(/\W+$/, '')) datos.push({ l: l, v: v }); };
+  var lic = siNo(r.licencia), rie = siNo(r.riesgo);
+  poner('Obra', limpio(r.obra));
+  poner('Pisos', limpio(r.pisos));
+  poner('Licencia', lic === 'si' ? 'Dicen que tiene' : lic === 'no' ? 'Dicen que no tiene' : '');
+  poner('Afectaciones', limpio(r.afectaciones));
+  poner('Riesgo', rie === 'si' ? 'Reportan peligro para personas' : rie === 'probable' ? 'Posible peligro para personas' : '');
+  return texto || datos.length ? { texto: texto, datos: datos } : null;
+}
+
+// Otros casos en la misma placa, sin el propio ni sus reiterados; los más nuevos primero.
+function otrosCasosFicha(filas, f) {
+  var dir = _direccionDeFila(f);
+  if (!claveDireccionCatastro(dir)) return [];
+  var reits = radicadosReiterados(f);
+  var base = claveDireccionCatastro(dir).base;
+  return casosRelacionados(filas, { direccion: dir, radicadoPropio: f['RADICADO'], filaPropia: f._idx }).filter(function (c) {
+    return !c.sinRadicado && reits.indexOf(claveRadicado(c.radicado)) < 0;
+  }).map(function (c) {
+    // Un radicado con varias direcciones: solo sus visitas de esta placa.
+    var aqui = c.visitas.filter(function (v) { var k = claveDireccionCatastro(_direccionDeFila(v)); return !!k && k.base === base; });
+    return aqui.length ? Object.assign({}, c, { visitas: aqui, ultima: aqui[0] }) : c;
+  });
+}
+
+// El servidor no halló cupo con el radicado ni la orden de la visita: puede estar con el número de un reiterado
+// o escrita en otra visita del caso. Los cupos de este mismo caso no se miran: la copia puede estar vieja.
+function audienciaPorOtraVia(cupos, filas, caso, hoyTxt) {
+  var principal = casoPrincipalAudiencias(filas, caso);
+  var suya = (filas || []).filter(function (f) { return mismoCasoAudiencias(casoDeVisitaAudiencias(f), principal); });
+  var reits = [];
+  suya.forEach(function (f) { reits = reits.concat(radicadosReiterados(f)); });
+  for (var i = 0; i < reits.length; i++) {
+    var c = citaVigenteDelCaso(cupos, { radicado: reits[i], direccion: caso.direccion }, hoyTxt);
+    if (c && !mismoCasoAudiencias(c, caso)) return c;
+  }
+  return audienciaVigenteDelCaso({ filas: filas, caso: caso, hoyTxt: hoyTxt });
+}
+
 // Validar también las fechas ISO por la ruta DD/MM/AAAA, que rechaza desbordes.
 function _fechaValidaFicha(value) {
   return parsearFecha(formatearFecha(value));
@@ -7271,6 +7321,29 @@ function queVisita(f) {
   var dir = direccionVisible(String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '').trim());
   var rad = String(f['RADICADO'] || '').trim();
   return [dir, rad ? (/^\d/.test(rad) ? 'Radicado ' : '') + rad : ''].filter(Boolean).join(' · ');
+}
+
+// El despacho programa audiencias; en campo se pide la cita (2026-12-28, decisión del usuario).
+function palabraCita(texto, usuario) {
+  if (!veTodasLasAudiencias(usuario || {})) return texto;
+  return ({ 'Pedir cita': 'Programar audiencia', 'Pedir orden o cita': 'Pedir orden o audiencia',
+    'Pedir orden y cita': 'Pedir orden y audiencia' })[texto] || texto;
+}
+// Qué ofrece la ficha sobre la audiencia del caso (2026-12-28): un caso no tiene dos, así que con una por
+// venir se reprograma. `cita`: la vigente, o null. `anotada`: la fecha futura escrita en la visita, sin cupo
+// que mover. Mientras se consulta, el botón espera. Reprogramar lo valida el servidor (_checkHearingOrigin):
+// solo el despacho, y la de hoy se resuelve en Audiencias. → null | { modo, texto, espera }
+function accionAudienciaFicha(o) {
+  if (!o.puede) return null;
+  var c = o.cita;
+  if (c) {
+    var d = parsearFecha(c.fecha), h = parsearFecha(o.hoyTxt);
+    return c.idCupo && !c.enCola && d && h && d > h && puede('verTodo', o.usuario) && veTodasLasAudiencias(o.usuario)
+      ? { modo: 'reprogramar', texto: 'Reprogramar audiencia', espera: !!o.consultando } : null;
+  }
+  // La lista ya dice que tiene: el botón espera a saber cuál es.
+  if (o.anotada) return o.consultando && puede('verTodo', o.usuario) ? { modo: 'reprogramar', texto: 'Reprogramar audiencia', espera: true } : null;
+  return { modo: 'pedir', texto: palabraCita('Pedir cita', o.usuario), espera: !!o.consultando };
 }
 
 // Caso de una fila de BD VISITAS para la hoja «Pedir cita».
@@ -10345,6 +10418,11 @@ var _cuUtilsExports = {
   citaVisitaTexto: citaVisitaTexto,
   citaDeVisita: citaDeVisita,
   carpetaTrasGuardar: carpetaTrasGuardar,
+  palabraCita: palabraCita,
+  denunciaFicha: denunciaFicha,
+  audienciaPorOtraVia: audienciaPorOtraVia,
+  otrosCasosFicha: otrosCasosFicha,
+  accionAudienciaFicha: accionAudienciaFicha,
   esInspeccionLugar: esInspeccionLugar,
   horaProgramadaDe: horaProgramadaDe,
   inspeccionVisitaTexto: inspeccionVisitaTexto,

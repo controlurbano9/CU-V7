@@ -765,8 +765,8 @@ function HojaAudiencias(p) {
       {casosPedir.length > 0 && enAgenda && (
         <div className="ph-vacio ph-vacio-pedir">
           <p>Ninguna audiencia con «{q.trim()}».</p>
-          <div className="ph-pedir-caso" role="region" aria-label="Pedir cita para un caso">
-            <span className="ph-gris">Pedir cita para:</span>
+          <div className="ph-pedir-caso" role="region" aria-label="Programar audiencia para un caso">
+            <span className="ph-gris">Programar audiencia para:</span>
             {/* Un radicado con varias direcciones ofrece una por cada una. */}
             {casosPedir.slice(0, 3).reduce(function (l, c) {
               const lug = procLugares(c.visitas);
@@ -777,7 +777,7 @@ function HojaAudiencias(p) {
               const c = o.c, caso = casoDeVisitaAudiencias(o.v);
               return (
                 <button type="button" key={c.clave + caso.direccion} className="btn-neutro btn-chico" aria-haspopup="dialog"
-                  title={'Pedir cita para ' + c.radicado + (caso.direccion ? ' · ' + caso.direccion : '')}
+                  title={'Programar audiencia para ' + c.radicado + (caso.direccion ? ' · ' + caso.direccion : '')}
                   onClick={function () { onPedirCita(caso); }}>
                   {c.radicado}{caso.direccion ? <small> · {caso.direccion}</small> : null}</button>
               );

@@ -590,10 +590,10 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
             onKeyDown={e => { if (e.key === 'Escape' && e.currentTarget.open) { e.nativeEvent.stopPropagation(); e.currentTarget.open = false; e.currentTarget.querySelector('summary').focus(); } }}>
             <summary className="vc-btn">Más <Icon.Chevron size={14} /></summary>
             <div className="bq-mas-menu" role="menu">
-              {/* En el celular «Pedir cita» no cabe en el pie. */}
-              {ficha.pedirCita && (
-                <button type="button" role="menuitem" className="fv-solo-cel"
-                  onClick={e => { cerrarMas(e); ficha.pedirCita(); }}>Pedir cita</button>
+              {/* En el celular la audiencia no cabe en el pie. */}
+              {ficha.cita && (
+                <button type="button" role="menuitem" className="fv-solo-cel" disabled={ficha.cita.espera}
+                  onClick={e => { cerrarMas(e); ficha.cita.abrir(); }}>{ficha.cita.texto}</button>
               )}
               {conDesasignar && (
                 <button type="button" role="menuitem" disabled={busy}
