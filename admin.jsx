@@ -311,7 +311,7 @@ function TabBandeja({ esAdmin, canComplete, vig, logDesc, estadoLog, onReintenta
       await recargarVisitas();
       if (r.linkDoc) window.open(r.linkDoc, '_blank', 'noopener,noreferrer');
     } catch (e) {
-      await appAlert('Error generando solicitud: ' + e.message, { tono: 'error', titulo: 'Error' });
+      await appAlert(textoFallo('No se generó la solicitud', e), { tono: 'error', titulo: tituloFallo('Error', e) });
     }
     setBusyFila(null);
   }
@@ -330,7 +330,7 @@ function TabBandeja({ esAdmin, canComplete, vig, logDesc, estadoLog, onReintenta
       await marcarHallazgoRevisado(h._filaHoja, h.RADICADO, estado);
       onQuitarHallazgo(h._filaHoja);
     } catch (e) {
-      await appAlert(e.message, { tono: 'error', titulo: 'No se pudo marcar el hallazgo' });
+      await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se pudo marcar el hallazgo', e) });
     }
     setBusyHall(null);
   }
@@ -668,7 +668,7 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
       await recargarUsuarios();
     } catch (e) {
       setTrabajo(t => Object.assign({}, t, { [campo]: !valor }));
-      await appAlert(e.message, { tono: 'error', titulo: 'No se guardó' });
+      await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se guardó', e) });
     }
     setBusy('');
   }
@@ -682,7 +682,7 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
       const r = await generarPinTemporal(u.fila, u.nombre);
       setPinNuevo({ nombre: u.nombre, pin: r.pin, vence: r.vence });
       recargarUsuarios();
-    } catch (e) { await appAlert(e.message, { tono: 'error', titulo: 'No se generó el PIN' }); }
+    } catch (e) { await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se generó el PIN', e) }); }
     setBusy('');
   }
   async function cambiarCuenta() {
@@ -696,7 +696,7 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
     try {
       await toggleActivo(u.fila, u.activo ? 'NO' : 'SI');
       await recargarUsuarios();
-    } catch (e) { await appAlert(e.message, { tono: 'error', titulo: 'No se guardó' }); }
+    } catch (e) { await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se guardó', e) }); }
     setBusy('');
   }
   const casilla = (campo, texto) => (
@@ -797,7 +797,7 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, obtiene, pierde, cam
       await onListo(true);
     } catch (e) {
       setBusy(false);
-      await appAlert(e.message, { tono: 'error', titulo: 'No se guardó el acceso' });
+      await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se guardó el acceso', e) });
     }
   }
   const casilla = (p) => {

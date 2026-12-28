@@ -138,6 +138,28 @@ function _conCredencialesSesion(obj) {
   return Object.assign({ sesionUsuario: s.usuario, sesionHash: s.hash }, obj);
 }
 
+// Quién trabaja en este equipo, también si la sesión se acaba de vencer con el formulario
+// abierto: lo que guarde sin señal sigue siendo suyo, no de quien entre después.
+function _duenoLocal() {
+  const s = (typeof SESSION !== 'undefined') ? SESSION.leer() : null;
+  try { return (s && s.usuario) || localStorage.getItem('cu_usuario') || ''; } catch (e) { return (s && s.usuario) || ''; }
+}
+function envioEsMio(usuario) {
+  const n = t => String(t || '').trim().toUpperCase();
+  return n(usuario) === n(_duenoLocal());
+}
+function _conCredencialesCola(obj) {
+  const r = _conCredencialesSesion(obj);
+  if (r.sesionUsuario) return r;
+  let hash = '';
+  try { hash = localStorage.getItem('cu_hash') || ''; } catch (e) { /* sin almacenamiento */ }
+  return Object.assign({ sesionUsuario: _duenoLocal(), sesionHash: hash }, obj);
+}
+// La cola, solo con lo de quien está usando la app.
+async function offlineListarMios() {
+  return (await offlineListar()).filter(it => it && it.body && envioEsMio(it.body.sesionUsuario));
+}
+
 // ── Resiliencia del webhook (2026-09-10) ───────────────────────
 // Google pierde a veces la respuesta DESPUÉS de que el script terminó: /exec
 // responde 302 en ~2 s y el salto a script.googleusercontent.com/macros/echo
@@ -158,7 +180,7 @@ const _ACCIONES_SOLO_LECTURA = {
   leerHoja: true, estadoAccesoGestor: true, listarInspectoresActivos: true, login: true, misPermisos: true,
   listarUsuariosAdmin: true, leerConfigAgenda: true, leerLogAuditoria: true,
   obtenerIdFotos: true, geocode: true, obtenerPdfsSolicitud: true,
-  linksPdfReiterados: true, leerPendientesAdmin: true, leerReportesEvidencias: true,
+  linksPdfReiterados: true, estadoPedido: true, leerPendientesAdmin: true, leerReportesEvidencias: true,
   // El PDF de la PQR: el reintento solo repite la línea del log de auditoría.
   // Audiencias (TASK 3a): agenda completa y novedades se pueden repetir.
   agendaAudiencias: true, listarNovedades: true, listarCupos: true,
@@ -169,7 +191,7 @@ const _ACCIONES_SOLO_LECTURA = {
 // no la cancela en el servidor. leerHoja trae la BD completa y en campo, con
 // señal débil, tarda más en bajar.
 const _TIMEOUT_LECTURA_MS = 20000;
-const _TIMEOUT_POR_ACCION_MS = { login: 15000, leerHoja: 45000, agendaAudiencias: 45000, listarProcesos: 45000, abrirActaAudiencia: 60000 };
+const _TIMEOUT_POR_ACCION_MS = { login: 15000, estadoPedido: 15000, leerHoja: 45000, agendaAudiencias: 45000, listarProcesos: 45000, abrirActaAudiencia: 60000 };
 
 function _politicaReintento(body) {
   const accion = body && body.accion;
@@ -301,6 +323,7 @@ async function _llamarWebhook(hacerFetch, body) {
   const conRespaldo = !!(body && _ACCIONES_CON_RESPALDO[body.accion]) && typeof AbortController !== 'undefined';
   let ultimoError = null;
   for (let i = 0; i < intentos; i++) {
+    if (i > 0 && _sinSenal()) break; // sin señal repetir no sirve: se dice ya
     if (i > 0) await new Promise(res => setTimeout(res, _PAUSAS_REINTENTO_MS[i - 1]));
     if (conRespaldo) {
       try { return await _conRespaldo(hacerFetch); }
@@ -351,37 +374,136 @@ async function _llamarWebhook(hacerFetch, body) {
   throw ultimoError;
 }
 
-// Las lecturas también llevan la sesión en el cuerpo, sin agregar requestId.
-async function gasGet(params) {
-  const cuerpo = JSON.stringify(_conCredencialesSesion(params));
-  return _llamarWebhook(signal => fetch(CFG.webhook, {
+// ── Respuestas ciertas (2026-12-28) ────────────────────────────
+// Una escritura cuya respuesta no llega pudo quedar hecha. Antes la app decía «No se
+// guardó: Failed to fetch». Ahora le pregunta al servidor por ese mismo pedido (accion
+// estadoPedido, por requestId) y dice la verdad:
+//   hecho → sigue como si la respuesta hubiera llegado · rechazado → el motivo real ·
+//   sinLlegar → «No quedó» · lo demás → «No sabemos si quedó».
+// El Error lleva: red (fallo de conexión), y una de sinEnviar · noQuedo · incierto.
+// Las que ya van a la cola (con su requestId) no preguntan: se encolan.
+const _ACCIONES_CON_COLA = { agregar: true, actualizar: true, subirFoto: true, subirOrdenPolicia: true };
+function _sinSenal() { return typeof navigator !== 'undefined' && navigator.onLine === false; }
+function _errorRed(mensaje, causa, marcas) {
+  const err = new Error(mensaje);
+  err.causa = causa;
+  return Object.assign(err, { red: true }, marcas);
+}
+
+// El mismo pedido (misma acción y mismos datos) que quedó sin confirmar conserva su
+// requestId si la persona vuelve a tocar el botón: el servidor lo reconoce y no duplica.
+const _CLAVE_INCIERTOS = 'cu_pedidos_inciertos_v1';
+function _huellaPedido(payload) {
+  const t = JSON.stringify(Object.assign({}, payload, { requestId: undefined }));
+  let a = 5381, b = 52711;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; }
+  return payload.accion + ':' + t.length + ':' + (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+function _leerInciertos() {
+  try {
+    const o = JSON.parse(sessionStorage.getItem(_CLAVE_INCIERTOS) || '{}') || {};
+    Object.keys(o).forEach(k => { if (!(Date.now() - o[k].ts < 6 * 3600000)) delete o[k]; }); // lo que recuerda el servidor
+    return o;
+  } catch (e) { return {}; }
+}
+// Al quedar bien otro cambio sobre lo mismo (la visita, el cupo, el proceso), el incierto
+// anterior ya no se repite: volver a pedirlo es un cambio nuevo.
+function _anotarIncierto(huella, id, payload) {
+  try {
+    const o = _leerInciertos();
+    const de = [payload.fila, payload.idCupo, payload.procesoId].filter(Boolean).join('|');
+    if (id) o[huella] = { id, ts: Date.now(), de };
+    else {
+      const sobran = Object.keys(o).filter(k => k === huella || (de && o[k].de === de));
+      if (!sobran.length) return;
+      sobran.forEach(k => { delete o[k]; });
+    }
+    sessionStorage.setItem(_CLAVE_INCIERTOS, JSON.stringify(o));
+  } catch (e) { /* sin almacenamiento: el siguiente toque es un pedido nuevo */ }
+}
+
+function _avisarComprobando(v) {
+  try { window.dispatchEvent(new CustomEvent('cu-comprobando', { detail: v })); } catch (e) { /* sin ventana (pruebas) */ }
+}
+// `credenciales`: al cambiar el PIN hay que preguntar con el nuevo.
+async function _preguntarPedido(accion, id, credenciales) {
+  for (let i = 0; i < 8; i++) {
+    const r = await _leerWebhook(Object.assign({ accion: 'estadoPedido', pedidoAccion: accion, pedidoId: id }, credenciales));
+    if (r.estado !== 'enCurso') return r;
+    await new Promise(res => setTimeout(res, 3000));
+  }
+  return { estado: 'cortado' };
+}
+async function _comprobarPedido(payload, causa) {
+  let r = null;
+  _avisarComprobando(1);
+  try { r = await _preguntarPedido(payload.accion, payload.requestId); }
+  catch (e) { /* tampoco se pudo preguntar, o el servidor es viejo: no se sabe */ }
+  finally { _avisarComprobando(-1); }
+  if (r && r.estado === 'hecho' && r.respuesta) return Object.assign({}, r.respuesta, { deduplicado: true });
+  if (r && r.estado === 'rechazado' && r.respuesta) {
+    const err = new Error(r.respuesta.error || 'El servidor no aceptó el cambio.');
+    err.definitivo = true;
+    err.respuesta = r.respuesta;
+    throw err;
+  }
+  if (r && r.estado === 'sinLlegar') throw _errorRed('No quedó: el servidor no recibió el cambio. Inténtalo otra vez.', causa, { noQuedo: true });
+  // Lo que hay en pantalla puede no ser lo que quedó: la siguiente lectura va a la red.
+  invalidarCache('visitas');
+  vencerProcesos();
+  throw _errorRed('No sabemos si quedó: se perdió la conexión. Revisa cómo está antes de repetirlo.', causa, { incierto: true });
+}
+
+function _enviarWebhook(payload, extra) {
+  const cuerpo = JSON.stringify(_conCredencialesSesion(payload));
+  return _llamarWebhook(signal => fetch(CFG.webhook, Object.assign({
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
     body: cuerpo,
     signal,
-    cache: 'no-store',
-  }), params);
+  }, extra)), payload);
 }
+
+// Las lecturas también llevan la sesión en el cuerpo, sin agregar requestId.
+async function _leerWebhook(params) {
+  try { return await _enviarWebhook(params, { cache: 'no-store' }); }
+  catch (e) {
+    if (e.definitivo || !_esFalloTransitorio(e)) throw e;
+    // `sinRed` conserva la distinción de esErrorSinRed (utils.js): red caída, no servidor lento.
+    throw _errorRed(_sinSenal() ? 'Sin señal.' : 'El servidor no respondió. Inténtalo otra vez.', e,
+      { sinRed: /failed to fetch|network ?error|load failed/i.test(e.message || '') });
+  }
+}
+async function gasGet(params) { return _leerWebhook(params); }
 
 // ── POST text/plain (sin preflight) ────────────────────────────
 async function gasPost(payload) {
+  if (_ACCIONES_SOLO_LECTURA[payload.accion]) return _leerWebhook(payload);
+  if (_ACCIONES_CON_COLA[payload.accion]) return _enviarWebhook(payload);
   // Toda escritura viaja con requestId: es lo único que vuelve seguro el
   // reintento (el backend devuelve el resultado ya guardado en vez de volver a
-  // escribir) y por tanto lo que permite absorber el 404 del salto /macros/echo.
-  // Antes solo lo llevaban tres acciones y las demás morían al primer fallo
-  // aunque el script hubiera terminado bien. Se pone aquí, no en cada llamada,
-  // para que una acción nueva quede cubierta sin acordarse de nada.
-  // 'agregar' se excluye: ya tiene su propio dedup por clientId.
-  if (!_ACCIONES_SOLO_LECTURA[payload.accion] && !payload.requestId && !payload.clientId) {
-    payload = Object.assign({}, payload, { requestId: _nuevoRequestId() });
+  // escribir). Se pone aquí, no en cada llamada, para que una acción nueva quede
+  // cubierta sin acordarse de nada.
+  const huella = _huellaPedido(payload);
+  const previo = _leerInciertos()[huella];
+  if (previo && payload.requestId) payload.requestId = previo.id; // quien llama lo guarda (reservarCupo lo encola)
+  else if (!payload.requestId) payload = Object.assign({}, payload, { requestId: previo ? previo.id : _nuevoRequestId() });
+  const sinSenal = _sinSenal();
+  try {
+    let d;
+    try { d = await _enviarWebhook(payload); }
+    catch (e) {
+      if (e.definitivo || !_esFalloTransitorio(e)) throw e;
+      if (sinSenal && _sinSenal()) throw _errorRed('Sin señal: no se envió. Inténtalo cuando vuelva la señal.', e, { sinEnviar: true, sinRed: true });
+      d = await _comprobarPedido(payload, e);
+    }
+    _anotarIncierto(huella, '', payload);
+    return d;
+  } catch (e) {
+    if (!e.red) _anotarIncierto(huella, '', payload);
+    else if (!e.sinEnviar) _anotarIncierto(huella, payload.requestId, payload);
+    throw e;
   }
-  const cuerpo = JSON.stringify(_conCredencialesSesion(payload));
-  return _llamarWebhook(signal => fetch(CFG.webhook, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-    body: cuerpo,
-    signal,
-  }), payload);
 }
 
 // ── Leer hoja → array de filas crudas ──────────────────────────
@@ -793,7 +915,7 @@ async function login(nombre, pin) {
     // "Error de conexión" — un PIN equivocado parecía un problema de red.
     // Para llegar aquí gasPost ya reintentó 3 veces (ver _llamarWebhook).
     const m = (e && e.message) || '';
-    const esRed = !m || /HTTP \d/.test(m) || _esFalloTransitorio(e);
+    const esRed = !m || (e && e.red) || /HTTP \d/.test(m) || _esFalloTransitorio(e);
     return { ok: false, error: esRed ? 'Error de conexión. Intenta de nuevo.' : m };
   }
 }
@@ -890,7 +1012,16 @@ async function cambiarMiPin(pinNuevo, pinActual) {
   const hashNuevo = await hashPin(pinNuevo);
   const payload = { accion: 'cambiarMiPin', hashNuevo };
   if (pinActual) payload.hashActual = await hashPin(pinActual);
-  await gasPost(payload);
+  payload.requestId = _nuevoRequestId();
+  try { await gasPost(payload); }
+  catch (e) {
+    // Si el cambio entró y se perdió la respuesta, el PIN viejo ya no sirve ni para
+    // reintentar ni para preguntar: se pregunta con el nuevo.
+    if (!e.red && !/No autorizado/.test(e.message)) throw e;
+    let r = null;
+    try { r = await _preguntarPedido('cambiarMiPin', payload.requestId, { sesionHash: hashNuevo }); } catch (e2) { /* el PIN sigue siendo el de antes o no hay red */ }
+    if (!r || r.estado !== 'hecho') throw e.incierto ? new Error('No sabemos si el PIN cambió: se perdió la conexión. Cuando vuelva, entra con el nuevo; si no sirve, sigue siendo el de antes.') : e;
+  }
   SESSION.actualizarHash(hashNuevo);
   // Lo encolado sin señal lleva dentro el hash de cuando se encoló, y al
   // reenviarlo gana ese (_conCredencialesSesion no lo pisa): tras el cambio
@@ -1387,6 +1518,7 @@ async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
   if (caso.radicado) body.radicado = caso.radicado;
   if (caso.ordenPolicia) body.ordenPolicia = caso.ordenPolicia;
   if (caso.direccion) body.direccion = caso.direccion;
+  if (caso.expediente) body.expediente = caso.expediente; // puede estar solo en Procesos
   try {
     return await gasPost(body);
   } catch (e) {
@@ -1397,7 +1529,7 @@ async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
     if (esApartado && typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {
       await offlineEnqueue({
         tipo: 'gasPost',
-        body: _conCredencialesSesion(body),
+        body: _conCredencialesCola(body),
         descripcion: 'Cita ' + cupo.fecha + ' ' + cupo.hora + ' · ' + (caso.radicado || caso.ordenPolicia),
       });
       _guardarCitaPendiente({ requestId: body.requestId, caso: caso, cupo: cupo, ts: Date.now() });
@@ -1699,9 +1831,11 @@ async function obtenerIdFotos(idCarpetaVisita) {
 // por uno más nuevo se heredan los que el nuevo no trae.
 const _CAMPOS_EXTRA_GUARDADO = ['ubicacionConfirmada', 'revisionTexto', 'documentoVisita', 'licenciaExtra', 'citadoVisita', 'referenciaDireccion', 'conclusionBase'];
 
+// `body.sesionUsuario` manda si viene: es quien empezó el guardado, aunque ya haya entrado otro.
 function _guardadosEnCola(items, body) {
+  const quien = String(body.sesionUsuario || _duenoLocal()).trim().toUpperCase();
   if (!body.fila && !body.clientId) return [];
-  return items.filter(it => it && it.tipo === 'guardarVisita' && it.body &&
+  return items.filter(it => it && it.tipo === 'guardarVisita' && it.body && String(it.body.sesionUsuario || '').trim().toUpperCase() === quien &&
     it.body.accion === body.accion && (body.fila
       ? String(it.body.fila) === String(body.fila)
       : it.body.clientId === body.clientId));
@@ -1723,8 +1857,19 @@ function _previousSaveIds(items, body) {
 // Si el POST falla por error de red, encola en IndexedDB y devuelve
 // { ok:true, encolado:true, localId } para que el frontend muestre éxito
 // optimista. La cola se sincroniza al recuperar conexión.
+// Orden de los guardados de este equipo: siempre crece, aunque corrijan el reloj. Un alta
+// que llegue tarde no pisa a la siguiente.
+let _revision = 0;
+function _siguienteRevision() {
+  let antes = _revision;
+  try { antes = Math.max(antes, Number(localStorage.getItem('cu_revision')) || 0); } catch (e) { /* sin almacenamiento */ }
+  _revision = Math.max(Date.now(), antes + 1);
+  try { localStorage.setItem('cu_revision', String(_revision)); } catch (e) { /* queda en memoria */ }
+  return _revision;
+}
 async function guardarVisita(payload) {
   _ordenesSV = null; // su orden deja de estar «sin visita»
+  const quien = _conCredencialesCola({});
   const accion = payload.fila ? 'actualizar' : 'agregar';
   const body = { accion, valores: payload.valores };
   if (payload.fila) body.fila = payload.fila;
@@ -1739,10 +1884,11 @@ async function guardarVisita(payload) {
   if (payload.fila && payload.radicadoConocido) body.radicadoConocido = payload.radicadoConocido;
   // ID_VISITA: el backend escribe en la fila real de la visita aunque se corra.
   if (payload.fila && payload.idVisita) body.idVisita = payload.idVisita;
-  // requestId solo para 'actualizar': si Google pierde la respuesta de un
-  // guardado que sí se escribió, el reintento (o la cola) recibe el resultado
-  // ya hecho en vez de un conflicto falso por ULTIMA_MODIFICACION.
-  if (payload.fila) body.requestId = _nuevoRequestId();
+  // Si Google pierde la respuesta de un guardado que sí se escribió, el reintento (o
+  // la cola) recibe el resultado ya hecho: sin conflicto falso por ULTIMA_MODIFICACION
+  // y, en 'agregar', sin volver a escribir encima de lo que se guardó después.
+  body.requestId = _nuevoRequestId();
+  body.revision = _siguienteRevision();
   // clientId solo aplica para 'agregar': permite a AS deduplicar reintentos
   // offline (misma sesión → mismo clientId → siempre devuelve la misma fila).
   if (!payload.fila && payload.clientId) body.clientId = payload.clientId;
@@ -1779,7 +1925,7 @@ async function guardarVisita(payload) {
     // atascados — o, peor, pisarían lo nuevo con lo viejo.
     if (d && d.ok !== false && typeof offlineListar === 'function') {
       try {
-        for (const it of _guardadosEnCola(await offlineListar(), body)) await offlineEliminar(it.id);
+        for (const it of _guardadosEnCola(await offlineListar(), Object.assign({}, body, quien))) await offlineEliminar(it.id);
       } catch (e) { /* La base ya confirmó el guardado. */ }
     }
     return d;
@@ -1791,7 +1937,7 @@ async function guardarVisita(payload) {
       try {
         const item = {
           tipo: 'guardarVisita',
-          body: _conCredencialesSesion(body),
+          body: Object.assign({}, quien, body),
           descripcion: body.fila ? 'Datos de la visita' : 'Visita nueva',
         };
         const localId = await offlineReemplazar(item, items => _previousSaveIds(items, item.body));
@@ -1853,7 +1999,7 @@ async function subirFotoConDescripcion(idCarpetaFotos, base64, mime, descripcion
     if (typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {
       const localId = await offlineEnqueue({
         tipo: 'subirFoto',
-        body: _conCredencialesSesion(body),
+        body: _conCredencialesCola(body),
         descripcion: 'Foto: ' + body.nombre,
         visita: visita || '',
       });
@@ -1885,7 +2031,7 @@ async function subirOrdenPolicia(idCarpetaVisita, fila, base64, nombre, orden, r
     if (typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {
       const localId = await offlineEnqueue({
         tipo: 'subirOrdenPolicia',
-        body: _conCredencialesSesion(body),
+        body: _conCredencialesCola(body),
         descripcion: 'Orden de policía ' + (orden || nombre),
       });
       return { ok: true, encolado: true, localId: localId, nombre: nombre, link: '' };
@@ -2411,8 +2557,64 @@ function watchPermissions() {
   };
 }
 
+// Equipo compartido (2026-12-28): si entra otra persona sin que la anterior cerrara
+// sesión (se le venció), lo de la anterior no se le muestra. Las copias de datos se
+// borran; lo que aún no llegó al servidor (borradores, citas en cola, apartados) se
+// guarda aparte a su nombre y vuelve cuando ella entre.
+const _CLAVE_DUENO = 'cu_datos_de', _PREFIJO_APARTE = 'cu_aparte_v1|';
+const _PREFIJOS_PERSONALES = ['cu_draft_v1_', 'fggo43_editor_', 'cu_citas_pendientes_v1'];
+// Con el equipo casi lleno no caben las dos copias: se quita y se pone; si ni así cabe, vuelve a su sitio.
+function _apartar(dueno, k, v) {
+  localStorage.removeItem(k);
+  const aparte = _PREFIJO_APARTE + dueno + '|' + k;
+  try { localStorage.setItem(aparte, v); }
+  catch (e) {
+    // La lista de nombres de la entrada se vuelve a bajar: su lugar alcanza de sobra.
+    localStorage.removeItem(_LS_INSPECTORES);
+    try { localStorage.setItem(aparte, v); } catch (e2) { localStorage.setItem(k, v); }
+  }
+}
+// Al salir: los borradores ya guardados se borran (llevan datos de terceros) y los que faltan
+// por guardar quedan aparte, a nombre de quien sale. Antes se borraban todos.
+function cerrarBorradores(usuario) {
+  try {
+    Object.keys(localStorage).filter(k => k.indexOf('cu_draft_v1_') === 0).forEach(k => {
+      const v = localStorage.getItem(k);
+      let falta = false;
+      try { const o = JSON.parse(v); falta = !!(o._pendiente || o._enCola); } catch (e) { /* dañado: se borra */ }
+      if (falta && usuario) _apartar(usuario, k, v); else localStorage.removeItem(k);
+    });
+    // Sus citas pedidas sin señal siguen en la cola: la lista vuelve con ella.
+    const citas = localStorage.getItem(_CLAVE_CITAS_PENDIENTES);
+    if (citas && usuario) _apartar(usuario, _CLAVE_CITAS_PENDIENTES, citas);
+  } catch (e) { /* sin almacenamiento */ }
+}
+function _entraPersona(usuario) {
+  try {
+    const antes = localStorage.getItem(_CLAVE_DUENO) || localStorage.getItem('cu_usuario') || '';
+    const claves = Object.keys(localStorage);
+    if (antes && antes !== usuario) {
+      const suyos = claves.filter(k => _PREFIJOS_PERSONALES.some(p => k.indexOf(p) === 0) || k === _CLAVE_APARTADOS || k === _CLAVE_APARTADOS_DIA)
+        .map(k => [k, localStorage.getItem(k)]);
+      invalidarCache();
+      _olvidarVisitasLocales();
+      _olvidarAudienciasLocales(); // libera espacio antes de mover
+      suyos.forEach(([k, v]) => _apartar(antes, k, v));
+    }
+    if (antes !== usuario) sessionStorage.removeItem(_CLAVE_INCIERTOS);
+    const mio = _PREFIJO_APARTE + usuario + '|';
+    claves.filter(k => k.indexOf(mio) === 0).forEach(k => {
+      const v = localStorage.getItem(k);
+      localStorage.removeItem(k);
+      try { localStorage.setItem(k.slice(mio.length), v); } catch (e) { localStorage.setItem(k, v); }
+    });
+    localStorage.setItem(_CLAVE_DUENO, usuario);
+  } catch (e) { console.warn('[sesión] datos por persona:', e.message); }
+}
+
 const SESSION = {
   guardar(s) {
+    _entraPersona(s.usuario);
     const expira = Date.now() + 4 * 60 * 60 * 1000;
     localStorage.setItem('cu_usuario', s.usuario);
     localStorage.setItem('cu_cargo', s.cargo);
@@ -2449,6 +2651,7 @@ const SESSION = {
   borrar() {
     ['cu_usuario', 'cu_cargo', 'cu_rol', 'cu_permissions', 'cu_sesion_expira', 'cu_hash'].forEach(k => localStorage.removeItem(k));
     sessionStorage.removeItem('cu_hash');
+    sessionStorage.removeItem(_CLAVE_INCIERTOS);
     // Higiene: el caché de datos del usuario actual no debe vivir a la sesión.
     invalidarCache();
     // La copia local de la BD lleva datos de denunciantes: mismo criterio que
@@ -2818,6 +3021,7 @@ Object.assign(window, {
   reprogramarCupoAudiencias, guardarObservacionAudiencia,
   pedirOrdenYCita, ordenesSinVisita,
   listarCuposAudiencias, apartarCuposAudiencias, cuposApartadosGuardados, reservarCupoAudiencias,
+  offlineListarMios, envioEsMio, cerrarBorradores,
   citasPendientes, copiaProcesos, procesosRecientes, vencerProcesos, filaSinVerificar,
   generarSolicitudVigilancia, generarPdfActaDesdeSheet,
   geocodeDireccion, crearCarpetaVisita, guardarVisita,

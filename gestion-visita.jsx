@@ -36,7 +36,7 @@ function useGestionVisita({ datos, recargar }) {
   // quedó en BD.
   async function avisarError(e) {
     invalidarCache('visitas'); recargarRef.current();
-    await appAlert('Error: ' + e.message, { tono: 'error', titulo: 'Error' });
+    await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se hizo el cambio', e) });
   }
 
   async function asignar(fila, inspector, f, fechaAsignacion, expediente, config) {
@@ -156,7 +156,7 @@ function useGestionVisita({ datos, recargar }) {
           // policía (solicitud + orden). Sin orden todavía no arma nada.
           await armarSolicitudUnificada(f._idx, idCarpeta, f['RADICADO'] || '', f['ID_VISITA'] || '');
         } catch (e) {
-          await appAlert('Error generando oficio: ' + e.message + '\n\nLa visita NO se marcó como completada.', { tono: 'error', titulo: 'Error' });
+          await appAlert(textoFallo('No se generó el oficio', e) + '\n\nLa visita NO se marcó como completada.', { tono: 'error', titulo: 'Error' });
           setBusyFila(null);
           return;
         }
@@ -192,13 +192,22 @@ function useGestionVisita({ datos, recargar }) {
     ocupar(fila, 'Completando…');
     try {
       const dias = fechaAsig ? diasDesde(fechaAsig) : '';
-      await gasPost({
+      const cerrar = (soloPendientes) => gasPost({
         accion: 'completarRegistro', fila,
         radicadoConocido: (f && f['RADICADO']) || '',
         idVisita: (f && f['ID_VISITA']) || '',
         dias: dias || '',
         fecha: hoyDDMMAAAA(),
+        ...(soloPendientes ? { soloPendientes: true } : {}),
       });
+      let r = await cerrar();
+      // Cerrada, pero algo de después falló: se dice y se repite solo eso.
+      while (r && r.pendiente && r.pendiente.length) {
+        const falta = r.pendiente.map(p => (p === 'citacion' ? 'registrar la citación' : 'dejar los documentos de solo lectura'));
+        if (!(await appConfirm('La visita quedó completada, pero no se pudo ' + falta.join(' ni ') + '.',
+          { tono: 'aviso', titulo: 'Completada con algo pendiente', btnOk: 'Reintentar', btnCancel: 'Dejarlo así' }))) break;
+        r = await cerrar(true);
+      }
       // PDF del acta al cierre (best-effort): sin esto, LINK_PDF_ACTA nunca
       // se poblaba y el botón "Acta" abría el Sheet en vez del PDF.
       if (f && (f['LINK_XLSX_ACTA'] || '').trim() && !(f['LINK_PDF_ACTA'] || '').trim()) {

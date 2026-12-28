@@ -21,7 +21,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'api.js'), 'utf8');
 
 const lista = /const _ACCIONES_SOLO_LECTURA = \{[\s\S]*?\};/.exec(src);
 assert.ok(lista, 'no se encontró _ACCIONES_SOLO_LECTURA en api.js');
-const post = /async function gasPost\(payload\) \{[\s\S]*?\n\}/.exec(src);
+const post = /const _ACCIONES_CON_COLA[\s\S]*?(?=\/\/ ── Leer hoja → array)/.exec(src.replace(/\r\n/g, '\n'));
 assert.ok(post, 'no se encontró gasPost en api.js');
 
 // Sustitutos mínimos: gasPost solo tiene que decidir el payload, no llamar red.
@@ -50,9 +50,12 @@ test('una lectura no lleva requestId (se reintenta por su propia vía)', async (
   assert.equal(body.requestId, undefined);
 });
 
-test('«agregar» conserva su dedup por clientId y no recibe requestId', async () => {
-  const body = await gasPost({ accion: 'agregar', clientId: 'abc' });
-  assert.equal(body.requestId, undefined);
+// Desde 2026-12-28 guardarVisita le pone requestId también al alta: un reenvío
+// atrasado recibe su resultado en vez de reescribir la fila.
+test('«agregar» sale como lo arma guardarVisita', async () => {
+  const body = await gasPost({ accion: 'agregar', clientId: 'abc', requestId: 'R' });
+  assert.equal(body.requestId, 'R');
+  assert.match(src, /\n  body\.requestId = _nuevoRequestId\(\);/);
   assert.equal(body.clientId, 'abc');
 });
 

@@ -57,7 +57,7 @@ function EditorResumenRA({ id, radicado, valor, rotulo = 'Resumen de la audienci
       onCerrar();
     } catch (e) {
       setGuardando(false);
-      setError('No se guardó: ' + ((e && e.message) || e));
+      setError(textoFallo('No se guardó', e));
     }
   }
   return (
@@ -113,7 +113,7 @@ function ActaRA({ acta, puede }) {
       const r = await guardarActaAudiencia(Object.assign({ actuacionId: acta.id, procesoId: acta.proceso, conocido: enlace }, datos));
       if (r.conflicto) { _raGuardar('a:' + acta.id, r.enlace || ''); await appAlert(r.error, { tono: 'aviso', titulo: 'El acta cambió' }); }
       else _raGuardar('a:' + acta.id, r.enlace);
-    } catch (e) { await appAlert('No se guardó el acta: ' + ((e && e.message) || e), { tono: 'error' }); }
+    } catch (e) { await appAlert(textoFallo('No se guardó el acta', e), { tono: 'error' }); }
     setEstado('');
   }
   async function elegido(e) {

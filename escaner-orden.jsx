@@ -874,7 +874,7 @@ function EscanerOrdenPolicia({ idCarpetaVisita, fila, radicadoFila, idVisita, or
   useEffectEO(function () {
     if (!fila || typeof offlineListar !== 'function') return;
     let vivo = true;
-    offlineListar().then(function (lista) {
+    offlineListarMios().then(function (lista) {
       if (!vivo) return;
       const item = (lista || []).filter(function (it) {
         return it.tipo === 'subirOrdenPolicia' && it.body && String(it.body.fila) === String(fila);

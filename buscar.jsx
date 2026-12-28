@@ -2236,7 +2236,7 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
       }
       setErr(r || { error: 'No se pudo registrar el radicado.' });
     } catch (e) {
-      setErr({ error: 'No se pudo registrar: ' + e.message });
+      setErr(e.respuesta || { error: textoFallo('No se pudo registrar', e) });
     }
     setGuardando(false);
   }

@@ -3986,7 +3986,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     function _actualizar() {
       if (typeof offlineListar !== 'function') return;
       const actual = ++lectura;
-      offlineListar().then(function(lista) {
+      offlineListarMios().then(function(lista) {
         if (actual !== lectura) return;
         const cola = colaGuardadoVisita(lista, filaEditando, clientId);
         if (!filaEditando && cola.ids.length) {
@@ -4077,7 +4077,9 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   React.useEffect(function() {
     if (typeof offlineOnItemSynced !== 'function') return;
     return offlineOnItemSynced(function(evt) {
-      if (evt.tipo !== 'guardarVisita') return;
+      // Lo que mandó otra persona desde este equipo no actualiza este formulario: si guardó
+      // antes, el guardado siguiente debe avisar del conflicto.
+      if (evt.tipo !== 'guardarVisita' || !envioEsMio(evt.dueno)) return;
       const r = evt.resultado;
       if (!r) return;
       // Sin fila, solo el identificador local distingue esta visita de otra.
@@ -4469,7 +4471,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (!ok) return;
     setPidiendoOrden(true);
     try {
-      const res = await pedirOrdenVisita(d.esOficio ? { oficio: true } : { radicado: rad, direccion: String(d.direccion || '').trim() });
+      const res = await pedirOrdenVisita(d.esOficio ? { oficio: true, formulario: clientId } : { radicado: rad, direccion: String(d.direccion || '').trim() });
       if (!res || res.ok === false) {
         await appAlert((res && res.error) || 'No se pudo pedir el número. Intenta otra vez.', { tono: 'error', titulo: 'Sin número' });
         return;
@@ -4481,7 +4483,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       const aviso = avisoOrdenVisita(res);
       if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: 'Este caso ya tiene número' });
     } catch (e) {
-      await appAlert('No se pudo pedir el número: ' + e.message, { tono: 'error', titulo: 'Sin número' });
+      await appAlert(textoFallo('No se pudo pedir el número', e), { tono: 'error', titulo: tituloFallo('Sin número', e) });
     } finally {
       setPidiendoOrden(false);
     }
@@ -6534,8 +6536,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       if (typeof invalidarCache === 'function') invalidarCache('visitas');
       if (r.avisoLink || r.aviso) appAlert(r.avisoLink || r.aviso, { tono: 'aviso', titulo: 'Informe subido con aviso' });
     } catch (err) {
-      appAlert('No se pudo subir el informe: ' + (err && err.message ? err.message : err),
-        { tono: 'error', titulo: 'Error' });
+      appAlert(textoFallo('No se pudo subir el informe', err),
+        { tono: 'error', titulo: tituloFallo('Error', err) });
     } finally {
       _docOcupadoRef.current = false;
       setSI(false);
@@ -6579,7 +6581,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         await appAlert('El acta se generó pero no recibí link. Revisa Drive.', { tono: 'exito', titulo: 'Acta generada' });
       }
     } catch (e) {
-      await appAlert('Error: ' + e.message, { titulo: regenerar ? 'Regenerar acta' : 'Generar acta' });
+      await appAlert(e.message, { tono: 'error', titulo: regenerar ? 'Regenerar acta' : 'Generar acta' });
     }
     setGA(false);
     _docOcupadoRef.current = false;
@@ -6802,7 +6804,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         await appAlert('Se generó pero no recibí link. Revisa Drive.', { tono: 'exito', titulo: 'Registro generado' });
       }
     } catch (e) {
-      await appAlert('Error: ' + e.message, { tono: 'info', titulo: 'Generar registro fotográfico' });
+      await appAlert(e.message, { tono: 'error', titulo: 'Generar registro fotográfico' });
     }
     setGRF(false);
     _docOcupadoRef.current = false;
@@ -8214,7 +8216,7 @@ function SeccionFotos({ idCarpetaFotos, radicado, situacion, onFotosChange }) {
     if (!idCarpetaFotos || typeof offlineListar !== 'function') return;
     let cancelado = false;
     function leerCola() {
-      offlineListar().then(function(items) {
+      offlineListarMios().then(function(items) {
         if (cancelado) return;
         const enCola = items.filter(function(it) { return it.tipo === 'subirFoto' && it.body && it.body.idCarpeta === idCarpetaFotos; });
         const vivas = {};

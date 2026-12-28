@@ -152,6 +152,37 @@ function ListaAudienciasLA({ rows: allRows, filas, people, onAbrir, puedeAbrir, 
     if (saved && saved.first.isConnected) cajaRef.current.scrollTop += saved.first.getBoundingClientRect().top - saved.top;
     anchor.current = null;
   }, [rows, cajaRef]);
+  // Al abrir o cerrar la cita la lista cambia de ancho y sus filas de alto: sin esto, la
+  // misma posición mostraba otra fecha (2026-12-28). Se conserva en su sitio la fila
+  // tocada o, si no, la primera a la vista.
+  const conRows = rows.length > 0;
+  useEffectLA(() => {
+    const caja = cajaRef && cajaRef.current;
+    if (!caja || typeof ResizeObserver === 'undefined') return undefined;
+    let fija = null, ancho = caja.clientWidth, pedido = 0;
+    const alto = (el) => el.getBoundingClientRect().top - caja.getBoundingClientRect().top;
+    const anotar = (el, tocada) => { fija = { el, tocada, top: alto(el) }; };
+    function primera() {
+      pedido = 0;
+      if (caja.clientWidth !== ancho) return; // el cambio de ancho lo atiende el observador
+      // La fila tocada manda mientras se vea: al cerrar la cita vuelve a su sitio.
+      if (fija && fija.tocada && fija.el.isConnected && alto(fija.el) > 0 && alto(fija.el) < caja.clientHeight) { anotar(fija.el, true); return; }
+      const borde = caja.getBoundingClientRect().top + 40; // la cabecera fija
+      for (const el of caja.querySelectorAll('.la-fila')) if (el.getBoundingClientRect().bottom > borde) { anotar(el); return; }
+    }
+    const alMover = () => { if (!pedido) pedido = requestAnimationFrame(primera); };
+    const alTocar = (e) => { const el = e.target.closest && e.target.closest('.la-fila'); if (el) anotar(el, true); };
+    const obs = new ResizeObserver(() => {
+      if (caja.clientWidth === ancho) return;
+      ancho = caja.clientWidth;
+      if (fija && fija.el.isConnected) caja.scrollTop += alto(fija.el) - fija.top;
+    });
+    primera();
+    obs.observe(caja);
+    caja.addEventListener('scroll', alMover, { passive: true });
+    caja.addEventListener('click', alTocar, true);
+    return () => { obs.disconnect(); cancelAnimationFrame(pedido); caja.removeEventListener('scroll', alMover); caja.removeEventListener('click', alTocar, true); };
+  }, [cajaRef, conRows]);
   useRecientesRA();
   const [edita, setEdita] = useSitio('la_edita', { k: '', que: '' });
   const [hechos, setHechos] = useStateLA({});     // idCupo → resultado recién guardado, hasta que llegue la recarga

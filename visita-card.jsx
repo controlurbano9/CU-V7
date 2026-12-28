@@ -389,7 +389,7 @@ async function avisarErrorAsignacion(error, recargar) {
   invalidarCache('visitas');
   await recargar();
   if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: error.respuesta && error.respuesta.tope ? 'Día completo' : 'Visita modificada' });
-  else await appAlert(error.message, { tono: 'error', titulo: 'No se pudo cambiar la asignación' });
+  else await appAlert(error.message, { tono: 'error', titulo: tituloFallo('No se pudo cambiar la asignación', error) });
 }
 
 // Asignar o reasignar una visita (admin). Lo usan Buscar y la Semana de

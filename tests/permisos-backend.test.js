@@ -265,7 +265,7 @@ test('contrato: ningún case del router sigue decidiendo por rol lo que pasó a 
   // Lo que se queda igual: la regla del sustanciador y la lista del PIN temporal.
   assert.match(fn(SRC, '_permisoNovedades'), /_tienePermiso\(auth, 'cupos'\)/);
   assert.match(fn(SRC, '_permisoNovedades'), /u\.rol === 'SUPERVISOR'/);
-  assert.match(SRC, /var ACCIONES_CON_PIN_TEMPORAL = \{ 'cambiarMiPin': true, 'log': true \};/);
+  assert.match(SRC, /var ACCIONES_CON_PIN_TEMPORAL = \{ 'cambiarMiPin': true, 'log': true, 'estadoPedido': true \};/);
   // Su base sigue siendo la lista cerrada, ahora con misPermisos.
   assert.match(SRC, /var ACCIONES_RADICADOR = \{[\s\S]*?'misPermisos': true,[\s\S]*?\};/);
   assert.ok(!/ACCIONES_CON_PIN_TEMPORAL = \{[^}]*misPermisos/.test(SRC), 'misPermisos no entra con PIN temporal');

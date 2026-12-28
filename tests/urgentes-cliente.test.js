@@ -226,7 +226,7 @@ test('dos guardados simultáneos de la visita nueva dejan una sola copia con sus
 test('una cola antigua con varios envíos hereda el último valor por campo y se limpia al guardar con señal', async () => {
   const c = client();
   for (const extra of [{ documentoVisita: 'ACTA', referenciaDireccion: 'antes' }, { referenciaDireccion: 'después' }]) {
-    await c.offlineEnqueue({ tipo: 'guardarVisita', created: 5, body: { accion: 'actualizar', fila: 4, ...extra } });
+    await c.offlineEnqueue({ tipo: 'guardarVisita', created: 5, body: { accion: 'actualizar', fila: 4, sesionUsuario: 'Ana', ...extra } });
   }
   await c.guardarVisita({ fila: 4, valores: ['R'] });
   const rows = await c.offlineListar();
@@ -268,7 +268,7 @@ test('el SW comunica los éxitos aunque luego se corte la red y el formulario mi
   const oldKey = 'cu_draft_v1_rad_editado';
   c.localStorage.setItem(oldKey, 'anterior');
   const events = [];
-  c.offlineOnItemSynced(event => events.push(structuredClone(event)));
+  c.offlineOnItemSynced(event => { const { dueno, ...resto } = structuredClone(event); assert.ok(c.envioEsMio(dueno)); events.push(resto); });
   let refreshed;
   Object.assign(c, {
     React: { useEffect: fn => fn(), useMemo: fn => fn() },
@@ -304,7 +304,7 @@ test('el SW comunica los éxitos aunque luego se corte la red y el formulario mi
     { id: other.localId, tipo: 'guardarVisita', resultado: foreign },
     { id: own.localId, tipo: 'guardarVisita', resultado: result },
   ]);
-  assert.deepEqual(sw.messages, [{ type: 'OFFLINE_COLA_SYNCED', items: events }]);
+  assert.deepEqual(sw.messages.map(m => ({ type: m.type, items: m.items.map(({ dueno, ...resto }) => resto) })), [{ type: 'OFFLINE_COLA_SYNCED', items: events }]);
   assert.equal(c.filaEditando, 23);
   assert.equal(c._idVisitaRef.current, 'VIS-23');
   assert.equal(c._radicadoFilaRef.current, 'enviado');
@@ -326,24 +326,24 @@ test('el SW comunica los éxitos aunque luego se corte la red y el formulario mi
 test('abrir expediente y mover carpeta distinguen rechazo y pérdida de respuesta', async () => {
   const source = read('procesos.jsx');
   for (const [action, message] of [
-    ['abrir', 'No sabemos si quedó abierto: se perdió la conexión. Busca el radicado en Procesos antes de intentarlo de nuevo.'],
-    ['mover', 'No sabemos si quedó movida: se perdió la conexión. Revisa dónde está antes de intentarlo de nuevo.'],
+    ['abrir', 'No sabemos si quedó'],
+    ['mover', 'No sabemos si quedó'],
   ]) {
     for (const rejected of [false, true]) {
       let displayed;
       const fail = async () => {
-        const error = new Error('Radicado duplicado');
-        if (rejected) error.respuesta = { ok: false };
+        const error = new Error(rejected ? 'Radicado duplicado' : 'No sabemos si quedó');
+        if (rejected) error.respuesta = { ok: false }; else error.incierto = true;
         throw error;
       };
       const c = vm.createContext({
-        abrirProceso: fail, moverCarpeta: fail, setError(value) { displayed = value; }, setEnviando() {},
+        textoFallo: require('../utils.js').textoFallo, abrirProceso: fail, moverCarpeta: fail, setError(value) { displayed = value; }, setEnviando() {},
         motivo: '', enviando: false, dv: {}, sinNum: false, sinTel: false, tipo: 'Proceso',
         r: '1', c: 'A', sus: '', dep: '', fa: '', otra: '', v: {}, lugar: 'Archivo', quien: 'Ana',
       });
       vm.runInContext(section(source, 'async function ' + action + '() {', '\n  return <>'), c);
       await c[action]();
-      assert.equal(displayed, rejected ? 'Radicado duplicado' : message);
+      assert.equal(displayed, rejected ? (action === 'mover' ? 'No se movió: ' : '') + 'Radicado duplicado' : message);
     }
   }
 });

@@ -1168,7 +1168,7 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
       if (!r || r.ok === false) return (r && r.error) || 'No se pudo guardar.';
       return '';
     } catch (e) {
-      return esErrorSinRed(e) ? 'Sin señal: no se guardó. Inténtalo con señal.' : (e.message || 'No se pudo guardar.');
+      return e.message || 'No se pudo guardar.';
     }
   }
   return Object.assign({}, info, { val, poner, valDec, ponerDec, puedeDecidir, decide, plan, guardar, elegir: setElegido, recargar: function () { vencerProcesos(); setVuelta(function (n) { return n + 1; }); } });
@@ -1339,7 +1339,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const realizada = anotado && R.rec.resultado === 'Se realizó';
   // También la que vino del Excel o se anotó en la visita (2026-12-23), si ya pasó: no tiene cupo que reemplazar.
   const puedeNueva = !!onNuevaAudiencia && (c.manual ? pasada : !!c.idCupo) && !!(c.radicado || c.ordenPolicia);
-  const btnNueva = puedeNueva && <button type="button" className="ct-acc" onClick={function () { onNuevaAudiencia(c, R.vista, anota); }}>
+  const btnNueva = puedeNueva && <button type="button" className="ct-acc" onClick={function () { onNuevaAudiencia(c, R.vista, anota, expediente); }}>
     {Icon.Audiencia({ size: 18 })}<span>Programar nueva audiencia</span>{Icon.ChevronRight({ size: 16 })}</button>;
   const btnDecretar = onDecretar && !c.sinVisita && !prog && (
     <button type="button" className="ct-acc" disabled={decreto === 'enviando'} onClick={decretar}>
@@ -2539,7 +2539,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     let ok = true;
     try { await fn(); } catch (e) {
       ok = false;
-      await appAlert(msgError + ': ' + (e.message || e), { tono: 'error' });
+      await appAlert(textoFallo(msgError, e), { tono: 'error' });
     }
     await cargar({ fresca: true });
     setOcupado(false);
@@ -2779,10 +2779,12 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           onDecretar={canInspect ? function (c) { return abrirDecreto(c); } : null}
           inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, citaAbierta.cita), citaAbierta.cita.idCupo)}
           onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
-          onNuevaAudiencia={canBook && modo === 'hoja' ? function (c, vista, anota) {
+          onNuevaAudiencia={canBook && modo === 'hoja' ? function (c, vista, anota, expediente) {
             if (c.manual) return abrirSobre({ t: 'pedir', origen: anota && c.idProceso && c.idAct ? c : null,
-              caso: Object.assign({}, vista ? procCasoDeVista(vista) : { direccion: c.direccion, expediente: c.expediente }, { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' }) });
-            abrirSobre({ t: 'pedir', originSlotId: c.idCupo, origen: c, caso: { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' } });
+              caso: Object.assign({}, vista ? procCasoDeVista(vista) : { direccion: c.direccion, expediente: expediente }, { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '' }) });
+            abrirSobre({ t: 'pedir', originSlotId: c.idCupo, origen: c,
+              // El expediente que muestra la cita: puede estar solo en Procesos, no en la visita.
+              caso: { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '', direccion: c.direccion || '', expediente: expediente } });
           } : null} />
       )}
       {canManageDays && hoja && hoja.t === 'novedades' && (

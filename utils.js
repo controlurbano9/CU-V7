@@ -7048,8 +7048,18 @@ function cuposOtroDiaPedirCita(todos, dia) {
 // _llamarWebhook y «Revisa la conexión y vuelve a intentar» le queda bien.
 function esErrorSinRed(e) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  if (e && e.red) return !!e.sinRed;
   return /failed to fetch|networkerror|network error|load failed/i.test((e && e.message) || '');
 }
+
+// Mensaje de una acción que falló. Si se perdió la conexión, api.js ya dice la verdad («No
+// quedó…», «No sabemos si quedó…») y anteponerle «No se guardó» la contradice.
+function textoFallo(prefijo, e) {
+  var m = String((e && e.message) || (typeof e === 'string' ? e : '') || '').trim();
+  if (e && (e.incierto || e.noQuedo || e.sinEnviar)) return m;
+  return m ? prefijo + ': ' + m : prefijo + '.';
+}
+function tituloFallo(titulo, e) { return e && e.incierto ? 'Sin confirmar' : titulo; }
 
 // Caso de una fila de BD VISITAS para la hoja «Pedir cita».
 function casoDeVisitaAudiencias(f) {
@@ -10194,6 +10204,8 @@ var _cuUtilsExports = {
   audienciaAMano: audienciaAMano, audienciasDelDiaMano: audienciasDelDiaMano, HORAS_AUDIENCIA_MANO: HORAS_AUDIENCIA_MANO, diaParaAgendarAudiencia: diaParaAgendarAudiencia,
   cuposOtroDiaPedirCita: cuposOtroDiaPedirCita,
   esErrorSinRed: esErrorSinRed,
+  textoFallo: textoFallo,
+  tituloFallo: tituloFallo,
   casosAgendaHoyAudiencias: casosAgendaHoyAudiencias, casoDeVisitaAudiencias: casoDeVisitaAudiencias,
   sugerirCasosAudiencias: sugerirCasosAudiencias,
   citaVigenteDelCaso: citaVigenteDelCaso,

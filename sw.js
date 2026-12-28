@@ -6,7 +6,7 @@
 
 // v95: purga las respuestas de servicios de Maps que el patrón anterior había
 // dejado cacheadas (Authenticate, gen_204, GetMapImage firmada).
-const CACHE_NAME = 'cu-v6-cache-v495';
+const CACHE_NAME = 'cu-v6-cache-v496';
 
 // Cachés de datos con nombre fijo: NO se borran al bumpar CACHE_NAME. Hasta
 // v119 todo vivía en CACHE_NAME y cada despliegue (casi diario) tiraba
@@ -234,7 +234,7 @@ async function _swFlushCola() {
     try {
       const resultado = await _swGasPost(item.body);
       await _idbEliminar(item.id);
-      enviados.push({ id: item.id, tipo: item.tipo, resultado });
+      enviados.push({ id: item.id, tipo: item.tipo, resultado, dueno: (item.body && item.body.sesionUsuario) || '' });
       console.log('[sw-sync] sincronizado #' + item.id);
     } catch (e) {
       if (_esErrorDeRedSW(e)) {

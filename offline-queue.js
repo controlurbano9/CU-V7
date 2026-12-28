@@ -79,7 +79,7 @@
   const _itemListeners = new Set();
   function _emitirItemSincronizado(item, resultado) {
     _itemListeners.forEach(function(fn) {
-      try { fn({ id: item.id, tipo: item.tipo, resultado: resultado }); } catch (e) {}
+      try { fn({ id: item.id, tipo: item.tipo, resultado: resultado, dueno: item.dueno || (item.body && item.body.sesionUsuario) || '' }); } catch (e) {}
     });
   }
   function offlineOnItemSynced(fn) {
@@ -280,7 +280,7 @@
   // escritura ya se hubiera hecho. Reencolar es seguro porque las escrituras
   // de la cola llevan requestId/clientId (ver _llamarWebhook en api.js).
   function _esErrorDeRed(e) {
-    if (!navigator.onLine) return true;
+    if (!navigator.onLine || (e && e.red)) return true;
     const m = (e && e.message) || '';
     return /failed to fetch|networkerror|network error|load failed|aborted|timeout|^HTTP (404|408|429|5\d\d)$|respuesta no v[aá]lida|todav[ií]a se est[aá] procesando/i.test(m);
   }

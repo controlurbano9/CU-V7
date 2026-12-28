@@ -1569,9 +1569,10 @@ function HojaVisitas({ usuario }) {
           return { ok: false, f: f, motivo: conflicto, conflicto: true };
         }
         const motivo = String((e && e.message) || 'no se pudo guardar');
-        ponerOv(f._idx, Object.assign({}, cambio, { estado: 'error', motivo: motivo }));
+        ponerOv(f._idx, Object.assign({}, cambio, { estado: 'error', motivo: motivo, incierto: !!(e && e.incierto), red: !!(e && e.red) }));
+        if (e && e.incierto) cargar(); // lo que quedó de verdad
         if (!silencioso) {
-          setAviso({ texto: 'No se guardó ' + dirDe(f) + ': ' + motivo + '.',
+          setAviso({ texto: e && e.red ? dirDe(f) + ': ' + motivo : 'No se guardó ' + dirDe(f) + ': ' + motivo.replace(/\.$/, '') + '.',
             reintentar: function () {
               const ff = fresca(f), pl = planGuardadoHoja(ff, cambio, d0, usuario);
               if (pl.payload) guardarFila(ff, cambio, pl);
@@ -1608,7 +1609,7 @@ function HojaVisitas({ usuario }) {
       } catch (e) {
         const conflicto = avisoConflictoAsignacion(e);
         if (conflicto) await recargarConflicto(f, e);
-        return conflicto || 'No se deshizo: ' + ((e && e.message) || 'sin respuesta') + '.';
+        return conflicto || textoFallo('No se deshizo', e);
       }
     });
   }
@@ -1901,7 +1902,7 @@ function HojaVisitas({ usuario }) {
         cargar();
       } catch (e) {
         const conflicto = !!(e && e.respuesta && e.respuesta.conflicto);
-        setAviso({ texto: conflicto ? 'No se canceló: otra persona cambió la inspección. Ya ves lo que dejó.' : 'No se canceló: ' + ((e && e.message) || 'sin respuesta') + '.' });
+        setAviso({ texto: conflicto ? 'No se canceló: otra persona cambió la inspección. Ya ves lo que dejó.' : textoFallo('No se canceló', e) });
         if (conflicto) { invalidarCache('visitas'); cargar(); }
       }
     });
@@ -1924,7 +1925,7 @@ function HojaVisitas({ usuario }) {
         cargar();
       } catch (e) {
         const conflicto = !!(e && e.respuesta && e.respuesta.conflicto);
-        setAviso({ texto: conflicto ? 'No se devolvió: otra persona cambió la inspección. Recarga.' : 'No se devolvió: ' + ((e && e.message) || 'sin respuesta') + '.' });
+        setAviso({ texto: conflicto ? 'No se devolvió: otra persona cambió la inspección. Recarga.' : textoFallo('No se devolvió', e) });
       }
     });
   }
@@ -2048,7 +2049,7 @@ function HojaVisitas({ usuario }) {
     const o = ov[f._idx];
     if (o && o.estado === 'guardando') return <span className="ph-estv e-guarda"><i aria-hidden="true"></i>Guardando…</span>;
     if (o && o.estado === 'medias') return <span className="ph-estv e-medias dos"><i aria-hidden="true"></i><span>A medias<small>falta {o.falta === 'fecha' ? 'la fecha' : o.falta === 'inspector' ? 'el inspector' : 'la hora'}; aún no se guarda</small></span></span>;
-    if (o && o.estado === 'error') return <span className="ph-estv e-error dos"><i aria-hidden="true"></i><span>No se guardó<small>{o.motivo}</small></span></span>;
+    if (o && o.estado === 'error') return <span className="ph-estv e-error dos"><i aria-hidden="true"></i><span>{o.incierto ? 'Sin confirmar' : 'No se guardó'}<small>{o.motivo}</small></span></span>;
     if (o && o.estado === 'prop') return <span className="ph-estv e-prop"><i aria-hidden="true"></i>Propuesta</span>;
     if (o && o.estado === 'ok') return _prEstadoVisita(o.inspector ? 'asignada' : '', tipo);
     // Cancelar puede concederse sin dar acceso a mover ni devolver la inspección.
@@ -2229,7 +2230,7 @@ function HojaVisitas({ usuario }) {
     const o = ov[f._idx];
     if (!o) return null;
     if (o.estado === 'guardando') return <span role="status" className="av-nota">Guardando…</span>;
-    if (o.estado === 'error') return <span role="alert" className="av-nota mal">No se guardó: {o.motivo}</span>;
+    if (o.estado === 'error') return <span role="alert" className="av-nota mal">{o.red ? '' : 'No se guardó: '}{o.motivo}</span>;
     return null;
   };
   const botonMover = function (f, clase) {
@@ -2558,7 +2559,10 @@ function HojaVisitas({ usuario }) {
           <RegistrarRadicadoBQ radicado={claveRadicado(qLimpio)} idxBarrios={idxBarrios} filas={d0} usuario={usuario}
             onCancelar={function () { setRegistrando(false); }}
             onRegistrado={function (rad) { setRegistrando(false); invalidarCache('visitas'); cargar();
-              setAviso({ texto: 'Radicado ' + (rad || claveRadicado(qLimpio)) + ' registrado. Búscalo y agéndalo desde aquí.' }); }}
+              // `rad` es el resumen del registro (RegistrarRadicadoBQ), no el número.
+              const num = (rad && rad.radicado) || claveRadicado(qLimpio);
+              setAviso({ texto: rad && rad.reiteradoDe ? 'Radicado ' + num + ' anotado como reiterado de ' + rad.reiteradoDe + '.'
+                : 'Radicado ' + num + ' registrado. Búscalo y agéndalo desde aquí.' }); }}
             onRecargar={function () { setRegistrando(false); invalidarCache('visitas'); cargar(); }} />
         </div>
       )}

@@ -306,7 +306,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
       if (seguir) choose(seguir, 'agenda');
       setAviso(r.sinCambios ? 'Sin cambios.' : procTitulo(actual) + ' guardado.');
     } catch (e) {
-      await appAlert('No se pudo guardar: ' + (e.message || e), { titulo: 'Error de conexión', tono: 'error' });
+      await appAlert(textoFallo('No se pudo guardar', e), { titulo: tituloFallo('No se guardó', e), tono: 'error' });
     }
     setGuardando(false);
   }
@@ -525,7 +525,7 @@ function RevisarPRC({ filas, manage, onRevisar }) {
     setEstado(e => Object.assign({}, e, { [x.id]: { guardando: true } }));
     let r;
     try { r = await onRevisar(x.id); }
-    catch (e2) { r = { ok: false, error: 'No se pudo guardar: ' + (e2.message || e2) }; }
+    catch (e2) { r = { ok: false, error: textoFallo('No se pudo guardar', e2) }; }
     if (!r || r.ok === false) setEstado(e => Object.assign({}, e, { [x.id]: { error: (r && r.error) || 'No se pudo guardar.' } }));
   }
   const n = items.length;
@@ -1203,7 +1203,7 @@ function HojaSueltoPRC({ vistas, sueltas, usuario, hoy, onCerrar, onDado, visita
       const res = await pedirNumeroSuelto({ tipo, referencia: r, detalle: det.trim(), direccion: dir });
       if (!res || res.ok === false) setError((res && res.error) || 'No se pudo pedir el número.');
       else { setDado(res.numero); onDado && onDado(); }
-    } catch (e) { setError('Sin conexión: el número no se pidió. Intenta de nuevo cuando vuelva la señal.'); }
+    } catch (e) { setError(textoFallo('No se pudo pedir el número', e)); }
     setEnviando(false);
   }
   return <>
@@ -1253,7 +1253,7 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
       if (r && r.conflicto) { onHecho('Otra persona cambió este proceso: la carpeta no se movió. Revisa dónde está e intenta de nuevo.'); return; }
       if (!r || r.ok === false) setError((r && r.error) || 'No se pudo mover la carpeta.');
       else onHecho(reporta ? 'Reportado: la carpeta no está en el archivo.' : 'Carpeta movida a ' + lugar + '.');
-    } catch (e) { setError(e && e.respuesta ? e.message : 'No sabemos si quedó movida: se perdió la conexión. Revisa dónde está antes de intentarlo de nuevo.'); }
+    } catch (e) { setError(textoFallo('No se movió', e)); }
     setEnviando(false);
   }
   return <>
@@ -1416,7 +1416,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
           (res.visitasAnotadas === null ? '. No se pudo anotar en la visita: avisa al administrador.' : cita ? '.' : '. Completa los datos del caso.')
         : tipo === 'Remitido' ? 'Registrado: se remite a ' + dep + '. Falta el memorando.' : 'Registrado sin infracción. Falta responder al quejoso.',
         tipo === 'Proceso' && !res.proceso?.NUMERO_ORDEN);
-    } catch (e) { setError(e && e.respuesta ? e.message : 'No sabemos si quedó abierto: se perdió la conexión. Busca el radicado en Procesos antes de intentarlo de nuevo.'); }
+    } catch (e) { setError(e.message); }
     setEnviando(false);
   }
   return <>

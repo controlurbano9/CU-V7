@@ -463,7 +463,7 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
       }
     } catch (e) {
       setAjustes((a) => Object.assign({}, a, previos));
-      appAlert('No se pudo guardar el orden: ' + e.message, { tono: 'error' });
+      appAlert(textoFallo('No se pudo guardar el orden', e), { tono: 'error' });
     }
   }
 
@@ -476,7 +476,7 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
       await gasPost({ accion: 'guardarOrdenDia', fecha, visitas: lista.map((f) => ({
         fila: f._idx, radicadoConocido: f['RADICADO'] || '', idVisita: f['ID_VISITA'] || '', orden: 0 })) });
       invalidarCache('visitas');
-    } catch (e) { appAlert('No se pudo volver a la ruta sugerida: ' + e.message, { tono: 'error' }); }
+    } catch (e) { appAlert(textoFallo('No se pudo volver a la ruta sugerida', e), { tono: 'error' }); }
   }
 
   async function moverDeDia(f, dia) {

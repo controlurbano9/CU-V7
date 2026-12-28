@@ -256,9 +256,10 @@ function _queEnvio(it) {
   return que + (visita && que.indexOf(visita) < 0 ? ' · ' + visita : '');
 }
 
-function OfflineColaBadge() {
-  const [count, setCount] = useStateApp(0);
-  const [atascados, setAtascados] = useStateApp(0);
+// `usuario`: solo se listan, reintentan o eliminan los envíos de quien está dentro. De los
+// demás (equipo compartido, 2026-12-28) se dice cuántos hay, sin decir de qué visita son.
+// `cabecera`: en el celular va en la barra de arriba; flotando tapaba «Guardar».
+function OfflineColaBadge({ usuario, cabecera }) {
   const [sincronizando, setSinc] = useStateApp(false);
   const [detalleAbierto, setDetalleAbierto] = useStateApp(false);
   const [items, setItems] = useStateApp([]);
@@ -266,20 +267,19 @@ function OfflineColaBadge() {
   useEffectApp(() => {
     if (typeof offlineCount !== 'function') return;
     function actualizar() {
-      offlineCount().then(setCount).catch(() => {});
-      // Necesitamos la lista para calcular atascados — y la cacheamos por si se abre el detalle.
-      if (typeof offlineListar === 'function') {
-        offlineListar().then(lista => {
-          setItems(lista || []);
-          setAtascados((lista || []).filter(i => (i.intentos || 0) >= OFFLINE_MAX_INTENTOS).length);
-        }).catch(() => {});
-      }
+      offlineListar().then(lista => setItems(lista || [])).catch(() => {});
     }
     actualizar();
     const off = (typeof offlineOnChange === 'function')
       ? offlineOnChange(actualizar) : null;
     return () => { if (off) off(); };
   }, []);
+  const persona = t => String(t || '').trim().toUpperCase();
+  const esMio = it => !!usuario && persona(it.body && it.body.sesionUsuario) === persona(usuario);
+  const mios = items.filter(esMio);
+  const ajenos = items.length - mios.length;
+  const count = mios.length;
+  const atascados = mios.filter(i => (i.intentos || 0) >= OFFLINE_MAX_INTENTOS).length;
 
   async function sincronizarAhora() {
     if (sincronizando) return;
@@ -290,9 +290,9 @@ function OfflineColaBadge() {
     setSinc(true);
     try {
       // Los detenidos vuelven a intentarse. Si todo salió, la caja desaparece: no hace falta aviso.
-      const ids = (await offlineListar()).filter(i => (i.intentos || 0) >= OFFLINE_MAX_INTENTOS).map(i => i.id);
+      const ids = (await offlineListar()).filter(esMio).filter(i => (i.intentos || 0) >= OFFLINE_MAX_INTENTOS).map(i => i.id);
       const r = await (ids.length ? offlineReintentar(ids) : offlineFlush());
-      const quedan = await offlineCount();
+      const quedan = (await offlineListar()).filter(esMio).length;
       if (quedan) {
         await appAlert((r.exito ? (r.exito === 1 ? 'Se envió 1. ' : 'Se enviaron ' + r.exito + '. ') : '')
           + (quedan === 1 ? 'Queda 1 sin enviar' : 'Quedan ' + quedan + ' sin enviar')
@@ -331,27 +331,32 @@ function OfflineColaBadge() {
     try { await offlineEliminar(it.id); } catch (_) {}
   }
 
-  if (!count) return null;
+  if (!items.length) return null;
+  const deOtros = ajenos === 1 ? '1 envío de otra persona' : ajenos + ' envíos de otras personas';
+  if (!count) {
+    // En la barra del celular no cabe, y a quien está dentro no le toca hacer nada.
+    return cabecera ? null : <div className="cola-offline"><span className="cola-offline-otros">{deOtros} por enviar desde este equipo</span></div>;
+  }
 
   // Placa del sistema (propuesta de esperas, 2026-11-04): filete y tinta; el
   // rojo solo cuando hay atascados, que es un error que pide hacer algo. Antes:
   // estilos en línea con alias viejos, sombra y un botón lleno en ámbar.
   return (
-    <div className={'cola-offline' + (atascados > 0 ? ' atascada' : '')}>
+    <div className={'cola-offline' + (atascados > 0 ? ' atascada' : '') + (cabecera ? ' en-cab' : '')}>
       <button type="button" className="cola-offline-cab" aria-expanded={detalleAbierto}
         onClick={() => setDetalleAbierto(!detalleAbierto)}>
         <span className={'cola-offline-ico' + (sincronizando ? ' icono-girando' : '')} aria-hidden="true">
           {sincronizando ? <Icon.Refresh size={14} /> : <Icon.ArrowUp size={14} />}
         </span>
         <span className="cola-offline-tit">
-          {count} sin enviar{atascados > 0 && ' · ' + atascados + ' con error'}
+          {count} sin enviar{atascados > 0 && !cabecera && ' · ' + atascados + ' con error'}
         </span>
         {detalleAbierto ? <Icon.ChevronUp size={14} /> : <Icon.Chevron size={14} />}
       </button>
       {detalleAbierto && (
-        <>
+        <div className="cola-offline-det">
           <div className="cola-offline-lista">
-            {items.map(it => {
+            {mios.map(it => {
               const stuck = (it.intentos || 0) >= OFFLINE_MAX_INTENTOS;
               return (
                 <div key={it.id} className={'cola-offline-item' + (stuck ? ' atascado' : '')}>
@@ -371,9 +376,7 @@ function OfflineColaBadge() {
                 </div>
               );
             })}
-            {items.length === 0 && (
-              <div aria-busy="true"><span className="esq esq-linea" style={{ width: '80%' }} /><span className="esq esq-linea" style={{ width: '60%' }} /></div>
-            )}
+            {ajenos > 0 && <div className="cola-offline-otros">Además, {deOtros}</div>}
           </div>
           <div className="cola-offline-acc">
             <button type="button" className="btn-neutro" onClick={sincronizarAhora}
@@ -382,10 +385,21 @@ function OfflineColaBadge() {
                 : (navigator.onLine ? 'Enviar ahora' : 'Sin señal')}
             </button>
           </div>
-        </>
+        </div>
       )}
     </div>
   );
+}
+
+// Se perdió la respuesta de un cambio y la app le está preguntando al servidor si quedó (gasPost, api.js).
+function AvisoComprobando() {
+  const [n, setN] = useStateApp(0);
+  useEffectApp(() => {
+    const f = e => setN(x => Math.max(0, x + e.detail));
+    window.addEventListener('cu-comprobando', f);
+    return () => window.removeEventListener('cu-comprobando', f);
+  }, []);
+  return <div role="status">{n > 0 && <div className="aviso-comprobando"><span className="spinner-btn" aria-hidden="true" />No llegó la respuesta. Comprobando si quedó…</div>}</div>;
 }
 
 // ── Banner offline: detecta pérdida/recuperación de conexión ──
@@ -627,10 +641,13 @@ function AppV6() {
       const aBorrar = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (!k || k.indexOf('cu_draft_v1_') !== 0) continue;
+        // También los guardados a nombre de otra persona (_entraPersona, api.js).
+        if (!k || !/^(cu_aparte_v1\|[^|]*\|)?cu_draft_v1_/.test(k)) continue;
         try {
           const obj = JSON.parse(localStorage.getItem(k) || '{}');
-          if (!obj || typeof obj._ts !== 'number' || obj._ts < limite) aBorrar.push(k);
+          // Uno sin guardar no se tira a la semana: es trabajo que no está en ninguna otra parte.
+          const tope = obj && (obj._pendiente || obj._enCola) ? limite - 60 * 24 * 60 * 60 * 1000 : limite;
+          if (!obj || typeof obj._ts !== 'number' || obj._ts < tope) aBorrar.push(k);
         } catch(_) { aBorrar.push(k); }
       }
       aBorrar.forEach(k => { try { localStorage.removeItem(k); } catch(_) {} });
@@ -770,7 +787,6 @@ function AppV6() {
   if (!usuario) {
     return <>
       <OfflineBanner />
-      <OfflineColaBadge />
       <LoginScreen onLogin={u => {
         setUsuario(u);
         AppNav.iniciar(pantallaInicial());
@@ -812,20 +828,7 @@ function AppV6() {
   async function salir() {
     if (!(await puedeDejar())) return;
     registrarLog(usuario.usuario, 'Logout V6');
-    // Los borradores locales son de quien acaba de cerrar sesión y llevan datos
-    // personales de terceros (nombre e identificación de quien atiende). En un
-    // equipo compartido no pueden sobrevivir al logout esperando la purga de 7
-    // días. Lo guardado en BD no se toca: el autoguardado remoto corre cada 60 s
-    // y el guard de arriba ya advirtió de lo que quedara sin guardar.
-    try {
-      const aBorrar = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.indexOf('cu_draft_v1_') === 0) aBorrar.push(k);
-      }
-      aBorrar.forEach(k => { try { localStorage.removeItem(k); } catch(_) {} });
-      if (aBorrar.length) console.log('[autoguardado] ' + aBorrar.length + ' borrador(es) purgados al cerrar sesión');
-    } catch(_) { /* localStorage no disponible: silencio */ }
+    cerrarBorradores(usuario.usuario);
     SESSION_V6.borrar();
     setUsuario(null);
   }
@@ -935,7 +938,8 @@ function AppV6() {
   return (
     <div id="app-principal" style={{ display: 'block' }}>
       <OfflineBanner />
-      <OfflineColaBadge />
+      {isDesktop && <OfflineColaBadge usuario={usuario.usuario} />}
+      <AvisoComprobando />
       <BarraActividad />
       <AvisoAbriendo onCancelar={cancelarApertura} />
       <div id="app-wrapper">
@@ -949,6 +953,7 @@ function AppV6() {
             <img src="logo.jpg" alt="Alcaldía de Bello" className="cab-logo" />
             <b className="cab-titulo">Control Urbano</b>
             {!isDesktop && <DescargaSinSenal mapa={mapPrecache} datos={dataPrecache} corto />}
+            {!isDesktop && <OfflineColaBadge usuario={usuario.usuario} cabecera />}
             {!enFormulario && !isDesktop && <ActualizarDatos ancho={false} soloIcono />}
             <button type="button" className="cab-perfil" aria-haspopup="menu" aria-expanded={menuPerfil}
               aria-label={'Menú de ' + titleCaseNombre(usuario.usuario)} title={titleCaseNombre(usuario.usuario)}
