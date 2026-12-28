@@ -31,6 +31,8 @@ function hoja(v, cuenta) {
       getValues: () => v.slice(f - 1, f - 1 + nf).map(r => r.slice(c - 1, c - 1 + nc)),
       getDisplayValues: () => v.slice(f - 1, f - 1 + nf).map(r => r.slice(c - 1, c - 1 + nc).map(String)),
       getValue: () => (v[f - 1] || [])[c - 1], setValue: x => { v[f - 1][c - 1] = x; },
+      setValues(m) { m.forEach((r, i) => r.forEach((x, j) => { (v[f - 1 + i] = v[f - 1 + i] || [])[c - 1 + j] = x; })); return this; },
+      setNumberFormat() { return this; }, setFontWeight() { return this; },
       createTextFinder: t => ({ matchEntireCell: () => ({ findAll: () => v.slice(f - 1, f - 1 + nf).map((r, i) => [r[c - 1], f + i]).filter(x => x[0] === t).map(x => ({ getRow: () => x[1] })) }) }),
     }),
   };
@@ -66,7 +68,7 @@ function armar({ visitas = [], cupos = [], procesos = null, hoy = '2027-01-04T15
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ setMimeType: () => t }) },
-    Utilities: { DigestAlgorithm: {}, Charset: {}, computeDigest: (a, t) => [...crypto.createHash('md5').update(t).digest()],
+    Utilities: { DigestAlgorithm: {}, Charset: {}, base64Encode: b => Buffer.from(b).toString('base64'), computeDigest: (a, t) => [...crypto.createHash('md5').update(t).digest()],
       formatDate: (d, z, f) => { const p = d.toISOString().slice(0, 10).split('-'); return f.startsWith('yyyy-MM-dd') ? p.join('-') : p.reverse().join('/'); } },
   };
   const ctx = vm.createContext(g);
@@ -441,4 +443,57 @@ test('visita sin guion y cita con guion: es el mismo memorando', opts, () => {
   assert.deepEqual(conExp(v, [['Proceso', '1982', '2025-007730', 'CALLE 83A # 66B-01']], { RADICADO: '2025-007730' }), [true, false]);
   assert.deepEqual(conExp(v.slice(0, 1), [], { RADICADO: '2025-007730' }), [true]);
   assert.deepEqual(conExp(v.slice(0, 1).map(x => ({ ...x, RADICADO: 2025007730 })), [], { RADICADO: '2025-007730' }), [true], 'la celda es un número');
+});
+
+// ── La misma regla en la agenda, la ficha y el bloqueo de «una sola audiencia» (2026-12-28) ──
+const ADM = { usuario: { nombre: 'DANIEL', rol: 'ADMIN' }, rol: 'ADMIN' };
+const VS = () => [V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CL 83A 66B-01 (INT 103)', ID_VISITA: 'v1' }), V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CR 65 66-37', ID_VISITA: 'v2' })];
+function conCita({ visitas = VS(), dir = 'CALLE 83A # 66B01', cita = {}, mas = [] } = {}) {
+  const s = armar({ visitas, cupos: [RES({ ID_CUPO: 'c', FECHA: '20/01/2027', RADICADO: R(1), EXPEDIENTE: '1982', ...cita })].concat(mas), procesos: dir ? [['Proceso', '1982', R(1), dir]] : [] });
+  const ss = s.ctx.SpreadsheetApp.openById();
+  return { s, ss, agenda: () => s.ctx._armarAgendaAudiencias(ss, {}, false).cupos.find(c => c.idCupo === 'c'),
+    ficha: direccion => s.ctx.listarCupos(ss, { radicado: R(1), direccion }, ADM).propias.length,
+    vigentes: d => s.ctx._citasVigentesDelCaso(ss, s.ctx._leerCupos(ss).cupos, s.ctx._casoParaCitar(ss, R(1), '', d, s.ctx._hoyBogota()), R(1), '', d, s.ctx._hoyBogota()).length };
+}
+test('la agenda muestra la dirección del expediente, no la última visita del radicado', opts, () => {
+  assert.match(conCita().agenda().direccion, /^CL 83A 66B-01/);
+  assert.match(conCita({ dir: 'CARRERA 65 #66--37' }).agenda().direccion, /^CR 65 66-37/);
+  assert.equal(conCita().agenda().sinVisita, false);
+  const sin = conCita({ dir: '' }).agenda().direccion;
+  assert.equal(conCita({ dir: 'CL 1 # 2-3' }).agenda().direccion, sin, 'si no se sabe, como antes');
+  const choca = VS(); choca[1].EXPEDIENTE = '1982';
+  assert.equal(conCita({ visitas: choca }).agenda().direccion, sin, 'la visita y Procesos se contradicen');
+});
+test('entre las visitas de esa dirección, la completada', opts, () => {
+  const v = VS(); v[0]['ESTADO VISITA'] = 'COMPLETADO';
+  v.push(V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CL 83A 66B-01', 'ESTADO VISITA': 'PENDIENTE', ID_VISITA: 'v3' }));
+  assert.equal(conCita({ visitas: v }).agenda().visitaCompletada, true);
+});
+test('la dirección o la visita de la cita mandan sobre el expediente en la agenda', opts, () => {
+  assert.match(conCita({ cita: { DIRECCION: 'CR 65 # 66-37' } }).agenda().direccion, /^CR 65 66-37/);
+  assert.match(conCita({ cita: { ID_VISITA: 'v2' } }).agenda().direccion, /^CR 65 66-37/);
+});
+test('la ficha: la audiencia sale en su dirección y no en la otra; sin saberlo, en las dos', opts, () => {
+  const c = conCita();
+  assert.deepEqual([c.ficha('CL 83A 66B-01 (INT 103)'), c.ficha('CR 65 66-37')], [1, 0]);
+  const d = conCita({ dir: 'CL 1 # 2-3' });
+  assert.deepEqual([d.ficha('CL 83A 66B-01 (INT 103)'), d.ficha('CR 65 66-37')], [1, 1]);
+  assert.equal(c.ficha(''), 1, 'sin dirección, todas las del radicado');
+});
+test('el bloqueo dice lo mismo que la ficha', opts, () => {
+  const c = conCita();
+  assert.deepEqual([c.vigentes('CL 83A 66B-01 (INT 103)'), c.vigentes('CR 65 66-37')], [1, 0]);
+  const d = conCita({ dir: '' });
+  assert.deepEqual([d.vigentes('CL 83A 66B-01 (INT 103)'), d.vigentes('CR 65 66-37')], [1, 1], 'sin saberlo no se permite una segunda');
+});
+test('al guardar una visita, la fecha de la cita va solo a la de su dirección', opts, () => {
+  const c = conCita(), cupos = c.s.ctx._cuposLivianos(c.ss);
+  assert.equal(cupos[0].expediente, '1982');
+  assert.equal(c.s.ctx._cuposDelCaso(c.ss, cupos, R(1), '', 'CR 65 66-37').length, 0);
+  assert.equal(c.s.ctx._cuposDelCaso(c.ss, c.s.ctx._cuposLivianos(c.ss), R(1), '', 'CL 83A 66B-01').length, 1);
+});
+test('si PROCESOS falla, la agenda y la ficha siguen como antes', opts, () => {
+  const c = conCita(); c.ss.getSheetByName('PROCESOS').getLastRow = () => { throw new Error('sin PROCESOS'); };
+  assert.ok(c.agenda().direccion);
+  assert.equal(c.ficha('CR 65 66-37'), 1);
 });
