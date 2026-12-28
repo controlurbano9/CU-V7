@@ -182,9 +182,10 @@ function useGestionVisita({ datos, recargar }) {
 
     // Si no está lista para cerrar, se dice qué falta antes de confirmar.
     const faltan = entregablesFaltantes(f);
-    const ok = await appConfirm(faltan.length
+    const cual = queVisita(f);
+    const ok = await appConfirm((cual ? cual + '\n\n' : '') + (faltan.length
       ? 'A esta visita le falta: ' + faltan.join(' · ') + '.\n\n¿Marcarla como COMPLETADO de todas formas?'
-      : '¿Marcar como COMPLETADO?', {
+      : '¿Marcar como COMPLETADO?'), {
       tono: faltan.length ? 'aviso' : 'info', titulo: 'Completar visita',
       btnOk: faltan.length ? 'Completar igual' : 'Completar',
     });

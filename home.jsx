@@ -414,7 +414,8 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           <b>Atención</b><span>{atencion.length} por gestionar</span><span aria-hidden="true">›</span>
         </button>
       ) : (
-        <AtencionCarril atencion={atencion} mostrarInspector={veTodo && !inspector} inspectores={inspectores}
+        <AtencionCarril atencion={atencion} datos={datos}
+          onReasignar={puede('asignar', usuario) ? reasignarDesdeSemana : undefined} mostrarInspector={veTodo && !inspector} inspectores={inspectores}
           abrirFicha={abrirFicha} inspector={inspector} movil={movil} plegar={() => setAtencionAbierta(false)} />
       )}
     </div>
@@ -637,24 +638,13 @@ function SupervisorAttention({ notices, slots, visits, loading, incomplete, proc
   );
 }
 
-// Lleva la rejilla de la semana a la fecha indicada. Va por evento y no por
-// prop porque el offset es estado interno de la semana: subirlo hasta
-// HomeScreen solo para esto obligaría a pasarlo por dos componentes que no lo
-// usan para nada más.
-function irASemana(fecha) {
-  const off = offsetSemanaDe(fecha);
-  if (off === null) return;
-  window.dispatchEvent(new CustomEvent('cu-ir-semana', { detail: { offset: off, fecha: fecha } }));
-  const rejilla = document.querySelector('.svi, .sv');
-  if (rejilla && rejilla.scrollIntoView) rejilla.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-}
-
 // El carril de Atención: título con el conteo (en rojo solo si hay urgentes) y
 // un renglón de texto por visita —el motivo, quién la lleva (equipo) y la
 // dirección con el expediente—. Tocar el motivo abre la ficha; una visita
 // ajena (supervisor) tampoco ofrece acción aquí: lo que hay que hacer está en
-// la ficha. «Ver semana» lleva la semana a su día sin moverla de sitio.
-function AtencionCarril({ atencion, mostrarInspector, inspectores, abrirFicha, inspector, movil, plegar }) {
+// la ficha. «Reprogramar» (2026-12-28, en lugar de «Ver semana», que solo movía el
+// calendario): quien asigna le da otro día u otra persona a la que sigue sin iniciar.
+function AtencionCarril({ atencion, datos, onReasignar, mostrarInspector, inspectores, abrirFicha, inspector, movil, plegar }) {
   const hayUrg = atencion.some(a => a.cat === 'urgente');
   return (
     <React.Fragment>
@@ -672,7 +662,7 @@ function AtencionCarril({ atencion, mostrarInspector, inspectores, abrirFicha, i
       )}
       {atencion.map((a, i) => (
         <AlertaFila key={a.cat + (a.f._idx || i)} alerta={a} mostrarInspector={mostrarInspector}
-          inspectores={inspectores} abrirFicha={abrirFicha} />
+          inspectores={inspectores} abrirFicha={abrirFicha} datos={datos} onReasignar={onReasignar} />
       ))}
     </React.Fragment>
   );
@@ -681,14 +671,25 @@ function AtencionCarril({ atencion, mostrarInspector, inspectores, abrirFicha, i
 // Un renglón de Atención. El motivo es el control de teclado (abre la ficha);
 // el resto es texto. La etiqueta de quien la lleva usa el color del
 // responsable de la semana (colorResponsable).
-function AlertaFila({ alerta, mostrarInspector, inspectores, abrirFicha }) {
+function AlertaFila({ alerta, datos, onReasignar, mostrarInspector, inspectores, abrirFicha }) {
+  const [abierto, setAbierto] = useStateH(false);
+  const [ocupada, setOcupada] = useStateH(false);
   const f = alerta.f;
+  // La hora de una inspección al lugar se cambia en su hoja, no aquí (como en la semana).
+  const puedeMover = !!onReasignar && alerta.cat === 'sinIniciar' && !esInspeccionLugar(f) && !!(inspectores && inspectores.length);
+  async function reasignar(fila, nombre, fv, fecha, _exp, rules) {
+    setOcupada(true);
+    const hecho = await onReasignar(fila, nombre, fv, fecha, datos, rules);
+    setOcupada(false);
+    if (hecho) setAbierto(false);
+  }
   const t = tarjetaVisita(f, { veTodo: !!mostrarInspector, puede: false });
   const abrir = () => abrirFicha(f);
   const abrirParo = (e) => { e.stopPropagation(); abrir(); };
   const quien = primerVisitador(visitadoresBD(f));
   const color = colorResponsable(quien, inspectores);
   return (
+    <React.Fragment>
     <article className={'svi-al' + (alerta.cat === 'urgente' ? ' urg' : '')} onClick={abrir}>
       <div className="svi-al-1">
         <button type="button" className="svi-al-motivo" onClick={abrirParo} title="Abrir la ficha">{alerta.motivo}</button>
@@ -700,12 +701,20 @@ function AlertaFila({ alerta, mostrarInspector, inspectores, abrirFicha }) {
       </div>
       <div className="svi-al-2">
         <small className="svi-al-dir">{[t.ubic ? nombrePropio(t.ubic) : '', t.ident.principal].filter(Boolean).join(' · ')}</small>
-        {alerta.irSemana && (
-          <button type="button" className="tv-enlace" title="Ver en su semana"
-            onClick={(e) => { e.stopPropagation(); irASemana(alerta.irSemana); }}>Ver semana</button>
+        {puedeMover && (
+          <button type="button" className="tv-enlace" aria-expanded={abierto} disabled={ocupada}
+            aria-label={'Reprogramar ' + queVisita(f)}
+            onClick={(e) => { e.stopPropagation(); setAbierto(!abierto); }}>{abierto ? 'Cerrar' : 'Reprogramar'}</button>
         )}
       </div>
     </article>
+    {puedeMover && abierto && (
+      <div className="svi-al-panel">
+        <PanelSeleccionInspector f={f} busy={ocupada} abierto rows={datos}
+          inspectores={inspectores.map(x => ({ nombre: x, recibeVisitas: true }))} accion="asignar" conFecha onAsignar={reasignar} />
+      </div>
+    )}
+    </React.Fragment>
   );
 }
 

@@ -592,6 +592,9 @@ T('_procIndiceCitas: cupo anotado, visita, radicado, reiterado; un proceso va an
   assert.deepEqual(ids(uno, [], { radicado: '20261000009' }), []);
   const dos = [P('1', RA), P('2', RA)];
   assert.deepEqual(ids(dos, [], { radicado: RA, idCupo: 'c1' }), ['1', '2'], 'nadie ha elegido');
+  const conExp = [P('1', RA, { CARPETA: '10' }), P('2', RA, { CARPETA: '11' })];
+  assert.deepEqual(ids(conExp, [], { radicado: RA, idCupo: 'c1', expediente: '11' }), ['2'], 'manda el expediente de la cita');
+  assert.deepEqual(ids(conExp, [], { radicado: RA, idCupo: 'c1', expediente: '99' }), ['1', '2']);
   assert.deepEqual(ids(dos, [{ PROCESO: '2', TIPO: 'Audiencia', ID_CUPO: 'c1' }], { radicado: RA, idCupo: 'c1' }), ['2'], 'ya se anotó en el 2');
 });
 

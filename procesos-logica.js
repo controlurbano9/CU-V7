@@ -917,7 +917,8 @@ function procVisitasDelLugar(filas, dir, ajenas) {
 // calce: el cupo ya anotado en sus actuaciones, la visita, el radicado (o uno adicional), el caso del que es
 // reiterado y, con menos certeza, el N° de orden y la carpeta. Un proceso va antes que «Sin infracción» o
 // «Remitido». Con varios procesos en el radicado (varias direcciones), una visita va al de su dirección, y una
-// cita se elige: la visita que guarda la cita es la última del radicado, no la de esa dirección.
+// cita va al expediente que tiene guardado; si no es ninguno de ellos, se elige: la visita que guarda la cita
+// es la última del radicado, no la de esa dirección.
 // El servidor usa la misma (_procIndiceCitas): si cambia aquí, se cambia allá.
 // → funcion(c) → { views: [..], seguro } (seguro = no salió del N° de orden ni de la carpeta).
 function procRelacion(vistas) {
@@ -945,6 +946,10 @@ function procRelacion(vistas) {
     if (!l) l = ordenes.get(_utils.normOrdenAudiencias(c.ordenPolicia)) || expedientes.get(_str(c.expediente).toUpperCase()) || [];
     if (!c.idCupo && id && lugares.get(id)) l = _delLugar(l, lugares.get(id), id);
     var solo = l.filter(function (v) { return v.tipo === 'Proceso'; });
+    // Con varios expedientes, manda el que guarda la cita (2026-12-28).
+    var exp = c.idCupo && solo.length > 1 ? _str(c.expediente).toUpperCase() : '';
+    var suyo = exp ? solo.filter(function (v) { return _str(v.carpeta).toUpperCase() === exp; }) : [];
+    if (suyo.length === 1) solo = suyo;
     return { views: solo.length ? solo : l, seguro: seguro };
   };
 }

@@ -4708,6 +4708,7 @@ select.login-input {
 /* Deshabilitado en neutro: el amarillo apagado sobre blanco se veía sucio. */
 .btn-login:disabled { background: var(--surface-3); color: var(--ink-3); cursor: default; transform: none; }
 .btn-login-alt { margin-top: 8px; background: var(--surface); border: 1px solid var(--line-2); color: var(--ink-2); }
+.login-espera { margin: 10px 0 0; font: 600 var(--fs-1)/1.35 var(--font-sans); color: var(--ink-2); text-align: center; }
 .login-error { margin: 10px 0 0; font: 600 var(--fs-1)/1.35 var(--font-sans); color: var(--red); text-align: center; }
 .login-nota { margin: 20px 0 0; font: 500 var(--fs-1) var(--font-sans); color: rgba(246,245,242,.6); }
 
@@ -6897,6 +6898,7 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
 .svi-al { display: block; width: 100%; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: var(--fs-1); line-height: 1.35; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
 .svi-al:last-child { border-bottom: 0; }
 @media (hover: hover) and (pointer: fine) { .svi-al:hover { background: var(--paper); } }
+.svi-al-panel { padding: 0 14px 12px; border-bottom: 1px solid var(--line); }
 .svi-al-1 { display: flex; align-items: center; gap: 4px 6px; flex-wrap: wrap; }
 .svi-al-motivo { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; font: 600 var(--fs-2)/1.3 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
 .svi-al-motivo::before,

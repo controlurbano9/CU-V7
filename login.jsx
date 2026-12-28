@@ -125,6 +125,7 @@ function LoginScreen({ onLogin }) {
   // falla; sin campo (red, backend), bajo el botón.
   const [error, setError] = useStateLG(null);
   const [verificando, setVerificando] = useStateLG(false);
+  const espera = useEscalera(verificando);
   // Usuario que entró con PIN temporal y todavía no eligió el suyo.
   const [pendiente, setPendiente] = useStateLG(null);
 
@@ -171,7 +172,7 @@ function LoginScreen({ onLogin }) {
     if (!pin || pin.length !== 4) { setError({ campo: 'pin', msg: 'El PIN tiene 4 dígitos.' }); return; }
 
     setVerificando(true);
-    const { ok, error: errorMsg, ...usuario } = await login(nombre, pin);
+    const { ok, error: errorMsg, red, ...usuario } = await login(nombre, pin);
     if (ok) {
       localStorage.setItem('cu_ultimo_usuario', usuario.usuario);
       SESSION_V6.guardar(usuario);
@@ -180,6 +181,8 @@ function LoginScreen({ onLogin }) {
       // pero no se entra a la app hasta elegir el propio.
       if (usuario.debeCambiarPin) setPendiente(usuario);
       else onLogin(usuario);
+    } else if (red) {
+      setError({ campo: null, msg: errorMsg }); // el PIN no falló: se conserva
     } else {
       setError({ campo: 'pin', msg: errorMsg });
       setPin('');
@@ -218,7 +221,7 @@ function LoginScreen({ onLogin }) {
               aria-invalid={errNombre || undefined}
               aria-describedby={errNombre ? 'login-e-nombre' : undefined}
               onChange={e => { setNombre(e.target.value); if (errNombre) setError(null); }}
-              disabled={cargandoLista}>
+              disabled={cargandoLista || verificando}>
               <option value="">
                 {cargandoLista ? 'Cargando inspectores…' : 'Selecciona tu nombre'}
               </option>
@@ -242,6 +245,7 @@ function LoginScreen({ onLogin }) {
               pattern="[0-9]*"
               autoComplete="current-password"
               value={pin}
+              readOnly={verificando}
               aria-invalid={errPin || undefined}
               aria-describedby={errPin ? 'login-e-pin' : undefined}
               onChange={e => { setPin(e.target.value.replace(/\D/g, '')); if (errPin) setError(null); }}
@@ -253,6 +257,11 @@ function LoginScreen({ onLogin }) {
             {verificando ? 'Verificando…' : cargandoLista ? 'Cargando inspectores…' : 'Ingresar'}
           </button>
 
+          {(espera === 'dice' || espera === 'lenta') && (
+            <p role="status" className="login-espera">
+              {espera === 'lenta' ? 'Está tardando más de lo normal. Seguimos intentando.' : 'Pidiendo la entrada al servidor…'}
+            </p>
+          )}
           {fallóLista && (
             <button type="button" onClick={cargarInspectores} className="btn-login btn-login-alt">
               Reintentar

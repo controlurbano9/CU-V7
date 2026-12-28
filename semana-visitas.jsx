@@ -315,11 +315,9 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
   const controlada = !!onOffset;
   const offset = controlada ? (offsetExt || 0) : offsetLocal;
   const setOffset = onOffset || setOffsetLocal;
-  // «Ver en su semana» cambia la semana Y elige el día; el efecto que suelta
+  // Saltar al día en otra semana cambia la semana Y elige el día; el efecto que suelta
   // el día al navegar no debe deshacer esa elección.
-  const offsetRef = React.useRef(offset);
   const saltoRef = React.useRef(false);
-  offsetRef.current = offset;
   // El filtro de inspector lo comparte Inicio con la lista de Alertas: si el
   // padre lo maneja (onInspector), manda el suyo; si no, es estado propio.
   const [inspectorLocal, setInspectorLocal] = useStateSV(prefs0.inspector || '');
@@ -347,25 +345,6 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
     return () => {
       if (mq.removeEventListener) mq.removeEventListener('change', on); else mq.removeListener(on);
     };
-  }, []);
-
-  // «Ver en su semana» (alerta de Inicio). La visita no se mueve de su día:
-  // lo que se mueve es la semana visible.
-  useEffectSV(() => {
-    const on = (ev) => {
-      const d = ev.detail || {};
-      if (typeof d.offset !== 'number') return;
-      if (d.offset !== offsetRef.current) saltoRef.current = true;
-      setOffset(d.offset);
-      const f = parsearFecha(d.fecha || '');
-      if (!f) { setDiaSel(null); return; }
-      const dias = rangoSemana(f, 0).dias;
-      let idx = -1;
-      dias.forEach((x, i) => { if (_svMismoDia(x, f)) idx = i; });
-      setDiaSel(idx >= 0 ? idx : null);
-    };
-    window.addEventListener('cu-ir-semana', on);
-    return () => window.removeEventListener('cu-ir-semana', on);
   }, []);
 
   useEffectSV(() => { _svPrefsGuardar({ offset, inspector }); }, [offset, inspector]);

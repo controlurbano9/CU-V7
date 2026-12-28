@@ -11,7 +11,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rangoSemana, fechaAgendaVisita, agruparSemana, diasSinIniciar, diasSinCompletar, offsetSemanaDe } = require('../utils.js');
+const { rangoSemana, fechaAgendaVisita, agruparSemana, diasSinIniciar, diasSinCompletar } = require('../utils.js');
 
 const dd = (d) => (d ? d.getDate() + '/' + (d.getMonth() + 1) : null);
 
@@ -213,38 +213,6 @@ test('diasSinCompletar — solo aplica a las iniciadas', () => {
   assert.equal(diasSinCompletar({ ...base, 'ESTADO VISITA': 'COMPLETADO' }, new Date(2026, 8, 18)), null);
   assert.equal(diasSinCompletar({ 'ESTADO VISITA': 'INICIADO' }, new Date(2026, 8, 18)), null);
   assert.equal(diasSinCompletar(null, new Date(2026, 8, 18)), null);
-});
-
-// -- offsetSemanaDe --------------------------------------------
-// Alimenta «Ver en su semana»: la visita no se mueve, se mueve la semana.
-
-test('offsetSemanaDe -- misma semana es 0 aunque cambie el día', () => {
-  const hoy = new Date(2026, 8, 16); // miércoles 16/09
-  assert.equal(offsetSemanaDe('14/09/2026', hoy), 0);
-  assert.equal(offsetSemanaDe('18/09/2026', hoy), 0);
-});
-
-test('offsetSemanaDe -- semanas atrás y adelante', () => {
-  const hoy = new Date(2026, 8, 16);
-  assert.equal(offsetSemanaDe('09/09/2026', hoy), -1);
-  assert.equal(offsetSemanaDe('02/09/2026', hoy), -2);
-  assert.equal(offsetSemanaDe('25/09/2026', hoy), 1);
-});
-
-test('offsetSemanaDe -- el fin de semana cuenta con la semana que cierra', () => {
-  const hoy = new Date(2026, 8, 16);
-  assert.equal(offsetSemanaDe('19/09/2026', hoy), 0, 'sábado 19 va con la semana del 14');
-  assert.equal(offsetSemanaDe('20/09/2026', hoy), 0, 'domingo 20 también');
-  assert.equal(offsetSemanaDe('21/09/2026', hoy), 1, 'el lunes 21 ya es la siguiente');
-});
-
-test('offsetSemanaDe -- cruza el año', () => {
-  assert.equal(offsetSemanaDe('05/01/2027', new Date(2026, 11, 31)), 1);
-});
-
-test('offsetSemanaDe -- sin fecha legible devuelve null', () => {
-  assert.equal(offsetSemanaDe('', new Date(2026, 8, 16)), null);
-  assert.equal(offsetSemanaDe('N/A', new Date(2026, 8, 16)), null);
 });
 
 test('reordenarVisitaDia: subir, bajar, al final; sin cambio o ajena devuelve null', () => {

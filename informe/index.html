@@ -1001,7 +1001,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script src="../env.js"></script>
 <!-- utils.js: puntoDesdeTextoCoord para el mapa (dirección que es una coordenada). -->
-<script src="../utils.js?v=271"></script>
+<script src="../utils.js?v=272"></script>
 <script>
 // Webhook único — fuente: env.js (auditoría 2026-07, hallazgo Arch#6/MP1).
 // Fallback load-bearing en producción: GitHub Pages NO sirve env.js (404) y
@@ -1074,6 +1074,26 @@ var SESION_USUARIO = '', SESION_HASH = '';
 var UI_MODE = 'doc';
 function _bodyConSesion(obj) {
   return Object.assign({ sesionUsuario: SESION_USUARIO, sesionHash: SESION_HASH }, obj || {});
+}
+// Generar o subir el informe, sabiendo si quedó (enviarPedidoCierto, utils.js).
+var _pedidoInforme = {}, _comprobandoInforme = false;
+function _enviarInforme(accion, datos) {
+  return enviarPedidoCierto(accion, datos, {
+    memoria: _pedidoInforme,
+    id: function() {
+      return (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID()
+        : 'inf-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+    },
+    alComprobar: function(v) { _comprobandoInforme = v; if (_emisionEnCurso) _tickEmision(); },
+    enviar: function(cuerpo) {
+      // Apps Script corta a los 6 minutos: después ya no va a responder.
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var reloj = ctrl ? setTimeout(function() { ctrl.abort(); }, cuerpo.accion === 'estadoPedido' ? 20000 : 370000) : null;
+      return _leerInforme(cuerpo, ctrl ? ctrl.signal : undefined)
+        .then(function(r) { return r.json(); })
+        .finally(function() { clearTimeout(reloj); });
+    }
+  });
 }
 function _leerInforme(obj, signal) {
   return fetch(WH, {
@@ -1227,6 +1247,7 @@ var PASOS_EMISION = {
 };
 
 function _notaEsperaEmision(seg) {
+  if (_comprobandoInforme) return 'Se cortó la conexión. Comprobando si el informe quedó…';
   if (seg < 60)  return 'Suele tardar menos de un minuto.';
   if (seg < 150) return 'Está tardando más de lo normal. Sigue trabajando.';
   return 'Sigue trabajando. Si no termina, revisa la señal.';
@@ -1319,6 +1340,7 @@ function mostrarModalEmision(estado, datos) {
     // (ahora también queda en el panel del editor).
     html = '<div style="font-family:var(--font-sans);font-size:var(--fs-3);font-weight:600;margin-bottom:10px;color:var(--verde-dark)">✓ Informe generado</div>'
       + '<div style="font-size:var(--fs-1);color:var(--texto-2);margin-bottom:16px">Quedó en la carpeta de la visita en Drive. Si lo generas otra vez, el nuevo reemplaza a este.</div>'
+      + (datos.aviso ? '<div role="alert" style="font-size:var(--fs-1);font-weight:600;color:var(--rojo);margin-bottom:16px">' + _escEmision(datos.aviso) + '</div>' : '')
       + '<div style="display:flex;gap:10px;flex-wrap:wrap">'
       + (datos.link ? '<a class="btn btn-p" href="' + datos.link + '" target="_blank" rel="noopener" onclick="mostrarModalEmision(\'cerrar\')">Abrir el informe</a>' : '')
       + '<button class="' + (datos.link ? 'btn btn-o' : 'btn btn-p') + '" onclick="mostrarModalEmision(\'cerrar\')">Seguir editando</button>'
@@ -1413,7 +1435,7 @@ async function finalizarInforme(tFinal) {
       ? await generarInformeF43ViaPlantilla(tFinal)
       : await _finalizarInformeRenderDocx(tFinal);
     limpiarBorradorIA();
-    mostrarModalEmision('exito', { link: resultado.link });
+    mostrarModalEmision('exito', { link: resultado.link, aviso: resultado.aviso });
   } catch (e) {
     // No usar mostrarModalEmision('error'): su boton "Reintentar" llama
     // generarInformeV2() y sobrescribiria el borrador ya revisado.
@@ -1525,15 +1547,9 @@ async function generarInformeF43ViaPlantilla(tFinal) {
     }
   }
   var payload = _construirPayloadF43Plantilla(tFinal);
-  var r = await fetch(WH, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-    body: JSON.stringify(_bodyConSesion(Object.assign({ accion: 'generarInformeF43Doc' }, payload)))
-  });
-  var d = await r.json();
-  if (!d.ok) throw new Error(d.error || 'El servidor no pudo generar el informe.');
-  _avisarInformeSubido(d.link);
-  return { link: d.link };
+  var d = await _enviarInforme('generarInformeF43Doc', payload);
+  if (!d.avisoLink && !d.sinEnlazar) _avisarInformeSubido(d.link); // sin anotar en la base, la ficha sigue con el anterior
+  return { link: d.link, aviso: [d.avisoLink, d.aviso].filter(Boolean).join(' ') };
 }
 
 // Avisa a V6 que el informe quedó en Drive con un link nuevo (al regenerar,
@@ -1715,7 +1731,7 @@ async function mejorarObservaciones() {
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     stEl.style.color = 'var(--rojo)';
-    stEl.textContent = 'Error: ' + e.message;
+    stEl.textContent = textoSinRespuesta(e);
   }
   btn.disabled = false;
 }
@@ -3500,7 +3516,7 @@ async function pedirJsonIA(prompt) {
     return { ok: true, json: JSON.parse(clean) };
   } catch (e) {
     console.warn('pedirJsonIA falló:', e.message);
-    return { ok: false, error: e.message };
+    return { ok: false, error: textoSinRespuesta(e) };
   }
 }
 
@@ -4031,9 +4047,9 @@ async function descargarDocx() {
       var resultadoPlantilla = await generarInformeF43ViaPlantilla(tglobal);
       var dlStP = document.getElementById('dl-status');
       if (dlStP) {
-        dlStP.innerHTML = '✓ Informe generado y registrado en BD. <a href="' + resultadoPlantilla.link + '" target="_blank" style="color:var(--brand-accent)">Ver archivo</a>';
+        dlStP.innerHTML = (resultadoPlantilla.aviso ? _escEmision(resultadoPlantilla.aviso) : '✓ Informe generado y registrado en BD.') + ' <a href="' + resultadoPlantilla.link + '" target="_blank" style="color:var(--brand-accent)">Ver archivo</a>';
         dlStP.classList.remove('hidden');
-        dlStP.style.color = 'var(--verde-dark)';
+        dlStP.style.color = resultadoPlantilla.aviso ? 'var(--rojo)' : 'var(--verde-dark)';
       }
       return;
     }
@@ -4315,7 +4331,7 @@ async function _describirTandaWH(fileIds, situacion) {
     (d.resultados || []).forEach(function(x) { porId[x.id] = x; });
     return fileIds.map(function(id) { return porId[id] || { ok: false, error: 'sin resultado' }; });
   } catch (e) {
-    return fileIds.map(function() { return { ok: false, error: e.message }; });
+    return fileIds.map(function() { return { ok: false, error: textoSinRespuesta(e) }; });
   }
 }
 
@@ -5193,7 +5209,7 @@ async function subirInformeAlDrive(blob) {
     var d = await r.json();
     if (!d.ok) throw new Error(d.error || 'Sin respuesta');
     // Notificar a V6 (iframe → padre; pestaña → BroadcastChannel).
-    _avisarInformeSubido(d.link);
+    if (!d.avisoLink) _avisarInformeSubido(d.link);
     return d.link || null;
   } catch(e) {
     console.warn('Subida a Drive falló:', e.message);
@@ -5205,6 +5221,6 @@ async function subirInformeAlDrive(blob) {
      editor.js solo actúa con ?ui=doc y deja el asistente vivo y oculto
      (body.modo-doc) como almacén de datos. -->
 <link rel="stylesheet" href="editor.css?v=17">
-<script src="editor.js?v=24"></script>
+<script src="editor.js?v=25"></script>
 </body>
 </html>

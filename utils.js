@@ -1957,21 +1957,6 @@ function diasSinCompletar(fila, hoy) {
   return n > 0 ? n : 0;
 }
 
-// Cuántas semanas separan la semana de `fecha` de la semana de `hoy`. Es lo
-// que necesita «Ver en su semana» para saltar del panel de alertas al día en
-// que la visita está programada, sin moverla de sitio.
-// Se compara lunes contra lunes: dentro de la misma semana el offset es 0
-// aunque los días difieran. Colombia no cambia de hora, así que la división
-// por 7 días no arrastra error de DST.
-function offsetSemanaDe(fecha, hoy) {
-  var d = fecha instanceof Date ? fecha : parsearFecha(fecha);
-  if (!d) return null;
-  var ref = hoy instanceof Date ? hoy : (parsearFecha(hoy) || new Date());
-  var lunesObj = rangoSemana(d, 0).lunes;
-  var lunesRef = rangoSemana(ref, 0).lunes;
-  return Math.round((lunesObj.getTime() - lunesRef.getTime()) / 604800000);
-}
-
 // ── Inicio con el diseño de la maqueta (2026-12-18, decisiones del
 //    2026-12-17) ──────────────────────────────────────────────────
 // Reglas puras de la tarjeta grande de Inicio (semana-visitas.jsx, SemanaInicio
@@ -7061,6 +7046,64 @@ function textoFallo(prefijo, e) {
 }
 function tituloFallo(titulo, e) { return e && e.incierto ? 'Sin confirmar' : titulo; }
 
+// ── Envío con respuesta cierta para el generador del informe (2026-12-28) ──
+// La misma regla de gasPost (api.js), que en esa página no se carga: si se pierde la
+// respuesta se pregunta por ese pedido (estadoPedido) en vez de decir «no se generó».
+//   o.enviar(cuerpo) → promesa de la respuesta; rechaza si se cayó la conexión
+//   o.memoria: {} que vive en la página. El mismo pedido sin confirmar conserva su número
+//              al repetirlo, y el servidor devuelve lo que ya hizo.
+//   o.alComprobar(true|false) · o.esperar(ms) · o.sinSenal() · o.id()
+// El Error lleva las marcas que lee textoFallo.
+var _ESPERA_PEDIDO = { cada: 4000, tope: 6 * 60000, fallos: 5 };
+async function enviarPedidoCierto(accion, datos, o) {
+  var huella = accion + ':' + JSON.stringify(datos), mem = o.memoria;
+  var id = mem.huella === huella ? mem.id : o.id();
+  var sinSenal = o.sinSenal || function () { return typeof navigator !== 'undefined' && navigator.onLine === false; };
+  var esperar = o.esperar || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var avisar = o.alComprobar || function () {};
+  function olvidar() { mem.huella = ''; mem.id = ''; }
+  function falla(texto, marcas) { return Object.assign(new Error(texto), { red: true }, marcas); }
+  function cerrar(d) {
+    olvidar();
+    if (d.ok) return d;
+    throw Object.assign(new Error(d.error || 'El servidor no aceptó el pedido.'), { respuesta: d });
+  }
+  var empezoSinSenal = sinSenal(), d = null;
+  try { d = await o.enviar(Object.assign({}, datos, { accion: accion, requestId: id })); } catch (e) { d = null; }
+  if (d && typeof d.ok === 'boolean' && !d.enCurso) return cerrar(d);
+  if (!d && empezoSinSenal && sinSenal()) throw falla('Sin señal: no se envió. Inténtalo cuando vuelva la señal.', { sinEnviar: true, sinRed: true });
+  mem.huella = huella; mem.id = id;
+  avisar(true);
+  var r = null;
+  try {
+    for (var t = 0, fallos = 0; t < _ESPERA_PEDIDO.tope && fallos < _ESPERA_PEDIDO.fallos; t += _ESPERA_PEDIDO.cada) {
+      try { r = await o.enviar({ accion: 'estadoPedido', pedidoAccion: accion, pedidoId: id }); } catch (e2) { r = null; }
+      if (r && r.ok && r.estado !== 'enCurso') break;
+      if (!r || !r.ok) fallos++;
+      r = null;
+      await esperar(_ESPERA_PEDIDO.cada);
+    }
+  } finally { avisar(false); }
+  if (r && (r.estado === 'hecho' || r.estado === 'rechazado') && r.respuesta) return cerrar(r.respuesta);
+  if (r && r.estado === 'sinLlegar') throw falla('No quedó: el servidor no recibió el pedido. Inténtalo otra vez.', { noQuedo: true });
+  throw falla('No sabemos si quedó: se perdió la conexión. Puedes reintentar: si ya quedó, no se repite.', { incierto: true });
+}
+// Una lectura que falló, dicha sin el error técnico del navegador.
+function textoSinRespuesta(e) {
+  var m = String((e && e.message) || '');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'Sin señal. Inténtalo cuando vuelva.';
+  return !m || /failed to fetch|network ?error|load failed|abort|HTTP \d|JSON|Unexpected/i.test(m)
+    ? 'El servidor no respondió. Inténtalo otra vez.' : m;
+}
+
+// «CL 50 # 27-88 · Radicado 20261084452»: para nombrar la visita antes de confirmar algo.
+function queVisita(f) {
+  if (!f) return '';
+  var dir = direccionVisible(String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '').trim());
+  var rad = String(f['RADICADO'] || '').trim();
+  return [dir, rad ? (/^\d/.test(rad) ? 'Radicado ' : '') + rad : ''].filter(Boolean).join(' · ');
+}
+
 // Caso de una fila de BD VISITAS para la hoja «Pedir cita».
 function casoDeVisitaAudiencias(f) {
   var orden = ordenPoliciaDe(f);
@@ -9422,8 +9465,7 @@ function citaVisitaTexto(f, hoy) {
 //   opts.veTodo    admin/supervisor: todo el equipo (o `inspector`, si eligió uno)
 //   opts.miNombre  sin veTodo: regla del diligenciador y solo lo ya entregado
 //   opts.inspector filtro de inspector de la Semana
-// Cada ítem: { f, cat: 'urgente'|'sinIniciar'|'sinCompletar', dias, motivo,
-// irSemana } — `motivo` es lo que dice la tarjeta en lugar del tiempo.
+// Cada ítem: { f, cat: 'urgente'|'sinIniciar'|'sinCompletar', dias, motivo } — `motivo` es lo que dice la tarjeta en lugar del tiempo.
 var DIAS_DEMORA_ATENCION = 5;
 function atencionInicio(datos, opts) {
   opts = opts || {};
@@ -9440,8 +9482,7 @@ function atencionInicio(datos, opts) {
     .map(function (a) {
       vistas[clave(a.f)] = true;
       var c = citaVisitaTexto(a.f, ref);
-      return { f: a.f, cat: 'urgente', dias: a.dias, motivo: c ? c.texto : 'Audiencia próxima',
-        irSemana: a.f['FECHA DE VISITA'] || a.f['FECHA ASIGNACION VISITA'] || '' };
+      return { f: a.f, cat: 'urgente', dias: a.dias, motivo: c ? c.texto : 'Audiencia próxima' };
     });
   var demoras = [];
   (datos || []).forEach(function (f) {
@@ -9452,14 +9493,12 @@ function atencionInicio(datos, opts) {
     if (_normEstadoVisitaBD(f['ESTADO VISITA'] || f[13] || '') === 'PENDIENTE' && !pendienteAsignada(f)) return;
     var si = diasSinIniciar(f, ref);
     if (si != null && si >= DIAS_DEMORA_ATENCION) {
-      demoras.push({ f: f, cat: 'sinIniciar', dias: si, motivo: si + ' días sin iniciar',
-        irSemana: f['FECHA ASIGNACION VISITA'] || '' });
+      demoras.push({ f: f, cat: 'sinIniciar', dias: si, motivo: si + ' días sin iniciar' });
       return;
     }
     var sc = diasSinCompletar(f, ref);
     if (sc != null && sc >= DIAS_DEMORA_ATENCION) {
-      demoras.push({ f: f, cat: 'sinCompletar', dias: sc, motivo: sc + ' días sin completar',
-        irSemana: f['FECHA DE VISITA'] || f['FECHA ASIGNACION VISITA'] || '' });
+      demoras.push({ f: f, cat: 'sinCompletar', dias: sc, motivo: sc + ' días sin completar' });
     }
   });
   demoras.sort(function (a, b) { return b.dias - a.dias; });
@@ -10104,7 +10143,7 @@ var _cuUtilsExports = {
   valorCapaPOT: valorCapaPOT,
   candidatasAgenda: candidatasAgenda,
   ESPERA_PELDANOS: ESPERA_PELDANOS,
-  escalonEspera: escalonEspera,
+  escalonEspera: escalonEspera, queVisita: queVisita, enviarPedidoCierto: enviarPedidoCierto, textoSinRespuesta: textoSinRespuesta,
   // Reporte mensual de evidencias (Admin › Evidencias)
   EVIDENCIAS_POR_MES: EVIDENCIAS_POR_MES,
   EVIDENCIAS_MAX: EVIDENCIAS_MAX,
@@ -10414,7 +10453,6 @@ var _cuUtilsExports = {
   diasSinIniciar: diasSinIniciar,
   asignacionFutura: asignacionFutura,
   diasSinCompletar: diasSinCompletar,
-  offsetSemanaDe: offsetSemanaDe,
   // Inicio con el diseño de la maqueta (2026-12-18)
   textoRangoSemana: textoRangoSemana, tituloDiaSemana: tituloDiaSemana, pluralEs: pluralEs,
   DIAS_ROTULO_SEMANA: DIAS_ROTULO_SEMANA,

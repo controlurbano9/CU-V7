@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { enviarPedidoCierto } = require('../utils.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'informe', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 const corte = (desde, hasta) => {
   const i = html.indexOf(desde), j = html.indexOf(hasta, i);
@@ -18,7 +19,7 @@ function montar(respuesta) {
     document: { getElementById: el, querySelectorAll: () => [] }, URLSearchParams, JSON, Error,
     V6_CTX: { fila: 5, idCarpeta: 'X', radicado: '1' }, WH: 'https://x', fotoCount: 0,
     _bodyConSesion: o => o, _construirPayloadF43Plantilla: () => ({}),
-    crearTarjetaFoto() {}, _nFotosEnLista: () => 0, _avisarInformeSubido() {},
+    enviarPedidoCierto, setTimeout, clearTimeout, _emisionEnCurso: false, crearTarjetaFoto() {}, _nFotosEnLista: () => 0, _avisarInformeSubido() {},
     fetch: async (url, op) => {
       const { accion } = JSON.parse(op.body);
       if (accion === 'generarInformeF43Doc') { enviados.push(accion); return { json: async () => ({ ok: true, link: 'L' }) }; }
@@ -26,7 +27,7 @@ function montar(respuesta) {
     },
   };
   vm.createContext(c);
-  vm.runInContext(corte('function _leerInforme(', 'var BARRIO_COMUNA') +
+  vm.runInContext(corte('var _pedidoInforme', 'var BARRIO_COMUNA') +
     corte('async function _cargarFotosDeVisita()', '// ── Analisis IA bajo demanda') +
     '\nvar cargarFotosDeVisita = _cargarFotosDeVisita;\n' +
     corte('async function generarInformeF43ViaPlantilla', '// Avisa a V6 que el informe'), c);

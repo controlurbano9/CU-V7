@@ -6793,11 +6793,11 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         // El backend ya persistió el link en LINK_REGISTRO_FOTOS; el setCampo
         // actualiza el renglón de una vez (patrón «Abrir» + ↻) sin esperar
         // a reabrir la visita.
-        setCampo('linkRegistroFotos', link);
+        if (!r.sinEnlazar) setCampo('linkRegistroFotos', link);
         await appAlert(
           (r.yaExistia ? 'El registro fotográfico ya existía en la carpeta.' : 'Registro fotográfico generado.') +
-          '\n\nSe abrirá en una pestaña nueva.',
-          { tono: 'exito', titulo: 'Registro fotográfico listo' }
+          (r.aviso ? '\n\n' + r.aviso : '') + '\n\nSe abrirá en una pestaña nueva.',
+          { tono: r.aviso ? 'aviso' : 'exito', titulo: r.aviso ? 'Registro con fotos faltantes' : 'Registro fotográfico listo' }
         );
         window.open(link, '_blank', 'noopener');
       } else {

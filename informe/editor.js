@@ -2250,15 +2250,23 @@ function _subirBorrador(forzar, keepalive) {
   if (!V6_CTX.idVisita) { _pintarGuardado(); return; }
   if (!_srv.cargado) return; // aún no se leyó el servidor: no pisar lo de otro equipo
   if (_subiendo && !keepalive) { _programarSubida(); return; }
+  // Se perdió la respuesta del guardado anterior: primero se mira si quedó. Sin esto, el
+  // siguiente llegaba con la versión vieja y se decía «se modificó en otro equipo».
+  if (_srv.perdido && !keepalive && !forzar) { _recuperarVersion(); return; }
   _subiendo = true;
-  var rev = _srv.rev;
+  var rev = _srv.rev, pedido = 'bor-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
   _srv.estado = 'guardando';
   _pintarGuardado();
+  _anotarPedido(pedido); // si se cierra antes de la respuesta, al reabrir se sabe si quedó
   return _postWebhook({
-    accion: 'guardarBorradorInforme', idVisita: V6_CTX.idVisita, radicado: V6_CTX.radicado || '',
+    accion: 'guardarBorradorInforme', requestId: pedido, idVisita: V6_CTX.idVisita, radicado: V6_CTX.radicado || '',
     borrador: _jsonParaServidor(), versionBase: _srv.version, forzar: !!forzar
   }, keepalive).then(function (r) {
     _subiendo = false;
+    // El de despedida va con la versión vieja si antes se perdió una respuesta: se aclara primero.
+    if (r && r.conflicto && _srv.perdido && !forzar) { _recuperarVersion(); return; }
+    _srv.perdido = '';
+    _anotarPedido('');
     if (r && r.ok) {
       _srv.version = r.version;
       // Lo escrito mientras subía todavía no está en el servidor.
@@ -2276,24 +2284,77 @@ function _subirBorrador(forzar, keepalive) {
     _pintarGuardado();
   }).catch(function () {
     _subiendo = false;
+    _srv.perdido = pedido;
     _srv.estado = 'offline';
     _pintarGuardado();
   });
+}
+
+// Los guardados sin respuesta de este equipo (los 3 últimos: al cerrar sale uno más, que
+// no debe tapar al que se perdió). '' los olvida: ya se sabe en qué quedó.
+// Clave aparte de fggo43_editor_: esas se purgan al abrir si no traen fecha.
+function _clavePedidos() { return 'fggo43_pedido_' + V6_CTX.idVisita; }
+function _anotarPedido(id) {
+  try {
+    if (id) localStorage.setItem(_clavePedidos(), _pedidosAnotados().concat(id).slice(-3).join(','));
+    else localStorage.removeItem(_clavePedidos());
+  } catch (e) {}
+}
+function _pedidosAnotados() {
+  try { return (localStorage.getItem(_clavePedidos()) || '').split(',').filter(Boolean); } catch (e) { return []; }
+}
+
+function _recuperarVersion() {
+  _subiendo = true;
+  _srv.estado = 'guardando';
+  _pintarGuardado();
+  _postWebhook({ accion: 'estadoPedido', pedidoAccion: 'guardarBorradorInforme', pedidoId: _srv.perdido }).then(function (r) {
+    _subiendo = false;
+    if (!r || !r.ok || r.estado === 'enCurso') throw new Error('sin respuesta');
+    if (r.estado === 'hecho' && r.respuesta && r.respuesta.version > _srv.version) _srv.version = r.respuesta.version;
+    _srv.perdido = '';
+    _anotarPedido('');
+    _subirBorrador(false);
+  }).catch(function () {
+    _subiendo = false;
+    _srv.estado = 'offline';
+    _pintarGuardado();
+  });
+}
+
+// ¿Los dos borradores dicen lo mismo? Las marcas de control (_ts, _srvVersion…) no cuentan.
+function _mismoBorrador(a, b) {
+  var limpio = function (k, v) { return k && k.charAt(0) === '_' ? undefined : v; };
+  return JSON.stringify(a, limpio) === JSON.stringify(b, limpio);
 }
 
 function _cargarServidor() {
   if (!V6_CTX.idVisita) { _pintarGuardado(); return; }
   _srv.estado = 'cargando';
   _pintarGuardado();
-  _postWebhook({ accion: 'leerBorradorInforme', idVisita: V6_CTX.idVisita }).then(function (r) {
+  var rev = _srv.rev || 0, propia = 0;
+  // ¿Quedó alguno de los guardados que este equipo cerró sin respuesta?
+  Promise.all(_pedidosAnotados().map(function (id) {
+    return _postWebhook({ accion: 'estadoPedido', pedidoAccion: 'guardarBorradorInforme', pedidoId: id })
+      .then(function (p) { if (p && p.estado === 'hecho' && p.respuesta) propia = Math.max(propia, p.respuesta.version || 0); }, function () {});
+  })).then(function () {
+    return _postWebhook({ accion: 'leerBorradorInforme', idVisita: V6_CTX.idVisita });
+  }).then(function (r) {
     if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
+    // Lo escrito mientras llegaba la lectura pasa ya a la copia de este equipo: no se pisa.
+    var escrito = (_srv.rev || 0) !== rev;
+    if (escrito) { clearTimeout(_tGuardar); _guardarEditor(); }
     _srv.cargado = true;
+    _anotarPedido('');
     var remoto = null;
     try { remoto = r.borrador ? JSON.parse(r.borrador) : null; } catch (e) {}
     var local = null;
     try { local = JSON.parse(localStorage.getItem(_claveEditor()) || 'null'); } catch (e) {}
+    // Con el equipo sin espacio esa copia no quedó: vale lo que hay en pantalla.
+    if (escrito) local = Object.assign(_snapshotEditor(), { _srvVersion: _srv.version, _sinSubir: true });
     var verLocal = (local && local._srvVersion) || 0;
-    if (remoto && !(local && local._sinSubir)) {
+    if (propia && propia === r.version) verLocal = r.version; // la del servidor la guardó este equipo
+    if (remoto && (!(local && local._sinSubir) || _mismoBorrador(remoto, local))) {
       // Lo del servidor es lo último: se trae (incluye lo hecho en otro equipo).
       _srv.version = r.version;
       _aplicarSnapshot(remoto);
@@ -2982,11 +3043,12 @@ function _aplicarCambiosRevision() {
 
 // ── Generar Word ─────────────────────────────────────────────────────
 // `sinFotos`: falló la lectura de las fotos y se puede seguir sin ellas.
-function _pintarErrorGenerar(msg, sinFotos) {
+// `fallo`: el Error, para no decir «No se pudo» cuando no se sabe si quedó (textoFallo, utils.js).
+function _pintarErrorGenerar(msg, sinFotos, fallo) {
   var el = _el('ed-error');
   el.hidden = !msg;
   el.innerHTML = msg
-    ? '<span>No se pudo generar el informe: ' + _esc(msg) + '</span>' +
+    ? '<span>' + _esc(textoFallo('No se pudo generar el informe', fallo || msg)) + '</span>' +
       '<button type="button" class="ed-btn ed-btn-tinte ed-btn-chico" data-ed-gen-reintentar>Reintentar</button>' +
       (sinFotos ? '<button type="button" class="ed-btn ed-btn-tinte ed-btn-chico" data-ed-gen-sin-fotos>Generar sin fotos</button>' : '')
     : '';
@@ -3011,12 +3073,12 @@ async function _generarWord(sinFotos) {
     _linkWord = _linkGoogle(resultado && resultado.link) || _linkWord;
     _pintarAbrirWord();
     _pintarEstado();
-    mostrarModalEmision('exito', { link: resultado && resultado.link });
+    mostrarModalEmision('exito', { link: resultado && resultado.link, aviso: resultado && resultado.aviso });
   } catch (e) {
     // Sin mostrarModalEmision('error'): su «Reintentar» llama generarInformeV2()
     // y pisaría el documento editado. El error se muestra aquí, en el editor.
     mostrarModalEmision('cerrar');
-    _pintarErrorGenerar(e.message || 'error desconocido', e.codigo === 'FOTOS');
+    _pintarErrorGenerar(e.message || 'error desconocido', e.codigo === 'FOTOS', e);
   }
 }
 

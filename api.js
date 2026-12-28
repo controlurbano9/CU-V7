@@ -916,7 +916,7 @@ async function login(nombre, pin) {
     // Para llegar aquí gasPost ya reintentó 3 veces (ver _llamarWebhook).
     const m = (e && e.message) || '';
     const esRed = !m || (e && e.red) || /HTTP \d/.test(m) || _esFalloTransitorio(e);
-    return { ok: false, error: esRed ? 'Error de conexión. Intenta de nuevo.' : m };
+    return { ok: false, red: !!esRed, error: esRed ? (_sinSenal() ? 'Sin señal. Se necesita conexión para entrar.' : 'El servidor no respondió. Inténtalo otra vez.') : m };
   }
 }
 
