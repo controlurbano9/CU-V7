@@ -47,10 +47,13 @@
   --amber-bg:   #FBEBD9;
   --red:        #C8261E;   /* error / urgente */
   --red-bg:     #F8E3E1;
-  /* Responsables de Inicio, en el orden de COLORES_RESPONSABLE. */
-  --home-plum:  #7A4B6E;
-  --home-teal:  #2F6F6A;
-  --home-slate: #55606B;
+  /* Tintes de cada persona, en el orden de COLORES_RESPONSABLE (utils.js). */
+  --resp-0: #7A4B6E;
+  --resp-1: #6427A0;
+  --resp-2: #787878;
+  --resp-3: #AC288D;
+  --resp-4: #995DCF;
+  --resp-5: #393939;
   /* El amarillo es la firma de la valla, no un color de estado. */
   --valla:     #F2C200;   /* firma: placa de la siguiente visita, pestaña activa, selección */
   --valla-ink: #15140F;   /* texto sobre --valla */
@@ -6865,9 +6868,12 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0;
   color: var(--ink-3); font-size: var(--fs-1); font-weight: 500; line-height: 1.4;
 }
-.svi-dueno-0 { --owner-color: var(--home-plum); }
-.svi-dueno-1 { --owner-color: var(--home-teal); }
-.svi-dueno-2 { --owner-color: var(--home-slate); }
+.svi-dueno-0 { --owner-color: var(--resp-0); }
+.svi-dueno-1 { --owner-color: var(--resp-1); }
+.svi-dueno-2 { --owner-color: var(--resp-2); }
+.svi-dueno-3 { --owner-color: var(--resp-3); }
+.svi-dueno-4 { --owner-color: var(--resp-4); }
+.svi-dueno-5 { --owner-color: var(--resp-5); }
 .svi-dueno:not(:has(button))::before, .svi-dueno button::before {
   content: ''; width: 7px; height: 7px; flex: none; border-radius: 50%;
   background: var(--owner-color, var(--ink-4)); pointer-events: none;

@@ -579,7 +579,7 @@ function BloqueVisita({ f, options, inspectores, onReasignar, rows, rules, onAbr
     if (hecho) setReasignando(false);
   }
   return (
-    <CaseCard item={f} options={options} density={renglon ? 'renglon' : 'bloque'} people={inspectores}
+    <CaseCard item={f} options={options} density={renglon ? 'renglon' : 'bloque'}
       onOpen={() => onAbrir(f)} onAssign={puedeReasignar ? () => setReasignando(!reasignando) : null}
       expanded={reasignando} aria-busy={abriendo || undefined} data-sv-idx={f._idx}
       data-sv-orden={ordenable ? '1' : undefined} draggable={!!arrastrable}
@@ -599,8 +599,8 @@ function hearingWeekKey(row, index) {
   return (row.cupo && row.cupo.idCupo) || (row.fila && 'v' + row.fila._idx) || index;
 }
 
-function BloqueAudiencia({ cita, onAbrir, renglon, options, owners }) {
-  return <CaseCard item={cita} options={options} people={owners}
+function BloqueAudiencia({ cita, onAbrir, renglon, options }) {
+  return <CaseCard item={cita} options={options}
     density={renglon ? 'renglon' : 'bloque'} onOpen={onAbrir ? () => onAbrir(cita) : null} />;
 }
 
@@ -610,7 +610,7 @@ function BloqueAudiencia({ cita, onAbrir, renglon, options, owners }) {
 // del día de siempre, con el bloque nuevo.
 function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, onAbrir, onReasignar, inspector: inspectorExt, onInspector,
   offset: offsetExt, onOffset, enAtencion, cargando, onRecargar, onAbrirDia, onIrAtencion, nAtencion,
-  modo, audienciasPorDia, onAbrirAudiencia, cargandoAudiencias, supervisorAgenda, showOwner, owners, listaAudiencias }) {
+  modo, audienciasPorDia, onAbrirAudiencia, cargandoAudiencias, supervisorAgenda, showOwner, listaAudiencias }) {
   const s = useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, inspector: inspectorExt, onInspector,
     offset: offsetExt, onOffset, enAtencion, cargando, onRecargar });
   const { dias, porDia, hoyIdx, conRuta, sel, movil, gridRef, listaRef } = s;
@@ -733,7 +733,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
           )}
           {aud ? lista.map((c, i) => (
             <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia}
-              owners={owners} options={hearingOptions} />
+              options={hearingOptions} />
           )) : lista.map((f, i) => (
             <BloqueVisita key={f._idx || i} f={f} options={visitOptions} onAbrir={onAbrir}
               inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules}
@@ -766,7 +766,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
           {!cargandoVer && porDiaVer[i].length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
           {aud ? porDiaVer[i].map((c, j) => (
             <BloqueAudiencia key={hearingWeekKey(c, j)} cita={c} onAbrir={onAbrirAudiencia}
-              owners={owners} options={hearingOptions} />
+              options={hearingOptions} />
           )) : porDia[i].map((f, j) => (
             // Todas las visitas del día, sin «Ver N más» (decisión del usuario 2026-12-21).
             <BloqueVisita key={f._idx || j} f={f} options={visitOptions} onAbrir={onAbrir}
@@ -787,7 +787,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
       {!cargandoVer && listaDia.length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
       {aud ? listaDia.map((c, i) => (
           <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia}
-          owners={owners} options={hearingOptions} renglon />
+          options={hearingOptions} renglon />
       )) : listaDia.map((f, i) => (
         <BloqueVisita key={f._idx || i} f={f} options={visitOptions} onAbrir={onAbrir} renglon
           inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules} {...arrastrar(f, sel)} />

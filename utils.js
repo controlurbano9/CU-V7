@@ -2148,21 +2148,19 @@ function pluralEs(n, singular, plural) {
   return n + ' ' + (n === 1 ? singular : plural);
 }
 
-// Color del responsable en la etiqueta de las visitas del equipo (admin).
-// Tres tintes que ya usa la app —ciruela, verde azulado, pizarra— y que no son
-// de estado ni de acción (rojo, verde, azul, ocre y café quedan para esos). Por
-// orden en la lista de inspectores activos y, si el nombre no está en ella
-// (quien ya no trabaja aquí), por el nombre mismo: el mismo nombre tiene
-// siempre el mismo color. Sin nombre devuelve -1 («Por asignar», neutro).
-var COLORES_RESPONSABLE = ['#7A4B6E', '#2F6F6A', '#55606B'];
-function colorResponsable(nombre, inspectores) {
-  var n = String(nombre || '').toUpperCase().trim();
+// Color de una persona en toda la app: el punto junto a su nombre. Se decide
+// por el primer nombre con una tabla fija, porque cada pantalla le pasaba una
+// lista distinta y la misma persona cambiaba de color. Los inspectores (0-2) y
+// los sustanciadores (3-5) quedan cada grupo junto y con tintes distintos.
+// Quien entra al equipo se agrega aquí. El que no está usa un hash de su primer
+// nombre: mismo nombre, mismo color. Sin nombre devuelve -1 (neutro).
+// Ningún tinte es de estado ni de acción (rojo, verde, azul, ocre, café).
+var COLORES_RESPONSABLE = ['#7A4B6E', '#6427A0', '#787878', '#AC288D', '#995DCF', '#393939'];
+var COLOR_POR_NOMBRE = { ALEJANDRO: 0, MAURICIO: 1, DANIEL: 2, JUANSE: 3, JUAN: 3, PATRICIA: 4, VICTOR: 5, CARLOS: 2 };
+function colorResponsable(nombre) {
+  var n = String(nombre || '').trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/)[0];
   if (!n) return -1;
-  // Por orden alfabético, no por el de la lista: Inicio y la Agenda reciben a la
-  // misma gente en distinto orden y cada persona debe tener el mismo color en las dos.
-  var lista = (inspectores || []).map(function (x) { return String(x || '').toUpperCase().trim(); }).sort();
-  var i = lista.indexOf(n);
-  if (i >= 0) return i % COLORES_RESPONSABLE.length;
+  if (Object.prototype.hasOwnProperty.call(COLOR_POR_NOMBRE, n)) return COLOR_POR_NOMBRE[n];
   var h = 0;
   for (var k = 0; k < n.length; k++) h = (h * 31 + n.charCodeAt(k)) >>> 0;
   return h % COLORES_RESPONSABLE.length;

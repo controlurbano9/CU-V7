@@ -254,10 +254,10 @@ function _prCitaDeVisita(r, fila) {
 function _prPrimerNombre(n) { return titleCaseNombre(String(n || '').trim().split(/\s+/)[0] || ''); }
 
 // ── Semana: Outlook, pero solo con las horas que tienen algo ──────
-function _prBloque(r, onAbrir, puedeAbrir, filas, owners, filtered) {
+function _prBloque(r, onAbrir, puedeAbrir, filas, filtered) {
   const nombreSus = r.sustanciador ? _prPrimerNombre(r.sustanciador) : '';
   if (r.tipo === 'cita' || r.tipo === 'inspeccion') {
-    return <CaseCard item={r} people={r.tipo === 'cita' ? owners : undefined}
+    return <CaseCard item={r}
       options={{ hearing: true, row: _prFilaDe(r, filas), hideOwner: filtered && r.tipo === 'cita' }}
       onOpen={puedeAbrir(r) ? () => onAbrir(r) : null} />;
   }
@@ -265,7 +265,7 @@ function _prBloque(r, onAbrir, puedeAbrir, filas, owners, filtered) {
   return <span className={'ph-bq ' + r.tipo}>{txt}{nombreSus ? ' · ' + nombreSus : ''}{r.tipo === 'bloqueado' && r.nota ? ' · ' + r.nota : ''}</span>;
 }
 
-function SemanaHojaAU({ semana, onAgendar, hoyTxt, onAbrir, puedeAbrir, filas, soloInsp, owners, filtered }) {
+function SemanaHojaAU({ semana, onAgendar, hoyTxt, onAbrir, puedeAbrir, filas, soloInsp, filtered }) {
   const hhmm = function (h) { return h <= 12 ? h + ':00' : (h - 12) + ':00'; };
   const cols = { gridTemplateColumns: '64px repeat(5, minmax(150px, 1fr))' };
   return (
@@ -293,7 +293,7 @@ function SemanaHojaAU({ semana, onAgendar, hoyTxt, onAbrir, puedeAbrir, filas, s
                 const items = d.celdas[h] || [];
                 return (
                   <div key={d.fecha + h} role="gridcell" className={'ph-sem-c' + (d.fecha === hoyTxt ? ' hoy' : '') + (d.sinCupos ? ' desp' : '')}>
-                    {items.map(function (r, i) { return <React.Fragment key={i}>{_prBloque(r, onAbrir, puedeAbrir, filas, owners, filtered)}</React.Fragment>; })}
+                    {items.map(function (r, i) { return <React.Fragment key={i}>{_prBloque(r, onAbrir, puedeAbrir, filas, filtered)}</React.Fragment>; })}
                   </div>
                 );
               })}
@@ -305,7 +305,7 @@ function SemanaHojaAU({ semana, onAgendar, hoyTxt, onAbrir, puedeAbrir, filas, s
             <div className="ph-sem-hr" role="rowheader">Sin hora</div>
             {semana.dias.map(function (d) {
               return <div key={d.fecha + 'sh'} role="gridcell" className="ph-sem-c">
-                {d.sinHora.map(function (r, i) { return <React.Fragment key={i}>{_prBloque(r, onAbrir, puedeAbrir, filas, owners, filtered)}</React.Fragment>; })}
+                {d.sinHora.map(function (r, i) { return <React.Fragment key={i}>{_prBloque(r, onAbrir, puedeAbrir, filas, filtered)}</React.Fragment>; })}
               </div>;
             })}
           </React.Fragment>
@@ -403,7 +403,7 @@ function _prPlural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); 
 // '9:00 a. m.' → '9:00': las audiencias van de 8 a 4, la hora sola no se confunde.
 const _PR_MES_MAX = 3;
 
-function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja, owners, onOpen, canOpen }) {
+function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja, onOpen, canOpen }) {
   return (
     <MesGrillaPR etiqueta="Mes de audiencias" semanas={mes} hoyTxt={hoyTxt} diaSel={diaSel} onDia={onDia} franja={franja}
       etiquetaDia={function (d) {
@@ -422,7 +422,7 @@ function MesHojaAU({ mes, filas, hoyTxt, diaSel, onDia, soloInsp, franja, owners
             {items.length > 0 && (
               <span className="ph-mes-ev">
                 {items.slice(0, _PR_MES_MAX).map((r, i) => (
-                  <CaseCard key={i} item={r} density="chip" people={r.tipo === 'cita' ? owners : undefined}
+                  <CaseCard key={i} item={r} density="chip"
                     options={{ hearing: true, row: _prFilaDe(r, filas) }}
                     onOpen={canOpen(r) ? () => onOpen(r) : null} />
                 ))}
@@ -477,7 +477,6 @@ function HojaAudiencias(p) {
   const [modo, setModoSt] = useStatePR(function () { return _prLeerModo('audiencias'); });
   // «agenda» (la lista completa), «cupos» o «pedidas» (las citas pedidas hoy).
   const [vista, setVista] = useStatePR(antes.vista || 'agenda');
-  const owners = sustanciadores.map(x => x.nombre);
   const [includeInspections, setIncludeInspections] = useStatePR(!!antes.inspecciones);
   const [filtroSus, setFiltroSus] = useStatePR(antes.sus != null ? antes.sus : soySus ? yo : '');
   // Observaciones escritas en esta pantalla, hasta que la recarga las traiga.
@@ -703,7 +702,7 @@ function HojaAudiencias(p) {
     return (
       <DiaFranjaPR fechaTxt={diaMes} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMes(''); }}
         acciones={<>{agendarAqui(diaMes)}<button type="button" className="ph-enlace-osc" onClick={function () { delMes.salir({ mes: mesRef, dia: diaMes }); irADia(diaMes); }}>Ver la semana</button></>}>
-        <ListaAudienciasLA onNavegar={onNavegar} rows={citas} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
+        <ListaAudienciasLA onNavegar={onNavegar} rows={citas} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
           hoyTxt={hoyTxt} indice={indice} puedeAnotar={anota}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={emptyHistory || vacio} />
         {(libres.length > 0 || bloq.length > 0 || apartar.length > 0) && (
@@ -745,7 +744,7 @@ function HojaAudiencias(p) {
         {modo === 'mes' && nav(mesTxt, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
         {overview && (modo !== 'tabla' || vista === 'agenda') && (
           <div className="ph-quienes">
-            <PersonFilter label="Sustanciador" value={filtroSus} onChange={setFiltroSus} people={owners}
+            <PersonFilter label="Sustanciador" value={filtroSus} onChange={setFiltroSus}
               options={[{ key: '', text: 'Todas' }, ...sustanciadores.map(x => ({ key: x.norm, name: x.nombre }))]} />
             <button type="button" className="inspection-toggle" aria-pressed={includeInspections}
               onClick={() => setIncludeInspections(!includeInspections)}>Inspecciones al lugar</button>
@@ -788,7 +787,7 @@ function HojaAudiencias(p) {
         </div>
       )}
       {enAgenda && !casosPedir.length && (
-        <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAgenda} filas={filas} people={owners} onAbrir={abrir} puedeAbrir={puedeAbrir}
+        <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAgenda} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir}
           query={q.trim()} filterKey={filtroSus + ':' + includeInspections}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
           hoyTxt={hoyTxt} cajaRef={cajaRef} paginaRef={paginaRef} onAgendar={agendarAqui} indice={indice} puedeAnotar={anota}
@@ -802,8 +801,8 @@ function HojaAudiencias(p) {
           : <p className="ph-vacio">Hoy no se han pedido citas.</p>
       )}
       {modo === 'tabla' && vista === 'cupos' && cuposEl && <div className="ph-cupos">{cuposEl}</div>}
-      {modo === 'semana' && <SemanaHojaAU semana={semana} onAgendar={agendarAqui} hoyTxt={hoyTxt} onAbrir={abrir} puedeAbrir={puedeAbrir} filas={filas} soloInsp={soloInsp} owners={owners} filtered={!!sus} />}
-      {modo === 'mes' && <MesHojaAU owners={owners} onOpen={abrir} canOpen={puedeAbrir} mes={mes} filas={filas} hoyTxt={hoyTxt} soloInsp={soloInsp} diaSel={diaMes}
+      {modo === 'semana' && <SemanaHojaAU semana={semana} onAgendar={agendarAqui} hoyTxt={hoyTxt} onAbrir={abrir} puedeAbrir={puedeAbrir} filas={filas} soloInsp={soloInsp} filtered={!!sus} />}
+      {modo === 'mes' && <MesHojaAU onOpen={abrir} canOpen={puedeAbrir} mes={mes} filas={filas} hoyTxt={hoyTxt} soloInsp={soloInsp} diaSel={diaMes}
         onDia={function (f) { setDiaMes(diaMes === f ? '' : f); }} franja={franjaMes} />}
     </div>
   );
@@ -2272,7 +2271,7 @@ function HojaVisitas({ usuario }) {
           {enBloqueo && <small className="av-nota">Día bloqueado</small>}{avisoFila(r.f)}</span>
         <span>{_avRef(c.reference)}</span>
         <span>{c.inspection && <>Inspección<small>{c.time ? horaBonitaAudiencias(r.hora) : 'Sin hora'}</small></>}</span>
-        <span className="av-est">{r.inspector && <><PersonDot name={r.inspector} people={inspectores} />{nombrePila(r.inspector)}</>}</span>
+        <span className="av-est">{r.inspector && <><PersonDot name={r.inspector} />{nombrePila(r.inspector)}</>}</span>
         {botonMover(f, 'btn-neutro')}
       </li>
     );
@@ -2294,7 +2293,7 @@ function HojaVisitas({ usuario }) {
           {diasSem.length > 1 && <SegPR etiqueta="Día que se agenda" valor={planFecha} onCambio={function (v) { setDiaPlan(parsearFecha(v)); setDiaVer(v); }}
             opciones={diasSem.map(function (d) { return { k: d.fecha, texto: d.fecha === hoyTxt ? 'Hoy' : _prDiaCorto(d.fecha) }; })} />}
           {canAssign && <div className="av-cupos">{quienes.map(function (n) {
-            return <span key={n}><PersonDot name={n} people={inspectores} />{nombrePila(n)} <b>{cargaDe(planFecha, n)}</b></span>;
+            return <span key={n}><PersonDot name={n} />{nombrePila(n)} <b>{cargaDe(planFecha, n)}</b></span>;
           })}</div>}
           <span className="sp"></span>
           {canAssign && botonCasosDe}
@@ -2434,7 +2433,7 @@ function HojaVisitas({ usuario }) {
                 {etiquetasBloq(verF)}
                 {filasSemana.map(function (f) {
                   const its = f.dias[kVer].items.filter(function (it) { return pasaF(it.f); });
-                  return <div key={f.inspector}><h3><PersonDot name={f.inspector} people={inspectores} />{nombrePila(f.inspector)}
+                  return <div key={f.inspector}><h3><PersonDot name={f.inspector} />{nombrePila(f.inspector)}
                     {recibeDia(verF) && <small>{cargaDe(verF, f.inspector)}</small>}</h3>
                     {its.length ? its.map(function (it) { return tarjeta(it.f, verF); }) : <small>Sin visitas</small>}</div>;
                 })}
@@ -2446,7 +2445,7 @@ function HojaVisitas({ usuario }) {
               {filasSemana.map(function (f) {
                 return (
                   <React.Fragment key={f.inspector}>
-                    <div className="av-ih" role="rowheader"><PersonDot name={f.inspector} people={inspectores} />{nombrePila(f.inspector)}</div>
+                    <div className="av-ih" role="rowheader"><PersonDot name={f.inspector} />{nombrePila(f.inspector)}</div>
                     {f.dias.map(function (dia, k) {
                       const dSem = semana.dias[k];
                       const kc = f.inspector + '|' + dSem.fecha;
@@ -2662,7 +2661,7 @@ function HojaVisitas({ usuario }) {
           {estadosFiltroAg.map(function (o) { return <option key={o[0]} value={o[0]}>{o[1]}</option>; })}
         </select>
         {overview && (
-          <PersonFilter label="Filtrar por inspector" value={filtroAg.inspector} people={inspectores}
+          <PersonFilter label="Filtrar por inspector" value={filtroAg.inspector}
             onChange={inspector => setFiltroAg({ inspector })}
             options={[{ key: '', text: 'Todos' }, ...insFiltro.map(name => ({ key: name, name }))]} />
         )}
@@ -2697,7 +2696,7 @@ function HojaVisitas({ usuario }) {
                     return (
                       <button type="button" key={it.f._idx} title={[c.label, c.title, c.place, nombrePila(c.owner)].filter(Boolean).join(' · ')}
                         onClick={function (e) { e.stopPropagation(); _prAbrirFicha(it.f); }}>
-                        <EstadoAnillo estado={c.status} /><span>{c.title}</span><PersonDot name={c.owner} people={inspectores} /></button>
+                        <EstadoAnillo estado={c.status} /><span>{c.title}</span><PersonDot name={c.owner} /></button>
                     );
                   })}
                   {d.items.length > _PR_MES_MAX && <small>{d.items.length - _PR_MES_MAX} más</small>}

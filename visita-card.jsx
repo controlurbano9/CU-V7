@@ -39,18 +39,18 @@ function EstadoAnillo({ estado }) {
   );
 }
 
-function PersonDot({ name, people }) {
-  const color = colorResponsable(name, people);
+function PersonDot({ name }) {
+  const color = colorResponsable(name);
   return color < 0 ? null : <i aria-hidden="true" className="case-dot" style={{ background: COLORES_RESPONSABLE[color] }} />;
 }
 
-function PersonFilter({ label, value, onChange, options, people }) {
+function PersonFilter({ label, value, onChange, options }) {
   return (
     <div className="person-filter" role="group" aria-label={label}>
       {options.map(({ key, name, text }) => (
         <button type="button" key={key} aria-pressed={key === value} title={name && nombrePropio(name)}
           onClick={() => onChange(key)}>
-          {name && <PersonDot name={name} people={people} />}
+          {name && <PersonDot name={name} />}
           {text || nombrePropio(name).split(' ')[0]}
         </button>
       ))}
@@ -68,11 +68,11 @@ function CaseReference({ text }) {
 
 // El título da acceso por teclado. El resto del bloque admite el arrastre
 // táctil y controles independientes sin anidar botones.
-function CaseCard({ item, options, density = 'bloque', people, onOpen, onAssign, expanded,
+function CaseCard({ item, options, density = 'bloque', onOpen, onAssign, expanded,
   action, children, className = '', ...attrs }) {
   const chip = density === 'chip';
   const line = caseCardLines(item, { ...options, chip });
-  const person = line.person && <><PersonDot name={line.owner} people={people} />{line.person}</>;
+  const person = line.person && <><PersonDot name={line.owner} />{line.person}</>;
   const time = line.time && <span className="case-time">{line.time}</span>;
   const type = line.inspection && <span className="case-type">Inspección</span>;
   // En una audiencia se rotulan las dos personas (2026-12-22, decisión del usuario).

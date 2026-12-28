@@ -374,7 +374,6 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   // El celular pliega Atención a un renglón cuando no hay urgentes (con un
   // inspector elegido y nada pendiente no hay nada que plegar: se dice).
   const plegada = movil && !hayUrgentes && !atencionAbierta && atencion.length > 0;
-  const owners = sustanciadores.map(s => s.nombre);
   const options = enAudiencias
     ? [
       ...(supervisorAgenda ? [{ key: miNombre, text: 'Mis audiencias' }] : []),
@@ -498,7 +497,6 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
             {(enAudiencias || inspectores.length > 0) && (
               <PersonFilter label={enAudiencias ? 'Filtrar por sustanciador' : 'Filtrar por inspector'}
                 value={enAudiencias ? sustanciador : inspector} options={options}
-                people={enAudiencias ? owners : inspectores}
                 onChange={key => {
                   if (enAudiencias) setSustanciador(key);
                   else setInspector(key);
@@ -545,13 +543,13 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
           onIrAtencion={irAtencion}
           nAtencion={supervisorAgenda ? (pending ? null : notices.length) : atencion.length}
           supervisorAgenda={supervisorAgenda}
-          showOwner={!sustanciador} owners={owners}
+          showOwner={!sustanciador}
           modo={enAudiencias ? 'audiencias' : 'visitas'}
           audienciasPorDia={audienciasPorDia}
           onAbrirAudiencia={acceso.audiencias ? abrirAudiencia : null}
           cargandoAudiencias={cargandoAud}
           listaAudiencias={enAudiencias ? (
-            <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAud} filas={filasAud} people={owners} hoyTxt={today} indice={indiceAud}
+            <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAud} filas={filasAud} hoyTxt={today} indice={indiceAud}
               onAbrir={r => abrirAudiencia(r)} puedeAbrir={() => acceso.audiencias}
               puedeAnotar={puede('procesosGestionar', usuario)}
               observaciones={observaciones} puedeObs={puede('observaciones', usuario)}
@@ -689,7 +687,7 @@ function AlertaFila({ alerta, datos, onReasignar, mostrarInspector, inspectores,
   const abrir = () => abrirFicha(f);
   const abrirParo = (e) => { e.stopPropagation(); abrir(); };
   const quien = primerVisitador(visitadoresBD(f));
-  const color = colorResponsable(quien, inspectores);
+  const color = colorResponsable(quien);
   return (
     <React.Fragment>
     <article className={'svi-al' + (alerta.cat === 'urgente' ? ' urg' : '')} onClick={abrir}>

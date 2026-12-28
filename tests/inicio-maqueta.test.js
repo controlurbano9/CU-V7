@@ -3,8 +3,8 @@
 // (2026-12-18, decisiones del 2026-12-17): la tarjeta grande de Inicio.
 //
 // Lo que se puede romper: que el rango de la semana pierda el mes largo o
-// el año al cruzar de año, que dos inspectores distintos compartan color por
-// un descuido del orden, que una visita sin hora diga una, o que una
+// el año al cruzar de año, que dos personas del equipo compartan color o una
+// cambie de color entre pantallas, que una visita sin hora diga una, o que una
 // audiencia del bloque no aparezca en su día o abra una cita que no es.
 //
 // Ejecutar: npm test
@@ -12,6 +12,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   textoRangoSemana, tituloDiaSemana, pluralEs, colorResponsable, COLORES_RESPONSABLE,
   horaSemanaVisita, resumenAudiencia, audienciasSemana, sustanciadoresDeCupos, saltarDiaSemana,
@@ -61,36 +63,69 @@ test('pluralEs — «1 visita», «3 visitas», «0 citas»', () => {
 
 // ── colorResponsable ───────────────────────────────────────────
 
-test('colorResponsable — por orden alfabético de la lista, dando la vuelta con tres tintes', () => {
-  const lista = ['DANIEL PEDRAZA', 'ALEJANDRO HENAO', 'MAURICIO GOMEZ', 'LAURA ORTIZ'];
-  assert.equal(COLORES_RESPONSABLE.length, 3);
-  // Alfabético: Alejandro 0, Daniel 1, Laura 2, Mauricio 0.
-  assert.deepEqual(lista.map(n => colorResponsable(n, lista)), [1, 0, 0, 2]);
-  // El orden en que llega la lista no cambia el color de nadie.
-  assert.equal(colorResponsable('MAURICIO GOMEZ', lista.slice().reverse()), 0);
-  // No importa cómo venga escrito.
-  assert.equal(colorResponsable('daniel pedraza', lista), 1);
+test('colorResponsable — se decide por el primer nombre, sin tildes ni mayúsculas', () => {
+  assert.equal(COLORES_RESPONSABLE.length, 6);
+  // Juanse y Juan (Sebastián) son la misma persona, escrita como sea.
+  assert.equal(colorResponsable('Juanse Pinzon'), 3);
+  assert.equal(colorResponsable('JUAN SEBASTIAN PINZON GAONA'), 3);
+  assert.equal(colorResponsable('juanse'), 3);
+  assert.equal(colorResponsable('Víctor'), 5);
+  assert.equal(colorResponsable('VICTOR'), 5);
+  assert.equal(colorResponsable(' víctor  quiroz '), 5);
 });
 
-test('colorResponsable — quien no está en la lista tiene un color fijo por su nombre', () => {
-  const lista = ['DANIEL PEDRAZA'];
-  const a = colorResponsable('ALGUIEN QUE YA NO ESTA', lista);
-  assert.ok(a >= 0 && a < 3);
-  assert.equal(colorResponsable('ALGUIEN QUE YA NO ESTA', lista), a, 'el mismo nombre, el mismo color');
-  assert.equal(colorResponsable('ALGUIEN QUE YA NO ESTA', []), a, 'también sin lista');
-  assert.notEqual(colorResponsable('ALGUIEN QUE YA NO ESTA', lista), -1);
+test('colorResponsable — un segundo argumento ya no cambia nada (cada pantalla pasaba una lista distinta)', () => {
+  assert.equal(colorResponsable('DANIEL PEDRAZA', ['ALEJANDRO HENAO', 'DANIEL PEDRAZA']), 2);
+  assert.equal(colorResponsable('DANIEL PEDRAZA', ['DANIEL PEDRAZA']), 2);
+  assert.equal(colorResponsable('DANIEL PEDRAZA', []), colorResponsable('DANIEL PEDRAZA'));
+  assert.equal(colorResponsable('DANIEL PEDRAZA', undefined), colorResponsable('daniel pedraza'));
+});
+
+test('colorResponsable — las seis personas fijas dan seis colores distintos: inspectores 0-2, sustanciadores 3-5', () => {
+  const fijos = { ALEJANDRO: 0, MAURICIO: 1, DANIEL: 2, JUANSE: 3, PATRICIA: 4, VICTOR: 5 };
+  const valores = Object.keys(fijos).map(n => colorResponsable(n));
+  assert.deepEqual(valores, Object.values(fijos));
+  assert.equal(new Set(valores).size, 6);
+  // Alias de la tabla.
+  assert.equal(colorResponsable('CARLOS'), 2);
+  assert.equal(colorResponsable('JUAN'), 3);
+});
+
+test('colorResponsable — quien no está en la tabla tiene un color fijo por su primer nombre', () => {
+  const a = colorResponsable('LAURA');
+  assert.ok(Number.isInteger(a) && a >= 0 && a < 6);
+  assert.equal(colorResponsable('LAURA ORTIZ'), a, 'corto o completo, lo mismo');
+  assert.equal(colorResponsable('Laura Ortiz'), a);
+  assert.notEqual(colorResponsable('LAURA'), -1);
+  // Una clave que ya existe en Object.prototype no rompe la consulta a la tabla.
+  const c = colorResponsable('constructor');
+  assert.ok(Number.isInteger(c) && c >= 0 && c < 6);
+  assert.equal(colorResponsable('CONSTRUCTOR'), c);
+  assert.ok(Number.isInteger(colorResponsable('toString')) && colorResponsable('toString') >= 0);
 });
 
 test('colorResponsable — sin nombre es «Por asignar» (-1)', () => {
-  assert.equal(colorResponsable('', ['DANIEL PEDRAZA']), -1);
-  assert.equal(colorResponsable(null, []), -1);
-  assert.equal(colorResponsable('   ', ['DANIEL PEDRAZA']), -1);
+  assert.equal(colorResponsable(''), -1);
+  assert.equal(colorResponsable(null), -1);
+  assert.equal(colorResponsable(undefined), -1);
+  assert.equal(colorResponsable('   '), -1);
 });
 
-test('COLORES_RESPONSABLE — ciruela, verde azulado y pizarra; ninguno es de estado ni de acción', () => {
-  assert.deepEqual(COLORES_RESPONSABLE, ['#7A4B6E', '#2F6F6A', '#55606B']);
+test('COLORES_RESPONSABLE — seis tintes; ninguno es de estado ni de acción', () => {
+  assert.deepEqual(COLORES_RESPONSABLE, ['#7A4B6E', '#6427A0', '#787878', '#AC288D', '#995DCF', '#393939']);
   const vedados = ['#C8261E', '#1E7A46', '#1F5FBF', '#A35200', '#15140F', '#F2C200'];
   COLORES_RESPONSABLE.forEach(c => assert.ok(!vedados.includes(c), c));
+});
+
+test('COLORES_RESPONSABLE — styles.css trae los mismos seis tintes en --resp-0..5 y .svi-dueno-0..5', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const vars = Array.from(css.matchAll(/--resp-(\d):\s*(#[0-9A-F]{6})/g));
+  assert.deepEqual(vars.map(m => Number(m[1])), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(vars.map(m => m[2]), COLORES_RESPONSABLE);
+  COLORES_RESPONSABLE.forEach((_, i) =>
+    assert.ok(css.includes('.svi-dueno-' + i + ' { --owner-color: var(--resp-' + i + '); }'), 'falta .svi-dueno-' + i));
+  // Las variables viejas de Inicio ya no existen.
+  assert.ok(!/--home-(plum|teal|slate)/.test(css));
 });
 
 // ── horaSemanaVisita ───────────────────────────────────────────
