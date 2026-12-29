@@ -839,7 +839,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
       {/* Solo la cabecera queda fija. Los estados pueden ocupar varias filas. */}
       <div className="titulo-fijo buscar-fijo bq-cab-fija">
         <div className="bq-cab">
-          <div className="page-title">Buscar</div>
+          <h1 className="page-title">Buscar</h1>
           <div className="bq-omni">
             <span className="bq-lupa" aria-hidden="true"><Icon.Search size={16} /></span>
             {/* «nombre» es quien atendió (coincideBuscar): al radicador esa

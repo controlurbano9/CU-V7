@@ -114,7 +114,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   return (
     <div className="pantalla activa pad-bottom mv-pantalla">
       <div className="titulo-fijo mv-cab">
-        <div className="page-title">Mis visitas</div>
+        <h1 className="page-title">Mis visitas</h1>
       </div>
 
       {error && <ErrorCarga titulo="No se pudieron cargar tus visitas." detalle={error} onReintentar={() => cargar(true)} />}
@@ -163,7 +163,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
           <div className="mv-lista">
             {vista === 'pend' && (<>
               {!nPend && !pend.acompanas.length && (
-                <div className="card" style={{ textAlign: 'center', color: 'var(--texto-suave)', padding: 32, fontSize: 13 }}>
+                <div className="card" style={{ textAlign: 'center', color: 'var(--texto-suave)', padding: 32, fontSize: 'var(--fs-1)' }}>
                   No tienes visitas pendientes.
                 </div>
               )}

@@ -56,7 +56,7 @@
 <title>Control Urbano · Generador F-GGO-43</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
 /* ═══════════════════════════════════════════════════════════════
    Tokens Valla — los mismos valores de styles.css (valla de obra,
@@ -68,12 +68,12 @@
 :root{
   --ink:#15140F; --ink-2:#2B2923; --ink-3:#4A4740; --ink-4:#6B675E;
   --paper:#F6F5F2; --surface:#FFFFFF; --surface-2:#ECEAE4; --surface-3:#E0DED7;
-  --brand:#15140F; --brand-med:#2B2923; --brand-light:#3F362B;
+  --brand:#15140F; --brand-med:#2B2923; --brand-light:#2B2923;
   --brand-bg:#ECEAE4; --brand-accent:#15140F; --brand-ink:#2E2C25;
-  --brand-glow:rgba(242,194,0,0.45);
+  --brand-glow:rgba(21,20,15,0.16);
   --valla:#F2C200; --valla-ink:#15140F;
   --verde:#1E7A46; --verde-bg:#E2F0E7; --verde-dark:#17603A;
-  --rojo:#C8261E; --rojo-bg:#F8E3E1;
+  --rojo:#C8261E; --rojo-bg:#F8E3E1; --red-bg:var(--rojo-bg); --amber-bg:var(--amarillo-bg);
   --azul:#1F5FBF; --azul-bg:#E4ECF8;
   --amarillo:#A35200; --amarillo-bg:#FBEBD9;
   --texto:#15140F; --texto-2:#2B2923; --texto-suave:#4A4740; --texto-3:#6B675E;
@@ -86,7 +86,7 @@
   --font-cond:'Barlow Semi Condensed','Arial Narrow','Barlow',sans-serif;
   --font-serif:var(--font-cond);
   --font-mono:var(--font-sans);
-  --fs-1:13px; --fs-2:15px; --fs-3:17px; --fs-4:22px; --fs-5:30px; --fs-display:40px;
+  --fs-1:.875rem; --fs-2:.9375rem; --fs-3:1rem; --fs-4:1.125rem; --fs-5:1.625rem; --fs-display:1.625rem;
   /* Radios: control 6 · tarjeta 8 · panel 12 */
   --r-sm:6px; --r:8px; --r-md:12px; --r-lg:12px;
   --sidebar-w:248px;
@@ -108,9 +108,8 @@ body{
   position:sticky; top:0; height:100vh; overflow-y:auto;
 }
 .sb-logo{
-  font-family:var(--font-serif); color:var(--texto); font-size:var(--fs-2); font-weight:600;
+  font-family:var(--font-serif); color:var(--texto); font-size:var(--fs-2); font-weight:500;
   padding:0 8px 16px; border-bottom:0.5px solid var(--borde); margin-bottom:10px;
-  letter-spacing:-0.3px;
 }
 .sb-logo span{
   display:block; font-family:var(--font-sans); font-size:var(--fs-1); font-weight:400;
@@ -126,12 +125,12 @@ body{
    generador y el radicado: el logo de la página sobra. */
 body.embebido .sb-logo{display:none}
 .sbt:hover{background:var(--neutro); color:var(--texto)}
-.sbt.active{background:var(--neutro); color:var(--texto); font-weight:600}
+.sbt.active{background:var(--neutro); color:var(--texto); font-weight:500}
 .sbt.done{color:var(--texto-3)}
 .sbn{
   width:22px; height:22px; border-radius:50%; border:1.5px solid currentColor;
   display:flex; align-items:center; justify-content:center;
-  font-size:var(--fs-1); font-weight:600; font-family:var(--font-mono); flex-shrink:0;
+  font-size:var(--fs-1); font-weight:500; font-family:var(--font-mono); flex-shrink:0;
 }
 .sbt.active .sbn{background:var(--texto); border-color:var(--texto); color:#fff}
 .sbt.done .sbn{background:var(--verde); border-color:var(--verde); color:#fff}
@@ -144,7 +143,7 @@ body.embebido .sb-logo{display:none}
   border:0.5px solid var(--borde); border-radius:var(--r-sm);
   font-size:var(--fs-1); color:var(--texto-suave); line-height:1.5;
 }
-.sb-info b{color:var(--texto); font-weight:600}
+.sb-info b{color:var(--texto); font-weight:500}
 
 .btn-nuevo{
   display:flex; align-items:center; gap:8px; background:transparent;
@@ -161,7 +160,7 @@ body.embebido .sb-logo{display:none}
 
 .ptitle{
   font-family:var(--font-serif); font-size:var(--fs-5); font-weight:600;
-  color:var(--texto); letter-spacing:-0.8px; margin-bottom:4px; line-height:1.15;
+  color:var(--texto); margin-bottom:4px; line-height:1.15;
 }
 .psub{color:var(--texto-3); font-size:var(--fs-1); margin-bottom:28px; font-weight:400}
 
@@ -179,7 +178,7 @@ body.embebido .sb-logo{display:none}
   display:flex; align-items:center; justify-content:center; flex-shrink:0;
 }
 .ci svg{width:16px; height:16px; fill:var(--texto-suave)}
-.ct{font-size:var(--fs-2); font-weight:600; color:var(--texto); letter-spacing:-0.1px}
+.ct{font-size:var(--fs-2); font-weight:600; color:var(--texto);}
 .cst{font-size:var(--fs-1); color:var(--texto-3); margin-top:2px}
 
 /* Grid de formulario: aprovecha el ancho del escritorio */
@@ -191,8 +190,7 @@ body.embebido .sb-logo{display:none}
 
 .f{display:flex; flex-direction:column; gap:5px}
 .f label{
-  font-size:var(--fs-1); font-weight:600; color:var(--texto-suave);
-  letter-spacing:.02em;
+  font-size:var(--fs-1); font-weight:400; color:var(--texto-suave);
 }
 .f input,.f select,.f textarea{
   background:var(--fondo); border:1px solid var(--borde-med); border-radius:var(--r-sm);
@@ -212,7 +210,7 @@ body.embebido .sb-logo{display:none}
   border-left:3px solid var(--amarillo); border-radius:var(--r-sm);
   padding:12px 16px; font-size:var(--fs-1); color:var(--texto-2); margin-bottom:14px; line-height:1.55;
 }
-.nota b{color:var(--texto); font-weight:600}
+.nota b{color:var(--texto); font-weight:500}
 /* Variante informativa (no es una advertencia, solo contexto) */
 .nota-info{background:var(--azul-bg); border-color:var(--azul); border-left-color:var(--azul)}
 
@@ -222,8 +220,7 @@ body.embebido .sb-logo{display:none}
 /* Botones */
 .btn{
   padding:10px 22px; border-radius:var(--r-sm); font-family:inherit;
-  font-size:var(--fs-1); font-weight:600; cursor:pointer; border:none; transition:all .15s;
-  letter-spacing:-0.1px;
+  font-size:var(--fs-1); font-weight:500; cursor:pointer; border:none; transition:all .15s;
 }
 a.btn{display:inline-flex; align-items:center; text-decoration:none}
 .btn-p{background:var(--brand-accent); color:#fff}
@@ -253,12 +250,12 @@ a.btn{display:inline-flex; align-items:center; text-decoration:none}
 .tv{width:100%; border-collapse:collapse; font-size:var(--fs-1); margin-top:10px}
 .tv th{
   background:var(--neutro); color:var(--texto); padding:8px 10px;
-  text-align:left; font-weight:600; font-size:var(--fs-1); letter-spacing:0.02em;
+  text-align:left; font-weight:500; font-size:var(--fs-1);
 }
 .tv td{border:0.5px solid var(--borde-med); padding:7px 9px; vertical-align:top}
 .tv tr:nth-child(even) td{background:var(--fondo)}
 .tv .cbrow td{
-  background:var(--fondo); font-weight:600; font-size:var(--fs-1);
+  background:var(--fondo); font-weight:500; font-size:var(--fs-1);
   color:var(--texto-2);
 }
 .tv select,.tv input[type=text]{
@@ -319,7 +316,7 @@ a.btn{display:inline-flex; align-items:center; text-decoration:none}
   color:var(--verde-dark); margin-bottom:16px; display:flex;
   align-items:center; gap:8px;
 }
-.prefill-pill b{color:var(--verde-dark); font-weight:600}
+.prefill-pill b{color:var(--verde-dark); font-weight:500}
 
 /* Foto card */
 .foto-card{
@@ -348,7 +345,7 @@ a.btn{display:inline-flex; align-items:center; text-decoration:none}
 @media (max-width:900px){.res-grid{grid-template-columns:repeat(2,1fr)}}
 .res-grid small{
   color:var(--texto-3); font-size:var(--fs-1); 
-  font-weight:600;
+  font-weight:500;
 }
 .res-grid b{display:block; margin-top:3px; font-size:var(--fs-2); color:var(--texto); font-weight:500}
 
@@ -399,7 +396,7 @@ body.v2-mode .v2-rail{display:flex; flex-direction:column; gap:4px}
   transition:background-color 150ms ease, color 150ms ease;
 }
 .v2-rail-item:hover{background:var(--neutro); color:var(--texto)}
-.v2-rail-item.activo{background:var(--neutro); color:var(--texto); font-weight:600}
+.v2-rail-item.activo{background:var(--neutro); color:var(--texto); font-weight:500}
 .v2-rail-item.bloqueado{opacity:.5; cursor:not-allowed}
 .v2-rail-item .estado{
   width:20px; height:20px; border-radius:50%; border:1.5px solid currentColor;
@@ -444,7 +441,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
   display:flex; align-items:baseline; gap:12px; margin-top:18px; padding-top:12px;
   border-top:1px solid var(--borde);
 }
-#modal-emision .em-reloj{font-size:var(--fs-3); font-weight:600; color:var(--texto); font-variant-numeric:tabular-nums; min-width:3.2em}
+#modal-emision .em-reloj{font-size:var(--fs-3); font-weight:500; color:var(--texto); font-variant-numeric:tabular-nums; min-width:3.2em}
 #modal-emision .em-nota{font-size:var(--fs-1); color:var(--texto-3)}
 @media (prefers-reduced-motion: reduce){
   #modal-emision .caja{transition:opacity 1ms}
@@ -468,7 +465,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
   body.v2-mode .v2-rail{flex-direction:row}
   .v2-rail-item{width:auto; flex:none; white-space:nowrap; min-height:44px}
   .mn{padding:20px 16px 48px; max-width:none}
-  .ptitle{font-size:var(--fs-4); letter-spacing:-0.4px}
+  .ptitle{font-size:var(--fs-4);}
   .card{padding:18px 16px}
   .br{flex-wrap:wrap}
   .btn{min-height:44px}
@@ -4906,7 +4903,7 @@ function _hoyLocal() {
   ir = function(n) { guardar(); irOrig(n); };
   var ind = document.createElement('div');
   ind.id = 'save-ind';
-  ind.style.cssText = 'position:fixed;bottom:14px;right:16px;background:var(--verde-dark);color:#fff;font-size:var(--fs-1);font-family:Arial,sans-serif;padding:5px 12px;border-radius:20px;opacity:0;transition:opacity .4s;pointer-events:none;z-index:999';
+  ind.style.cssText = 'position:fixed;bottom:14px;right:16px;background:var(--verde-dark);color:#fff;font-size:var(--fs-1);font-family:inherit;padding:5px 12px;border-radius:var(--r-sm);opacity:0;transition:opacity .4s;pointer-events:none;z-index:999';
   ind.textContent = 'Guardado';
   document.body.appendChild(ind);
   var guardarOrig = guardar;
@@ -5238,7 +5235,7 @@ async function subirInformeAlDrive(blob) {
 <!-- Editor con forma de documento (ronda 1, docs/PLAN_2026-10-15_editor-informe.md):
      editor.js solo actúa con ?ui=doc y deja el asistente vivo y oculto
      (body.modo-doc) como almacén de datos. -->
-<link rel="stylesheet" href="editor.css?v=17">
+<link rel="stylesheet" href="editor.css?v=18">
 <script src="editor.js?v=26"></script>
 </body>
 </html>

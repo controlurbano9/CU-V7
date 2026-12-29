@@ -427,7 +427,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       {/* ── Título y fecha en un renglón (el «Actualizar» global vive en la
           barra superior de app.jsx desde E3) ── */}
       <div className="titulo-fijo home-cab" ref={cabRef}>
-        <div className="page-title">Inicio</div>
+        <h1 className="page-title">Inicio</h1>
         <span className="home-fecha">{fechaHoy.charAt(0).toUpperCase() + fechaHoy.slice(1)}</span>
       </div>
 

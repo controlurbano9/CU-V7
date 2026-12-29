@@ -85,7 +85,7 @@ function InformeIframeUI({ params, onCerrar }) {
       // Click directo sobre el backdrop cierra; click dentro del frame no.
       if (e.target === e.currentTarget) onCerrar();
     }} style={{
-      position: 'fixed', inset: 0, background: 'rgba(31,27,22,0.65)',
+      position: 'fixed', inset: 0, background: 'rgba(21, 20, 15, .6)',
       zIndex: 9000, padding: '4vh 4vw',
       display: 'flex', flexDirection: 'column', alignItems: 'center',
       backdropFilter: 'blur(2px)',
@@ -104,9 +104,9 @@ function InformeIframeUI({ params, onCerrar }) {
         borderRadius: 'var(--r-panel) var(--r-panel) 0 0', borderBottom: '1px solid var(--line)',
       }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink)' }}>Informe técnico</div>
+          <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, color: 'var(--ink)' }}>Informe técnico</div>
           <div style={{
-            fontSize: 13, color: 'var(--ink-3)',
+            fontSize: 'var(--fs-1)', color: 'var(--ink-3)',
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           }}>
             {params.radicado || '—'} {params.direccion && '· ' + params.direccion}

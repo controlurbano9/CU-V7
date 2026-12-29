@@ -236,7 +236,7 @@ function BotonMapaVisita({ f, variante, sinIcono }) {
   return (
     <a className="btn-principal secundario" href={link} target="_blank" rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()} title={titulo}
-      style={{ flex: 1, minWidth: 100, margin: 0, padding: '8px 12px', fontSize: 13,
+      style={{ flex: 1, minWidth: 100, margin: 0, padding: '8px 12px', fontSize: 'var(--fs-1)',
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
         textDecoration: 'none' }}>
       <Icon.Pin size={14} /> Cómo llegar
@@ -311,10 +311,10 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
 
   return (
     <div style={{
-      marginTop: 10, padding: 10, background: 'var(--gris-bg)', borderRadius: 8,
+      marginTop: 10, padding: 10, background: 'var(--gris-bg)', borderRadius: 'var(--r-card)',
       display: 'flex', flexDirection: 'column', gap: 6,
     }}>
-      <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginBottom: 2 }}>
+      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 2 }}>
         {esNueva ? 'Crear nueva visita y asignar a:'
           : est === 'INICIADO' ? 'Reasignar (conserva el avance) a:'
           : 'Asignar a:'}
@@ -352,12 +352,12 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
         return (
         <button key={i.nombre} type="button" title={slot.reason}
           onClick={() => elegir(i.nombre)} disabled={disabled} style={{
-            background: 'var(--superficie)', border: '1px solid var(--borde)', borderRadius: 6,
-            padding: '8px 10px', fontFamily: 'inherit', fontSize: 13, textAlign: 'left',
+            background: 'var(--superficie)', border: '1px solid var(--borde)', borderRadius: 'var(--r-ctl)',
+            padding: '8px 10px', fontFamily: 'inherit', fontSize: 'var(--fs-1)', textAlign: 'left',
             cursor: disabled ? 'not-allowed' : 'pointer', minHeight: 44,
           }}>
           {i.nombre}
-          {i.cargo && <span style={{ color: 'var(--texto-suave)', fontSize: 13 }}> · {i.cargo}</span>}
+          {i.cargo && <span style={{ color: 'var(--texto-suave)', fontSize: 'var(--fs-1)' }}> · {i.cargo}</span>}
           <small style={{ display: 'block', color: 'var(--texto-suave)' }}>
             {busy && elegido === i.nombre ? 'Asignando…' : !config ? 'Consultando cupos…' : slot.reason
               ? slot.reason

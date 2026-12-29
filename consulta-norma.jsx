@@ -773,8 +773,8 @@ function ConsultaNormaScreen() {
       {/* Dos columnas ≥1440 (ver .cn-pantalla en styles.css): búsqueda y
           mapa a la izquierda, resultados (alerta municipal, catastro y
           norma POT) a la derecha. Solo JSX movido, la lógica no cambia. */}
-      <div className="page-title" style={{ marginBottom: 6 }}>Consultar norma POT</div>
-      <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginBottom: 14 }}>
+      <h1 className="page-title" style={{ marginBottom: 6 }}>Consultar norma POT</h1>
+      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 14 }}>
         Busca por dirección, coordenadas, ficha, matrícula o código catastral; captura tu ubicación GPS o toca el mapa.
       </div>
 
@@ -782,7 +782,7 @@ function ConsultaNormaScreen() {
 
       {/* Campo unificado: dirección, coordenadas o dato catastral */}
       <div className="card" style={{ marginBottom: 12 }}>
-        <label htmlFor="cn-direccion-coordenadas" style={{ display: 'block', fontSize: 13, color: 'var(--texto-suave)', marginBottom: 4 }}>
+        <label htmlFor="cn-direccion-coordenadas" style={{ display: 'block', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 4 }}>
           Dirección, coordenadas o dato catastral
         </label>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -794,17 +794,17 @@ function ConsultaNormaScreen() {
             placeholder="CL 50 32-10, ficha o matrícula"
             aria-describedby="cn-busqueda-ayuda"
             style={{
-              flex: 1, padding: '10px 12px', borderRadius: 8,
+              flex: 1, padding: '10px 12px', borderRadius: 'var(--r-card)',
               border: '1px solid var(--borde)', background: 'var(--superficie)',
-              fontFamily: 'inherit', fontSize: 15,
+              fontFamily: 'inherit', fontSize: 'var(--fs-2)',
             }}
           />
           <button onClick={buscar} disabled={busyGeo} className="btn-principal"
-            style={{ padding: '0 18px', fontSize: 13, width: 'auto' }}>
+            style={{ padding: '0 18px', fontSize: 'var(--fs-1)', width: 'auto' }}>
             {busyGeo ? 'Buscando…' : 'Buscar'}
           </button>
         </div>
-        <div id="cn-busqueda-ayuda" style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 4 }}>
+        <div id="cn-busqueda-ayuda" style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 4 }}>
           Catastro: ficha, matrícula (con o sin 01N-) o código de 30 dígitos. Coordenadas: decimales, DMS, DMM o link de Google Maps.
         </div>
         <button type="button" onClick={capturarGPS} disabled={busyGPS} className="btn-accion"
@@ -815,7 +815,7 @@ function ConsultaNormaScreen() {
         </button>
         {/* Precisión solo se muestra tras una captura exitosa */}
         {!busyGPS && gpsAccCN != null && React.createElement('div', {
-          style: { textAlign: 'center', marginTop: 4, fontSize: 13, fontWeight: 600,
+          style: { textAlign: 'center', marginTop: 4, fontSize: 'var(--fs-1)', fontWeight: 500,
             color: gpsAccCN <= 10 ? 'var(--verde-dark)' : gpsAccCN <= 25 ? 'var(--cafe)' : 'var(--rojo)' }
         }, 'Precisión: ±' + gpsAccCN + 'm')}
       </div>
@@ -826,7 +826,7 @@ function ConsultaNormaScreen() {
         <div className="card" style={{ marginBottom: 12, padding: 0, overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px 10px' }}>
             <div className="card-titulo" style={{ margin: 0 }}>{candidatos.titulo}</div>
-            <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 2 }}>
+            <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 2 }}>
               Elige el predio que buscas.
             </div>
           </div>
@@ -864,13 +864,13 @@ function ConsultaNormaScreen() {
         {punto && (
           <div style={{
             padding: '8px 12px', borderTop: '1px solid var(--borde)',
-            fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--texto-suave)',
+            fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)',
             display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
           }}>
             <span>{punto.lat.toFixed(6)}, {punto.lon.toFixed(6)}</span>
             <a href={`https://maps.google.com/?q=${punto.lat},${punto.lon}`} target="_blank"
               rel="noopener noreferrer"
-              style={{ color: 'var(--brand-accent)', textDecoration: 'none', fontSize: 13 }}>
+              style={{ color: 'var(--brand-accent)', textDecoration: 'none', fontSize: 'var(--fs-1)' }}>
               Abrir en Google Maps ↗
             </a>
           </div>
@@ -880,7 +880,7 @@ function ConsultaNormaScreen() {
       {aviso && !error && (
         <div className="card" style={{
           color: 'var(--cafe)', background: 'var(--amarillo-bg)',
-          marginBottom: 12, fontSize: 13,
+          marginBottom: 12, fontSize: 'var(--fs-1)',
         }}>
           {aviso}
         </div>
@@ -888,7 +888,7 @@ function ConsultaNormaScreen() {
       {error && (
         <div className="card" style={{
           color: 'var(--rojo)', background: 'var(--rojo-bg)',
-          borderColor: 'rgba(180,58,46,0.3)', marginBottom: 12, fontSize: 13,
+          borderColor: 'transparent', marginBottom: 12, fontSize: 'var(--fs-1)',
         }}>
           {error}
         </div>
@@ -918,7 +918,7 @@ function ConsultaNormaScreen() {
               <span className="card-titulo" style={{ margin: 0 }}>Consulta Catastro</span>
               {catastro && catastro.length > 0 && (
                 <span style={{
-                  fontSize: 13, fontWeight: 700, padding: '2px 8px', borderRadius: 10,
+                  fontSize: 'var(--fs-1)', fontWeight: 400, padding: '2px 8px', borderRadius: 'var(--r-card)',
                   background: 'var(--surface-2)', color: 'var(--ink-2)',
                 }}>{catastro.length} {catastro.length === 1 ? 'ficha' : 'fichas'}</span>
               )}
@@ -937,7 +937,7 @@ function ConsultaNormaScreen() {
                   onReintentar={() => reintentarCN('cat')} />
               )}
               {!busyCat && catastro && catastro.length === 0 && (
-                <div style={{ color: 'var(--texto-suave)', fontSize: 13, textAlign: 'center', padding: '14px 0' }}>
+                <div style={{ color: 'var(--texto-suave)', fontSize: 'var(--fs-1)', textAlign: 'center', padding: '14px 0' }}>
                   El punto no cae dentro de ningún predio del catastro 2026.
                 </div>
               )}
@@ -1009,7 +1009,7 @@ function ConsultaNormaScreen() {
           // vereda homónima).
           var comunaLabel = _comunaLabelCN(resultado);
           return (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 13 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 'var(--fs-1)' }}>
             <CampoResultado label="Clasificación del suelo" valor={valorCapaPOT(resultado, 'clasificacion', resultado.clasificacion, '—')} />
             <CampoResultado label="Polígono uso suelo" valor={valorCapaPOT(resultado, 'poligono', resultado.poligono, '—')} />
             <CampoResultado label="Tratamiento urbanístico" valor={valorCapaPOT(resultado, 'tratamiento', resultado.tratamiento, '—')} />
@@ -1066,15 +1066,14 @@ function CampoResultado({ label, valor, span }) {
   var negativo = valor === 'NO';
   return (
     <div style={{
-      padding: '10px 12px', borderRadius: 8, background: 'var(--gris-bg)',
+      padding: '10px 12px', borderRadius: 'var(--r-card)', background: 'var(--gris-bg)',
       border: '1px solid var(--borde)', gridColumn: span === 2 ? 'span 2' : undefined,
     }}>
-      <div style={{ fontSize: 13, color: 'var(--texto-suave)', textTransform: 'uppercase',
-        letterSpacing: 0.4, marginBottom: 4 }}>
+      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 4 }}>
         {label}
       </div>
       <div style={{
-        fontSize: 15, fontWeight: 600,
+        fontSize: 'var(--fs-2)', fontWeight: 500,
         color: positivo ? 'var(--rojo)' : negativo ? 'var(--verde)' : 'var(--texto)',
       }}>
         {valor}

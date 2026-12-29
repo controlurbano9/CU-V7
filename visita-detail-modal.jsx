@@ -253,27 +253,27 @@ function ReiteradosVD({ f, abrir }) {
         {canRepeat && abrir && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
             <div style={{ flex: '1 1 160px', minWidth: 0 }}>
-              <label htmlFor="vd-rei-rad" style={{ display: 'block', fontSize: 13, marginBottom: 3, color: 'var(--ink-3)' }}>
+              <label htmlFor="vd-rei-rad" style={{ display: 'block', fontSize: 'var(--fs-1)', marginBottom: 3, color: 'var(--ink-3)' }}>
                 Radicado reiterado
               </label>
               <input id="vd-rei-rad" ref={radRef} type="text" className="input-campo" inputMode="numeric" autoComplete="off"
                 placeholder="20261012345" value={rad} disabled={ocupado}
                 onChange={e => setRad(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && agregar()}
-                style={{ width: '100%', minHeight: 44, fontSize: 17, padding: 10 }} />
+                style={{ width: '100%', minHeight: 44, fontSize: 'var(--fs-3)', padding: 10 }} />
             </div>
             <div style={{ flex: '0 1 170px' }}>
-              <label htmlFor="vd-rei-fecha" style={{ display: 'block', fontSize: 13, marginBottom: 3, color: 'var(--ink-3)' }}>
+              <label htmlFor="vd-rei-fecha" style={{ display: 'block', fontSize: 'var(--fs-1)', marginBottom: 3, color: 'var(--ink-3)' }}>
                 Fecha de ese radicado
               </label>
               <input id="vd-rei-fecha" type="date" className="input-campo" value={fecha} disabled={ocupado}
                 onChange={e => setFecha(e.target.value)}
-                style={{ width: '100%', minHeight: 44, fontSize: 17, padding: 10 }} />
+                style={{ width: '100%', minHeight: 44, fontSize: 'var(--fs-3)', padding: 10 }} />
             </div>
             <button type="button" className="fv-btn" onClick={agregar} disabled={!puedeAgregar}>
               {ocupado && !quitando ? 'Agregando…' : 'Agregar'}
             </button>
-            <div style={{ flexBasis: '100%', fontSize: 13, color: 'var(--ink-3)', lineHeight: 1.4 }}>
+            <div style={{ flexBasis: '100%', fontSize: 'var(--fs-1)', color: 'var(--ink-3)', lineHeight: 1.4 }}>
               Solo si se radicó hasta 3 meses después del caso principal; pasado ese plazo es un
               radicado nuevo y se ingresa con su propia fila.
             </div>
@@ -281,7 +281,7 @@ function ReiteradosVD({ f, abrir }) {
         )}
 
         {msg && (
-          <div role={msg.error ? 'alert' : 'status'} style={{ fontSize: 13, lineHeight: 1.4,
+          <div role={msg.error ? 'alert' : 'status'} style={{ fontSize: 'var(--fs-1)', lineHeight: 1.4,
             color: msg.error ? 'var(--red)' : 'var(--green-ink)' }}>
             {msg.texto}
           </div>

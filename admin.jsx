@@ -237,7 +237,7 @@ function AdminScreen({ usuario, onNavegar }) {
   return (
     <div className={'pantalla activa pad-bottom adm' + (conPanel && tab === 'equipo' ? ' adm-fija' : '')}>
       <div className="titulo-fijo adm-cab">
-        <div className="page-title">Administración</div>
+        <h1 className="page-title">Administración</h1>
         {pestanas.length > 1 && <SegmentoAdm tabs etiqueta="Secciones de administración" clase="tabs" opciones={pestanas} valor={tab} onElegir={irA} />}
       </div>
 

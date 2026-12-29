@@ -1366,8 +1366,8 @@ class ErrorBoundary extends React.Component {
           display: 'flex', flexDirection: 'column', alignItems: 'center',
           justifyContent: 'center', minHeight: '100vh', padding: 24, textAlign: 'center',
         }}>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>Algo salió mal</div>
-          <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginBottom: 16, maxWidth: 320 }}>
+          <div style={{ fontSize: 'var(--fs-2)', fontWeight: 500, marginBottom: 8 }}>Algo salió mal</div>
+          <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 16, maxWidth: 320 }}>
             La aplicación encontró un error inesperado. Recarga la página; si persiste, avisa al soporte.
           </div>
           <button className="btn btn-primary" onClick={() => window.location.reload()}>Recargar</button>

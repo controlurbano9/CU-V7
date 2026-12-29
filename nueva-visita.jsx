@@ -1239,10 +1239,10 @@ function _MedidorActa({ texto, celda, onUsarInforme }) {
   const n = Math.abs(c.caracteres).toLocaleString('es-CO');
   const nombre = celda === 'conclusiones' ? 'las conclusiones' : 'la situación encontrada';
   return (
-    <div role="status" style={{ gridColumn: '1 / -1', fontSize: 13, marginTop: 2 }}>
+    <div role="status" style={{ gridColumn: '1 / -1', fontSize: 'var(--fs-1)', marginTop: 2 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 }}>
         <span style={{ color: 'var(--texto-suave)' }}>Espacio en el acta</span>
-        <span style={{ marginLeft: 'auto', fontWeight: 600, color: c.cabe ? 'var(--texto)' : 'var(--rojo)' }}>
+        <span style={{ marginLeft: 'auto', fontWeight: 500, color: c.cabe ? 'var(--texto)' : 'var(--rojo)' }}>
           {c.renglones} de {c.max} renglones
         </span>
       </div>
@@ -1255,7 +1255,7 @@ function _MedidorActa({ texto, celda, onUsarInforme }) {
         </div>
       ) : (
         <div style={{ marginTop: 6, padding: '8px 10px', borderRadius: 'var(--r-ctl, 8px)', background: 'var(--rojo-bg)', color: 'var(--texto)' }}>
-          <div style={{ fontWeight: 600, color: 'var(--rojo)', marginBottom: 2 }}>No cabe en el acta</div>
+          <div style={{ fontWeight: 500, color: 'var(--rojo)', marginBottom: 2 }}>No cabe en el acta</div>
           <div>
             El acta tiene {c.max} renglones para {nombre} y este texto ocupa {c.renglones}: lo que sobra
             (≈ {n} caracteres) no saldría en el PDF.
@@ -1269,7 +1269,7 @@ function _MedidorActa({ texto, celda, onUsarInforme }) {
               {onUsarInforme && (
                 <div style={{ marginTop: 6 }}>
                   <button type="button" className="btn-neutro" onClick={onUsarInforme}
-                    style={{ minHeight: 36, fontSize: 13, padding: '6px 12px' }}>Usar informe técnico</button>
+                    style={{ minHeight: 'var(--tap)', fontSize: 'var(--fs-1)', padding: '6px 12px' }}>Usar informe técnico</button>
                 </div>
               )}
           </div>
@@ -1294,7 +1294,7 @@ function _DocumentoVisita({ valor, onCambiar, bloqueado }) {
       <span className="input-label" id="nv-doc-label">Esta visita se documenta en</span>
       <_Radio value={valor} onChange={onCambiar} disabled={bloqueado}
         opciones={[{ v: 'ACTA', l: 'Acta de inspección ocular' }, { v: 'INFORME', l: 'Informe técnico' }]} />
-      <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 6 }}>
+      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 6 }}>
         {bloqueado
           ? 'El acta ya se generó, así que la visita se documenta con acta.'
           : valor === 'INFORME'
@@ -1743,7 +1743,7 @@ function _Campo({ label, children, hint, fullWidth, className, campo }) {
     <_GrupoCampo campo={campo} className={'input-grupo' + (fullWidth ? ' full-width' : '') + (className ? ' ' + className : '')}>
       <label className="input-label" htmlFor={inputId || undefined}>{label}</label>
       {child}
-      {hint && <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 4 }}>{hint}</div>}
+      {hint && <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 4 }}>{hint}</div>}
       {campo && <_FaltaCampo campo={campo} />}
     </_GrupoCampo>
   );
@@ -1754,7 +1754,7 @@ function _CheckNoAporta({ checked, onChange }) {
     <span style={{ float: 'right', fontWeight: 400 }}>
       {/* 44 px de toque sin agrandar el renglón de la etiqueta: el margen
           negativo devuelve lo que suma el alto (revisión 2026-10-28). */}
-      <label className="check-tap" style={{ fontSize: 13, gap: 6, padding: '2px 0', minHeight: 44, margin: '-12px 0' }}>
+      <label className="check-tap" style={{ fontSize: 'var(--fs-1)', gap: 6, padding: '2px 0', minHeight: 44, margin: '-12px 0' }}>
         <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
         No aporta
       </label>
@@ -1920,7 +1920,7 @@ function _ChipsContravencion({ value, onChange, ofrecerIndeterminada }) {
     <div>
       {CONTRAVENCION_GRUPOS.map(grupo => (
         <div key={grupo.literal} style={{ marginBottom: 10 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--texto-suave)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+          <div style={{ fontSize: 'var(--fs-1)', fontWeight: 600, color: 'var(--texto-suave)', marginBottom: 6 }}>
             {grupo.literal}
           </div>
           <div className="chips chips-rejilla">
@@ -2398,7 +2398,7 @@ function _MapaGPS({ lat, lon, onMove, direccion, terrenosDir, conflicto }) {
       {/* Bajo el mapa, no encima: así el mapa arranca a la altura del panel
           «Predio» de la derecha. */}
       {gmListo === true && (
-        <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 4 }}>
+        <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 4 }}>
           {tieneCoords
             ? 'Toca el mapa o arrastra el pin para corregir la ubicación'
             : (terrenosDir && terrenosDir.length)
@@ -2429,7 +2429,7 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
     <div style={{
       // Rojo solo si la ficha hace público el terreno: una mejora o una
       // unidad del Municipio en un predio privado no (fichaEsPublica).
-      borderRadius: 8, border: '1px solid ' + (fichaEsPublica(r) ? 'var(--rojo)' : 'var(--borde)'),
+      borderRadius: 'var(--r-card)', border: '1px solid ' + (fichaEsPublica(r) ? 'var(--rojo)' : 'var(--borde)'),
       background: fichaEsPublica(r) ? 'var(--rojo-bg)' : 'var(--superficie)',
       overflow: 'hidden',
       flexShrink: 0,           // evita que se aplaste dentro de flex-column con scroll
@@ -2438,16 +2438,16 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
       <button type="button" className="btn-cabecera" style={{ padding: '10px 12px' }} onClick={() => setAbierta(!abierta)}>
         <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 2 }}>
+            <span style={{ display: 'block', fontWeight: 500, fontSize: 'var(--fs-1)', marginBottom: 2 }}>
               Ficha <span style={{ fontFamily: 'var(--font-mono)' }}>{r.ficha}</span>
-              <span style={{ fontWeight: 400, color: 'var(--texto-suave)', marginLeft: 8, fontSize: 13 }}>
+              <span style={{ fontWeight: 400, color: 'var(--texto-suave)', marginLeft: 8, fontSize: 'var(--fs-1)' }}>
                 · {r.destinacion || 'Sin destinación'}
               </span>
             </span>
-            <span style={{ display: 'block', fontSize: 13, color: 'var(--texto-suave)' }}>
+            <span style={{ display: 'block', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)' }}>
               {r.direccion || 'Sin dirección'}
             </span>
-            <span style={{ display: 'block', fontSize: 13, marginTop: 2 }}>
+            <span style={{ display: 'block', fontSize: 'var(--fs-1)', marginTop: 2 }}>
               <span style={{ color: 'var(--texto-suave)' }}>{r.esRazonSocial ? 'Razón social: ' : 'Titular: '}</span>
               <span style={{ fontWeight: 500 }}>{titular}</span>
             </span>
@@ -2460,7 +2460,7 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
       {abierta && (
         <div style={{
           borderTop: '1px solid var(--borde)', padding: '10px 12px',
-          background: 'var(--gris-bg)', fontSize: 13,
+          background: 'var(--gris-bg)', fontSize: 'var(--fs-1)',
           display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', alignItems: 'baseline',
         }}>
           <span style={{ color: 'var(--texto-suave)' }}>NPN:</span>
@@ -2472,13 +2472,13 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
           <span style={{ color: 'var(--texto-suave)' }}>Matrícula:</span>
           <span style={{ fontFamily: 'var(--font-mono)' }}>{r.matricula || '—'}</span>
           <span style={{ color: 'var(--texto-suave)' }}>Avalúo:</span>
-          <span style={{ fontWeight: 600 }}>{formatearCOP(r.avaluo)}</span>
+          <span style={{ fontWeight: 500 }}>{formatearCOP(r.avaluo)}</span>
           {onSeleccionar && (
             <>
               <span></span>
               <button type="button" onClick={(e) => { e.stopPropagation(); onSeleccionar(); }}
                 className="btn-principal secundario"
-                style={{ margin: 0, marginTop: 6, padding: '6px 14px', fontSize: 13, justifySelf: 'start' }}>
+                style={{ margin: 0, marginTop: 6, padding: '6px 14px', fontSize: 'var(--fs-1)', justifySelf: 'start' }}>
                 Usar esta ficha
               </button>
             </>
@@ -2549,15 +2549,15 @@ function _ListaFichasCatastrales({ fichas, onSeleccionar, maxAlto }) {
           onChange={e => setFiltro(e.target.value)}
           placeholder={`Filtrar ${fichas.length} fichas por ficha, dirección o titular...`}
           style={{
-            width: '100%', padding: '8px 12px', borderRadius: 8,
+            width: '100%', padding: '8px 12px', borderRadius: 'var(--r-card)',
             border: '1px solid var(--borde)', background: 'var(--superficie)',
-            fontFamily: 'inherit', fontSize: 13, marginBottom: 8,
+            fontFamily: 'inherit', fontSize: 'var(--fs-1)', marginBottom: 8,
           }}
         />
       )}
       <div style={{ maxHeight: maxAlto || 420, overflowY: 'auto', paddingRight: 4 }}>
         {fichasFiltradas.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--texto-suave)', textAlign: 'center', padding: 20 }}>
+          <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', padding: 20 }}>
             Sin coincidencias para "{filtro}".
           </div>
         ) : (
@@ -2568,7 +2568,7 @@ function _ListaFichasCatastrales({ fichas, onSeleccionar, maxAlto }) {
         )}
       </div>
       {mostrarFiltro && filtroNorm && (
-        <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 6, textAlign: 'center' }}>
+        <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 6, textAlign: 'center' }}>
           {fichasFiltradas.length} de {fichas.length} fichas
         </div>
       )}
@@ -2886,10 +2886,10 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
     display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 64,
     padding: '14px 16px', border: 0,
     borderRadius: 'var(--r-card)', background: 'var(--surface-2)',
-    cursor: 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 600,
+    cursor: 'pointer', fontFamily: 'inherit', fontSize: 'var(--fs-2)', fontWeight: 500,
     color: 'var(--texto)', textAlign: 'left',
   };
-  const textoAyuda = { fontSize: 13, fontWeight: 400, color: 'var(--texto-suave)', marginTop: 2, lineHeight: 1.35 };
+  const textoAyuda = { fontSize: 'var(--fs-1)', fontWeight: 400, color: 'var(--texto-suave)', marginTop: 2, lineHeight: 1.35 };
   const QUE_SE_BUSCO = { orden: 'esa orden de policía', oficio: 'ese radicado de oficio', direccion: 'esa dirección' };
 
   const botonOficioNuevo = (
@@ -2911,10 +2911,10 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
         {/* PASO 1: buscar un caso existente o abrir uno de oficio */}
         {paso === 'inicio' && (
           <>
-            <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 20, textAlign: 'center' }}>
+            <div style={{ fontSize: 'var(--fs-4)', fontWeight: 600, marginBottom: 20, textAlign: 'center' }}>
               Nueva visita
             </div>
-            <label htmlFor="nv-buscar-caso" style={{ display: 'block', fontSize: 15, fontWeight: 600, marginBottom: 8 }}>
+            <label htmlFor="nv-buscar-caso" style={{ display: 'block', fontSize: 'var(--fs-2)', fontWeight: 500, marginBottom: 8 }}>
               Buscar un caso existente
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -2928,7 +2928,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                 onKeyDown={e => e.key === 'Enter' && buscarCaso()}
                 autoFocus
                 autoComplete="off"
-                style={{ flex: 1, minWidth: 0, fontSize: 17, padding: 12 }}
+                style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-3)', padding: 12 }}
               />
               <button type="button" onClick={() => buscarCaso()} disabled={buscando || !texto.trim()}
                 className="btn-principal" aria-label="Buscar"
@@ -2941,7 +2941,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
               (ej. <span className="mono">20251143210</span>, <span className="mono">2026-09-239</span> o <span className="mono">CL 50 # 32-10</span>).
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '20px 0', color: 'var(--texto-suave)', fontSize: 13 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '20px 0', color: 'var(--texto-suave)', fontSize: 'var(--fs-1)' }}>
               <span style={{ flex: 1, height: 1, background: 'var(--borde)' }} />o
               <span style={{ flex: 1, height: 1, background: 'var(--borde)' }} />
             </div>
@@ -2966,10 +2966,10 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
         {/* Varios casos coinciden (orden sin año, dirección): elegir */}
         {paso === 'lista' && (
           <>
-            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>
+            <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, marginBottom: 4 }}>
               {casos.length} casos coinciden
             </div>
-            <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginBottom: 14 }}>
+            <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 14 }}>
               Con «{texto.trim()}». Elige el de esta visita.
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '50vh', overflowY: 'auto' }}>
@@ -2985,7 +2985,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                       {/^OFICIO-/.test(c.radicado) ? <Icon.Flag size={18} /> : <Icon.File size={18} />}
                     </span>
                     <div style={{ minWidth: 0 }}>
-                      <div className="mono" style={{ fontSize: 15 }}>{c.radicado}</div>
+                      <div className="mono" style={{ fontSize: 'var(--fs-2)' }}>{c.radicado}</div>
                       <div style={textoAyuda}>
                         Visita N°{u['N° VISITA'] || u['N VISITA'] || 1} · {est || '—'}
                         {dir ? ' · ' + dir : ''}{orden ? ' · Orden ' + orden : ''}
@@ -3010,16 +3010,16 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8, color: 'var(--texto-suave)' }}><Icon.Search size={36} /></div>
             {tipoBusq === 'radicado' ? (
               <>
-                <div style={{ fontSize: 17, fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>
+                <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, textAlign: 'center', marginBottom: 6 }}>
                   Radicado no encontrado
                 </div>
-                <div style={{ fontSize: 13, color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 20 }}>
+                <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 20 }}>
                   El radicado <strong className="mono">{texto.trim()}</strong> no está en la base de datos.
                   Los datos deberán ingresarse manualmente.
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <button type="button" onClick={iniciarSinDatos}
-                    className="btn-principal" style={{ margin: 0, fontSize: 15 }}>
+                    className="btn-principal" style={{ margin: 0, fontSize: 'var(--fs-2)' }}>
                     Continuar sin datos precargados
                   </button>
                   <button type="button" onClick={volverABuscar} className="btn-neutro" style={{ width: '100%' }}>Buscar otro</button>
@@ -3027,10 +3027,10 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
               </>
             ) : (
               <>
-                <div style={{ fontSize: 17, fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>
+                <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, textAlign: 'center', marginBottom: 6 }}>
                   No hay casos con {QUE_SE_BUSCO[tipoBusq] || 'ese dato'}
                 </div>
-                <div style={{ fontSize: 13, color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 20 }}>
+                <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 20 }}>
                   «<strong>{texto.trim()}</strong>» no aparece en la base de datos.
                   Si es la primera visita de un caso de oficio, ábrelo aquí.
                 </div>
@@ -3063,21 +3063,21 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                   <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
                     {esCompletada ? <Icon.Check size={36} /> : esIniciada ? <Icon.Refresh size={36} /> : <Icon.File size={36} />}
                   </div>
-                  <div style={{ fontSize: 17, fontWeight: 700, textAlign: 'center', marginBottom: 4 }}>
+                  <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>
                     Radicado <span className="mono">{resultado.radicado}</span>
                   </div>
                   {resultado.reiterado && (
-                    <div style={{ fontSize: 13, color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 10 }}>
+                    <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 10 }}>
                       <span className="mono">{resultado.reiterado}</span> es un radicado reiterado de este caso.
                     </div>
                   )}
                   {/* Resumen de la visita existente */}
                   <div style={{
                     background: 'var(--gris-bg)', borderRadius: 'var(--r-md)',
-                    padding: 14, marginBottom: 16, fontSize: 13,
+                    padding: 14, marginBottom: 16, fontSize: 'var(--fs-1)',
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600 }}>Visita N°{nVis}</span>
+                      <span style={{ fontWeight: 500 }}>Visita N°{nVis}</span>
                       {/* Mismo código de estado que la Semana y la ficha (ocre / azul / verde). */}
                       <span className={'al-estado' + ((_ESTADO_PANEL_MV[est] || {}).cls || '')}>
                         {(_ESTADO_PANEL_MV[est] || {}).label || est}
@@ -3094,19 +3094,19 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                         que no hay caso que seguir. Una visita nueva va como
                         caso nuevo (mismo criterio que Buscar). */}
                     {esCompletada && resultado.sinRadicado && (
-                      <div style={{ fontSize: 13, color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 4 }}>
+                      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 4 }}>
                         La visita N°{nVis} ya fue completada. Es una fila migrada de V2 sin
                         número de radicado: una visita nueva en este predio se abre como caso nuevo.
                       </div>
                     )}
                     {esCompletada && !resultado.sinRadicado && (
                       <>
-                        <div style={{ fontSize: 13, color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 4 }}>
+                        <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 4 }}>
                           La visita N°{nVis} ya fue completada. Puede abrir una visita de
                           seguimiento y asignarla a un inspector.
                         </div>
                         <button type="button" onClick={() => crearNuevaVisitaRadicado(u)}
-                          className="btn-principal" style={{ margin: 0, fontSize: 15 }}>
+                          className="btn-principal" style={{ margin: 0, fontSize: 'var(--fs-2)' }}>
                           Iniciar visita N°{resultado.nVisitaSig} (seguimiento)
                         </button>
                       </>
@@ -3127,14 +3127,14 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                                 se podía abrir una N°2 con la N°1 a medias y
                                 quedaban dos filas abiertas del mismo radicado. */}
                             <button type="button" onClick={() => iniciarConDatos(u, nVis)}
-                              className="btn-principal" style={{ margin: 0, fontSize: 15 }}>
+                              className="btn-principal" style={{ margin: 0, fontSize: 'var(--fs-2)' }}>
                               Continuar visita N°{nVis}
                             </button>
                           </>
                         )}
                         {!esCompletada && !esIniciada && (
                           <button type="button" onClick={() => iniciarConDatos(u, nVis)}
-                            className="btn-principal" style={{ margin: 0, fontSize: 15 }}>
+                            className="btn-principal" style={{ margin: 0, fontSize: 'var(--fs-2)' }}>
                             Iniciar visita
                           </button>
                         )}
@@ -3163,10 +3163,10 @@ function _AvisoCasosRelacionados({ casos, motivo, ofrecerSeguimiento, onAbrir, o
   return (
     <div className="full-width" role="status" style={{
       border: '1px solid var(--amarillo)', background: 'var(--amarillo-bg)',
-      borderRadius: 'var(--r-md)', padding: '12px 14px', fontSize: 13, color: 'var(--texto)',
+      borderRadius: 'var(--r-md)', padding: '12px 14px', fontSize: 'var(--fs-1)', color: 'var(--texto)',
       display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: 'var(--cafe)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, color: 'var(--cafe)' }}>
         <Icon.Alert size={18} />
         {ofrecerSeguimiento ? '¿Es un seguimiento?' : (casos.length === 1 ? 'Hay otro caso ' + donde : 'Hay ' + casos.length + ' casos ' + donde)}
       </div>
@@ -3181,7 +3181,7 @@ function _AvisoCasosRelacionados({ casos, motivo, ofrecerSeguimiento, onAbrir, o
         return (
           <div key={c.clave || c.radicado} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-              <span className="mono" style={{ fontWeight: 600 }}>{c.radicado}</span>
+              <span className="mono" style={{ fontWeight: 500 }}>{c.radicado}</span>
               <span style={{ color: 'var(--texto-suave)' }}>
                 {' · Visita N°' + (u['N° VISITA'] || u['N VISITA'] || 1) + ' · ' + (normalizarEstado(u['ESTADO VISITA']) || '—')}
               </span>
@@ -4358,7 +4358,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           })}
         </div>
         {lic.otros.length > 0 && (
-          <div style={{ marginTop: 8, fontSize: 13, color: 'var(--texto-3)' }}>
+          <div style={{ marginTop: 8, fontSize: 'var(--fs-1)', color: 'var(--texto-3)' }}>
             Valor anterior: {lic.otros.join(', ')}
           </div>
         )}
@@ -4577,15 +4577,15 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', alignItems: 'center', flex: '1 1 140px', minWidth: 0 }}>
         <span style={{
-          fontFamily: 'var(--font-mono)', fontSize: 15, fontWeight: 600,
+          fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-2)', fontWeight: 500,
           color: 'var(--texto-suave)', whiteSpace: 'nowrap',
-          padding: '10px 8px', background: 'var(--slate-100)', borderRadius: '8px 0 0 8px',
+          padding: '10px 8px', background: 'var(--slate-100)', borderRadius: 'var(--r-ctl) 0 0 var(--r-ctl)',
           border: '1px solid var(--borde-med)', borderRight: 'none',
         }}>{_ordenPrefijo(ordenAnio)}</span>
         <input
           type="text"
           className="input-campo mono"
-          style={{ borderRadius: '0 8px 8px 0', flex: 1, minWidth: 0 }}
+          style={{ borderRadius: '0 var(--r-ctl) var(--r-ctl) 0', flex: 1, minWidth: 0 }}
           inputMode="numeric"
           value={ordenConsecutivo}
           readOnly={ordenPedida || _ordenSoloApp}
@@ -4600,9 +4600,9 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         </button>
       )}
       {_ordenManoNoVale ? (
-        <div style={{ flex: '1 0 100%', fontSize: 13, color: 'var(--texto-suave)' }}>Desde el 22/12/2026 el número lo da la app: pídelo aquí o corrige la fecha de visita.</div>
+        <div style={{ flex: '1 0 100%', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)' }}>Desde el 22/12/2026 el número lo da la app: pídelo aquí o corrige la fecha de visita.</div>
       ) : (!d.fechaVisita && !ordenConsecutivo && (
-        <div style={{ flex: '1 0 100%', fontSize: 13, color: 'var(--texto-suave)' }}>Para escribir un número ya dado, pon primero la fecha de visita (anterior al 22/12/2026).</div>
+        <div style={{ flex: '1 0 100%', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)' }}>Para escribir un número ya dado, pon primero la fecha de visita (anterior al 22/12/2026).</div>
       ))}
     </div>
   );
@@ -5148,7 +5148,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     return (
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
         {dictando && (
-          <span style={{ fontSize: 13, color: 'var(--rojo)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ fontSize: 'var(--fs-1)', color: 'var(--rojo)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--rojo)',
               display: 'inline-block', animation: 'pulsar 1s infinite' }} />
             Grabando…
@@ -5192,13 +5192,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       }}>
         <div style={{ flex: '1 1 260px', minWidth: 0 }}>
           {/* Con informe el título de la sección ya lo dice. */}
-          {esActa && <div style={{ fontWeight: 600, fontSize: 15 }}>Revisión del texto</div>}
-          <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 2 }}>
+          {esActa && <div style={{ fontWeight: 500, fontSize: 'var(--fs-2)' }}>Revisión del texto</div>}
+          <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 2 }}>
             {esActa
               ? 'Revisa la situación encontrada y las conclusiones con todo lo diligenciado. Te propone una versión de cada una —y la conclusión, si no escribiste— y tú eliges.'
               : 'Revisa la situación encontrada con todo lo diligenciado. Te propone una versión y tú eliges. Las conclusiones se escriben en el informe.'}
           </div>
-          <div role="status" style={{ fontSize: 13, marginTop: 6, color: estado.tono, fontWeight: vigente ? 600 : 400 }}>
+          <div role="status" style={{ fontSize: 'var(--fs-1)', marginTop: 6, color: estado.tono, fontWeight: vigente ? 500 : 400 }}>
             {estado.t}
           </div>
         </div>
@@ -7076,7 +7076,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
               {indicador.texto}
             </div>
             <button onClick={guardar} disabled={guardando} aria-busy={guardando} className="btn-principal"
-              style={{ margin: 0, padding: '10px 12px', fontSize: 15 }}>
+              style={{ margin: 0, padding: '10px 12px', fontSize: 'var(--fs-2)' }}>
               Guardar
             </button>
           </div>
@@ -7152,10 +7152,10 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                     title="Abrir el PDF de la PQR radicada"
                     style={{
                       display: 'inline-flex', alignItems: 'center', gap: 6,
-                      minHeight: 'var(--tap)', padding: '10px 12px', borderRadius: 8,
-                      background: 'var(--brand-bg)', color: 'var(--brand-ink)',
-                      border: '1px solid var(--brand-accent)',
-                      fontSize: 13, fontWeight: 600, textDecoration: 'none',
+                      minHeight: 'var(--tap)', padding: '10px 12px', borderRadius: 'var(--r-ctl)',
+                      background: 'var(--surface-2)', color: 'var(--ink)',
+                      border: '1px solid transparent',
+                      fontSize: 'var(--fs-1)', fontWeight: 500, textDecoration: 'none',
                       whiteSpace: 'nowrap', fontFamily: 'inherit', cursor: 'pointer',
                     }}>
                     <Icon.File size={14} /> Ver PQR
@@ -7292,13 +7292,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                 var bg = gpsAccuracy <= 8 ? 'var(--verde-bg)'   : gpsAccuracy <= 20 ? 'var(--amarillo-bg)' : 'var(--rojo-bg)';
                 var label = gpsAccuracy <= 8 ? 'Excelente' : gpsAccuracy <= 20 ? 'Buena' : gpsAccuracy <= 50 ? 'Regular' : 'Baja';
                 return React.createElement('span', {
-                  style: { marginLeft: 8, fontSize: 13, fontWeight: 600, color: fg,
-                    padding: '1px 7px', borderRadius: 8, background: bg }
+                  style: { marginLeft: 8, fontSize: 'var(--fs-1)', fontWeight: 500, color: fg,
+                    padding: '1px 7px', borderRadius: 'var(--r-card)', background: bg }
                 }, '±' + gpsAccuracy + 'm · ' + label);
               })()}
             </div>
             {busyGeo && gpsAccuracy != null && React.createElement('div', {
-              style: { fontSize: 13, color: 'var(--texto-suave)', marginTop: 2 }
+              style: { fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 2 }
             }, 'Refinando señal GPS… Puedes aceptar la ubicación actual o esperar mayor precisión.')}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
@@ -7424,7 +7424,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       <_Seccion titulo="Persona que atiende"
         estado={estadosSeccion["Persona que atiende"]} color="azul">
         <div style={{ gridColumn: '1 / -1', marginBottom: 4 }}>
-          <label className="check-tap" style={{ fontWeight: 600, color: d.noAtiende ? 'var(--amarillo)' : 'var(--texto-2)' }}>
+          <label className="check-tap" style={{ fontWeight: 500, color: d.noAtiende ? 'var(--amarillo)' : 'var(--texto-2)' }}>
             <input type="checkbox"
               checked={d.noAtiende}
               onChange={e => setCampo('noAtiende', e.target.checked)}
@@ -7639,12 +7639,12 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             <div style={{
               padding: '12px 14px', borderRadius: 'var(--r-md)', marginBottom: 12,
               background: 'var(--amarillo-bg)', border: '1.5px solid var(--amarillo)',
-              color: 'var(--cafe)', fontSize: 13,
+              color: 'var(--cafe)', fontSize: 'var(--fs-1)',
             }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                 <span style={{ flexShrink: 0 }}><Icon.Alert size={20} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                  <div style={{ fontWeight: 600, marginBottom: 6 }}>
                     Tipificación sugerida
                   </div>
                   <div style={{ marginBottom: 8 }}>
@@ -7659,8 +7659,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                   </div>
                   {_chipsAActuales.length > 0 && _chipsAActuales.some(v => !_vSugeridos.includes(v)) && (
                     <div style={{
-                      padding: '6px 10px', borderRadius: 6, marginBottom: 8,
-                      background: 'var(--rojo-bg)', color: 'var(--brand-ink)', fontSize: 13,
+                      padding: '6px 10px', borderRadius: 'var(--r-ctl)', marginBottom: 8,
+                      background: 'var(--rojo-bg)', color: 'var(--brand-ink)', fontSize: 'var(--fs-1)',
                       border: '1px solid var(--rojo)',
                     }}>
                       Actualmente marcaste: {_chipsAActuales.join(', ')}.
@@ -7670,11 +7670,11 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button type="button" onClick={_aplicarSugerenciasTipif}
                       className="btn-principal secundario"
-                      style={{ margin: 0, padding: '8px 14px', fontSize: 13 }}>
+                      style={{ margin: 0, padding: '8px 14px', fontSize: 'var(--fs-1)' }}>
                       <Icon.Check size={14} /> Aplicar sugerencia
                     </button>
                     <button type="button" onClick={() => setAdvertTipifIgnorada(true)}
-                      className="btn-neutro" style={{ fontSize: 13, padding: '9px 14px' }}>
+                      className="btn-neutro" style={{ fontSize: 'var(--fs-1)', padding: '9px 14px' }}>
                       No aplicar
                     </button>
                   </div>
