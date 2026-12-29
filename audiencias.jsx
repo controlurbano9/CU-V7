@@ -68,6 +68,7 @@ function _auLeerCopia(rol) {
   try { return JSON.parse(localStorage.getItem(_AU_CLAVE_COPIA + rol) || 'null'); } catch (e) { return null; }
 }
 function _auGuardarCopia(rol, r) {
+  if (entroOtraPersona()) return; // la copia es de quien entró en otra pestaña
   try { localStorage.setItem(_AU_CLAVE_COPIA + rol, JSON.stringify(r)); } catch (e) {}
 }
 

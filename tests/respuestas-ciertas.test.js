@@ -19,7 +19,7 @@ function montar(servidor, { enLinea = true } = {}) {
     setTimeout: (f, ms) => setTimeout(f, ms >= 15000 ? ms : 0).unref?.() || 0,
     window: { dispatchEvent: e => avisos.push(e.detail) }, CustomEvent: class { constructor(t, o) { this.detail = o && o.detail; } },
     sessionStorage: { getItem: k => guardado[k] || null, setItem: (k, v) => { guardado[k] = v; } },
-    CFG: { webhook: 'x' }, _conCredencialesSesion: o => o, crypto: { randomUUID: () => 'ID' + (++n) },
+    CFG: { webhook: 'x' }, _conCredencialesSesion: o => o, _persona: null, crypto: { randomUUID: () => 'ID' + (++n) },
     invalidarCache() {}, vencerProcesos() {}, leerVisitas: async () => ({}),
     fetch: async (u, op) => { const b = JSON.parse(op.body); enviados.push(b); const r = servidor(b); return { ok: true, json: async () => r }; },
   });
@@ -94,7 +94,7 @@ test('equipo compartido: lo de la persona anterior se aparta y vuelve con ella',
   const ls = new Proxy({ getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }, {
     ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (t, k) => m.has(k) ? { enumerable: true, configurable: true, value: m.get(k) } : undefined });
   let olvidos = 0;
-  const c = vm.createContext({ localStorage: ls, sessionStorage: { removeItem() {} }, console, Object, JSON, invalidarCache() {}, _olvidarVisitasLocales() { olvidos++; },
+  const c = vm.createContext({ localStorage: ls, _persona: null, _datosAjenos: () => false, sessionStorage: { removeItem() {} }, console, Object, JSON, invalidarCache() {}, _olvidarVisitasLocales() { olvidos++; },
     _olvidarAudienciasLocales() { m.delete('cu_citas_pendientes_v1'); }, _CLAVE_INCIERTOS: 'x', _CLAVE_CITAS_PENDIENTES: 'cu_citas_pendientes_v1', _LS_INSPECTORES: 'cu_inspectores_v1', _CLAVE_APARTADOS: 'cu_cupos_apartados_v1', _CLAVE_APARTADOS_DIA: 'cu_apartados_dia_v1' });
   vm.runInContext(corte("const _CLAVE_DUENO = 'cu_datos_de'", 'const SESSION = {'), c);
   c._entraPersona('ANA'); assert.equal(olvidos, 0); assert.equal(m.get('cu_draft_v1_7'), 'de Ana');

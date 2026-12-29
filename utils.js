@@ -1353,6 +1353,8 @@ function crearNavApp(h, confirmar, limpia) {
         fuera: function () { var i = capas.indexOf(c); if (i >= 0) capas.splice(i, 1); } };
     },
     // Nada abierto encima ni escrito sin guardar.
+    // ¿Hay algo escrito sin guardar, en la pantalla o en lo que esté abierto encima?
+    escrito: function () { return guardas.concat(capas.map(function (c) { return c.sucia; })).some(function (f) { return f && f(); }); },
     quieta: function () { return !capas.length && !guardas.some(function (f) { return f && f(); }); },
     hayCapa: function () { return capas.length > 0 && !capas[capas.length - 1].vista; },
     // La de más arriba; si tiene algo escrito, pregunta antes.
@@ -7307,6 +7309,14 @@ function cuposOtroDiaPedirCita(todos, dia) {
   return { cupos: cupos, dias: dias, antes: antes, despues: despues };
 }
 
+// Seña corta de una persona para una dirección, sin su nombre: el informe comprueba que lo abre
+// la misma que lo pidió.
+function senaPersona(nombre) {
+  var t = String(nombre || '').trim().toUpperCase(), h = 5381;
+  for (var i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
 // ¿El fallo de una lectura es «sin red de verdad»? Solo cuando el navegador
 // dice que no hay conexión o el fetch no llegó a ningún lado (el TypeError con
 // que rechaza fetch sin red). Lo que el servidor respondió —HTTP 5xx, su
@@ -10560,6 +10570,7 @@ var _cuUtilsExports = {
   audienciaAMano: audienciaAMano, audienciasDelDiaMano: audienciasDelDiaMano, HORAS_AUDIENCIA_MANO: HORAS_AUDIENCIA_MANO, diaParaAgendarAudiencia: diaParaAgendarAudiencia,
   cuposOtroDiaPedirCita: cuposOtroDiaPedirCita,
   esErrorSinRed: esErrorSinRed,
+  senaPersona: senaPersona,
   textoFallo: textoFallo,
   tituloFallo: tituloFallo,
   casosAgendaHoyAudiencias: casosAgendaHoyAudiencias, casoDeVisitaAudiencias: casoDeVisitaAudiencias,

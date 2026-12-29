@@ -542,6 +542,47 @@ function AppV6() {
     window.addEventListener('cu-sesion-cerrada', f);
     return () => window.removeEventListener('cu-sesion-cerrada', f);
   }, [usuario]);
+  const cedidaRef = React.useRef(false); // otra persona tomó el equipo y aquí queda algo escrito
+  const hayEscrito = () => !!(window._cuGuardSalir && window._cuGuardSalir.sucia && window._cuGuardSalir.sucia()) || AppNav.escrito();
+  // En otra pestaña entró otra persona: esta vuelve a la entrada. La espera deja escribir el
+  // borrador; lo que se alcance a guardar queda en la cola a nombre de quien estaba aquí.
+  useEffectApp(() => {
+    if (!usuario) return;
+    let id = 0, avisado = false;
+    const mirar = () => {
+      if (SESSION_V6.leer()) { cedidaRef.current = false; return; }
+      if (id || !(cedidaRef.current || entroOtraPersona())) return;
+      // Fuera del formulario de la visita no hay borrador: lo escrito se deja a la vista hasta que se suelte.
+      if (hayEscrito()) {
+        cedidaRef.current = true;
+        if (!avisado) appAlert('Lo que escribiste aquí no se ha guardado. Cópialo, descártalo y vuelve a entrar con tu PIN.', { tono: 'aviso', titulo: 'Otra persona entró en otra pestaña' });
+        avisado = true;
+        return;
+      }
+      id = setTimeout(() => {
+        id = 0;
+        if (SESSION_V6.leer()) return; // volvió la misma persona
+        if (hayEscrito()) { mirar(); return; }
+        cedidaRef.current = false;
+        SESSION_V6.borrar();
+        setDebeCambiarPin(false);
+        setUsuario(null);
+        avisarEnLaEntrada('Para seguir con lo tuyo, escribe tu PIN. Lo que no se había enviado sigue en este equipo.', { tono: 'aviso', titulo: 'Otra persona entró en otra pestaña' });
+      }, 900);
+    };
+    mirar();
+    const cada = setInterval(mirar, 5000); // por si el aviso del navegador no llega
+    window.addEventListener('storage', mirar);
+    window.addEventListener('focus', mirar);
+    document.addEventListener('visibilitychange', mirar);
+    return () => {
+      clearTimeout(id);
+      clearInterval(cada);
+      window.removeEventListener('storage', mirar);
+      window.removeEventListener('focus', mirar);
+      document.removeEventListener('visibilitychange', mirar);
+    };
+  }, [usuario]);
   useEffectApp(() => {
     if (!usuario || !veTodasLasVisitas(usuario)) return;
     let vivo = true;
@@ -743,7 +784,7 @@ function AppV6() {
   useEffectApp(() => {
     if (!usuario) return;
     const id = setInterval(() => {
-      if (!SESSION_V6.leer()) { setUsuario(null); avisarEnLaEntrada('Tu sesión ha expirado.', { tono: 'error', titulo: 'Sesión expirada' }); }
+      if (!cedidaRef.current && !entroOtraPersona() && !SESSION_V6.leer()) { setUsuario(null); avisarEnLaEntrada('Tu sesión ha expirado.', { tono: 'error', titulo: 'Sesión expirada' }); }
     }, 60000);
     return () => clearInterval(id);
   }, [usuario]);

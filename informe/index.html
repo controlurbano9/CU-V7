@@ -1001,7 +1001,7 @@ body.v2-mode .v2-autosave{display:inline-flex}
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script src="../env.js"></script>
 <!-- utils.js: puntoDesdeTextoCoord para el mapa (dirección que es una coordenada). -->
-<script src="../utils.js?v=280"></script>
+<script src="../utils.js?v=281"></script>
 <script>
 // Webhook único — fuente: env.js (auditoría 2026-07, hallazgo Arch#6/MP1).
 // Fallback load-bearing en producción: GitHub Pages NO sirve env.js (404) y
@@ -1051,6 +1051,12 @@ var SESION_USUARIO = '', SESION_HASH = '';
     SESION_USUARIO = localStorage.getItem('cu_usuario');
     SESION_HASH = localStorage.getItem('cu_hash');
   } catch (e) {}
+  // Lo pidió una persona y ya entró otra: no se abre con los datos de una y la sesión de la otra.
+  if (p.get('de') && SESION_USUARIO && p.get('de') !== senaPersona(SESION_USUARIO)) {
+    SESION_USUARIO = SESION_HASH = '';
+    location.replace('../');
+    throw new Error('El informe es de otra persona: se vuelve a la app.');
+  }
   // No mezclar el usuario de una sesión con la clave de otra.
   if (!SESION_USUARIO || !SESION_HASH) {
     SESION_USUARIO = anterior[0] || '';
@@ -4120,16 +4126,23 @@ function _idEfimeroInforme() {
 // Clave de localStorage: por-visita si hay fila en URL, global si no.
 // Esto permite que cada visita tenga sus propios checkboxes (comportamientos
 // Art. 135, hallazgos, modalidades) persistidos independientemente.
+// Si en otra pestaña entró otra persona, la copia va a nombre de quien abrió este informe
+// (como claveDePersona, api.js).
+function _claveDePersona(clave) {
+  var dueno = '';
+  try { dueno = localStorage.getItem('cu_datos_de') || ''; } catch (e) {}
+  return dueno && SESION_USUARIO && dueno !== SESION_USUARIO ? 'cu_aparte_v1|' + SESION_USUARIO + '|' + clave : clave;
+}
 function _storageKey() {
   var p = new URLSearchParams(_INFORME_QS.toString());
   var fila = p.get('fila');
-  return 'fggo43_datos_' + (fila || _idEfimeroInforme());
+  return _claveDePersona('fggo43_datos_' + (fila || _idEfimeroInforme()));
 }
 // ── Persistencia del borrador IA (momento 5) — sobrevive un refresh ─────
 // Reutiliza V6_CTX.fila (ya poblado por prefillDesdeURL() antes de
 // activarV2()) en vez de re-parsear URLSearchParams como _storageKey().
 function _storageKeyBorrador() {
-  return 'fggo43_borrador_ia_' + (V6_CTX.fila || _idEfimeroInforme());
+  return _claveDePersona('fggo43_borrador_ia_' + (V6_CTX.fila || _idEfimeroInforme()));
 }
 function guardarBorradorIA() {
   try {
@@ -5226,6 +5239,6 @@ async function subirInformeAlDrive(blob) {
      editor.js solo actúa con ?ui=doc y deja el asistente vivo y oculto
      (body.modo-doc) como almacén de datos. -->
 <link rel="stylesheet" href="editor.css?v=17">
-<script src="editor.js?v=25"></script>
+<script src="editor.js?v=26"></script>
 </body>
 </html>

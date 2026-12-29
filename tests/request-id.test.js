@@ -28,7 +28,7 @@ assert.ok(post, 'no se encontró gasPost en api.js');
 const ctx = vm.createContext({
   CFG: { webhook: 'http://x' },
   fetch: () => {},
-  _conCredencialesSesion: p => p,
+  _conCredencialesSesion: p => p, _persona: null,
   _nuevoRequestId: () => 'ID-FIJO',
   _llamarWebhook: (_hacer, body) => body, // devuelve el payload ya decidido
 });

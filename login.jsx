@@ -175,6 +175,15 @@ function LoginScreen({ onLogin }) {
     const { ok, error: errorMsg, red, ...usuario } = await login(nombre, pin);
     if (ok) {
       localStorage.setItem('cu_ultimo_usuario', usuario.usuario);
+      const otra = cambiaDePersona(usuario.usuario);
+      if (otra) {
+        await esperarEnvios(); // lo que la anterior alcanzó a guardar
+        SESSION_V6.guardarYCeder(usuario);
+        const anotado = registrarLog(usuario.usuario, 'Login V6', { sesionUsuario: usuario.usuario, sesionHash: usuario.hash });
+        await Promise.race([anotado, new Promise(r => setTimeout(r, 4000))]);
+        window.location.reload(); // si debe elegir PIN, lo pide la primera respuesta (app.jsx)
+        return;
+      }
       SESSION_V6.guardar(usuario);
       registrarLog(usuario.usuario, 'Login V6');
       // PIN temporal: la sesión queda guardada (es la que autoriza cambiarlo),

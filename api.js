@@ -137,11 +137,29 @@ function _conCredencialesSesion(obj) {
   return Object.assign({ sesionUsuario: s.usuario, sesionHash: s.hash }, obj);
 }
 
-// Quién trabaja en este equipo, también si la sesión se acaba de vencer con el formulario
+// La persona de ESTA pestaña. La sesión guardada es una sola para todo el equipo: si en otra
+// pestaña entra alguien más, sin esto lo que se guardara aquí salía a su nombre.
+let _persona = null; // { usuario }
+function _leerLocal(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function entroOtraPersona() {
+  const guardado = _leerLocal('cu_usuario');
+  return !!(_persona && guardado && guardado !== _persona.usuario);
+}
+// Los datos del equipo son de otra persona (su dueño se conserva aunque ya haya salido).
+function _datosAjenos() {
+  const dueno = _leerLocal(_CLAVE_DUENO);
+  return !!(_persona && dueno && dueno !== _persona.usuario);
+}
+// Dónde va un borrador o una lista de esta pestaña: si el equipo ya es de otra persona, aparte.
+function claveDePersona(k) {
+  return _datosAjenos() ? _PREFIJO_APARTE + _persona.usuario + '|' + k : k;
+}
+
+// Quién trabaja en esta pestaña, también si la sesión se acaba de vencer con el formulario
 // abierto: lo que guarde sin señal sigue siendo suyo, no de quien entre después.
 function _duenoLocal() {
   const s = (typeof SESSION !== 'undefined') ? SESSION.leer() : null;
-  try { return (s && s.usuario) || localStorage.getItem('cu_usuario') || ''; } catch (e) { return (s && s.usuario) || ''; }
+  return (s && s.usuario) || (_persona && _persona.usuario) || _leerLocal('cu_usuario');
 }
 function envioEsMio(usuario) {
   const n = t => String(t || '').trim().toUpperCase();
@@ -150,9 +168,9 @@ function envioEsMio(usuario) {
 function _conCredencialesCola(obj) {
   const r = _conCredencialesSesion(obj);
   if (r.sesionUsuario) return r;
-  let hash = '';
-  try { hash = localStorage.getItem('cu_hash') || ''; } catch (e) { /* sin almacenamiento */ }
-  return Object.assign({ sesionUsuario: _duenoLocal(), sesionHash: hash }, obj);
+  // Sin llave si la sesión guardada ya no es la suya: espera en la cola a que vuelva a entrar.
+  const quien = _duenoLocal();
+  return Object.assign({ sesionUsuario: quien, sesionHash: _leerLocal('cu_usuario') === quien ? _leerLocal('cu_hash') : '' }, obj);
 }
 // Con qué se manda un envío de la cola: la sesión abierta si es de la misma persona (la que quedó
 // dentro del envío pudo vencer); si no, la suya.
@@ -489,8 +507,36 @@ function _siRechazanSesion(e, enviada) {
   }, 900);
 }
 
+// Esta pestaña ya no tiene sesión (venció, se cerró o entró otra persona): no se manda nada; lo
+// que tiene cola se guarda a nombre de su persona.
+const _ACCIONES_SIN_SESION = { login: true, listarInspectoresActivos: true };
+function _exigirSesion(cuerpo) {
+  if (!_persona || cuerpo.sesionHash || _ACCIONES_SIN_SESION[cuerpo.accion]) return;
+  const e = new Error('No autorizado: sesión cerrada en este equipo. Escribe tu PIN para seguir.');
+  e.respuesta = { ok: false, sesionVencida: true };
+  throw e;
+}
+// Escrituras en camino: al entrar otra persona en esta pestaña se esperan antes de recargarla.
+let _enCamino = 0;
+// Un trabajo de varios pasos (un lote de fotos que se está comprimiendo) también cuenta.
+async function contarEnvio(trabajo) {
+  _enCamino++;
+  try { return await trabajo; } finally { _enCamino--; }
+}
+async function esperarEnvios(tope) {
+  const fin = Date.now() + (tope || 20000);
+  // Un guardado tiene varios pasos: se espera a que no haya ninguno por un momento.
+  for (let quieto = 0; quieto < 3 && Date.now() < fin;) {
+    await new Promise(r => setTimeout(r, 150));
+    quieto = _enCamino ? 0 : quieto + 1;
+  }
+}
+
 async function _enviarWebhook(payload, extra) {
   const conSesion = _conCredencialesSesion(payload);
+  _exigirSesion(conSesion);
+  const escribe = !_ACCIONES_SOLO_LECTURA[payload.accion];
+  if (escribe) _enCamino++;
   const cuerpo = JSON.stringify(conSesion);
   try {
     return await _llamarWebhook(signal => fetch(CFG.webhook, Object.assign({
@@ -500,6 +546,7 @@ async function _enviarWebhook(payload, extra) {
       signal,
     }, extra)), payload);
   } catch (e) { _siRechazanSesion(e, conSesion); throw e; }
+  finally { if (escribe) _enCamino--; }
 }
 
 // Las lecturas también llevan la sesión en el cuerpo, sin agregar requestId.
@@ -602,8 +649,10 @@ function _snapDb() {
   return _snapDbPromesa;
 }
 async function _snapOperar(modo, fn) {
+  if (_datosAjenos()) return null; // la copia es de quien entró en otra pestaña
   try {
     const db = await _snapDb();
+    if (_datosAjenos()) return null;
     return await new Promise(res => {
       const req = fn(db.transaction(_SNAP_STORE, modo).objectStore(_SNAP_STORE));
       req.onsuccess = () => res(req.result === undefined ? null : req.result);
@@ -1094,8 +1143,8 @@ async function cambiarMiPin(pinNuevo, pinActual) {
       if (!r.ok) throw e.incierto || r.red ? new Error('No sabemos si el PIN cambió: se perdió la conexión. Cuando vuelva, entra con el nuevo; si no sirve, sigue siendo el de antes.') : e;
       nueva = r.hash;
     }
-    // Si entretanto entró otra persona en este equipo, su sesión no se toca.
-    if (_duenoLocal() === usuario) SESSION.actualizarHash(nueva);
+    // Si entretanto salió o entró otra persona en este equipo, la sesión guardada no se toca.
+    if (_duenoLocal() === usuario && _leerLocal('cu_usuario') === usuario) SESSION.actualizarHash(nueva);
   } finally { try { localStorage.removeItem(_CLAVE_CAMBIANDO_PIN); } catch (e) { /* sin almacenamiento */ } }
   return { ok: true };
 }
@@ -1511,15 +1560,15 @@ async function apartarCuposAudiencias(opciones) {
   }
   const r = await gasPost({ accion: 'apartarCupos' });
   try {
-    localStorage.setItem(_CLAVE_APARTADOS, JSON.stringify(r.apartados || []));
-    localStorage.setItem(_CLAVE_APARTADOS_DIA, hoy);
+    localStorage.setItem(claveDePersona(_CLAVE_APARTADOS), JSON.stringify(r.apartados || []));
+    localStorage.setItem(claveDePersona(_CLAVE_APARTADOS_DIA), hoy);
   } catch (e) {}
   return r;
 }
 // Sin los vencidos (F04): un apartado vencido ya pudo tomarlo otro.
 function cuposApartadosGuardados() {
   let l = [];
-  try { l = JSON.parse(localStorage.getItem(_CLAVE_APARTADOS) || '[]') || []; } catch (e) { return []; }
+  try { l = JSON.parse(localStorage.getItem(claveDePersona(_CLAVE_APARTADOS)) || '[]') || []; } catch (e) { return []; }
   return typeof apartadosVigentes === 'function' ? apartadosVigentes(l, new Date()) : l;
 }
 
@@ -1527,10 +1576,10 @@ function cuposApartadosGuardados() {
 // «Pedidas hoy» las muestran como «En cola» aunque el servidor no las tenga.
 const _CLAVE_CITAS_PENDIENTES = 'cu_citas_pendientes_v1';
 function _leerCitasPendientes() {
-  try { return JSON.parse(localStorage.getItem(_CLAVE_CITAS_PENDIENTES) || '[]') || []; } catch (e) { return []; }
+  try { return JSON.parse(localStorage.getItem(claveDePersona(_CLAVE_CITAS_PENDIENTES)) || '[]') || []; } catch (e) { return []; }
 }
 function _escribirCitasPendientes(l) {
-  try { localStorage.setItem(_CLAVE_CITAS_PENDIENTES, JSON.stringify(l)); } catch (e) {}
+  try { localStorage.setItem(claveDePersona(_CLAVE_CITAS_PENDIENTES), JSON.stringify(l)); } catch (e) {}
 }
 function _guardarCitaPendiente(p) { _escribirCitasPendientes(_leerCitasPendientes().concat([p])); }
 // Cada una con su estado: 'cola' o 'fallo' (el servidor la rechazó: el cupo
@@ -1593,7 +1642,7 @@ async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
       });
       _guardarCitaPendiente({ requestId: body.requestId, caso: caso, cupo: cupo, ts: Date.now() });
       try {
-        localStorage.setItem(_CLAVE_APARTADOS, JSON.stringify(
+        localStorage.setItem(claveDePersona(_CLAVE_APARTADOS), JSON.stringify(
           apartados.filter(function (c) { return c.idCupo !== cupo.idCupo; })));
       } catch (e2) {}
       return { ok: true, encolado: true, cupo: cupo };
@@ -1617,6 +1666,7 @@ async function decretarInspeccionAudiencias(fila) {
 // las cédulas y otro inspector veía como suyos los apartados del anterior.
 // El prefijo de la copia es _AU_CLAVE_COPIA de audiencias.jsx.
 function _olvidarAudienciasLocales() {
+  if (_datosAjenos()) return;
   try {
     const aBorrar = [_CLAVE_APARTADOS, _CLAVE_APARTADOS_DIA, _CLAVE_CITAS_PENDIENTES];
     for (let i = 0; i < localStorage.length; i++) {
@@ -1627,10 +1677,10 @@ function _olvidarAudienciasLocales() {
   } catch (e) { /* localStorage no disponible */ }
 }
 
-async function registrarLog(usuario, texto) {
+async function registrarLog(usuario, texto, sesion) {
   const fecha = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
   try {
-    await gasGet({ accion: 'log', usuario, accion_texto: texto, fecha });
+    await gasGet(Object.assign({ accion: 'log', usuario, accion_texto: texto, fecha }, sesion));
   } catch (e) { /* silencioso, igual que app.js */ }
 }
 
@@ -2658,7 +2708,7 @@ function watchPermissions() {
 // borran; lo que aún no llegó al servidor (borradores, citas en cola, apartados) se
 // guarda aparte a su nombre y vuelve cuando ella entre.
 const _CLAVE_DUENO = 'cu_datos_de', _PREFIJO_APARTE = 'cu_aparte_v1|';
-const _PREFIJOS_PERSONALES = ['cu_draft_v1_', 'fggo43_editor_', 'cu_citas_pendientes_v1'];
+const _PREFIJOS_PERSONALES = ['cu_draft_v1_', 'fggo43_', 'cu_citas_pendientes_v1'];
 // Con el equipo casi lleno no caben las dos copias: se quita y se pone; si ni así cabe, vuelve a su sitio.
 function _apartar(dueno, k, v) {
   localStorage.removeItem(k);
@@ -2673,6 +2723,7 @@ function _apartar(dueno, k, v) {
 // Al salir: los borradores ya guardados se borran (llevan datos de terceros) y los que faltan
 // por guardar quedan aparte, a nombre de quien sale. Antes se borraban todos.
 function cerrarBorradores(usuario) {
+  if (_datosAjenos()) return; // los suyos ya están aparte; los que se ven son de otra persona
   try {
     Object.keys(localStorage).filter(k => k.indexOf('cu_draft_v1_') === 0).forEach(k => {
       const v = localStorage.getItem(k);
@@ -2685,10 +2736,16 @@ function cerrarBorradores(usuario) {
     if (citas && usuario) _apartar(usuario, _CLAVE_CITAS_PENDIENTES, citas);
   } catch (e) { /* sin almacenamiento */ }
 }
+function _tsDe(v) { try { return Number(JSON.parse(v)._ts) || 0; } catch (e) { return 0; } }
+// ¿Esta pestaña ya la usó otra persona? login.jsx la recarga: nada de la anterior queda en memoria.
+function cambiaDePersona(usuario) { return !!(_persona && _persona.usuario !== usuario); }
 function _entraPersona(usuario) {
+  _persona = { usuario };
   try {
     const antes = localStorage.getItem(_CLAVE_DUENO) || localStorage.getItem('cu_usuario') || '';
     const claves = Object.keys(localStorage);
+    // Primero el dueño: desde aquí otra pestaña abierta guarda lo suyo aparte.
+    try { localStorage.setItem(_CLAVE_DUENO, usuario); } catch (e) { /* equipo lleno: se repite al final */ }
     if (antes && antes !== usuario) {
       const suyos = claves.filter(k => _PREFIJOS_PERSONALES.some(p => k.indexOf(p) === 0) || k === _CLAVE_APARTADOS || k === _CLAVE_APARTADOS_DIA)
         .map(k => [k, localStorage.getItem(k)]);
@@ -2702,6 +2759,8 @@ function _entraPersona(usuario) {
     claves.filter(k => k.indexOf(mio) === 0).forEach(k => {
       const v = localStorage.getItem(k);
       localStorage.removeItem(k);
+      // Otra pestaña suya pudo seguir escribiendo después de apartarlo: queda lo más nuevo.
+      if (_tsDe(localStorage.getItem(k.slice(mio.length))) > _tsDe(v)) return;
       try { localStorage.setItem(k.slice(mio.length), v); } catch (e) { localStorage.setItem(k, v); }
     });
     localStorage.setItem(_CLAVE_DUENO, usuario);
@@ -2718,6 +2777,13 @@ const SESSION = {
     localStorage.setItem('cu_permissions', JSON.stringify(sessionPermissions(s)));
     localStorage.setItem('cu_sesion_expira', expira.toString());
     if (s.hash) this.actualizarHash(s.hash);
+  },
+  // Entra otra persona en esta pestaña, que se va a recargar: hasta entonces, lo que siga corriendo
+  // aquí es de la anterior y va a la cola a su nombre.
+  guardarYCeder(s) {
+    const anterior = _persona;
+    this.guardar(s);
+    _persona = anterior;
   },
   // Al entrar y tras cambiar el PIN: la llave nueva, aquí y en lo que esa persona tenga en la cola.
   // No toca la expiración de la sesión.
@@ -2736,6 +2802,8 @@ const SESSION = {
     // Sin hash el backend rechaza todo: mejor pedir el PIN que dejar
     // entrar a una app que no puede hacer nada.
     if (!hash) return null;
+    if (entroOtraPersona()) return null;
+    _persona = { usuario: localStorage.getItem('cu_usuario') };
     let permissions;
     try { permissions = JSON.parse(localStorage.getItem('cu_permissions')); }
     catch (e) { /* Sesión anterior o datos locales dañados. */ }
@@ -2748,7 +2816,8 @@ const SESSION = {
     };
   },
   borrar() {
-    ['cu_usuario', 'cu_cargo', 'cu_rol', 'cu_permissions', 'cu_sesion_expira', 'cu_hash'].forEach(k => localStorage.removeItem(k));
+    // Si en otra pestaña entró otra persona, la sesión guardada es la suya.
+    if (!entroOtraPersona()) ['cu_usuario', 'cu_cargo', 'cu_rol', 'cu_permissions', 'cu_sesion_expira', 'cu_hash'].forEach(k => localStorage.removeItem(k));
     sessionStorage.removeItem('cu_hash');
     sessionStorage.removeItem(_CLAVE_INCIERTOS);
     sessionStorage.removeItem(CLAVE_SITIO);
@@ -3136,6 +3205,6 @@ Object.assign(window, {
   buscarCatastroGPS, poligonosCatastroGPS, formatearCOP,
   fichasCatastroTerreno, buscarCatastroPorDireccion, buscarCatastroPorDato,
   puntoMapaCatastro,
-  SESSION_V6: SESSION, watchPermissions, guardarMisPestanas, guardarAudienciasPersona,
+  SESSION_V6: SESSION, entroOtraPersona, claveDePersona, cambiaDePersona, esperarEnvios, contarEnvio, watchPermissions, guardarMisPestanas, guardarAudienciasPersona,
   invalidarCache,
 });

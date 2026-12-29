@@ -551,8 +551,11 @@ function TabEquipo({ onActivity, usuarios, datos, logDesc, logListo, conPanel, y
   // app.jsx y las pestañas de Administración preguntan aquí antes de salir.
   const salirRef = useRefA(null);
   salirRef.current = puedeSalir;
+  const sucioRef = useRefA(false);
+  sucioRef.current = !!sucio;
   useEffectA(() => {
     window._cuGuardSalir = () => salirRef.current();
+    window._cuGuardSalir.sucia = () => sucioRef.current;
     return () => { delete window._cuGuardSalir; };
   }, []);
 

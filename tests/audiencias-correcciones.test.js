@@ -55,7 +55,7 @@ function cargarOlvido() {
     setItem(k, v) { datos.set(k, String(v)); },
     removeItem(k) { datos.delete(k); },
   };
-  const ctx = vm.createContext({ localStorage });
+  const ctx = vm.createContext({ localStorage, _datosAjenos: () => false });
   vm.runInContext(piezas.join('\n') + '\nthis._olvidar = _olvidarAudienciasLocales;', ctx);
   return { olvidar: ctx._olvidar, datos, src };
 }

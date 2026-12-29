@@ -232,6 +232,11 @@ window.preabrirPestanaInforme = function() {
 // opts.ventana: pestaña ya abierta por preabrirPestanaInforme (o null si se bloqueó).
 window.abrirInformeF43 = function(params, opts) {
   const ventana = opts && opts.ventana;
+  // La sesión se cerró mientras se preparaba: el informe abriría a nombre de quien esté ahora.
+  if (!SESSION_V6.leer()) {
+    if (ventana) { try { ventana.close(); } catch (e) {} }
+    return;
+  }
   if (!params || !params.fila || !params.radicado) {
     console.error('[abrirInformeF43] faltan params obligatorios (fila/radicado):', params);
     if (ventana) { try { ventana.close(); } catch (e) {} }
@@ -243,7 +248,7 @@ window.abrirInformeF43 = function(params, opts) {
   }
   // Único modo desde el 2026-10-15 (decisión del usuario): el editor con
   // forma de documento. El generador también lo fija por su cuenta.
-  const opciones = Object.assign({}, params, { ui: 'doc' });
+  const opciones = Object.assign({}, params, { ui: 'doc', de: senaPersona(SESSION_V6.leer().usuario) });
 
   const esDesktop = window.innerWidth >= MIN_DESKTOP;
   if (_pushInforme && esDesktop) {
