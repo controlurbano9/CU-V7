@@ -91,10 +91,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
 
   // Filtro de inspector: uno solo para la Semana y para Atención, en la barra
   // común a las dos (no toca los indicadores). Arranca del que la Semana
-  // recordaba. La semana visible también vive aquí: su navegación va en esa
-  // misma barra.
+  // recordaba. La semana arranca siempre en la de hoy; al volver atrás se conserva.
   const [inspector, setInspector] = useStateH(() => _svPrefs().inspector || '');
-  const [offsetSemana, setOffsetSemana] = useSitio('home_semana', () => supervisor ? 0 : (_svPrefs().offset || 0));
+  const [offsetSemana, setOffsetSemana] = useSitio('home_semana', 0);
   // Admin: «Visitas» (las del equipo) o «Audiencias» (las citas del bloque);
   // nunca mezcladas. Arranca en Visitas. Con Audiencias, el selector «Todo el
   // equipo» filtra por sustanciador.
@@ -295,7 +294,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     const accionante = accionantesAudiencias(filasAud, indiceAud, usuario, processes.sueltas);
     const week = procSupervisorWeek(filasAud, cupos, diasSemana, processes.views, sustanciador);
     const base = _renglonesHojaAudiencias(week.map((day, i) => ({
-      fecha: dates[i], citas: day.map(r => ({ ...r, accionante: accionante(r) }))
+      fecha: dates[i], citas: day.map(r => ({ ...r, ...accionante.personas(r) }))
     })));
     return procHearingRows(processes.views, today, base, { user: usuario, sustanciador, days: new Set(dates), owners: sustanciadores.map(s => s.nombre) });
   }, [enAudiencias, diasSemana, filasAud, cupos, processes.views, processes.sueltas, sustanciador, indiceAud, usuario, today, sustanciadores]);
@@ -356,6 +355,17 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     });
   }
 
+  // Al plegar, el foco y la vista pasan al renglón plegado: el botón que lo tenía ya no está.
+  function plegarAtencion() {
+    setAtencionAbierta(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const target = document.querySelector('.home-al-plegada');
+      if (!target) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest' });
+    }));
+  }
+
   // ── Render ──
   const hoyR = new Date();
   const fechaHoy = hoyR.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -381,7 +391,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       ...(supervisorAgenda ? otherOwners.map(name => ({ key: name, name }))
         : sustanciadores.map(s => ({ key: s.norm, name: s.nombre }))),
     ]
-    : [{ key: '', text: 'Todo el equipo' }, ...inspectores.map(name => ({ key: name, name }))];
+    : [{ key: '', text: 'Todos' }, ...inspectores.map(name => ({ key: name, name }))];
   const modes = supervisor ? ['audiencias', 'visitas'] : ['visitas', 'audiencias'];
 
   const selectorsRef = useRefH(null);
@@ -407,7 +417,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
     <SupervisorAttention key={sustanciador} notices={notices} slots={cupos}
       visits={datos} loading={pending} incomplete={error || errorAud} processes={processes}
       mobile={movil} showOwner={!sustanciador} expanded={atencionAbierta} onExpand={irAtencion}
-      onCollapse={() => setAtencionAbierta(false)} onVisit={abrirFicha} onNavigate={onNavegar} />
+      onCollapse={plegarAtencion} onVisit={abrirFicha} onNavigate={onNavegar} />
   ) : !cargando && (atencion.length > 0 || (veTodo && inspector)) ? (
     <div className="home-al">
       {plegada ? (
@@ -417,10 +427,40 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       ) : (
         <AtencionCarril atencion={atencion} datos={datos}
           onReasignar={puede('asignar', usuario) ? reasignarDesdeSemana : undefined} mostrarInspector={veTodo && !inspector} inspectores={inspectores}
-          abrirFicha={abrirFicha} inspector={inspector} movil={movil} plegar={() => setAtencionAbierta(false)} />
+          abrirFicha={abrirFicha} inspector={inspector} movil={movil} plegar={plegarAtencion} />
       )}
     </div>
   ) : null;
+
+  // Indicadores: el recorrido de una visita. «Pendientes» es lo que no tiene
+  // inspector, así que solo lo ve quien ve todas. En computador van en el
+  // renglón del título; en el celular, al final: primero lo de hoy.
+  const indicadores = !supervisorAgenda && (
+    <div className={'ind-fila' + (veTodo ? '' : ' ind-3')}>
+      {veTodo && (
+        <button type="button" className="ind ind-realizar" title="Visitas sin inspector asignado. Abre Buscar"
+          onClick={() => _irBuscarConEstados(['PENDIENTE'], onNavegar)}>
+          <span className="ind-num">{num(stats.casosPendientes)}</span><span className="ind-rot">Pendientes</span>
+          <span className="ind-flecha" aria-hidden="true">→</span>
+        </button>
+      )}
+      <button type="button" className="ind ind-completar" title="Asignadas e iniciadas sin completar"
+        onClick={() => veTodo ? _irBuscarConEstados(['ASIGNADO', 'INICIADO'], onNavegar) : onNavegar('mis-visitas')}>
+        <span className="ind-num">{num(porCompletar)}</span><span className="ind-rot">Asignadas e iniciadas</span>
+        <span className="ind-flecha" aria-hidden="true">→</span>
+      </button>
+      <div className="ind ind-hecho">
+        <span className="ind-num">{num(stats.mesAnterior)}</span><span className="ind-rot">Completadas en {mesAnteriorTxt}</span>
+      </div>
+      <div className="ind ind-hecho">
+        <span className="ind-num">{num(stats.mesActual)}</span><span className="ind-rot">Completadas en {mesActualTxt}</span>
+      </div>
+    </div>
+  );
+
+  // En el celular, Atención plegada va antes del día: es una línea que dice
+  // cuánto hay por gestionar y lleva a la lista, que sigue debajo.
+  const atencionArriba = movil && !hayUrgentes && !atencionAbierta;
 
   return (
     <div className={'pantalla activa pad-bottom home-pantalla' + (supervisorAgenda ? ' home-supervisor' : supervisor ? ' home-supervisor-visits' : '')}>
@@ -429,6 +469,7 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       <div className="titulo-fijo home-cab" ref={cabRef}>
         <h1 className="page-title">Inicio</h1>
         <span className="home-fecha">{fechaHoy.charAt(0).toUpperCase() + fechaHoy.slice(1)}</span>
+        {!movil && indicadores}
       </div>
 
       {movil && attention && urgentHearings > 0 && (
@@ -441,48 +482,12 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
       {/* Solo si dejaron de bajar las PQR (admin.jsx) */}
       {usuario.rol === 'ADMIN' && <GestorAcceso soloAviso />}
 
-      {/* ── Indicadores: el recorrido de una visita. «Pendientes» es lo que
-          no tiene inspector, así que solo lo ve quien ve todas las visitas.
-          Sin «Mes anterior/actual»: el rótulo ya nombra el mes. Los que abren
-          Buscar muestran una flecha al pasar el ratón. ── */}
-      {!supervisorAgenda && <div className={'ind-fila' + (veTodo ? '' : ' ind-3')}>
-        {veTodo && (
-          <button type="button" className="ind ind-realizar" title="Visitas sin inspector asignado. Abre Buscar"
-            onClick={() => _irBuscarConEstados(['PENDIENTE'], onNavegar)}>
-            <span className="ind-num">{num(stats.casosPendientes)}</span><span className="ind-rot">Pendientes</span>
-            <span className="ind-flecha" aria-hidden="true">→</span>
-          </button>
-        )}
-        <button type="button" className="ind ind-completar" title="Asignadas e iniciadas sin completar"
-          onClick={() => veTodo ? _irBuscarConEstados(['ASIGNADO', 'INICIADO'], onNavegar) : onNavegar('mis-visitas')}>
-          <span className="ind-num">{num(porCompletar)}</span><span className="ind-rot">Asignadas e iniciadas</span>
-          <span className="ind-flecha" aria-hidden="true">→</span>
-        </button>
-        <div className="ind ind-hecho">
-          <span className="ind-num">{num(stats.mesAnterior)}</span><span className="ind-rot">Completadas en {mesAnteriorTxt}</span>
-        </div>
-        <div className="ind ind-hecho">
-          <span className="ind-num">{num(stats.mesActual)}</span><span className="ind-rot">Completadas en {mesActualTxt}</span>
-        </div>
-      </div>}
-
       {error && <ErrorCarga titulo="No se pudieron cargar las visitas." detalle={error} onReintentar={() => cargar(true)} />}
 
-      {/* ── Barra del área de trabajo: la semana a la izquierda («‹ 14 – 18 de
-          diciembre ›», como la maqueta) y, a la derecha, los selectores del
-          admin: «Visitas · Audiencias» (nunca mezcladas) y «Todo el equipo ▾»,
-          que filtra por inspector o, en Audiencias, por sustanciador. El filtro
-          alcanza a la semana y a Atención; a los indicadores no. ── */}
-      <div className="home-barra">
-        <div className="sv-nav">
-          <button className="sv-nav-btn" aria-label="Semana anterior" onClick={() => setOffsetSemana(offsetSemana - 1)}><Icon.ChevronLeft size={16} /></button>
-          <span className="sv-rango">{textoRangoSemana(diasSemana, hoyR)}</span>
-          <button className="sv-nav-btn" aria-label="Semana siguiente" onClick={() => setOffsetSemana(offsetSemana + 1)}><Icon.ChevronRight size={16} /></button>
-          {offsetSemana !== 0 && (
-            <button className="sv-hoy" onClick={() => setOffsetSemana(0)}>Hoy</button>
-          )}
-        </div>
-        {veTodo && (
+      {/* ── Los selectores de quien ve todo: «Visitas · Audiencias» (nunca
+          mezcladas) y la persona, que filtra por inspector o, en Audiencias, por
+          sustanciador. Alcanzan al día y a Atención; a los indicadores no. ── */}
+      {veTodo && <div className="home-barra">
           <div className="home-selectores" ref={selectorsRef}>
             {puedeAudiencias && (
               <div className="ag-seg ph-seg home-modo" role="group" aria-label="Visitas o audiencias">
@@ -504,8 +509,9 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
                 }} />
             )}
           </div>
-        )}
-      </div>
+      </div>}
+
+      {atencionArriba && attention}
 
       {/* Una sola lista después de los días conserva el orden de tabulación móvil. */}
       <div className="home-2col">
@@ -559,8 +565,10 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
         />
       </div>
 
-      {attention}
+      {!atencionArriba && attention}
       </div>{/* .home-2col */}
+
+      {movil && indicadores}
     </div>
   );
 }

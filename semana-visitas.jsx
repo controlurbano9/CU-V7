@@ -315,9 +315,6 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
   const controlada = !!onOffset;
   const offset = controlada ? (offsetExt || 0) : offsetLocal;
   const setOffset = onOffset || setOffsetLocal;
-  // Saltar al día en otra semana cambia la semana Y elige el día; el efecto que suelta
-  // el día al navegar no debe deshacer esa elección.
-  const saltoRef = React.useRef(false);
   // El filtro de inspector lo comparte Inicio con la lista de Alertas: si el
   // padre lo maneja (onInspector), manda el suyo; si no, es estado propio.
   const [inspectorLocal, setInspectorLocal] = useStateSV(prefs0.inspector || '');
@@ -355,7 +352,6 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
   useEffectSV(() => {
     if (offsetPrevRef.current === offset) return;
     offsetPrevRef.current = offset;
-    if (saltoRef.current) { saltoRef.current = false; return; }
     setDiaSel(null);
   }, [offset]);
 
@@ -531,7 +527,7 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
   useArrastreDiaSV(listaRef, movil, (idx, antesDe) => soltar(dias[sel], porDia[sel], antesDe, idx));
 
   return {
-    dias, porDia, hoyIdx, conRuta, diaSel, setDiaSel, saltoRef, offset, setOffset, irSemana,
+    dias, porDia, hoyIdx, conRuta, diaSel, setDiaSel, offset, setOffset, irSemana,
     inspector, setInspector, controlada, movil, gridRef, listaRef, rutaDia, setRutaDia, hojaRuta,
     arrastre, setArrastre, aviso: avisoUI, rules, datosEf, puedeOrdenar, puedeMover, soltar, pieOrden, sel,
   };
@@ -553,10 +549,12 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
 // inspecciones al lugar con su hora.
 // ═══════════════════════════════════════════════════════════════
 
-// ¿La tarjeta grande arranca en «Semana» o en «Día»? Como la maqueta: la
-// semana solo donde los cinco carriles se leen (≥1250); más angosto, el día.
-function _sviVistaInicial() {
-  try { return _svPrefs().vista || (window.innerWidth >= 1250 ? 'semana' : 'dia'); } catch (e) { return 'dia'; }
+// ¿Arranca en «Semana» o en «Día»? Inicio abre en el día de hoy (rediseño,
+// 2026-12-29); la Semana queda a un toque. La pestaña «Semana» de Mis visitas
+// abre la semana donde los cinco carriles se leen (≥1250). Cada una recuerda
+// la suya (`clave`).
+function _sviVistaInicial(clave) {
+  try { return _svPrefs()[clave] || (clave === 'vistaMV' && window.innerWidth >= 1250 ? 'semana' : 'dia'); } catch (e) { return 'dia'; }
 }
 
 const SVI_PARAR = (e) => e.stopPropagation();
@@ -579,7 +577,7 @@ function BloqueVisita({ f, options, inspectores, onReasignar, rows, rules, onAbr
     if (hecho) setReasignando(false);
   }
   return (
-    <CaseCard item={f} options={options} density={renglon ? 'renglon' : 'bloque'}
+    <CaseCard item={f} options={options} density={renglon ? 'lista' : 'bloque'}
       onOpen={() => onAbrir(f)} onAssign={puedeReasignar ? () => setReasignando(!reasignando) : null}
       expanded={reasignando} aria-busy={abriendo || undefined} data-sv-idx={f._idx}
       data-sv-orden={ordenable ? '1' : undefined} draggable={!!arrastrable}
@@ -601,7 +599,7 @@ function hearingWeekKey(row, index) {
 
 function BloqueAudiencia({ cita, onAbrir, renglon, options }) {
   return <CaseCard item={cita} options={options}
-    density={renglon ? 'renglon' : 'bloque'} onOpen={onAbrir ? () => onAbrir(cita) : null} />;
+    density={renglon ? 'lista' : 'bloque'} onOpen={onAbrir ? () => onAbrir(cita) : null} />;
 }
 
 // La tarjeta grande de Inicio. `modo` 'visitas' (lo propio o el equipo) o
@@ -610,7 +608,7 @@ function BloqueAudiencia({ cita, onAbrir, renglon, options }) {
 // del día de siempre, con el bloque nuevo.
 function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, onAbrir, onReasignar, inspector: inspectorExt, onInspector,
   offset: offsetExt, onOffset, enAtencion, cargando, onRecargar, onAbrirDia, onIrAtencion, nAtencion,
-  modo, audienciasPorDia, onAbrirAudiencia, cargandoAudiencias, supervisorAgenda, showOwner, listaAudiencias }) {
+  modo, vistaPref = 'vistaInicio', audienciasPorDia, onAbrirAudiencia, cargandoAudiencias, supervisorAgenda, showOwner, listaAudiencias }) {
   const s = useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectores, inspector: inspectorExt, onInspector,
     offset: offsetExt, onOffset, enAtencion, cargando, onRecargar });
   const { dias, porDia, hoyIdx, conRuta, sel, movil, gridRef, listaRef } = s;
@@ -618,29 +616,26 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
   // Lo que se pinta en cada día y cómo se cuenta («visitas» o «citas»).
   const porDiaVer = aud ? (audienciasPorDia || [[], [], [], [], []]) : porDia;
   const que = aud ? ['cita', 'citas'] : ['visita', 'visitas'];
-  const [vista, setVista] = useStateSV(_sviVistaInicial);
+  const [vista, setVista] = useStateSV(() => _sviVistaInicial(vistaPref));
   // En el celular no hay «Semana»: la tira elige el día y abajo va su lista.
   // «Lista» es solo de Audiencias; en Visitas esa preferencia se ve como la semana.
   const enLista = !movil && aud && vista === 'lista';
   const enSemana = !movil && !enLista && vista !== 'dia';
-  useEffectSV(() => { if (!movil) _svPrefsGuardar({ vista }); }, [vista, movil]);
+  useEffectSV(() => { if (!movil) _svPrefsGuardar({ [vistaPref]: vista }); }, [vista, movil]);
   // Al volver del celular al escritorio, la vista guardada vuelve a mandar.
-  useEffectSV(() => { if (!movil) setVista(_sviVistaInicial()); }, [movil]);
+  useEffectSV(() => { if (!movil) setVista(_sviVistaInicial(vistaPref)); }, [movil]);
 
   const total = porDiaVer.reduce((n, l) => n + l.length, 0);
-  const nSel = porDiaVer[sel].length;
   const cargandoVer = cargando || (aud && cargandoAudiencias);
   // Quien ve al equipo necesita ver de quién es cada visita, también las suyas.
   const visitOptions = { self: esAdmin ? '' : miNombre, hideOwner: !!s.inspector };
   const hearingOptions = { hearing: true, self: miNombre, hideOwner: !showOwner };
 
   function verDia(i) { setVista('dia'); s.setDiaSel(i); }
-  // ‹ › entre días: al salir de la semana cambia de semana (saltarDiaSemana).
-  function saltar(delta) {
-    const salto = saltarDiaSemana(sel, delta);
-    if (salto.semana) { s.saltoRef.current = true; s.setOffset(s.offset + salto.semana); }
-    s.setDiaSel(salto.dia);
-  }
+  // «Hoy» vuelve al día de hoy, también dentro de la misma semana.
+  const enHoy = s.offset === 0 && (enSemana || enLista || hoyIdx < 0 || sel === hoyIdx);
+  function irHoy() { s.setOffset(0); s.setDiaSel(null); }
+  const festivo = (d) => !esDiaHabil(d);   // la semana trae solo de lunes a viernes
   function arrastrar(d, i) {
     return {
       arrastrable: s.puedeOrdenar(d) || s.puedeMover(d),
@@ -650,22 +645,36 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
     };
   }
 
+  const diaAcc = (!aud && !enSemana && (onAbrirDia || conRuta[sel])) ? (
+    <div className="sv-dia-acc">
+      {conRuta[sel] && (
+        <button type="button" className="svi-enl" onClick={() => s.setRutaDia(dias[sel])}>
+          <Icon.Route size={16} /> Ruta del día
+        </button>
+      )}
+      {onAbrirDia && (
+        <button type="button" className="svi-enl" onClick={() => onAbrirDia(dias[sel])}>Ver en Agenda</button>
+      )}
+    </div>
+  ) : null;
+
+  // Una sola navegación para todas las vistas: las flechas cambian de semana y
+  // la fila de días elige el día. Sin «N esta semana» (decisión del usuario
+  // 2026-12-21): el conteo va en cada día.
   const resumen = (
     <div className="svi-resumen">
+      <div className="sv-nav">
+        <button type="button" className="sv-nav-btn" aria-label="Semana anterior" onClick={() => s.irSemana(-1)}><Icon.ChevronLeft size={16} /></button>
+        <span className="sv-rango">{textoRangoSemana(dias, new Date())}</span>
+        <button type="button" className="sv-nav-btn" aria-label="Semana siguiente" onClick={() => s.irSemana(1)}><Icon.ChevronRight size={16} /></button>
+        {!enHoy && <button type="button" className="sv-hoy" onClick={irHoy}>Hoy</button>}
+      </div>
+      {!movil && diaAcc}
       {!movil && (
-        <div className="ag-seg ph-seg svi-modos" role="group" aria-label="Ver la semana o un día">
-          <button type="button" aria-pressed={enSemana} onClick={() => setVista('semana')}>Semana</button>
+        <div className="ag-seg ph-seg svi-modos" role="group" aria-label="Ver un día o la semana">
           <button type="button" aria-pressed={!enSemana && !enLista} onClick={() => setVista('dia')}>Día</button>
+          <button type="button" aria-pressed={enSemana} onClick={() => setVista('semana')}>Semana</button>
           {listaAudiencias && <button type="button" aria-pressed={enLista} onClick={() => setVista('lista')}>Lista</button>}
-        </div>
-      )}
-      {/* Sin «N esta semana» ni «N por gestionar» (decisión del usuario
-          2026-12-21: sobraban; el conteo va en cada día y en Atención). */}
-      {enSemana || enLista || movil ? null : (
-        <div className="svi-total">
-          <button type="button" className="svi-salto" aria-label="Día anterior" onClick={() => saltar(-1)}><Icon.ChevronLeft size={16} /></button>
-          <strong>{tituloDiaSemana(dias[sel]) + ' · ' + pluralEs(nSel, que[0], que[1])}</strong>
-          <button type="button" className="svi-salto" aria-label="Día siguiente" onClick={() => saltar(1)}><Icon.ChevronRight size={16} /></button>
         </div>
       )}
     </div>
@@ -678,11 +687,11 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
         return (
           <button key={i} type="button" className={'svi-fecha' + (i === hoyIdx ? ' hoy' : '')}
             aria-pressed={!enSemana && i === sel}
-            aria-label={tituloDiaSemana(d) + ', ' + (cargandoVer ? 'cargando' : pluralEs(n, que[0], que[1]))}
+            aria-label={tituloDiaSemana(d) + (festivo(d) ? ', festivo, ' : ', ') + (cargandoVer ? 'cargando' : pluralEs(n, que[0], que[1]))}
             onClick={() => verDia(i)}>
             {i === hoyIdx && <span className="svi-hoy">Hoy</span>}
             <span className="svi-fecha-rot">{DIAS_ROTULO_SEMANA[i]} <b>{d.getDate()}</b></span>
-            <span className={'svi-fecha-n' + (n && !cargandoVer ? '' : ' vacio')}>{cargandoVer ? '—' : pluralEs(n, que[0], que[1])}</span>
+            <span className={'svi-fecha-n' + (n && !cargandoVer ? '' : ' vacio')}>{cargandoVer ? '—' : !n && festivo(d) ? 'Festivo' : pluralEs(n, que[0], que[1])}</span>
           </button>
         );
       })}
@@ -690,21 +699,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
   );
 
   const vacioTxt = aud ? 'Sin citas' : 'Sin visitas';
-  const diaAcc = (!aud && (onAbrirDia || conRuta[sel])) ? (
-    <div className="sv-dia-acc">
-      {conRuta[sel] && (
-        <button type="button" className="sv-ruta" onClick={() => s.setRutaDia(dias[sel])}>
-          <Icon.Route size={16} /> Ruta del día
-        </button>
-      )}
-      {onAbrirDia && (
-        <button type="button" className="sv-agendar" onClick={() => onAbrirDia(dias[sel])}>
-          Ver en Agenda
-        </button>
-      )}
-    </div>
-  ) : null;
-
+  const vacioDia = (d) => (festivo(d) ? 'Festivo. ' : '') + vacioTxt;
   // ── Celular: lo de hoy (tira + lista del día) con el bloque nuevo ──
   if (movil) {
     const lista = porDiaVer[sel];
@@ -716,7 +711,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
           {dias.map((d, i) => (
             <button key={i} type="button" className={'sv-dia' + (i === sel ? ' activo' : '') + (i === hoyIdx ? ' hoy' : '')}
               onClick={() => s.setDiaSel(i)} aria-pressed={i === sel}
-              aria-label={tituloDiaSemana(d) + ', ' + (cargandoVer ? 'cargando' : pluralEs(porDiaVer[i].length, que[0], que[1]))}>
+              aria-label={tituloDiaSemana(d) + (festivo(d) ? ', festivo, ' : ', ') + (cargandoVer ? 'cargando' : pluralEs(porDiaVer[i].length, que[0], que[1]))}>
               <span className="sv-dia-rot">{i === hoyIdx ? 'Hoy' : DIAS_ROTULO_SEMANA[i]} {d.getDate()}</span>
               <span className={'sv-dia-num' + (porDiaVer[i].length === 0 ? ' vacio' : '')}>
                 {cargandoVer ? '—' : (porDiaVer[i].length || '—')}
@@ -727,19 +722,19 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
         <div className="sv-lista" ref={listaRef}>
           {diaAcc}
           {cargandoVer && <Esqueleto tipo="renglon" n={3} />}
-          {!cargandoVer && lista.length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
-          {ordenables > 1 && (
-            <p className="sv-orden-ayuda">Para cambiar el orden, mantén presionada una visita y arrástrala.</p>
-          )}
+          {!cargandoVer && lista.length === 0 && <div className="sv-vacio">{vacioDia(dias[sel])}</div>}
           {aud ? lista.map((c, i) => (
-            <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia}
+            <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia} renglon
               options={hearingOptions} />
           )) : lista.map((f, i) => (
-            <BloqueVisita key={f._idx || i} f={f} options={visitOptions} onAbrir={onAbrir}
+            <BloqueVisita key={f._idx || i} f={f} options={visitOptions} onAbrir={onAbrir} renglon
               inspectores={inspectores} onReasignar={onReasignar} rows={s.datosEf} rules={s.rules}
               ordenable={s.puedeOrdenar(f) && lista.length > 1} />
           ))}
           {!aud && s.pieOrden(dias[sel], lista)}
+          {ordenables > 1 && (
+            <p className="sv-orden-ayuda">Mantén presionada una visita para cambiar el orden.</p>
+          )}
         </div>
         {s.hojaRuta}
         {s.aviso}
@@ -763,7 +758,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
             )}
           </div>
           {cargandoVer && i === 0 && <Esqueleto tipo="renglon" n={2} />}
-          {!cargandoVer && porDiaVer[i].length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
+          {!cargandoVer && porDiaVer[i].length === 0 && <div className="sv-vacio">{vacioDia(d)}</div>}
           {aud ? porDiaVer[i].map((c, j) => (
             <BloqueAudiencia key={hearingWeekKey(c, j)} cita={c} onAbrir={onAbrirAudiencia}
               options={hearingOptions} />
@@ -778,13 +773,12 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
     </div>
   );
 
-  // ── Escritorio, vista «Día»: renglones anchos, con ‹ › entre días ──
+  // ── Escritorio, vista «Día»: renglones anchos ──
   const listaDia = porDiaVer[sel];
   const renglones = (
     <div className="sv-lista svi-dia" ref={listaRef}>
-      {diaAcc}
       {cargandoVer && <Esqueleto tipo="renglon" n={3} />}
-      {!cargandoVer && listaDia.length === 0 && <div className="sv-vacio">{vacioTxt}</div>}
+      {!cargandoVer && listaDia.length === 0 && <div className="sv-vacio">{vacioDia(dias[sel])}</div>}
       {aud ? listaDia.map((c, i) => (
           <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia}
           options={hearingOptions} renglon />

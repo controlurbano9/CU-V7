@@ -29,10 +29,10 @@ function render({ state = 'ASIGNADO', panel = false, companion = false, allowed 
   return { card, calls, row };
 }
 
-test('Mis visitas usa la tarjeta de Inicio y abre la ficha sin panel', () => {
+test('Mis visitas usa el renglón de Inicio y abre la ficha sin panel', () => {
   const { card, calls, row } = render();
   assert.equal(card.type, 'CaseCard');
-  assert.equal(card.props.density, 'bloque');
+  assert.equal(card.props.density, 'lista');
   assert.equal(card.props.options.self, 'ANA');
   assert.equal(caseCardLines(card.props.item, card.props.options).status, 'ASIGNADO');
   assert.equal(card.props['aria-current'], undefined);

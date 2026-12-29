@@ -1008,6 +1008,8 @@ var _RE_RADICADO_ABRIR = /^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/;
 function procIndiceCitas(vistas) {
   var de = procRelacion(vistas);
   return function (c, hoy) {
+    // Una inspección al lugar no es una cita: solo se dice de qué expediente es, si es de uno solo.
+    if (c && c.soloVisita) { var suyos = de(c).views; return suyos.length === 1 ? { estado: 'visita', view: suyos[0] } : null; }
     if (!c || !c.idCupo) return null;
     var f = procPd(c.fecha), H = procPd(hoy), llego = !!f && !!H && _dia(f) <= _dia(H);
     var rel = de(c), v = rel.views[0];
@@ -1477,8 +1479,18 @@ function procSelectedName(names, value) {
 // La lista de la izquierda: las que pasan los filtros. q busca sin tildes ni mayúsculas en
 // carpeta, radicado, radicados adicionales, dirección, barrio, quejosos, infractores y números de acto.
 // `revisar` (2026-12-21): solo los que tienen datos del Excel por revisar.
+// Una dirección escrita de otra forma («calle 45 23 10») o una orden sin ceros («2026-9-15»)
+// encuentran lo mismo que en Buscar y Nueva visita (2026-12-29).
 function procFiltrar(vistas, filtros, hoy) {
   var o = filtros || {}, q = _norm(o.q), tipo = _str(o.tipo), estado = _str(o.estado), sus = _norm(o.sus), carp = _str(o.carpeta);
+  // Dirección: la clave de lo escrito, solo si trae letras y números y llega a 4 caracteres.
+  var kDir = /[a-z]/.test(q) && /\d/.test(q) ? _utils.claveBusquedaDireccion(o.q) : '';
+  if (kDir.length < 4) kDir = '';
+  // Orden con año, con o sin ceros ni «OFICIO-» delante; un número suelto no.
+  var mOrd = /^(?:OFICIO-?)?(\d{4}-\d{1,3}-\d{1,4})$/i.exec(_str(o.q).replace(/\s+/g, ''));
+  var kOrd = mOrd ? _utils.normOrdenAudiencias(mOrd[1]) : '';
+  // «Exp. 2315» / «Expediente 2315»: ese expediente exacto, sin ceros a la izquierda, y nada más.
+  var expQ = _utils.expedienteExplicito(o.q);
   return (vistas || []).filter(function (v) {
     if (tipo && v.tipo !== tipo) return false;
     if (estado && v.estado !== estado) return false;
@@ -1488,8 +1500,10 @@ function procFiltrar(vistas, filtros, hoy) {
     if (sus && !procMismaPersona(v.sus, o.sus)) return false;
     if (carp && v.carpetaEn !== carp) return false;
     if (q) {
+      if (expQ) return _str(v.carpeta).toUpperCase().replace(/^0+/, '') === expQ;
       var h = [v.carpeta, v.numOrden, v.rad].concat(v.radAd || [], v.reits || [], [v.dir, v.barrio, v.quejoso, v.infractor], (v.rec || []).map(function (r) { return r.numero; })).join(' ');
-      if (_norm(h).indexOf(q) < 0 && ![v.rad].concat(v.radAd || [], v.reits || []).some(function (r) { return _utils.radicadoContiene(r, o.q); })) return false;
+      if (_norm(h).indexOf(q) < 0 && ![v.rad].concat(v.radAd || [], v.reits || []).some(function (r) { return _utils.radicadoContiene(r, o.q); })
+        && !(kDir && _claveDirVista(v).indexOf(kDir) >= 0) && !(kOrd && _utils.normOrdenAudiencias(v.numOrden) === kOrd)) return false;
     }
     return true;
   });

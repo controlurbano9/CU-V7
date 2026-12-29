@@ -82,12 +82,12 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
   const caso = casoHoja(fila, r.caso);
   const exp = caso.expediente || (estado && estado.view && estado.view.carpeta) || '';
   const hora = /^(\S+)\s+(.*)$/.exec(r.hora ? horaBonitaAudiencias(r.hora) : '');
-  const accionado = nombrePropio(String(r.citado || (!insp && estado && estado.view && estado.view.infractor !== '—' && estado.view.infractor) || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
+  const accionado = nombrePropio(String(r.citado || r.accionado || (!insp && estado && estado.view && estado.view.infractor !== '—' && estado.view.infractor) || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
   const barrio = nombrePropio((fila && (fila['BARRIO/VEREDA'] || fila['BARRIO'])) || '');
   const dirVisible = direccionVisible(r.direccion || '');
   const lugar = separaBarrio ? direccionYBarrio(dirVisible, barrio) : { dir: dirVisible, barrio: barrio };
   const quien = insp ? r.inspector : r.sustanciador;
-  const titulo = insp ? 'Inspección al lugar' : accionado || 'Sin registrar';
+  const titulo = accionado || (insp ? 'Inspección al lugar' : 'Sin registrar');
   const res = r.resultado || hecho || (estado && estado.estado === 'anotado' ? estado.rec.resultado : '');
   const texto = String((obs && obs.texto) || '');
   const ref = caso.radicado ? 'Rad. ' + caso.radicado : caso.arriba;
@@ -97,9 +97,10 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
       onClick={onAbrir ? function (e) { if (!e.target.closest('button, input, select, textarea, label, .la-form')) onAbrir(); } : undefined}>
       <div className="la-hora">{hora ? <>{hora[1]} <small>{hora[2]}</small></> : r.hora || '—'}</div>
       <div className="la-quien">
-        <span className="la-per">{!insp && <small>Accionado</small>}
-          {onAbrir ? <button type="button" className="la-tit" onClick={onAbrir}>{titulo}</button> : <span className="la-tit">{titulo}</span>}</span>
-        {!insp && (r.accionante || estado || r.proceso) && <span className="la-per"><small>Accionante</small>
+        <span className="la-per">{(!insp || accionado) && <small>Accionado</small>}
+          {onAbrir ? <button type="button" className="la-tit" onClick={onAbrir}>{titulo}</button> : <span className="la-tit">{titulo}</span>}
+          {insp && accionado && <span className="la-tipo">Inspección al lugar</span>}</span>
+        {(r.accionante || !insp && (estado || r.proceso)) && <span className="la-per"><small>Accionante</small>
           {r.accionante ? <span className="la-tit">{r.accionante}</span> : <span>Sin registrar</span>}</span>}
       </div>
       <div className="la-dir">{lugar.dir}{lugar.barrio && <small>{lugar.barrio}</small>}</div>
@@ -115,7 +116,7 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
           : onAnotar && estado && (estado.estado === 'pendiente' || estado.estado === 'varios' && estado.llego) ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button> : null}
         {acta && <BotonActaRA id={acta} texto="Acta" clase="la-enl la-acta" />}
       </div>
-      {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación de ' : 'el resumen de ') + (insp || accionado ? titulo : ref)}
+      {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación de ' : 'el resumen de ') + (accionado || (insp ? titulo : ref))}
         title={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación' : 'el resumen')} onClick={function () { onEditar('obs'); }}><Icon.Edit size={18} />
         {/* En el celular va con su palabra: el lápiz solo no decía qué se escribe. */}
         <span aria-hidden="true">{(texto ? 'Editar ' : 'Escribir ') + (insp ? 'observación' : 'resumen')}</span></button>}

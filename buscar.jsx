@@ -891,6 +891,88 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
         ))}
       </div>
 
+      {listo && (
+        <div className="bq-res-cab">
+          <span className="bq-conteo">
+            <b>{_n0BQ(lista.length)}</b> {lista.length === 1 ? 'caso' : 'casos'}
+          </span>
+          <button type="button" className={'bq-est bq-btn-filtros' + (nActivos ? ' on' : '')}
+            aria-expanded={filtrosAbiertos} aria-controls="buscar-filtros" aria-haspopup="dialog"
+            onClick={() => { drawerRef.current.showModal(); setFiltrosAbiertos(true); }}>
+            Filtros{nActivos > 0 && <i>· {nActivos}</i>}
+          </button>
+          {hayFiltros && (
+            <button type="button" className="bq-quitar-filtros" onClick={limpiarTodo}>Quitar filtros</button>
+          )}
+          <div className="bq-res-acc">
+            {anchoTabla && (
+              <div className="bqt-seg" role="group" aria-label="Forma de ver los casos">
+                <button type="button" aria-pressed={!enTabla} onClick={() => { cambiarTablaPref({ forma: 'lista' }); setColsAbierto(false); }}>Lista</button>
+                <button type="button" aria-pressed={enTabla} onClick={() => cambiarTablaPref({ forma: 'tabla' })}>Tabla</button>
+              </div>
+            )}
+            {enTabla && (
+              <div className="bqt-cols-ancla">
+                <button type="button" className="vc-btn" aria-expanded={colsAbierto} aria-controls="bqt-cols"
+                  onClick={() => setColsAbierto(!colsAbierto)}>
+                  Columnas · {colsVisibles.length}
+                </button>
+                {colsAbierto && (
+                  <TablaColumnasBQ canExport={canExport} cols={colsTabla} veTodo={veTodo} porVisita={porVisita}
+                    onCambiar={cambiarColsTabla} onCerrar={() => setColsAbierto(false)} />
+                )}
+              </div>
+            )}
+            {enTabla && (
+              <label className="bqt-casilla">
+                <input type="checkbox" checked={porVisita}
+                  onChange={e => cambiarTablaPref({ porVisita: e.target.checked })} />
+                Una fila por visita
+              </label>
+            )}
+            <select className="bq-orden" value={enTabla && colOrdenT ? 'column' : orden} onChange={e => { setOrden(e.target.value); setOrdenT(null); }} aria-label="Ordenar resultados">
+              {enTabla && colOrdenT && <option value="column" disabled>{colOrdenT[2]} {ordenT.dir === 1 ? '↑' : '↓'}</option>}
+              {BQ_ORDENES.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}
+            </select>
+            {canExport ? (
+              <div className="bq-mas" ref={masRef}>
+                <button type="button" className="vc-btn bq-ico" aria-label="Más acciones" title="Más acciones"
+                  aria-haspopup="menu" aria-expanded={masAbierto} onClick={() => setMasAbierto(!masAbierto)}>
+                  <Icon.More size={16} />
+                </button>
+                {masAbierto && (
+                  <div className="bq-results-menu" role="menu">
+                    <button type="button" role="menuitem" disabled={!lista.length}
+                      onClick={() => { setMasAbierto(false); setExportando(true); }}>Exportar a Excel</button>
+                    <button type="button" role="menuitem"
+                      onClick={() => { setMasAbierto(false); copiarEnlace(); }}>Copiar enlace con estos filtros</button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button type="button" className="vc-btn bq-ico" aria-label="Copiar enlace con estos filtros"
+                title="Copiar enlace con estos filtros" onClick={copiarEnlace}>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8" />
+                </svg>
+              </button>
+            )}
+          </div>
+          {/* Solo los filtros del panel: el texto buscado ya está en la casilla. */}
+          {chipsPanel.length > 0 && (
+            <div className="bq-activos">
+              {chipsPanel.map(c => (
+                <button key={c.k} type="button" className="chip-filtro-activo"
+                  onClick={c.quitar} title={'Quitar filtro ' + c.l} aria-label={'Quitar filtro ' + c.l}>
+                  {c.l}<Icon.Close size={12} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className={'bq-cuerpo' + (enTabla ? ' bq-cuerpo-tabla' : '')}>
         {/* El diálogo modal queda sobre la barra y devuelve el foco al cerrar. */}
         <dialog id="buscar-filtros" className="bq-filtros" aria-label="Filtros" ref={drawerRef}
@@ -1063,88 +1145,6 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
 
         {/* ── Lista ── */}
         <div className="bq-lista">
-          {listo && (
-            <div className="bq-res-cab">
-              <span className="bq-conteo">
-                <b>{_n0BQ(lista.length)}</b> {lista.length === 1 ? 'caso' : 'casos'}
-              </span>
-              <button type="button" className={'bq-est bq-btn-filtros' + (nActivos ? ' on' : '')}
-                aria-expanded={filtrosAbiertos} aria-controls="buscar-filtros" aria-haspopup="dialog"
-                onClick={() => { drawerRef.current.showModal(); setFiltrosAbiertos(true); }}>
-                Filtros{nActivos > 0 && <i>· {nActivos}</i>}
-              </button>
-              {hayFiltros && (
-                <button type="button" className="bq-quitar-filtros" onClick={limpiarTodo}>Quitar filtros</button>
-              )}
-              <div className="bq-res-acc">
-                {anchoTabla && (
-                  <div className="bqt-seg" role="group" aria-label="Forma de ver los casos">
-                    <button type="button" aria-pressed={!enTabla} onClick={() => { cambiarTablaPref({ forma: 'lista' }); setColsAbierto(false); }}>Lista</button>
-                    <button type="button" aria-pressed={enTabla} onClick={() => cambiarTablaPref({ forma: 'tabla' })}>Tabla</button>
-                  </div>
-                )}
-                {enTabla && (
-                  <div className="bqt-cols-ancla">
-                    <button type="button" className="vc-btn" aria-expanded={colsAbierto} aria-controls="bqt-cols"
-                      onClick={() => setColsAbierto(!colsAbierto)}>
-                      Columnas · {colsVisibles.length}
-                    </button>
-                    {colsAbierto && (
-                      <TablaColumnasBQ canExport={canExport} cols={colsTabla} veTodo={veTodo} porVisita={porVisita}
-                        onCambiar={cambiarColsTabla} onCerrar={() => setColsAbierto(false)} />
-                    )}
-                  </div>
-                )}
-                {enTabla && (
-                  <label className="bqt-casilla">
-                    <input type="checkbox" checked={porVisita}
-                      onChange={e => cambiarTablaPref({ porVisita: e.target.checked })} />
-                    Una fila por visita
-                  </label>
-                )}
-                <select className="bq-orden" value={enTabla && colOrdenT ? 'column' : orden} onChange={e => { setOrden(e.target.value); setOrdenT(null); }} aria-label="Ordenar resultados">
-                  {enTabla && colOrdenT && <option value="column" disabled>{colOrdenT[2]} {ordenT.dir === 1 ? '↑' : '↓'}</option>}
-                  {BQ_ORDENES.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}
-                </select>
-                {canExport ? (
-                  <div className="bq-mas" ref={masRef}>
-                    <button type="button" className="vc-btn bq-ico" aria-label="Más acciones" title="Más acciones"
-                      aria-haspopup="menu" aria-expanded={masAbierto} onClick={() => setMasAbierto(!masAbierto)}>
-                      <Icon.More size={16} />
-                    </button>
-                    {masAbierto && (
-                      <div className="bq-results-menu" role="menu">
-                        <button type="button" role="menuitem" disabled={!lista.length}
-                          onClick={() => { setMasAbierto(false); setExportando(true); }}>Exportar a Excel</button>
-                        <button type="button" role="menuitem"
-                          onClick={() => { setMasAbierto(false); copiarEnlace(); }}>Copiar enlace con estos filtros</button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <button type="button" className="vc-btn bq-ico" aria-label="Copiar enlace con estos filtros"
-                    title="Copiar enlace con estos filtros" onClick={copiarEnlace}>
-                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                      <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8" />
-                    </svg>
-                  </button>
-                )}
-              </div>
-              {/* Solo los filtros del panel: el texto buscado ya está en la casilla. */}
-              {chipsPanel.length > 0 && (
-                <div className="bq-activos">
-                  {chipsPanel.map(c => (
-                    <button key={c.k} type="button" className="chip-filtro-activo"
-                      onClick={c.quitar} title={'Quitar filtro ' + c.l} aria-label={'Quitar filtro ' + c.l}>
-                      {c.l}<Icon.Close size={12} />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Primera carga sin copia local: la forma de la lista, y desde los
               3 s qué se espera (propuesta de esperas, 2026-11-04). */}
           {cargando && (
@@ -1227,7 +1227,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
               nCasos={lista.length} ordenT={colOrdenT ? ordenT : null} onOrdenar={ordenarPorCol}
               onVer={verDatosTabla} onMas={() => setLimiteT(l => l + BQT_LIMITE)} />
           )}
-          {listo && lista.length > 0 && !enTabla && visibles.map((c, i) => {
+          {listo && lista.length > 0 && !enTabla && <div className="casos">{visibles.map((c, i) => {
             const esExacta = i === 0 && S.q && esExactaBuscar(c, S.q);
             const grupo = c.estado === 'COMPLETADO' || c.estado === 'CERRADO' ? c.estado : 'VIVO';
             const divisor = orden === 'urg' && i > 0 && grupo !== 'VIVO' && grupo !== grupoPrevio ? grupo : null;
@@ -1244,7 +1244,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
                   onAsignarFila={asignarDesdeFila} />
               </React.Fragment>
             );
-          })}
+          })}</div>}
           {listo && ocultos > 0 && !enTabla && (
             <button type="button" className="vc-btn mv-mas" onClick={() => setLimite(l => l + BQ_LIMITE_PASO)}>
               Mostrar {Math.min(BQ_LIMITE_PASO, ocultos)} más <span>({limite} de {_n0BQ(lista.length)})</span>
@@ -1329,7 +1329,7 @@ function FilaBQ({ c, q, exacta, visitors, mine, sel, conPanel, canAssign, yo, ve
   return (
     <React.Fragment>
       {exacta && <div className="bq-exacta">Coincidencia exacta</div>}
-      <CaseCard item={f} density="bloque" className={'bq-card' + (conPanel && sel ? ' sel' : '')}
+      <CaseCard item={f} density="lista" className={'bq-card' + (conPanel && sel ? ' sel' : '')}
         aria-current={(conPanel && sel) || undefined}
         options={cardOptionsBQ(c, q, visitors, mine, yo, veTodo)}
         onOpen={conPanel ? () => onElegir(c) : () => onVerDatos(c)}

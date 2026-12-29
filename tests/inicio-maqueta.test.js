@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   textoRangoSemana, tituloDiaSemana, pluralEs, colorResponsable, COLORES_RESPONSABLE,
-  horaSemanaVisita, resumenAudiencia, audienciasSemana, sustanciadoresDeCupos, saltarDiaSemana,
+  horaSemanaVisita, resumenAudiencia, audienciasSemana, sustanciadoresDeCupos,
   rangoSemana, normNombreAudiencias
 } = require('../utils.js');
 
@@ -208,17 +208,4 @@ test('sustanciadoresDeCupos — cada sustanciador una vez, sin tildes para compa
   ]);
   assert.deepEqual(lista, [{ nombre: 'PATRICIA LOPEZ', norm: 'PATRICIA LOPEZ' }, { nombre: 'Victor Quiroz', norm: 'VICTOR QUIROZ' }]);
   assert.deepEqual(sustanciadoresDeCupos(null), []);
-});
-
-// ── saltarDiaSemana ────────────────────────────────────────────
-
-test('saltarDiaSemana — dentro de la semana se queda en ella', () => {
-  assert.deepEqual(saltarDiaSemana(2, 1), { semana: 0, dia: 3 });
-  assert.deepEqual(saltarDiaSemana(2, -1), { semana: 0, dia: 1 });
-  assert.deepEqual(saltarDiaSemana(0, 0), { semana: 0, dia: 0 });
-});
-
-test('saltarDiaSemana — del lunes hacia atrás va al viernes anterior; del viernes hacia adelante, al lunes siguiente', () => {
-  assert.deepEqual(saltarDiaSemana(0, -1), { semana: -1, dia: 4 });
-  assert.deepEqual(saltarDiaSemana(4, 1), { semana: 1, dia: 0 });
 });

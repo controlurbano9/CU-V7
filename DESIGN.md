@@ -191,6 +191,8 @@ Los alias legacy (`--texto`, `--verde`, `--azul`, `--slate-*`…) apuntan a esto
 
 - Tarjeta única (`.tv`, visita-card.jsx): dirección, lugar, una referencia, persona y estado; sin faltantes ni demoras. Placa `--surface`, filete `--line-2`, radio de tarjeta, relleno 12, sin sombra, 8 px entre tarjetas. Elegida: filete interior de 2 px `--ink`.
 - Placa de la siguiente visita (`.mv-sig`): `--valla`, texto `--valla-ink`, radio de panel, relleno 16, sin filete. Sus acciones miden 52: «Iniciar» lleno de tinta; «Cómo llegar» en tinta al 12 %.
+- **Renglón de caso** (`CaseCard density="lista"` dentro de `.casos`): el de Inicio, Mis visitas y Buscar, y el de cualquier lista de casos nueva. Arriba, dirección (16 · 700) y estado; abajo, lugar · número y persona; la acción, a la derecha. Filetes, sin cajas ni separación. Bajo 20rem de ancho, estado y persona bajan a su propio renglón. La tarjeta en bloque queda para las columnas de la semana.
+- Lo primero es el trabajo: en el celular, los conteos y resúmenes van después de la lista, no antes.
 - Panel (`.card`, `.form-seccion`, `.ind-fila`): placa con filete `--line-2` y radio de panel; título 16 · 700. Grupos con rótulo plano, no con tarjeta.
 - Lista: carril `--carril`; fila con `--line` arriba, 15 · 400 `--ink`, hover `--paper`; cabecera de 40 px en 13 · 400 `--ink-3`. Renglón vacío: 16 · `--ink-3`, sin sombra.
 - Tabla (`.bqt-tabla`, `.la`): cabecera fija con filete de 2 px `--ink`, 14 · 400 `--ink-3`; celdas de 40 px con filete `--line`, texto `--ink-2`; hover `--paper`. En Audiencias, bajo 53.75rem la fila se arma en cinco renglones y bajo 17rem cada dato en el suyo.

@@ -244,7 +244,7 @@ body {
    ╚════════════════════════════════════════════════════════════╝ */
 
 #app-wrapper {
-  max-width: 430px;
+  max-width: 740px;
   margin: 0 auto;
   min-height: 100vh;
   position: relative;
@@ -1693,7 +1693,7 @@ button.fg-celda { width: 100%; padding: 0; appearance: none; cursor: pointer; }
 .nav-inferior {
   position: fixed; bottom: 0;
   left: 50%; transform: translateX(-50%);
-  width: 100%; max-width: 430px;
+  width: 100%; max-width: 740px;
   background: var(--surface);
   backdrop-filter: saturate(180%) blur(24px);
   -webkit-backdrop-filter: saturate(180%) blur(24px);
@@ -6265,7 +6265,6 @@ button.au-ped-r { cursor: pointer; }
   .bq-cuerpo-tabla .bqt-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
 }
 @media (min-width: 900px) and (max-width: 1199px) {
-  .bq-cuerpo-tabla .bq-res-acc { flex-wrap: wrap; }
   .bqt-cols { right: auto; left: 0; }
 }
 
@@ -6818,18 +6817,6 @@ select.prc-f { width: 74px; }
 .svi { display: flex; flex-direction: column; min-width: 0; }
 .svi-resumen { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 10px 16px; }
 .svi-modos { flex: none; }
-.svi-total { display: flex; align-items: center; gap: 4px; min-width: 0; }
-strong.svi-total, .svi-total strong {
-  font: 500 var(--fs-4)/1.2 var(--font-cond); color: var(--ink); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis;
-}
-.svi-salto {
-  display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 28px; height: 28px; border: 0; border-radius: var(--r-ctl);
-  background: transparent; color: var(--ink-3); cursor: pointer;
-}
-@media (hover: hover) and (pointer: fine) { .svi-salto:hover { background: var(--surface-2); color: var(--ink); } }
-.svi-salto:focus-visible,
 .svi-fecha:focus-visible,
 .svi-al-motivo:focus-visible,
 .svi-dueno button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: var(--r-ctl); }
@@ -6900,10 +6887,6 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
 /* Vista «Día»: renglones anchos — hora · dirección y barrio · expediente y
    radicado · estado · › — con ‹ › entre días en el resumen. */
 .svi-dia { display: flex; flex-direction: column; }
-.svi-dia .sv-dia-acc { padding: 8px 16px 0; }
-.svi-dia .sv-dia-acc .sv-ruta, .svi-dia .sv-dia-acc .sv-agendar { flex: 0 1 auto; width: auto; padding: 0 12px; }
-.svi-dia .sv-dia-acc .sv-ruta { background: transparent; color: var(--ink-3); }
-.svi-dia .sv-dia-acc .sv-ruta:hover { background: var(--surface-2); color: var(--ink); }
 /* Cada pieza en su columna dicha: la fila de una audiencia no lleva estado y
    la flecha no se corre. */
 
@@ -6954,7 +6937,7 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
     background: var(--surface); border: 0; border-left: 3px solid var(--red);
     font: 500 var(--fs-2) var(--font-sans); color: var(--ink);
   }
-  .home-al-tit { scroll-margin-top: calc(var(--home-cab-h, 0px) + var(--header-h, 0px) + 12px); }
+  :is(.home-al-tit, .home-al-plegada) { scroll-margin-top: calc(var(--home-cab-h, 0px) + var(--header-h, 0px) + 12px); }
   .home-selectores .person-filter {
     flex: 0 0 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto;
     scroll-padding-inline: 3px; scrollbar-width: thin;
@@ -6975,16 +6958,12 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
   .svi-al { padding: 8px 12px; }
   .svi-al .tv-enlace { min-height: var(--tap); background: var(--surface-2); border-radius: var(--r-ctl); padding-inline: 10px; }
   .svi-resumen { padding: 6px 10px; gap: 4px; }
-  strong.svi-total, .svi-total strong { font-size: var(--fs-3); }
-  .svi-salto { width: var(--tap); height: var(--tap); }
   .svi .sv-tira { gap: 0; margin: 0; border-bottom: 1px solid var(--line); }
   .svi .sv-dia { border-radius: 0; background: var(--surface); }
   .svi .sv-dia.hoy:not(.activo) { box-shadow: none; }
   .svi .sv-dia.activo { box-shadow: inset 0 -2px var(--ink); }
   .svi .sv-dia.activo:not(.hoy) span, .svi .sv-dia.activo .sv-dia-num { color: var(--ink); }
   .svi .sv-lista { gap: 0; }
-  .svi .sv-lista .sv-dia-acc { padding: 8px 8px 0; }
-  .svi .sv-dia-acc .sv-ruta:hover { background: var(--surface-2); }
   .svi .sv-orden-ayuda { padding: 0 10px; }
   .svi .sv-vacio { padding: 12px 10px; }
   .svi .sv-optimizar { padding: 0 10px 8px; }
@@ -7038,7 +7017,7 @@ body.abriendo-visita .svi-al { opacity: .5; pointer-events: none; transition: op
 /* El papel de cada persona en la audiencia, antes de su nombre. */
 .case-rol { font: 500 var(--fs-1)/1.4 var(--font-sans); color: var(--ink-3); }
 .case-bloque .case-rol { display: block; }
-.case-renglon .case-title:has(> .case-rol), .case-renglon .case-accionante, .au-ficha-cit { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 0 6px; align-items: baseline; }
+.case-lista .case-title:has(> .case-rol), .case-lista .case-accionante, .au-ficha-cit { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 0 6px; align-items: baseline; }
 .case-accionante { display: block; font-weight: 500; font-size: var(--fs-2); line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
 .case-place, .case-ref { display: block; font-size: var(--fs-1); font-weight: 400; line-height: 1.4; color: var(--ink-3);
   overflow-wrap: anywhere; }
@@ -7063,21 +7042,6 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .case-more { display: block; width: 100%; min-height: var(--tap); border: 0; border-radius: var(--r-card);
   background: var(--surface-2); color: var(--ink-2); font: 500 var(--fs-1)/1.3 var(--font-sans); text-align: left; padding: 8px 10px; cursor: pointer; }
 .case-more:hover { background: var(--surface); }
-
-/* Renglón (vista Día de Inicio): las mismas piezas en columnas. */
-.case-renglon { display: grid; grid-template-columns: 72px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.4fr);
-  grid-template-areas: "when title place ref foot" "when acc place ref foot"; align-items: center; column-gap: 12px; min-height: 48px; padding: 10px 12px; }
-.case-renglon .case-when { grid-area: when; }
-.case-renglon .case-title { grid-area: title; }
-.case-renglon .case-accionante { grid-area: acc; }
-.case-renglon .case-place { grid-area: place; }
-.case-renglon .case-ref { grid-area: ref; }
-.case-renglon .case-foot { grid-area: foot; margin-top: 0; justify-content: flex-end; }
-.case-renglon > .svi-pie { grid-column: 1 / -1; }
-@media (max-width: 899px) {
-  .case-renglon { display: flex; }
-  .case-renglon .case-foot { justify-content: flex-start; margin-top: 5px; }
-}
 
 /* Chip (Mes de la Agenda y de Audiencias): dos líneas, todos blancos. */
 .case-chip { display: block; padding: 3px 6px; border-radius: var(--r-ctl); font-size: var(--fs-1); line-height: 1.3;
@@ -7136,13 +7100,9 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .bq-mas-menu button { min-height: 36px; border: 1px solid var(--line-2); background: var(--surface); font-size: var(--fs-1); }
 @media (max-width: 899px) { .bq-mas-menu button { min-height: var(--tap); } }
 /* Buscar con la tarjeta única: la elegida con borde de tinta (como la visita elegida del caso). */
-.case-card.bq-card { margin-bottom: 6px; }
-.case-card.bq-card.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .bq-motivo { color: var(--ink-2); }
 
 /* Mis visitas comparte la tarjeta y el calendario de Inicio. */
-.case-card.mv-card { margin-bottom: 6px; }
-.case-card.mv-card.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .mv-pantalla > .sv-nav { margin-bottom: var(--s-3); }
 .mv-pantalla > .svi { background: var(--surface); border-radius: var(--r-panel); }
 @media (min-width: 1200px) {
@@ -7656,7 +7616,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ds .la-h-per { display: none; } .ds .la-h-ds { display: block; }
 .ds .la { box-shadow: none; }
 .ds .la small { font: 400 var(--t-segundo) var(--letra); }
-.ds :is(.la-cab, .la-fila) { grid-template-columns: 84px minmax(0, 1.15fr) minmax(0, 1.15fr) minmax(0, 1.3fr) 104px 92px 138px 44px; gap: 0 16px; padding-left: 20px; padding-right: 8px; }
+.ds :is(.la-cab, .la-fila) { grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) clamp(108px, 12.5cqi, 144px) clamp(92px, 8cqi, 116px) 138px 44px; gap: 0 clamp(12px, 1.5cqi, 16px); padding-left: 20px; padding-right: 8px; }
 .ds .la-cab { height: 40px; font: 400 var(--t-meta) var(--letra); color: var(--ink-3); border-bottom: 1px solid var(--line); }
 .ds .la-dia h2 { top: 40px; min-height: 48px; padding: 12px 20px 4px; gap: 8px; font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
 .ds .la-dia + .la-dia { border-top: 0; margin-top: 8px; }
@@ -7671,6 +7631,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ds .la-per:only-child { grid-column: span 2; }
 .ds .la-tit { font: 400 var(--t-texto) var(--letra); }
 .ds .la-per:first-child .la-tit { font-weight: var(--p-clave); font-family: var(--letra-fuerte); }
+.ds .la-tipo { display: block; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
 .ds .la-dir, .ds .la-sus { min-width: 0; }
 .ds .la-exp b { font: 500 var(--t-texto) var(--letra); }
 .ds .la-res { color: var(--ink-3); }
@@ -7692,7 +7653,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 /* En rem: con la letra agrandada pasa antes a esta forma, en vez de montar las columnas. */
 @container (max-width: 53.75rem) {
   .ds .la-cab { display: none; }
-  .ds .la-dia h2 { top: 0; flex-wrap: nowrap; padding: 12px 16px 6px; border-radius: 0; }
+  .ds .la-dia h2 { top: 0; flex-wrap: wrap; padding: 12px 16px 6px; border-radius: 0; }
   .ds .la-dia h2 small { white-space: nowrap; }
   .ds .la-fila { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; padding: 12px 16px; }
   .ds .la-fila > :is(.la-hora, .la-sus, .la-res) { align-self: center; }
@@ -7702,6 +7663,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .ds .la-fila > .la-quien { display: grid; gap: 2px; grid-column: 1 / -1; grid-row: 2; }
   .ds .la-per:has(> small) { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); gap: 0 8px; align-items: baseline; }
   .ds .la-per > small { position: static; width: auto; height: auto; clip-path: none; }
+  .ds .la-tipo { grid-column: 2; }
   .ds .la-per .la-tit { font: 400 var(--t-segundo) var(--letra); }
   .ds .la-per:first-child .la-tit { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
   .ds .la-fila > .la-dir { grid-column: 1 / -1; grid-row: 3; font: 400 var(--t-segundo) var(--letra); color: var(--ink-2); }
@@ -7836,3 +7798,112 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .ph-pantalla .mv-seg button, .mv-seg button { padding: 0 6px; font-size: var(--fs-1); }
   :has(> .chip-celda) { grid-template-columns: 1fr !important; }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   Entrega 2 (2026-12-29): Inicio, Mis visitas y Buscar
+   Un solo renglón de caso (CaseCard density="lista") dentro de una placa
+   (.casos), separado por filetes. Arriba la dirección y el estado; abajo el
+   lugar, el número y la persona; la acción, a la derecha.
+   ═══════════════════════════════════════════════════════════════ */
+.casos { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; }
+.case-lista { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 12px; row-gap: 2px; align-items: baseline;
+  grid-template-areas: "when when act" "title status act" "acc acc act" "meta person act" "pie pie pie";
+  padding: 10px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.casos > .case-lista:last-child, .sv-lista > .case-lista:last-child { border-bottom: 0; }
+.case-lista > .case-when { grid-area: when; }
+.case-lista > .case-title { grid-area: title; min-height: 0; }
+.case-lista > .case-accionante { grid-area: acc; }
+.case-meta { grid-area: meta; min-width: 0; font-size: var(--fs-1); line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }
+.case-meta > .case-place, .case-meta > .case-ref { display: inline; }
+.case-meta > .case-place + .case-ref::before { content: ' · '; }
+.case-lista > .case-foot { display: contents; }
+.case-lista .case-status { grid-area: status; justify-self: end; font-size: var(--fs-1); color: var(--ink-2); }
+.case-lista .case-person { grid-area: person; justify-self: end; font-size: var(--fs-1); color: var(--ink-3); }
+.case-lista .case-move { grid-area: act; align-self: center; margin: 0; }
+.case-lista > .svi-pie, .case-lista > .bq-motivo { grid-area: pie; }
+.sv-lista .sv-fantasma { background: var(--surface); }
+.case-lista:hover, .case-lista:focus-within { border-color: var(--line); }
+/* Sin persona, el lugar y el número usan todo el ancho. */
+.case-lista:not(:has(.case-person)) { grid-template-areas: "when when act" "title status act" "acc acc act" "meta meta act" "pie pie pie"; }
+/* En el celular, con persona y botón a la vez, el estado y la persona bajan juntos. */
+@media (max-width: 899px) {
+  .case-lista:has(.case-person):has(.case-move) { grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "when when act" "title title act" "acc acc act" "meta meta act" "status person act" "pie pie pie"; }
+  .case-lista:has(.case-person):has(.case-move) :is(.case-person, .case-status) { justify-self: start; align-self: center; margin-top: 2px; }
+}
+/* Angosto o con letra grande: el estado y la persona bajan para no partir la dirección. */
+.casos, .home-pantalla .sv-lista, .mv-pantalla .sv-lista { container-type: inline-size; }
+@container (max-width: 20rem) {
+  .case-lista { grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "when when act" "title title act" "acc acc act" "meta meta act" "status person act" "pie pie pie"; }
+  .case-lista:not(:has(.case-person)) { grid-template-areas: "when when act" "title title act" "acc acc act" "meta meta act" "status status act" "pie pie pie"; }
+  .case-lista :is(.case-person, .case-status) { justify-self: start; align-self: center; margin-top: 2px; }
+}
+@media (max-width: 359px) {
+  .svi-resumen .sv-nav .sv-rango { font-size: var(--fs-1); }
+  .bq-res-cab .bq-conteo { font-size: var(--fs-1); }
+  .bq-res-cab { gap: 4px; }
+  .bq-res-acc { gap: 0; }
+  .bq-res-cab .bq-orden { max-width: 94px; }
+  .bq-res-cab .bq-btn-filtros { padding: 0 8px; }
+}
+@media (hover: hover) and (pointer: fine) { .case-lista:hover { background: var(--paper); border-color: var(--line); } }
+/* La elegida, con marco de tinta (la ficha está al lado). */
+.case-lista.sel { box-shadow: inset 0 0 0 2px var(--ink); border-radius: var(--r-card); border-bottom-color: transparent; }
+.casos-vacio { padding: 32px 16px; text-align: center; font-size: var(--fs-2); color: var(--ink-3); }
+/* El nombre que reasigna: 44 px de toque sin agrandar el renglón. */
+@media (pointer: coarse) {
+  .case-lista button.case-person { position: relative; }
+  .case-lista button.case-person::after { content: ''; position: absolute; inset: -12px -6px; }
+}
+
+/* ── Inicio ── */
+.home-pantalla .home-cab { align-items: center; }
+.home-cab .ind-fila { display: flex; gap: 0; margin: 0 0 0 auto; border: 0; background: none; }
+.home-cab .ind { display: inline-flex; flex-direction: row; align-items: baseline; gap: 6px; padding: 4px 14px; min-height: 0; background: none; }
+.home-cab .ind .ind-num { font-size: var(--fs-4); }
+.home-cab .ind + .ind::before { top: 8px; bottom: 8px; }
+.home-cab .ind-flecha { display: none; }
+.home-pantalla .home-barra { justify-content: flex-start; }
+.home-selectores { margin-left: 0; }
+.svi-resumen .sv-dia-acc { margin-left: auto; padding: 0; }
+.sv-dia-acc > .svi-enl { flex: none; }
+.svi-enl { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-ctl);
+  background: none; color: var(--ink); font: 500 var(--fs-1)/1 var(--letra); cursor: pointer; }
+.svi-enl:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .svi-enl:hover { background: var(--surface-2); } }
+@media (max-width: 899px) {
+  .svi-resumen .sv-nav { width: 100%; }
+  .svi-resumen .sv-rango { flex: 1; text-align: center; font-size: var(--fs-2); }
+  .svi-enl { min-height: var(--tap); }
+  .home-pantalla .person-filter { flex-wrap: wrap; overflow: visible; }
+  .home-pantalla .svi-al .tv-enlace { background: none; padding-inline: 0; }
+  .svi .sv-dia-acc { justify-content: space-between; padding: 0 4px; border-bottom: 1px solid var(--line); }
+  .svi .sv-orden-ayuda { padding: 10px 14px; }
+  /* Al final, como resumen del mes: un renglón por cifra. */
+  .home-pantalla > .ind-fila { display: block; margin-top: 16px; }
+  .home-pantalla > .ind-fila .ind { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%;
+    min-height: var(--tap); padding: 0 14px; border-top: 1px solid var(--line); }
+  .home-pantalla > .ind-fila .ind:first-child { border-top: 0; }
+  .home-pantalla > .ind-fila .ind::before { content: none; }
+  .home-pantalla > .ind-fila .ind-num { order: 2; margin-left: auto; font-size: var(--fs-3); }
+  .home-pantalla > .ind-fila .ind-flecha { display: none; }
+}
+
+/* Tableta: el buscador de Procesos, en su propio renglón. */
+@media (min-width: 431px) and (max-width: 899px) { .prc-cab { flex-wrap: wrap; } .prc-buscar { order: 5; flex: 1 0 100%; max-width: none; } }
+
+/* ── Mis visitas ── */
+.mv-sig.con-panel.sel { box-shadow: inset 0 0 0 2px var(--ink); }
+.mv-pantalla .mv-seg { align-self: flex-start; }
+@media (max-width: 899px) {
+  .mv-pantalla .mv-seg { display: flex; flex-wrap: wrap; }
+  .mv-pantalla .mv-seg button { flex: 1 1 auto; min-width: max-content; padding-inline: 8px; justify-content: center; }
+}
+.mv-pantalla .case-lista .case-title { min-height: 0; }
+
+/* ── Buscar: una barra a todo el ancho y el orden sin caja, como en Procesos ── */
+.bq-res-cab .bq-orden { border: 0; background: transparent; padding: 0 2px; max-width: 100%; }
+.bq-res-acc { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.bq-lista .bq-div, .bq-lista .bq-exacta { margin: 0; padding: 12px 14px 6px; }
+@media (min-width: 1200px) { .bq-lista, .mv-lista { padding: 0; background: none; } }

@@ -608,6 +608,12 @@ function _expedienteBuscado(texto) {
 function _expedienteComparable(f) {
   return expedienteDe(f).toUpperCase().replace(/\s+/g, '').replace(/^0+/, '');
 }
+// «Exp. 2315» o «Expediente 2315» (punto y espacio opcionales): el número pedido, sin
+// ceros a la izquierda. '' si no lleva el prefijo o no trae número («EXP» solo, busca como hoy).
+function _expedienteExplicito(texto) {
+  var s = String(texto == null ? '' : texto).toUpperCase().replace(/\s+/g, '');
+  return /^EXP(?:EDIENTE)?\.?/.test(s) ? _expedienteBuscado(s) : '';
+}
 
 // Las dos referencias son independientes. «NUEVO» y «QUEJA VERBAL» no identifican un caso.
 function hearingCaseKeys(date, info) {
@@ -2445,16 +2451,6 @@ function sustanciadoresDeCupos(cupos) {
   return out;
 }
 
-// Las flechas ‹ › de la vista «Día»: el día a `delta` pasos de `dia` (0–4).
-// Al salir de la semana cambia de semana: el lunes anterior o el siguiente.
-//   → { semana: -1|0|1, dia: 0–4 }
-function saltarDiaSemana(dia, delta) {
-  var d = (dia || 0) + (delta || 0);
-  if (d < 0) return { semana: -1, dia: 5 + d };
-  if (d > 4) return { semana: 1, dia: d - 5 };
-  return { semana: 0, dia: d };
-}
-
 // ── Agenda: jornada agrupada por barrio (2026-10-02) ───────────
 // Clave para comparar barrios: en BD el mismo barrio aparece como «LA
 // GABRIELA» y «La Gabriela», «Vda. La Union» y «VDA. LA UNIÓN». Medido el
@@ -3632,6 +3628,9 @@ function normEstadosBuscar(estados) {
 // o un reiterado exacto sale siempre, sea cual sea su estado (ver esExactaBuscar).
 function coincideBuscar(c, q) {
   var n = _normBuscar(q); if (!n) return '';
+  // «Exp. 2315»: ese expediente exacto, sin ceros a la izquierda, y nada más.
+  var expQ = _expedienteExplicito(n);
+  if (expQ) return _expedienteComparable(c.f) === expQ ? 'exp' : '';
   if (c.nRad.indexOf(n) !== -1 || radicadoContiene(c.rad, n)) return 'rad';
   // El expediente son dígitos: cualquier número suelto podría calzar, así que
   // se exige coincidencia por subcadena en el número normalizado, igual que
@@ -3642,7 +3641,9 @@ function coincideBuscar(c, q) {
   if (k && k.length >= 3 && c.kDir.indexOf(k) !== -1) return 'dirk';
   if (c.nBarrio.indexOf(n) !== -1 || (c.nPot && c.nPot.indexOf(n) !== -1)) return 'barrio';
   if (c.nDistrict && c.nDistrict.indexOf(n) !== -1) return 'comuna';
-  if (c.nOrden && (c.nOrden.indexOf(n) !== -1 || _sinCerosBuscar(c.nOrden).indexOf(_sinCerosBuscar(n)) !== -1)) return 'orden';
+  // El radicado de oficio repite el N° de orden: «OFICIO-2026-9-15» también busca la orden.
+  var nOrd = n.replace(/^OFICIO-?(?=\d)/, '');
+  if (c.nOrden && (c.nOrden.indexOf(nOrd) !== -1 || _sinCerosBuscar(c.nOrden).indexOf(_sinCerosBuscar(nOrd)) !== -1)) return 'orden';
   if (c.nAtiende.indexOf(n) !== -1) return 'atiende';
   if (c.nRef && c.nRef.indexOf(n) !== -1) return 'ref';
   if (coincideReiterado(c.f, n)) return 'reit';
@@ -7052,7 +7053,7 @@ function fechaBuscadaAudiencias(q) {
 // en la visita o de una inspección al lugar.
 function hearingSearchFields(r) {
   var c = r.caso || {}, cupo = r.cupo || {};
-  return [r.citado, r.accionante, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
+  return [r.citado, r.accionado, r.accionante, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
     cupo.documentoCitado, r.direccion, r.barrio || c.barrio, r.nota, r.sustanciador, r.inspector,
     r.fuente === 'inspeccion' || r.tipo === 'inspeccion' ? 'inspeccion al lugar' : ''];
 }
@@ -7756,10 +7757,23 @@ function cambiosPersonasCita(cita, inicial, form) {
 
 // → (renglón) → accionante. `indice` = procIndiceCitas(...) o null. Cada cita
 // se busca una sola vez mientras no cambien los datos.
+// `.personas(renglon)` da los dos nombres; en las inspecciones al lugar (2026-12-29) el accionado sale
+// de la visita o del expediente, y sin dato va vacío. `accionado` solo se llena en las inspecciones.
 function accionantesAudiencias(filas, indice, usuario, sueltas) {
   var vistos = new Map();
-  return function (r) {
-    if (!r || r.fuente === 'inspeccion' || r.tipo === 'inspeccion') return '';
+  function inspeccion(f) {
+    if (!f) return { accionante: '', accionado: '' };
+    if (!vistos.has(f)) {
+      var caso = casoDeVisitaAudiencias(f), x = indice ? indice({ soloVisita: true, idVisita: f.ID_VISITA, radicado: caso.radicado, ordenPolicia: caso.ordenPolicia, expediente: caso.expediente, direccion: caso.direccion }) : null;
+      var v = (x && x.view) || {}, inf = v.infractor && v.infractor !== '—' ? v.infractor : '';
+      vistos.set(f, { accionante: accionanteAudiencia(f, v, usuario), accionado: nombrePropio(String(f['CITADO'] || '').trim() || inf) });
+    }
+    return vistos.get(f);
+  }
+  function deInspeccion(r) { return r.fuente === 'inspeccion' || r.tipo === 'inspeccion'; }
+  function accionante(r) {
+    if (!r) return '';
+    if (deInspeccion(r)) return inspeccion(r.fila).accionante;
     var k = r.cupo || r.fila;
     if (!k) return '';
     if (!vistos.has(k)) {
@@ -7767,7 +7781,11 @@ function accionantesAudiencias(filas, indice, usuario, sueltas) {
       vistos.set(k, accionanteAudiencia(r.fila || visitaDeCitaAudiencias(filas, r.cupo), x && x.view, usuario, r.cupo && accionanteSuelto(sueltas, r.cupo)));
     }
     return vistos.get(k);
+  }
+  accionante.personas = function (r) {
+    return { accionante: accionante(r), accionado: r && deInspeccion(r) ? inspeccion(r.fila).accionado : '' };
   };
+  return accionante;
 }
 
 // «Pedidas hoy»: lo que reservaron hoy todos los inspectores (RESERVADO_EN
@@ -7942,7 +7960,7 @@ function agendaAudienciasDias(filas, cupos, desdeTxt, opts) {
   }
   if (opts.accionante) {
     Object.keys(porFecha).forEach(function (f) {
-      porFecha[f] = porFecha[f].map(function (r) { return Object.assign({}, r, { accionante: opts.accionante(r) }); });
+      porFecha[f] = porFecha[f].map(function (r) { return Object.assign({}, r, opts.accionante.personas ? opts.accionante.personas(r) : { accionante: opts.accionante(r) }); });
     });
   }
   var porMin = function (x) { return x.minutos == null ? 24 * 60 : x.minutos; };
@@ -8029,7 +8047,7 @@ function _renglonesHojaAudiencias(grupos) {
       out.push({
         fecha: g.fecha, hora: String(r.hora || ''), minutos: r.minutos == null ? null : r.minutos,
         tipo: r.fuente === 'inspeccion' ? 'inspeccion' : 'cita',
-        sustanciador: r.sustanciador || '', citado: r.citado || '', accionante: r.accionante || '', caso: r.caso || {},
+        sustanciador: r.sustanciador || '', citado: r.citado || '', accionado: r.accionado || '', accionante: r.accionante || '', caso: r.caso || {},
         direccion: r.direccion || '', inspector: r.inspector || '',
         cupo: r.fuente === 'bloque' ? r.cupo : null, fila: r.fila || null, nota: r.nota || ''
       });
@@ -11011,7 +11029,7 @@ var _cuUtilsExports = {
   avisoGestor: avisoGestor,
   barrioRegistroDesdePot: barrioRegistroDesdePot,
   tipoBusquedaCaso: tipoBusquedaCaso,
-  buscarCasos: buscarCasos,
+  buscarCasos: buscarCasos, expedienteExplicito: _expedienteExplicito,
   casosRelacionados: casosRelacionados,
   opcionesReiteradoRegistro: opcionesReiteradoRegistro,
   puedeAnularCaso: puedeAnularCaso, MOTIVOS_ANULAR_RADICADO: MOTIVOS_ANULAR_RADICADO,
@@ -11058,7 +11076,6 @@ var _cuUtilsExports = {
   colorResponsable: colorResponsable, COLORES_RESPONSABLE: COLORES_RESPONSABLE,
   horaSemanaVisita: horaSemanaVisita, resumenAudiencia: resumenAudiencia,
   audienciasSemana: audienciasSemana, sustanciadoresDeCupos: sustanciadoresDeCupos,
-  saltarDiaSemana: saltarDiaSemana,
   parsearFechaHora: parsearFechaHora,
   DIAS_DEMORA_ADMIN: DIAS_DEMORA_ADMIN,
   cargaUsuario: cargaUsuario,

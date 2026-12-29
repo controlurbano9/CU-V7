@@ -71,6 +71,8 @@ function CaseReference({ text }) {
 function CaseCard({ item, options, density = 'bloque', onOpen, onAssign, expanded,
   action, children, className = '', ...attrs }) {
   const chip = density === 'chip';
+  // «lista»: el renglón de Inicio, Mis visitas y Buscar. Dirección y estado arriba; lugar, número y persona abajo.
+  const lista = density === 'lista';
   const line = caseCardLines(item, { ...options, chip });
   const person = line.person && <><PersonDot name={line.owner} />{line.person}</>;
   const time = line.time && <span className="case-time">{line.time}</span>;
@@ -94,8 +96,8 @@ function CaseCard({ item, options, density = 'bloque', onOpen, onAssign, expande
       <button type="button" className="case-title" disabled={!onOpen}
         onClick={e => { e.stopPropagation(); onOpen(); }}>{rol && <small className="case-rol">Accionado</small>}{line.title}</button>
       {line.complainant && <span className="case-accionante"><small className="case-rol">Accionante</small>{line.complainant}</span>}
-      {line.place && <span className="case-place">{line.place}</span>}
-      {ref}
+      {lista ? (line.place || line.reference) && <span className="case-meta">{line.place && <span className="case-place">{line.place}</span>}{ref}</span>
+        : <>{line.place && <span className="case-place">{line.place}</span>}{ref}</>}
       {(person || onAssign || line.status || action) && (
         <span className="case-foot">
           {onAssign ? (

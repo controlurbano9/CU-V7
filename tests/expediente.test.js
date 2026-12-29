@@ -42,7 +42,9 @@ test('Buscar encuentra por expediente y no confunde sin él', () => {
   const sin = prepararCasoBuscar({ _idx: 2, RADICADO: '20261041206',
     'ESTADO VISITA': 'ASIGNADO', 'VISITADOR(ES)': 'Alejandro' }, null, new Date(2026, 9, 19));
   assert.equal(coincideBuscar(con, '2201'), 'exp');
-  assert.equal(coincideBuscar(con, 'exp 2201'), '');   // solo dígitos calzan
+  assert.equal(coincideBuscar(con, 'exp 2201'), 'exp');   // como la app lo escribe (2026-12-29)
+  assert.equal(coincideBuscar(con, 'exp 220'), '');       // con el prefijo, exacto
+  assert.equal(coincideBuscar(sin, 'exp 2201'), '');
   assert.equal(coincideBuscar(sin, '2201'), '');
   // El radicado sigue encontrándose aunque haya expediente.
   assert.equal(coincideBuscar(con, '20261041205'), 'rad');

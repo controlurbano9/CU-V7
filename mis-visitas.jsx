@@ -57,7 +57,6 @@ function MisVisitasScreen({ usuario, onContinuar }) {
   const conPanel = useAnchoPanelMV();
   const self = usuario.usuario.toUpperCase();
   const [offset, setOffset] = useStateMV(() => _svPrefs().offset || 0);
-  const today = new Date();
   const openVisit = f => {
     if (typeof window.abrirVisitaDetail === 'function') return window.abrirVisitaDetail(f);
     onContinuar(f._idx, f);
@@ -143,18 +142,12 @@ function MisVisitasScreen({ usuario, onContinuar }) {
         </div>
       )}
 
-      {/* Como en Inicio, la navegación entre semanas vive fuera del calendario.
+      {/* La navegación entre semanas va en el calendario, como en Inicio.
           agruparSemana filtra las visitas del inspector. */}
       {!error && vista === 'semana' && (<>
-        <div className="sv-nav">
-          <button type="button" className="sv-nav-btn" aria-label="Semana anterior" onClick={() => setOffset(offset - 1)}><Icon.ChevronLeft size={16} /></button>
-          <span className="sv-rango">{textoRangoSemana(rangoSemana(today, offset).dias, today)}</span>
-          <button type="button" className="sv-nav-btn" aria-label="Semana siguiente" onClick={() => setOffset(offset + 1)}><Icon.ChevronRight size={16} /></button>
-          {offset !== 0 && <button type="button" className="sv-hoy" onClick={() => setOffset(0)}>Hoy</button>}
-        </div>
         {cargando && <AvisoEspera escalon={escalon} que="tus visitas" />}
         <SemanaInicio cargando={cargando} datos={datos} esAdmin={false} puedeGestionar={false}
-          miNombre={self} inspectores={[]} offset={offset} onOffset={setOffset}
+          vistaPref="vistaMV" miNombre={self} inspectores={[]} offset={offset} onOffset={setOffset}
           onRecargar={() => cargar(true, true)} onAbrir={openVisit} />
       </>)}
 
@@ -163,9 +156,7 @@ function MisVisitasScreen({ usuario, onContinuar }) {
           <div className="mv-lista">
             {vista === 'pend' && (<>
               {!nPend && !pend.acompanas.length && (
-                <div className="card" style={{ textAlign: 'center', color: 'var(--texto-suave)', padding: 32, fontSize: 'var(--fs-1)' }}>
-                  No tienes visitas pendientes.
-                </div>
+                <div className="casos-vacio">No tienes visitas pendientes.</div>
               )}
               {pend.siguiente && (<>
                 <div className="mv-grupo">Siguiente visita
@@ -175,17 +166,17 @@ function MisVisitasScreen({ usuario, onContinuar }) {
                   onElegir={elegir} onContinuar={onContinuar} />
               </>)}
               {pend.orden && <div className="mv-grupo"><span>{pend.orden}</span></div>}
-              {pend.lista.map(x => fila(x, x.tipo))}
+              {pend.lista.length > 0 && <div className="casos">{pend.lista.map(x => fila(x, x.tipo))}</div>}
               {pend.acompanas.length > 0 && (<>
                 <div className="mv-grupo">Acompañas a otros<span>{pend.acompanas.length}</span></div>
-                {pend.acompanas.map(x => fila(x, 'acompana'))}
+                <div className="casos">{pend.acompanas.map(x => fila(x, 'acompana'))}</div>
               </>)}
             </>)}
 
             {vista === 'hechas' && meses.map(g => (
               <React.Fragment key={g.clave || 'sin-fecha'}>
                 {g.rotulo && <div className="mv-grupo">{g.rotulo}<span>{g.total}</span></div>}
-                {g.items.map(x => fila(x, 'hecha'))}
+                <div className="casos">{g.items.map(x => fila(x, 'hecha'))}</div>
               </React.Fragment>
             ))}
             {vista === 'hechas' && ocultas > 0 && (
@@ -224,7 +215,7 @@ function SiguienteVisitaMV({ s, conPanel, elegida, onElegir, onContinuar }) {
       aria-current={(conPanel && elegida) || undefined} aria-busy={abriendo || undefined} onClick={abrir}>
       <button type="button" className="mv-sig-dir" title={t.dir}
         onClick={(e) => { e.stopPropagation(); abrir(); }}>{t.dirVisible}</button>
-      <div className="tv-meta">{[line.time, line.inspection && 'Inspección', line.place, line.reference].filter(Boolean).join(' · ')}</div>
+      <div className="tv-meta">{[line.time, line.inspection && 'Inspección', line.place, line.reference.replace(' ', '\u00a0')].filter(Boolean).join(' · ')}</div>
       <div className="mv-sig-acc" onClick={(e) => e.stopPropagation()}>
         {t.accion && (abriendo
           ? <button type="button" className="tv-btn" aria-busy="true" disabled><span className="spinner-btn" aria-hidden="true" />Abriendo</button>
@@ -244,7 +235,7 @@ function FilaMV({ x, tipo, conPanel, elegida, self, onElegir, onContinuar }) {
   const busy = useAbriendoVisita() === f._idx;
   const action = tipo !== 'acompana' && tarjetaVisita(f, { puede: puedeDiligenciar(f) }).accion;
   return (
-    <CaseCard item={f} density="bloque" options={{ self }}
+    <CaseCard item={f} density="lista" options={{ self }}
       className={'mv-card' + (selected ? ' sel' : '')}
       aria-current={selected || undefined} aria-busy={busy || undefined}
       onOpen={() => conPanel ? onElegir(f) : window.abrirVisitaDetail?.(f)}
