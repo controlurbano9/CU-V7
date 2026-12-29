@@ -76,14 +76,15 @@ function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar, onNavegar }) {
   );
 }
 
-function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, onExpediente, editando, onEditar }) {
+function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, onExpediente, editando, onEditar, separaBarrio }) {
   const insp = r.tipo === 'inspeccion';
   const caso = casoHoja(fila, r.caso);
   const exp = caso.expediente || (estado && estado.view && estado.view.carpeta) || '';
   const hora = /^(\S+)\s+(.*)$/.exec(r.hora ? horaBonitaAudiencias(r.hora) : '');
   const accionado = nombrePropio(String(r.citado || (!insp && estado && estado.view && estado.view.infractor !== '—' && estado.view.infractor) || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
   const barrio = nombrePropio((fila && (fila['BARRIO/VEREDA'] || fila['BARRIO'])) || '');
-  const lugar = direccionYBarrio(direccionVisible(r.direccion || ''), barrio);
+  const dirVisible = direccionVisible(r.direccion || '');
+  const lugar = separaBarrio ? direccionYBarrio(dirVisible, barrio) : { dir: dirVisible, barrio: barrio };
   const quien = insp ? r.inspector : r.sustanciador;
   const titulo = insp ? 'Inspección al lugar' : accionado || 'Sin registrar';
   const res = r.resultado || hecho || (estado && estado.estado === 'anotado' ? estado.rec.resultado : '');
@@ -130,7 +131,7 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
 //   puedeAnotar → permiso de gestionar procesos (resultado y expediente)
 //   onAgendar → función del día (DD/MM/AAAA) que devuelve el «Agendar aquí» de ese día, o null
 //   cajaRef → la caja con su propio desplazamiento; sinDias → sin el título del día (el Mes ya lo dice)
-function ListaAudienciasLA({ rows: allRows, filas, onAbrir, puedeAbrir, vacio, hoyTxt, cajaRef, onToco, sinDias, query, filterKey,
+function ListaAudienciasLA({ separaBarrio, rows: allRows, filas, onAbrir, puedeAbrir, vacio, hoyTxt, cajaRef, onToco, sinDias, query, filterKey,
   observaciones, puedeObs, onObsGuardada, indice, puedeAnotar, onExpedienteAbierto, onAgendar, onNavegar, paginaRef }) {
   // Solo la Lista de Audiencias tiene caja y paginación. Inicio y el día del Mes van completos.
   // `paginaRef` guarda cuántos tramos se han abierto, para reponerlos al volver de Procesos.
@@ -228,7 +229,7 @@ function ListaAudienciasLA({ rows: allRows, filas, onAbrir, puedeAbrir, vacio, h
     const acta = rec && recienteRA('a:' + rec.id, rec.enlace) ? rec.id : '';
     const anotar = puedeAnotar && id ? Object.assign(function () { setEdita(edita.k === x.k && edita.que === 'res' ? { k: '', que: '' } : { k: x.k, que: 'res' }); }, { hoyTxt: hoyTxt, navegar: onNavegar,
       listo: function (res) { setHechos(function (p) { return Object.assign({}, p, { [id]: res }); }); setEdita({ k: '', que: '' }); } }) : null;
-    return <FilaLA key={x.k} r={r} fila={x.fila} estado={x.estado} hecho={id ? hechos[id] : ''}
+    return <FilaLA key={x.k} separaBarrio={separaBarrio} r={r} fila={x.fila} estado={x.estado} hecho={id ? hechos[id] : ''}
       onAbrir={puedeAbrir(r) ? function () { onAbrir(r, x.fila); } : null}
       acta={acta} obs={obs}
       onObs={puedeObs && idObs ? { id: idObs, radicado: (x.fila && x.fila['RADICADO']) || (r.caso && r.caso.radicado) || '', guardada: onObsGuardada } : null}

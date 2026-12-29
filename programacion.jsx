@@ -487,6 +487,14 @@ function HojaAudiencias(p) {
   // El día abierto en el Mes ('' = ninguno).
   const [diaMes, setDiaMes] = useStatePR(antes.diaMes || '');
   const [verFiltros, setVerFiltros] = useStatePR(false);   // el panel de filtros del celular
+  // En pantalla ancha los filtros están a la vista: el panel sobra.
+  useEffectPR(function () {
+    if (!verFiltros || !window.matchMedia) return undefined;
+    const ancho = window.matchMedia('(min-width: 900px)');
+    const cierra = function () { if (ancho.matches) setVerFiltros(false); };
+    ancho.addEventListener('change', cierra);
+    return function () { ancho.removeEventListener('change', cierra); };
+  }, [verFiltros]);
   const delMes = useVueltaMesPR('au_', modo, setModo, setMesRef, setDiaMes);
   // La tabla completa vive en una caja con su propio desplazamiento (la
   // cabecera queda fija); al entrar se coloca en hoy y se queda en hoy hasta
@@ -585,7 +593,11 @@ function HojaAudiencias(p) {
     }
     medir();
     window.addEventListener('resize', medir);
-    return function () { window.removeEventListener('resize', medir); };
+    // Con la cita al lado la barra puede ocupar otro renglón: la caja se vuelve a medir.
+    const barra = document.querySelector('.ph-audiencias .ds-barra');
+    const ro = barra && window.ResizeObserver ? new ResizeObserver(medir) : null;
+    if (ro) ro.observe(barra);
+    return function () { window.removeEventListener('resize', medir); if (ro) ro.disconnect(); };
   }, [conCaja, vista, rowsAgenda.length > 0, procesosCitas.estado]);
   // Al entrar y cada vez que cambian las filas, otra vez en hoy, mientras la
   // persona no haya movido la tabla: las visitas llegan después que los cupos
@@ -731,7 +743,7 @@ function HojaAudiencias(p) {
     return (
       <DiaFranjaPR fechaTxt={diaMes} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMes(''); }}
         acciones={<button type="button" className="ph-enlace-osc" onClick={function () { delMes.salir({ mes: mesRef, dia: diaMes }); irADia(diaMes); }}>Ver la semana</button>}>
-        <ListaAudienciasLA onNavegar={onNavegar} rows={citas} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
+        <ListaAudienciasLA separaBarrio onNavegar={onNavegar} rows={citas} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
           hoyTxt={hoyTxt} indice={indice} puedeAnotar={anota}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={emptyHistory || vacio} />
         {salidaDia(diaMes, citas.length > 0)}
@@ -747,18 +759,18 @@ function HojaAudiencias(p) {
   })();
 
   return (
-    <div className={'ph-pantalla ph-audiencias ds' + (conCaja ? ' con-caja' : '')}>
+    <div className={'ph-pantalla ph-audiencias ds' + (conCaja && rowsAgenda.length ? ' con-caja' : '')}>
       <header className="ds-cab">
         <h1>Audiencias</h1>
         {/* En el celular, cambiar de vista e ir a hoy van junto al título. */}
         <span className="ds-cel ds-cab-vista">
-          <button type="button" className="ds-btn" aria-label={modo === 'mes' ? 'Ver la lista' : 'Ver el mes'} onClick={function () { setModo(modo === 'mes' ? 'tabla' : 'mes'); }}>{modo === 'mes' ? 'Lista' : 'Mes'}</button>
+          <button type="button" className="ds-btn" aria-label={modo === 'mes' ? 'Ver la lista' : 'Ver el mes'} onClick={function () { if (modo === 'mes') setVista('agenda'); setModo(modo === 'mes' ? 'tabla' : 'mes'); }}>{modo === 'mes' ? 'Lista' : 'Mes'}</button>
           {(enAgenda || modo === 'mes') && botonHoy}
         </span>
         <label className="ds-buscar"><Icon.Search size={18} />
           <input type="search" value={q} onChange={e => searchAgenda(e.target.value)}
             placeholder={_prAngosto() ? 'Persona, caso o fecha' : 'Persona, caso, dirección o fecha'} aria-label="Buscar en las audiencias" title="Persona, radicado, expediente, dirección o fecha" /></label>
-        {(enAgenda || (overview && modo === 'mes')) && <button type="button" className={'ds-btn suave ds-cel ds-filtros-b' + (nFiltros ? ' on' : '')} aria-haspopup="dialog"
+        {(enAgenda || (overview && modo !== 'tabla')) && <button type="button" className={'ds-btn suave ds-cel ds-filtros-b' + (nFiltros ? ' on' : '')} aria-haspopup="dialog"
           aria-label={'Filtros' + (nFiltros ? ': ' + textoFiltros : '')} onClick={function () { setVerFiltros(true); }}>
           {filtroSus && susElegido ? <PersonDot name={susElegido.nombre} /> : <Icon.Filter size={18} />}<span>{nFiltros ? textoFiltroCorto : 'Filtros'}</span></button>}
         {/* En el celular lo hace el «+». Con un día abierto en el Mes, entra con ese día. */}
@@ -806,7 +818,8 @@ function HojaAudiencias(p) {
           {overview && <fieldset><legend>Inspecciones al lugar</legend>
             <label className="ds-op"><input type="checkbox" checked={includeInspections} onChange={function () { setIncludeInspections(!includeInspections); }} />
               {filtroSus ? 'Incluir las inspecciones' : 'Ver solo inspecciones'}</label></fieldset>}
-          {enAgenda && <fieldset><legend>Ir a una fecha</legend>
+          {/* La fecha se aplica al elegirla: cerrar no pierde nada. */}
+          {enAgenda && <fieldset data-sin-aviso><legend>Ir a una fecha</legend>
             <input type="date" className="ds-fecha" aria-label="Ir a una fecha" value={dateValue}
               onChange={e => searchAgenda(_auIsoADdmmaaaa(e.target.value))} /></fieldset>}
           <div className="ds-pie">
@@ -844,7 +857,7 @@ function HojaAudiencias(p) {
         </div>
       )}
       {enAgenda && !casosPedir.length && (
-        <ListaAudienciasLA onNavegar={onNavegar} rows={rowsAgenda} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir}
+        <ListaAudienciasLA separaBarrio onNavegar={onNavegar} rows={rowsAgenda} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir}
           query={q.trim()} filterKey={filtroSus + ':' + includeInspections}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
           hoyTxt={hoyTxt} cajaRef={cajaRef} paginaRef={paginaRef} onAgendar={agendarAqui} indice={indice} puedeAnotar={anota}

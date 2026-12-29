@@ -15,6 +15,11 @@ test('la placa nunca se parte y un barrio distinto se conserva', () => {
   assert.deepStrictEqual(direccionYBarrio('', 'París'), { dir: '', barrio: 'París' });
 });
 
-test('si el barrio va en medio, la dirección queda entera y no se repite', () => {
-  assert.deepStrictEqual(direccionYBarrio('Vereda Potrerito finca 3', 'Potrerito'), { dir: 'Vereda Potrerito finca 3', barrio: '' });
+test('una placa con espacio antes del guion no se corta', () => {
+  assert.deepStrictEqual(direccionYBarrio('CL 49A # 43 -71', '71'), { dir: 'CL 49A # 43 -71', barrio: '71' });
+});
+
+test('si el barrio va en medio, se dicen los dos', () => {
+  assert.deepStrictEqual(direccionYBarrio('Vereda Potrerito finca 3', 'Potrerito'), { dir: 'Vereda Potrerito finca 3', barrio: 'Potrerito' });
+  assert.deepStrictEqual(direccionYBarrio('Edificio Paris torre 3', 'París'), { dir: 'Edificio Paris torre 3', barrio: 'París' });
 });
