@@ -4252,6 +4252,10 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
   .form-grid-2col > .nv-medio, .nv-tipif-lado > .nv-medio { grid-column: auto; }
   .nv-medio { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
   .nv-medio .input-campo { padding-left: 10px; padding-right: 8px; min-width: 0; }
+  /* Marcado por «Siguiente pendiente»: el aviso ocupa un renglón y la casilla vecina guarda el mismo espacio. */
+  .nv-medio.nv-pide { outline-offset: 2px; }
+  .nv-medio .nv-pide-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nv-medio:not(.nv-pide):has(+ .nv-medio.nv-pide), .nv-medio.nv-pide + .nv-medio { padding-bottom: calc(6px + 1.35 * var(--fs-1)); }
 }
 .nv-falta-n {
   display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 2px; border-radius: var(--r-full);
