@@ -1764,3 +1764,12 @@ test('El resultado solo se pide de las audiencias del 29/12/2026 en adelante (de
     assert.deepEqual(L.procAudienciasDecision(sola, {}).map(a => a.fecha), ['18/06/2026']);
   } finally { L._fijarResultadoDesde('01/01/2000'); }
 });
+
+test('procDeNuevoAViejo: la programada, luego lo último; mismo día por hora; sin fecha al final', () => {
+  const r = (fecha, hora, prox) => ({ fecha, hora, prox });
+  const l = [r('16/11/2026'), r('18/11/2026'), r('09/12/2026', '3:30PM'), r('', '9:00AM'), r('22/12/2026', '11:00AM'), r('22/12/2026', '2:00PM'), r('29/03/2027', '2:00PM', true)];
+  assert.deepEqual(L.procDeNuevoAViejo(l).map(x => x.fecha + ' ' + (x.hora || '')),
+    ['29/03/2027 2:00PM', '22/12/2026 2:00PM', '22/12/2026 11:00AM', '09/12/2026 3:30PM', '18/11/2026 ', '16/11/2026 ', ' 9:00AM']);
+  assert.equal(l[0].fecha, '16/11/2026', 'no cambia la lista original');
+  assert.deepEqual(L.procDeNuevoAViejo([r('22/12/2026', '3:00PM'), r('22/12/2026', ''), r('22/12/2026', '9:00AM')].reverse()).map(x => x.hora), ['3:00PM', '9:00AM', ''], 'la que no tiene hora no desordena el día');
+});

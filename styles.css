@@ -6316,13 +6316,6 @@ button.au-ped-r { cursor: pointer; }
 .prc-punto.ambar { background: var(--amber); } .prc-punto.rojo { background: var(--red); }
 .prc-est { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-1); font-weight: 400; color: var(--ink-2); }
 .prc-tag { display: inline-block; border: 1px solid var(--line-2); border-radius: 4px; padding: 0 6px; margin-left: 6px; font-size: var(--fs-1); font-weight: 400; color: var(--ink-2); }
-.prc-aviso { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-1); font-weight: 500; border-radius: 4px; padding: 2px 8px; white-space: nowrap; }
-.prc-aviso.ambar { background: var(--amber-bg); color: var(--amber); }
-.prc-aviso.rojo { background: var(--red-bg); color: var(--red); }
-.prc-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: var(--r-ctl); border: 1px solid transparent; background: none; font: 500 var(--fs-2)/1 var(--font-sans); color: var(--ink); cursor: pointer; white-space: nowrap; }
-.prc-chip[aria-pressed="true"] { background: var(--surface-2); border-color: transparent; font-weight: 500; }
-.prc-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.prc-cond { font: var(--p-clave) var(--fs-3)/1.1 var(--letra-fuerte); }
 
 /* Cabecera, filtros, cuerpo */
 .prc-note, .prc-date, .prc-order { display: flex; gap: 8px; align-items: center; font-size: var(--fs-2); }
@@ -6398,16 +6391,7 @@ button.au-ped-r { cursor: pointer; }
 .prc-faltas ol { margin: 0; padding-left: 20px; } .prc-faltas li { padding: 2px 0; } .prc-faltas .prc-enl { text-align: left; font-weight: 500; }
 
 /* ── Cabecera y otras consultas ── */
-.prc-cab { display: flex; align-items: center; gap: 14px; padding: 0 0 14px; }
-.prc-cab h1 { font: var(--p-clave) var(--fs-5)/1 var(--letra-fuerte); margin: 0; white-space: nowrap; }
-.prc-cab .prc-enl { white-space: nowrap; }
 .prc-volver { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: -8px; flex: none; }
-.prc-buscar { flex: 1; min-width: 0; max-width: 620px; height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); padding: 0 14px; font-size: var(--fs-3); }
-.prc-der { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-.prc-menu { position: relative; }
-.prc-menu-l { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; display: grid; min-width: 200px; padding: 6px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-card); box-shadow: 0 6px 18px rgba(21, 20, 15, .12); }
-.prc-menu-l button { min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: none; text-align: left; font: 500 var(--fs-2)/1.2 var(--font-sans); color: var(--ink); cursor: pointer; }
-.prc-menu-l button:hover { background: var(--surface-2); }
 
 /* ── Lista ── */
 .prc-cuerpo { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(300px, 23vw, 400px) minmax(0, 1fr); gap: 20px; }
@@ -6417,9 +6401,7 @@ button.au-ped-r { cursor: pointer; }
 .prc-f { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 0 9px; border: 1px solid transparent; border-radius: var(--r-ctl); background: none; font: 500 var(--fs-2)/1.2 var(--font-sans); color: var(--ink-3); cursor: pointer; }
 .prc-f:hover { background: var(--surface-2); }
 .prc-f[aria-pressed="true"] { background: var(--surface-2); border-color: transparent; color: var(--ink); }
-select.prc-f { width: 74px; }
 .prc-cuenta { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 0 0 10px; border-bottom: 1px solid var(--line-2); font-size: var(--fs-1); color: var(--ink-3); }
-.prc-cuenta select { min-height: 36px; border: 0; background: none; font: 500 var(--fs-3)/1.2 var(--font-sans); color: var(--ink-2); cursor: pointer; }
 .prc-cuenta .prc-enl { font-size: var(--fs-1); min-height: 36px; }
 .prc-cuenta .prc-btn-ico { margin-left: auto; width: 36px; height: 36px; }
 .prc-filas { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
@@ -6582,26 +6564,11 @@ select.prc-f { width: 74px; }
   .prc-guardar { flex-wrap: wrap; padding-inline: 14px; }
   .prc-guardar .motivo { flex-basis: 100%; }
 }
-@media (max-width: 999px) {
-  .prc-cuerpo:not(.sin-lista) { grid-template-columns: minmax(0, 1fr); }
-  .prc-cuerpo:not(.sin-lista) .prc-ficha { display: none; }
-  .prc-cab { flex-wrap: wrap; }
-}
-/* Celular (2026-12-23: quien lleva el archivo mueve la carpeta desde ahí): buscador a todo el ancho, dónde está
-   la carpeta a la vista y la lista plegada como renglón encima de la ficha. */
 @media (max-width: 640px) {
-  .prc-buscar { order: 5; flex: 1 0 100%; max-width: none; }
   .prc-der { display: contents; }
   .prc-der .prc-btn-ico { order: 1; margin-left: auto; }
   .prc-der .prc-btn { order: 2; flex: 1 1 auto; justify-content: center; padding: 0 8px; }
-  .prc-cab { gap: 10px 8px; }
-  .prc-cuerpo.sin-lista { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
-  .prc-lista-abrir { flex-direction: row; justify-content: flex-start; width: 100%; height: 44px; min-height: 44px; padding: 0 14px; }
-  .prc-lista-abrir .prc-lista-abrir-t { writing-mode: horizontal-tb; transform: none; }
   .prc-acc { flex-wrap: wrap; }
-  /* Los filtros, en dos renglones que se deslizan: la lista empieza antes. */
-  .prc-fs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .prc-f { flex: none; min-height: 44px; }
   .prc-acc .prc-btn ~ .prc-lugar, .prc-acc .prc-lugar { display: block; order: -1; flex-basis: 100%; margin: 0; color: var(--ink); font-weight: 500; }
 }
 /* Con la barra de pestañas abajo: margen a los lados y que no tape el final. */
@@ -6617,9 +6584,6 @@ select.prc-f { width: 74px; }
 .prc-x { float: right; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; background: none; color: var(--ink-2); cursor: pointer; margin: -10px -12px 0 0; }
 .prc-pie { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .prc-pie .motivo { font-size: var(--fs-1); color: var(--ink-3); flex: 1; }
-.prc-numero { font: var(--p-clave) var(--fs-5)/1 var(--letra-fuerte); margin: 6px 0; }
-.prc-dado { background: var(--green-bg); border-radius: var(--r-card); padding: 14px 16px; margin-top: 12px; }
-.prc-dado .q { font-size: var(--fs-1); color: var(--green-ink); font-weight: 400; }
 .prc-aviso-breve { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: var(--r-ctl); font-size: var(--fs-2); z-index: 950; }
 .prc-solo { min-height: 44px; display: flex; align-items: center; font-size: var(--fs-2); color: var(--ink); }
 
@@ -7690,7 +7654,6 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 /* «Filtros» abre un panel: es un botón, no un filtro */
 .bq-est.bq-btn-filtros, .bq-est.bq-btn-filtros:hover { text-decoration: none; }
 .bq-est.bq-btn-filtros { background: var(--surface-2); color: var(--ink); padding: 0 12px; }
-@media (max-width: 899px) { .prc-fs { margin-left: -9px; } }
 @media (max-width: 899px) { .btn-neutro.cn-limpiar { min-height: var(--tap); } }
 @media (max-width: 359px) {
   .adm-cab .adm-segm button { padding: 0 2px; font-size: var(--fs-0); }
@@ -7790,7 +7753,6 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 }
 
 /* Tableta: el buscador de Procesos, en su propio renglón. */
-@media (min-width: 431px) and (max-width: 899px) { .prc-cab { flex-wrap: wrap; } .prc-buscar { order: 5; flex: 1 0 100%; max-width: none; } }
 
 /* ── Mis visitas ── */
 .mv-sig.con-panel.sel { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -8279,3 +8241,251 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .cit-sus { justify-content: flex-start; }
 }
 @media (max-width: 899px) { .cit-pantalla .cit-caja { margin: 0 calc(-1 * var(--margen)); border-radius: 0; } }
+
+/* ═══ Procesos con el lenguaje común (rediseño, entrega 5) ═══ */
+.prc.ds .ds-cab { flex: none; margin-bottom: 12px; }
+.prc.ds .ds-cab h1 { white-space: nowrap; }
+@media (min-width: 1200px) { .prc .ds-buscar { flex: 0 1 460px; } }
+.prc-btn { background: var(--surface-2); font: 500 var(--t-texto) var(--letra); padding: 0 14px; }
+.prc-btn.tinte { background: var(--surface-2); }
+.prc-btn:not(.lleno):not([disabled]):hover { background: var(--surface-3); }
+.prc-enl { font: 500 var(--t-texto) var(--letra); }
+.prc-est { font: 400 var(--t-segundo) var(--letra); white-space: nowrap; }
+.prc-cuerpo { grid-template-columns: clamp(300px, 24vw, 380px) minmax(0, 1fr); }
+/* Lista */
+.prc-filtros { display: block; }
+.prc-fs { gap: 2px; margin: 0 0 2px -10px; }
+.prc-f { min-height: 44px; padding: 0 10px; font: 400 var(--t-texto) var(--letra); }
+.prc-f[aria-pressed="true"] { font-weight: 500; }
+.prc-cuenta { min-height: 44px; padding: 0; gap: 10px; border-bottom: 1px solid var(--line); font: 400 var(--t-segundo) var(--letra); }
+.prc-cuenta .prc-enl { min-height: 44px; font: 500 var(--t-segundo) var(--letra); color: var(--ink-2); }
+.prc-cuenta .prc-btn-ico { width: 44px; height: 44px; margin-right: -10px; }
+.prc-fila { grid-template-columns: 3.5rem minmax(0, 1fr); gap: 0 12px; padding: 10px 12px; }
+.prc-fila[aria-current] { border-radius: var(--r-ctl); }
+.prc-fila-n { font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); }
+.prc-fila-d { font: 400 var(--t-dato) var(--letra); }
+.prc-fila.sin-n .prc-fila-d { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.prc-fila-l { font: 400 var(--t-segundo) var(--letra); }
+.prc-fila-l .prc-est { font: inherit; }
+.prc-fila-a { font: 500 var(--t-segundo) var(--letra); }
+.prc-lista-abrir { font: 500 var(--t-texto) var(--letra); }
+/* Plegada se abre hacia la derecha; en pantalla angosta es un «volver». */
+.prc-lista-abrir svg:first-child { display: none; }
+/* El caso */
+.prc-id { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
+.prc-top { gap: 16px; padding: 14px 20px; }
+.prc-num { font: var(--p-clave) var(--fs-display)/1 var(--letra-fuerte); }
+.prc-num.largo { font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); }
+.prc-num + .t { padding-left: 16px; }
+.prc-dir { font: 500 var(--t-seccion) var(--letra-fuerte); }
+.prc-dir .prc-est { font: 400 var(--t-segundo) var(--letra); }
+.prc-lugar { margin-top: 2px; font: 400 var(--t-segundo) var(--letra); }
+.prc-lugar b { color: var(--ink-2); }
+.prc-avisos { margin: 0 20px 14px; }
+.prc-av { min-height: 48px; border-radius: var(--r-ctl); font: 500 var(--t-texto) var(--letra); }
+.prc-cols { grid-template-columns: clamp(280px, 34cqw, 400px) minmax(0, 1fr); }
+.prc-col-etapas { order: 2; }
+.prc-cols.edita { grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); }
+.prc-col-etapas { padding: 6px 8px 20px; border: 0; }
+.prc-col-caso { padding: 10px 20px 20px; border-right: 1px solid var(--line); }
+/* Etapas: planas, separadas por línea */
+.prc-et { border-radius: 0; }
+.prc-et + .prc-et, .prc-luego + .prc-et, .prc-et + .prc-luego { margin: 0; border-top: 1px solid var(--line); }
+.prc-et > h3 > button { grid-template-columns: 12px minmax(6.75rem, 9.75rem) minmax(0, 1fr) 16px; min-height: 52px; font: 400 var(--t-texto) var(--letra); border-radius: var(--r-ctl); }
+.prc-et-n, .prc-luego b { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.prc-luego b { font-weight: 500; color: var(--ink-3); }
+.prc-luego { min-height: 52px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+/* Abierta: panel gris con las opciones y los campos en blanco (usuario, 2026-12-29). */
+.prc-et.ab { margin: 4px 0; border-top-color: transparent; border-radius: var(--r-panel); background: var(--paper); }
+.prc-et.ab + :is(.prc-et, .prc-luego) { border-top-color: transparent; }
+.prc-et.ab :is(.prc-opc, .prc-chip, .au-chip, .prc-btn:not(.lleno)) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.prc-et.ab :is(.prc-opc.on, .prc-chip[aria-pressed="true"], .au-chip.on) { box-shadow: inset 0 0 0 2px var(--ink); }
+.prc-et.ab .prc-btn:not(.lleno):not([disabled]):hover { background: var(--surface-2); }
+.prc-et-r b { font-weight: 500; }
+.prc-anotar { top: 4px; min-height: 44px; }
+.prc-rec { margin: 0 12px; padding-top: 8px; }
+.prc-rec h3, .prc-data-head h3, .prc-bloque-t h2 { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.prc-rec header, .prc-data-head { min-height: 44px; }
+.prc-rec header .prc-enl, .prc-data-head .prc-enl { min-height: 44px; font: 500 var(--t-segundo) var(--letra); color: var(--ink-2); }
+:is(.prc-fl li, .prc-agenda > li, .prc-insp) { grid-template-columns: 5.5rem minmax(0, 1fr); }
+.prc-rec li { grid-template-columns: 5.25rem minmax(0, 1fr); padding: 6px 0; font: 400 var(--t-texto) var(--letra); }
+.prc-rec .r-f { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); line-height: 1.375rem; }
+.prc-rec small { font: 400 var(--t-segundo) var(--letra); }
+/* Datos */
+.prc-data { padding-bottom: 10px; font: 400 var(--t-texto) var(--letra); }
+.prc-data ~ .prc-data { padding-top: 2px; }
+.prc-read { gap: 4px 14px; }
+.prc-read dt, .prc-person > span { font: 400 var(--t-segundo) var(--letra); line-height: 1.375rem; }
+.prc-read dd { line-height: 1.375rem; overflow-wrap: anywhere; }
+.prc-person > div > div { font: 400 var(--t-segundo) var(--letra); }
+.prc-campo label, .prc-campo .lbl { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.prc-opc { border-color: transparent; background: var(--surface-2); font: 400 var(--t-texto) var(--letra); }
+:is(.prc-fila-opc, .prc-opc-rej) .prc-opc { background: var(--surface-2); }
+.prc-opc.on, .prc .prc-opc.on { border-color: transparent; background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.prc-frow-l { font: 500 var(--t-texto) var(--letra); }
+:is(.prc, .prc-hoja) .au-chips-per { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(.prc, .prc-hoja) .au-chip { min-height: 44px; border: 0; background: var(--surface-2); color: var(--ink); font: 500 var(--t-texto) var(--letra); }
+:is(.prc, .prc-hoja) .au-chip.on { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.prc-rej .prc-campo.ancho { grid-column: 1 / -1; }
+.prc-guardar { padding: 10px 14px 10px 20px; }
+.prc-guardar .motivo { font: 400 var(--t-segundo) var(--letra); }
+.prc-guardar .motivo b { font-weight: 500; }
+.prc-guardar .prc-enl { min-height: 44px; font: 500 var(--t-segundo) var(--letra); }
+.prc-hoja-f .au-chips-per { margin-top: 8px; }
+/* Lado a lado, cada columna se desplaza sola: al bajar en una etapa los datos siguen a la vista. */
+@container (min-width: 40rem) {
+  .prc-cols:not(.edita) { overflow: hidden; grid-template-rows: minmax(0, 1fr); }
+  .prc-cols:not(.edita) > * { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+}
+/* Una sola vista a la vez: la lista o el caso. */
+@media (max-width: 1199px) {
+  .prc-cuerpo:not(.sin-lista) { grid-template-columns: minmax(0, 1fr); }
+  .prc-cuerpo:not(.sin-lista) .prc-ficha { display: none; }
+  .prc-cuerpo.sin-lista { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 4px; }
+  .prc-lista-abrir { justify-self: start; flex-direction: row; gap: 6px; width: auto; height: 44px; min-height: 44px; margin-left: -8px; padding: 0 10px 0 8px; border-radius: var(--r-ctl); background: none; }
+  .prc-lista-abrir .prc-lista-abrir-t { writing-mode: horizontal-tb; transform: none; }
+  .prc-lista-abrir svg:first-child { display: block; }
+  .prc-lista-abrir svg:nth-child(2) { display: none; }
+  .prc-cuenta .prc-btn-ico { display: none; }
+  .prc-fila[aria-current] { background: none; border-bottom-color: var(--line); border-radius: 0; box-shadow: none; }
+}
+@media (min-width: 900px) and (max-width: 1199px) {
+  .prc .ds-buscar { flex: 1 1 200px; }
+  .prc.ds .ds-cab { flex-wrap: wrap; }
+}
+/* El buscador, en su renglón: entre el título y los botones no cabe. */
+@media (min-width: 900px) and (max-width: 1099px) { .prc .ds-buscar { order: 5; flex: 1 0 100%; } }
+@container (max-width: 49.9rem) {
+  .prc-cols { grid-template-columns: 15.6rem minmax(0, 1fr); }
+  .prc-cols.edita { display: block; }
+  .prc-cols.edita .prc-col-caso { border-right: 0; border-top: 8px solid var(--paper); }
+}
+@container (max-width: 39.9rem) {
+  .prc-cols { display: block; }
+  .prc-col-caso { border-right: 0; border-top: 8px solid var(--paper); }
+  .prc-top { display: block; }
+  .prc-id { gap: 14px; }
+  .prc-acc { margin-top: 10px; }
+}
+@media (max-width: 899px) {
+  .prc { padding: 0 var(--margen); }
+  .prc.con-caso > .ds-cab { display: none; }
+  .prc.ds .ds-cab { margin-bottom: 0; }
+  .prc-cuenta { min-height: 44px; }
+  .prc-cuenta .prc-enl { min-height: 44px; }
+  .prc-cuerpo { margin: 0 calc(-1 * var(--margen)); }
+  .prc-cuenta { margin: 0 var(--margen); }
+  .prc-filas { background: var(--surface); }
+  .prc-fila { padding: 10px var(--margen); }
+  .prc-lista-abrir { margin-left: 6px; }
+  .prc-ficha { border-width: 1px 0 0; border-radius: 0; }
+}
+/* Celular: el caso se desplaza entero y Guardar queda abajo. */
+@media (max-width: 639px) {
+  .prc-in { display: block; overflow: auto; }
+  .prc-in > .prc-cols { overflow: visible; }
+  /* Qué expediente es, siempre a la vista. */
+  .prc-in > .prc-top { display: contents; }
+  .prc-id { position: sticky; top: 0; z-index: 2; padding: 10px 16px; background: var(--surface); }
+  .prc-in > .prc-top > .prc-acc { margin: 0; padding: 0 16px 12px; }
+  .prc-in :is(section, [data-k]) { scroll-margin-top: 88px; }
+  .prc-guardar { position: sticky; bottom: 0; z-index: 2; }
+}
+@container (max-width: 39.9rem) {
+  .prc-top { padding: 12px 16px; }
+  .prc-num { font: var(--p-clave) var(--t-pantalla) var(--letra-fuerte); }
+  .prc-avisos { margin: 0 16px 12px; }
+  .prc-av { padding: 6px 8px 6px 12px; }
+  .prc-col-etapas { padding: 0 4px 12px; border: 0; }
+  .prc-col-caso { padding: 8px 16px 20px; }
+  .prc-acc { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .prc-acc .prc-btn:only-of-type { grid-column: 1 / -1; }
+  .prc-acc .prc-lugar { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-weight: 400; }
+  /* Nombre arriba y en qué va debajo, sin cortar. */
+  .prc-et > h3 > button { grid-template-columns: 12px minmax(0, 1fr) 16px; gap: 0 12px; padding: 8px 12px; }
+  .prc-et-r { grid-column: 2; white-space: normal; font: 400 var(--t-segundo) var(--letra); }
+  .prc-et-r:empty, .prc-et.ab .prc-et-r { display: none; }
+  .prc-et-f { grid-column: 3; grid-row: 1; }
+  .prc-et-c { padding: 0 12px 14px; }
+  .prc-luego { grid-template-columns: 12px minmax(0, 1fr); }
+  .prc-guardar { padding: 10px 16px; gap: 8px; }
+  .prc-guardar .prc-btn { flex: 1; white-space: normal; }
+}
+
+/* Hojas de Procesos: crear expediente, orden preventiva, mover carpeta. */
+
+.prc-velo { align-items: center; padding: 16px; }
+.prc-hoja { width: 560px; max-width: 100%; max-height: calc(100vh - 32px); padding: 16px 18px 0;
+  border-radius: var(--r-panel); box-shadow: 0 10px 40px rgba(21, 20, 15, .25); overscroll-behavior: contain; }
+
+/* Título en condensada y el cierre a la derecha */
+.prc-hoja .prc-h-hoja { font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); margin: 0 0 4px; }
+.prc-hoja .prc-x { margin: -8px -10px 0 0; border-radius: var(--r-ctl); color: var(--ink-2); }
+.prc-hoja .prc-x:hover { background: var(--surface-2); color: var(--ink); }
+
+/* El caso arriba (crear desde la cita, mover carpeta) */
+.prc-hoja .prc-sub { font: 400 var(--t-texto) var(--letra); color: var(--ink-3); margin: 4px 0 12px; }
+.prc-hoja .prc-sub b { font-weight: 500; color: var(--ink); }
+.prc-hoja .prc-note { font: 400 var(--t-segundo) var(--letra); margin: 10px 0; }
+.prc-hoja .prc-err { font: 400 var(--t-segundo) var(--letra); }
+.prc-hoja .prc-campo > .prc-enl { align-self: flex-start; padding: 0; }
+.prc-hoja .prc-enl { font: 500 var(--t-segundo) var(--letra); color: var(--ink); }
+
+/* Campos: rótulo gris de 14, caja de 44 */
+.prc-hoja .prc-campo { gap: 6px; margin: 14px 0; }
+.prc-hoja .prc-campo label, .prc-hoja .prc-campo .lbl { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.prc-hoja .prc-campo input:not([type=radio]):not([type=checkbox]), .prc-hoja .prc-campo select, .prc-hoja .prc-campo textarea {
+  min-height: 44px; font: 500 var(--t-texto) var(--letra); border-radius: var(--r-ctl); }
+.prc-hoja .prc-campo .ayuda, .prc-hoja .prc-campo.ayuda { font: 400 var(--t-meta) var(--letra); color: var(--ink-3); }
+
+/* Botones: texto de 15 en 500 */
+.prc-hoja .prc-btn { font: 500 var(--t-texto) var(--letra); }
+.prc-hoja .prc-dos { align-items: end; }
+.prc-hoja .prc-date { gap: 8px; }
+.prc-hoja .prc-date input { flex: 1 1 0; }
+.prc-hoja .prc-date .prc-btn { flex: none; padding: 0 12px; font: 500 var(--t-segundo) var(--letra); }
+
+/* Opciones (ChipAU): gris claro; el elegido, blanco con filete de tinta */
+.prc-hoja .au-chips-per { display: flex; flex-wrap: wrap; gap: 6px; }
+.prc-hoja .au-chip { min-height: 44px; max-width: 100%; padding: 0 14px; border: 0; border-radius: var(--r-ctl);
+  background: var(--surface-2); color: var(--ink); font: 500 var(--t-texto) var(--letra); text-align: center; white-space: normal; }
+.prc-hoja .au-chip.on { background: var(--surface); border-color: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* Renglones de radio (dirección, qué pasó con el radicado) */
+.prc-hoja .prc-opc { font: 400 var(--t-texto) var(--letra); }
+.prc-hoja .prc-opc > span { min-width: 0; overflow-wrap: anywhere; }
+.prc-hoja .prc-opc .por { font: 400 var(--t-meta) var(--letra); color: var(--ink-3); }
+
+/* «Se trae de la visita»: casillas de 44 */
+.prc-hoja .prc-traer { font: 400 var(--t-texto) var(--letra); }
+.prc-hoja .prc-traer legend { font: 400 var(--t-meta) var(--letra); }
+.prc-hoja .prc-traer label { min-height: 44px; }
+.prc-hoja .prc-traer input[type=checkbox] { flex: none; width: 20px; height: 20px; accent-color: var(--ink); }
+
+/* N° de orden: rótulo–dato, sin caja */
+.prc-hoja .prc-order { padding: 0; margin: 12px 0; border-radius: 0; background: none; gap: 4px 8px; align-items: baseline;
+  font: 400 var(--t-texto) var(--letra); }
+.prc-hoja .prc-order b { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.prc-hoja .prc-order span { flex: 1 1 0; min-width: 0; font-weight: 500; }
+
+/* Pie pegado al borde de abajo: nunca se corta */
+.prc-hoja .prc-pie { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center;
+  gap: 8px 10px; margin-top: 18px; padding: 10px 0 18px; border-top: 1px solid var(--line); background: var(--surface); }
+.prc-hoja .prc-pie .motivo { flex: 1 1 0; min-width: 0; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.prc-hoja .prc-pie .motivo:empty { display: none; }
+.prc-hoja .prc-pie .prc-btn { flex: none; }
+
+/* Celular (<600): sube desde abajo, ancho completo, esquinas solo arriba */
+@media (max-width: 599px) {
+  .prc-velo { align-items: flex-end; padding: 0; }
+  .prc-hoja { width: 100%; max-width: 100%; max-height: 88vh; max-height: 88dvh;
+    padding: 16px 16px 0; border-radius: var(--r-panel) var(--r-panel) 0 0; }
+  /* Carpeta y fecha de la audiencia, de a dos */
+  .prc-hoja .prc-dos { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .prc-hoja .prc-campo input:not([type=radio]):not([type=checkbox]) { padding: 8px 10px; }
+  .prc-hoja .prc-date .prc-btn { padding: 0 10px; }
+  /* El motivo en su renglón y debajo los dos botones a la mitad */
+  .prc-hoja .prc-pie { gap: 8px; margin-top: 14px; padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); }
+  .prc-hoja .prc-pie .motivo { flex: 1 0 100%; }
+  .prc-hoja .prc-pie .prc-btn { flex: 1 1 0; min-width: 0; height: 44px; padding: 0 10px; }
+}

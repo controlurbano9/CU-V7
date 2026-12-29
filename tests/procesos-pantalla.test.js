@@ -23,8 +23,9 @@ function screen(overrides = {}) {
   };
   const context = {
     useSitio: (k, i) => React.useState(typeof i === 'function' ? i() : i), useSitioRef: (k, i) => ({ current: i }), useCapa: (a, cerrar) => ({ cerrar }), AppNav: { volver() {} },
-    ...logic, estadoBuscarDe, claveRadicado, normNombreAudiencias, direccionVisible, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Plus: 'i', Refresh: 'i', File: () => '', Pin: () => '', Audiencia: () => '' },
-    Esqueleto: 'i', AvisoEspera: 'i', CitacionesDC: p => { const f = [].concat(p.children)[0]; return typeof f === 'function' ? f(p.activo && p.puedeCitar ? p.boton(() => {}, !!p.bloqueo) : null, null) : ''; }, PreventivaHoja: 'i', DecretarHoja: 'i', useEscalera: () => 'nada', useEquipoAudiencias: () => 0, puede: () => true, screenAccess: () => ({}), structuredClone, ...overrides
+    ...logic, estadoBuscarDe, claveRadicado, normNombreAudiencias, direccionVisible, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Search: 'i', Filter: 'i', Plus: 'i', Refresh: 'i', File: () => '', Pin: () => '', Audiencia: () => '' },
+    MenuMasLA: ({ opciones }) => opciones.map(o => React.createElement('button', { onClick: o.on }, o.texto)), HojaAU: ({ children }) => children, ChipAU: ({ on, onClick, children }) => React.createElement('button', { 'aria-pressed': on, onClick }, children),
+    Esqueleto: 'i', AvisoEspera: 'i', CitacionesDC: p => { const f = [].concat(p.children)[0]; return typeof f === 'function' ? f(p.activo && p.puedeCitar ? p.boton(() => {}, !!p.bloqueo) : null, null) : ''; }, PreventivaHoja: 'i', DecretarHoja: 'i', useEscalera: () => 'nada', useEquipoAudiencias: () => 0, puede: () => true, screenAccess: () => ({}), structuredClone, requestAnimationFrame: () => {}, ...overrides
   };
   vm.runInNewContext(code, context);
   function render(element) {
@@ -152,7 +153,7 @@ test('La apertura confirma la orden devuelta por el servidor aunque difiera de l
   await new Promise(resolve => setImmediate(resolve));
   input('prc_aRad').onChange({ target: { value: rad } });
   button('Hoy').onClick();
-  input('prc_aSus').onChange({ target: { value: 'Ana' } });
+  button('Ana').onClick();
   assert.match(render(), /2026-09-451 · Suspensión preventiva/);
   await button('Crear expediente').onClick();
   assert.equal(result.id, 'x');
@@ -187,14 +188,17 @@ test('Datos del Excel por revisar: el bloque va arriba con el conteo, «Ya lo re
   const pedidos = [];
   const { draw, button, all } = screen({ listarProcesos: async () => data,
     marcarPendienteRevisado: id => { pedidos.push(id); return new Promise(r => { resolver = r; }); } });
-  const opcion = txt => all().find(n => n.type === 'option' && n.text === txt);
-  const mas = () => all().find(n => n.props['aria-label'] === 'Más filtros').props;
+  const opcion = txt => all().find(n => n.type === 'label' && n.text === txt);
   draw();
   await button('Volver a cargar').onClick();
-  // El filtro (en «Más») deja solo los que tienen datos por revisar.
+  // El filtro (en «Más filtros») deja solo los que tienen datos por revisar.
   let text = draw();
+  button('Más filtros').onClick();
+  draw();
   assert.ok(opcion('Con datos por revisar (1)'), 'el filtro con el conteo de casos');
-  mas().onChange({ target: { value: 'revisar:' } });
+  opcion('Con datos por revisar (1)').props.children[0].props.onChange();
+  draw();
+  button('Ver 1').onClick();
   text = draw();
   assert.match(text, /1 de 2/);
   assert.doesNotMatch(text, /102/);
@@ -255,12 +259,14 @@ test('Datos del Excel por revisar sin permiso de gestionar: se ven en la ficha y
   const { draw, button, all } = screen({ puede: () => false, listarProcesos: async () => data });
   draw();
   await button('Volver a cargar').onClick();
+  draw();
+  button('Más filtros').onClick();
   const text = draw();
   assert.match(text, /1 dato del Excel por revisar/);
   assert.match(text, /Carpeta/);
   assert.match(text, /En el Excel decía: 1O1/);
   assert.equal(button('Ya lo revisé'), undefined, 'sin procesosGestionar no hay botón');
-  assert.ok(all().find(n => n.type === 'option' && n.text === 'Con datos por revisar (1)'), 'el filtro sí: es de la lista');
+  assert.ok(all().find(n => n.type === 'label' && n.text === 'Con datos por revisar (1)'), 'el filtro sí: es de la lista');
 });
 
 test('Se entra en Procesos; Remitidos y Sin infracción son otra consulta y se vuelve a lo que había', async () => {
@@ -307,7 +313,7 @@ test('Desde una cita sin visita se pide la dirección y se crea; en Procesos se 
   a.input('prc_aFr').onChange({ target: { value: '30/12/2026' }, nativeEvent: {} });
   assert.match(a.render(), /Revisa la fecha del radicado/, 'futura');
   a.input('prc_aFr').onChange({ target: { value: '' }, nativeEvent: {} });
-  a.input('prc_aSus').onChange({ target: { value: 'Ana' } });
+  a.button('Ana').onClick();
   assert.match(a.render(), /Se asignará al crear/);
   assert.equal(a.button('Crear expediente').disabled, false);
   await a.button('Crear expediente').onClick();
@@ -316,7 +322,7 @@ test('Desde una cita sin visita se pide la dirección y se crea; en Procesos se 
   assert.equal(JSON.stringify(d.datosVisita.infractores), JSON.stringify([{ NOMBRE: 'Luis Prueba', DOCUMENTO: '123' }]));
   // La cita que ya trae dirección no la vuelve a pedir: es la que la une con su expediente.
   const b = await arma({ ...cita, direccion: 'CR 1 # 2-3', ordenPolicia: '2026-09-111' });
-  b.input('prc_aSus').onChange({ target: { value: 'Ana' } });
+  b.button('Ana').onClick();
   assert.match(b.render(), /CR 1 # 2-3.*2026-09-111/); assert.equal(b.input('prc_aObra'), undefined);
   await b.button('Crear expediente').onClick();
   assert.equal(envios[1].datosVisita.direccion, 'CR 1 # 2-3');

@@ -1566,6 +1566,14 @@ var _ACTOS_ETAPA = {
   remisiones: ['Remisión SSCC (demolición)', 'Remisión a Fiscalía', 'Cargue RNMC']
 };
 var _ACTOS_SIN_ETAPA = ['Radicado', 'Radicado adicional', 'Concesión del término de 60 días', 'Movimiento de carpeta', 'Apertura del proceso'];
+// Para leer: lo más nuevo arriba, como en Recorrido (usuario, 2026-12-29: la programada salía de primera y lo
+// demás de lo más viejo a lo más nuevo). Mismo día, por hora y lo que no la tiene, debajo; sin fecha, al final.
+function procDeNuevoAViejo(recs) {
+  return (recs || []).map(function (r, i) { return { r: r, i: i, f: procPd(r.fecha), h: procMinutosHora(r.hora) || 0 }; }).sort(function (a, b) {
+    if (!a.f || !b.f) return (!a.f && !b.f) ? b.i - a.i : (a.f ? -1 : 1);
+    return (b.f - a.f) || (b.h - a.h) || (b.i - a.i);
+  }).map(function (x) { return x.r; });
+}
 function procActosEtapa(v, id) {
   var todos = _ACTOS_SIN_ETAPA.concat.apply(_ACTOS_SIN_ETAPA, Object.keys(_ACTOS_ETAPA).map(function (k) { return _ACTOS_ETAPA[k]; }));
   var rec = v.rec || [];
@@ -2199,7 +2207,7 @@ var _procFront = {
   procAudienciasDecision: procAudienciasDecision, procAudienciaDecidio: procAudienciaDecidio, procRazonDecision: procRazonDecision,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
   procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar,
-  procAvisoLista: procAvisoLista, procOrdenar: procOrdenar, procETAPAS: procETAPAS, procActosEtapa: procActosEtapa, procResumenEtapas: procResumenEtapas,
+  procAvisoLista: procAvisoLista, procOrdenar: procOrdenar, procETAPAS: procETAPAS, procActosEtapa: procActosEtapa, procDeNuevoAViejo: procDeNuevoAViejo, procResumenEtapas: procResumenEtapas,
   procEtiquetaCampo: procEtiquetaCampo, procPendientesVista: procPendientesVista,
   avisosSustanciador: avisosSustanciador,
   // plan

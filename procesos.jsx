@@ -96,6 +96,9 @@ async function procesosConVisitas(pedido) {
 // Quien llega a un caso desde otra pantalla vuelve a ella como la dejó (2026-12-23).
 const PRC_VOLVER = { audiencias: 'Audiencias', home: 'Inicio', buscar: 'Buscar', agenda: 'Agenda de visitas', 'mis-visitas': 'Mis visitas', tablero: 'Tablero' };
 
+// Hasta aquí la lista y el caso no caben lado a lado: se ve uno o el otro.
+const PRC_ANGOSTA = '(max-width: 1199px)';
+
 function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const [volverA] = useSitio('prc_volver', target && PRC_VOLVER[desde] || '');
   const manage = puede('procesosGestionar', usuario);
@@ -110,7 +113,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const [filtro, setFiltro] = useSitio('prc_filtro', PRC_EMPTY_FILTERS);
   const [orden, setOrden] = useSitio('prc_orden', 'num');
   const [tope, setTope] = useSitio('prc_tope', PRC_TRAMO);
-  const [menu, setMenu] = useStatePRC(false);      // «Otras consultas»
+  const [verFiltros, setVerFiltros] = useStatePRC(false);
   const [etapaInicial, setEtapaInicial] = useStatePRC(null);   // { id, etapa } al seguir con la siguiente audiencia
   const [restore, setRestore] = useSitio('prc_antes', null);
   const [destination, setDestination] = useStatePRC(target ? { id: target } : null);
@@ -120,7 +123,6 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const topeVuelta = useRefPRC(0), entrando = useRefPRC(true);
   const requestId = useRefPRC(0);
   const procesosRef = useSitioRef('prc_consulta', null);   // cómo estaba «Procesos» al salir a otra consulta
-  const menuRef = useRefPRC(null);
   const [listaOculta, setListaOculta] = useSitio('prc_oculta', !!target);
   const [borr, setBorr] = useStatePRC({});
   const [tocados, setTocados] = useStatePRC({});
@@ -213,7 +215,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   }
   function abrirConsulta(tipo, texto = '') {
     if (!consulta) procesosRef.current = { q, filtro, sel, tope, mano: true, scroll: listRef.current?.scrollTop || 0 };
-    setMenu(false); setQ(texto); setFiltro({ ...PRC_EMPTY_FILTERS, tipo }); setSel(null); setRestore(null); setListaOculta(false);
+    setQ(texto); setFiltro({ ...PRC_EMPTY_FILTERS, tipo }); setSel(null); setRestore(null); setListaOculta(false);
   }
   function volverAProcesos() {
     const antes = procesosRef.current;
@@ -230,11 +232,11 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   function choose(id, etapa) {
     setSel(id);
     setEtapaInicial(etapa ? { id, etapa } : null);
-    if (!listaOculta && window.matchMedia('(max-width: 999px)').matches) collapse();
+    if (!listaOculta && window.matchMedia(PRC_ANGOSTA).matches) collapse();
   }
   // «Atrás»: del caso a la lista (celular) y de otra consulta a Procesos, antes de salir.
   useCapa(consulta && !!procesosRef.current?.mano, volverAProcesos, { vista: true });
-  useCapa(listaOculta && aMano.current && window.matchMedia('(max-width: 999px)').matches, () => setListaOculta(false), { vista: true });
+  useCapa(listaOculta && aMano.current && window.matchMedia(PRC_ANGOSTA).matches, () => setListaOculta(false), { vista: true });
   React.useLayoutEffect(() => {
     if (!listaOculta && listRef.current) listRef.current.scrollTop = position.current;
   }, [listaOculta, listRef, position]);
@@ -261,12 +263,6 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
     setTope(topeVuelta.current || PRC_TRAMO); topeVuelta.current = 0;
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [q, filtro, orden]);
-  useEffectPRC(() => {
-    if (!menu) return;
-    const outside = e => { if (!menuRef.current?.contains(e.target)) setMenu(false); };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [menu]);
   useEffectPRC(() => {
     window._cuGuardSalir = async () => !guardando && (![...plans.values()].some(plan => plan.hay) ||
       await appConfirm('Hay cambios sin guardar. ¿Salir de Procesos y descartarlos?'));
@@ -344,37 +340,41 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const alternar = (k, v) => setFiltro(f => ({ ...f, [k]: f[k] === v ? PRC_EMPTY_FILTERS[k] : v }));
   const chip = (k, v, txt) => (
     <button type="button" key={k + v} className="prc-f" aria-pressed={filtro[k] === v} onClick={() => alternar(k, v)}>{txt}</button>);
-  // Lo elegido en «Más» queda a la vista y se quita con su ×.
+  // Lo elegido en «Filtros» queda a la vista y se quita con su ×.
   const puestos = [filtro.aviso && ['aviso', true, 'Con aviso'], filtro.audiencia && ['audiencia', true, 'Audiencia sin resultado'],
     filtro.revisar && ['revisar', true, 'Con datos por revisar'], filtro.sus && !sustanciadores.includes(filtro.sus) && ['sus', filtro.sus, _prcProp(filtro.sus)],
     filtro.carpeta && ['carpeta', filtro.carpeta, _prcFolder(filtro.carpeta)]].filter(Boolean);
+  const conFiltros = !consulta && !q.trim();
+  const nFiltros = ['estado', 'sus', 'aviso', 'audiencia', 'revisar', 'carpeta'].filter(k => filtro[k]).length;
+  const textoFiltros = [filtro.sus && _prcProp(filtro.sus).split(' ')[0], filtro.estado, ...puestos.filter(x => x[0] !== 'sus').map(x => x[2])].filter(Boolean).join(' · ');
+  const nuevaHoja = tipo => { if (confirmado) setHoja({ tipo }); };
+  const opcionesMas = (manage && !consulta && confirmado ? [{ texto: 'Crear expediente', on: () => nuevaHoja('abrir'), cel: true }, { texto: 'Orden preventiva', on: () => nuevaHoja('preventiva'), cel: true }] : [])
+    .filter(x => !x.cel || window.matchMedia('(max-width: 899px)').matches)
+    .concat(datos && !consulta ? PRC_CONSULTAS.map(([tipo, nombre]) => ({ texto: nombre, on: () => abrirConsulta(tipo) })) : []);
   const i0 = visibles.indexOf(actual);
   const pintadas = visibles.slice(0, Math.max(tope, i0 < tope ? 0 : i0 + 20));
   const siguiente = filtro.audiencia && !q.trim() && actual ? visibles[i0 + 1] || visibles.find(v => v !== actual) || null : null;
   const nombreVista = consulta ? PRC_CONSULTAS.find(x => x[0] === filtro.tipo)?.[1] || filtro.tipo : 'Procesos';
 
   return (
-    <div className="prc">
+    <div className={'prc ds' + (listaOculta && actual ? ' con-caso' : '')}>
       {volverA && <button type="button" className="prc-enl prc-volver" onClick={() => AppNav.volver()}><Icon.ArrowLeft size={16} />Volver a {volverA}</button>}
-      <div className="prc-cab">
+      <div className="ds-cab prc-cab">
         <h1>{nombreVista}</h1>
-        {consulta
-          ? <button type="button" className="prc-enl" onClick={volverAProcesos}>Volver a Procesos</button>
-          : <div className="prc-menu" ref={menuRef} onKeyDown={e => { if (e.key === 'Escape' && menu) { setMenu(false); menuRef.current.querySelector('button').focus(); } }}>
-              <button type="button" className="prc-enl" aria-expanded={menu} disabled={!datos} onClick={() => setMenu(x => !x)}>Otras consultas</button>
-              {menu && <div className="prc-menu-l">{PRC_CONSULTAS.map(([tipo, nombre]) =>
-                <button type="button" key={tipo} onClick={() => abrirConsulta(tipo)}>{nombre}</button>)}</div>}
-            </div>}
-        <input className="prc-buscar" value={q} onChange={e => { setQ(e.target.value); setSel(null); setListaOculta(false); }}
-          placeholder={consulta ? 'Radicado, nombre o dirección' : 'Expediente, N° de orden, radicado, nombre o dirección'}
-          aria-label={'Buscar en ' + nombreVista} />
-        <div className="prc-der">
-          {manage && !consulta && <><button type="button" className="prc-btn tinte" disabled={!confirmado} onClick={() => setHoja({ tipo: 'preventiva' })}>Orden preventiva</button>
-          <button type="button" className="prc-btn tinte" disabled={!confirmado} onClick={() => setHoja({ tipo: 'abrir' })}>
+        {consulta && <button type="button" className="ds-btn" onClick={volverAProcesos}>Volver a Procesos</button>}
+        <label className="ds-buscar"><Icon.Search size={18} />
+          <input className="prc-buscar" type="search" value={q} onChange={e => { setQ(e.target.value); setSel(null); setListaOculta(false); }}
+            placeholder={consulta ? 'Radicado, nombre o dirección' : 'Expediente, orden, radicado, nombre o dirección'}
+            aria-label={'Buscar en ' + nombreVista} title={consulta ? undefined : 'Expediente, N° de orden, radicado, nombre o dirección'} /></label>
+        {datos && conFiltros && <button type="button" className={'ds-btn suave ds-cel ds-filtros-b' + (nFiltros ? ' on' : '')} aria-haspopup="dialog"
+          aria-label={'Filtros' + (nFiltros ? ': ' + textoFiltros : '')} onClick={() => setVerFiltros(true)}>
+          <Icon.Filter size={18} /><span>{nFiltros ? textoFiltros : 'Filtros'}</span></button>}
+        {manage && !consulta && <><button type="button" className="ds-btn suave ds-pc" disabled={!confirmado} onClick={() => nuevaHoja('preventiva')}>Orden preventiva</button>
+          <button type="button" className="ds-btn suave ds-pc" disabled={!confirmado} onClick={() => nuevaHoja('abrir')}>
             <Icon.Plus size={18} aria-hidden="true" />Crear expediente</button></>}
-          <button type="button" className="prc-btn-ico" disabled={cargando} onClick={() => cargar()} aria-label="Volver a cargar" title="Volver a cargar">
-            <span className={cargando ? 'icono-girando' : ''}><Icon.Refresh size={18} /></span></button>
-        </div>
+        <button type="button" className="ds-btn icono prc-recargar" disabled={cargando} onClick={() => cargar()} aria-label="Volver a cargar" title="Volver a cargar">
+          <span className={cargando ? 'icono-girando' : ''}><Icon.Refresh size={18} /></span></button>
+        <MenuMasLA icono opciones={opcionesMas} />
       </div>
       {restore && <div className="prc-note">Filtros suspendidos · {restore.filters.join(' · ')}
         <button type="button" className="prc-enl" onClick={() => {
@@ -390,30 +390,22 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
         <div className="prc-lista">
           {listaOculta
             ? <button type="button" className="prc-lista-abrir" onClick={() => setListaOculta(false)} aria-label="Mostrar la lista de casos">
-                <span aria-hidden="true">»</span><span className="prc-lista-abrir-t">Lista · {visibles.length}</span></button>
+                <Icon.ArrowLeft size={18} /><Icon.ChevronRight size={18} /><span className="prc-lista-abrir-t">Lista · {visibles.length}</span></button>
             : <>
-              {!consulta && !q.trim() && <>
+              {conFiltros && <div className="ds-pc prc-filtros">
                 <div className="prc-fs" role="group" aria-label="Estado">
                   {chip('estado', 'Abierto', 'Abiertos')}{chip('estado', 'En apelación', 'En apelación')}{chip('estado', 'Cerrado', 'Cerrados')}</div>
                 <div className="prc-fs" role="group" aria-label="Sustanciador y otros filtros">
                   {sustanciadores.map(s => chip('sus', s, procNombreCorto(s).split(' ')[0]))}
-                  <select className="prc-f" aria-label="Más filtros" value="" onChange={e => {
-                    const [k, val] = [e.target.value.split(':')[0], e.target.value.slice(e.target.value.indexOf(':') + 1)];
-                    if (k) setFiltro(f => ({ ...f, [k]: k === 'sus' || k === 'carpeta' ? val : true }));
-                  }}>
-                    <option value="">Más</option>
-                    <optgroup label="Mostrar"><option value="aviso:">Con aviso</option><option value="audiencia:">Audiencia sin resultado</option>
-                      {porRevisar > 0 && <option value="revisar:">Con datos por revisar ({porRevisar})</option>}</optgroup>
-                    <optgroup label="Dónde está la carpeta">{locations.map(n => <option key={n} value={'carpeta:' + n}>{n}</option>)}</optgroup>
-                  </select>
+                  <button type="button" className="prc-f" aria-haspopup="dialog" onClick={() => setVerFiltros(true)}>Más filtros</button>
                   {puestos.map(([k, val, txt]) => <button type="button" key={k} className="prc-f" aria-pressed="true" aria-label={'Quitar el filtro ' + txt}
                     onClick={() => alternar(k, val)}>{txt}<span aria-hidden="true">×</span></button>)}
-                </div></>}
+                </div></div>}
               <div className="prc-cuenta"><span>{visibles.length === deLaVista ? visibles.length : visibles.length + ' de ' + deLaVista}</span>
-                {!q.trim() && !consulta && <select aria-label="Orden de la lista" value={orden} onChange={e => setOrden(e.target.value)}>
-                  <option value="num">Del último al primero</option><option value="plazo">Plazos más cercanos</option></select>}
+                {conFiltros && <button type="button" className="prc-enl" title="Cambiar el orden de la lista" onClick={() => setOrden(orden === 'num' ? 'plazo' : 'num')}>
+                  {orden === 'num' ? 'Del último al primero' : 'Plazos más cercanos'}</button>}
                 {filters.length > 0 && <button type="button" className="prc-enl" onClick={clearFilters}>Limpiar</button>}
-                <button type="button" className="prc-btn-ico" onClick={collapse} aria-label="Ocultar la lista" title="Ocultar la lista"><Icon.ChevronLeft size={18} /></button></div>
+                <button type="button" className="prc-btn-ico ds-pc" onClick={collapse} aria-label="Ocultar la lista" title="Ocultar la lista"><Icon.ChevronLeft size={18} /></button></div>
               <div className="prc-filas" ref={listRef} onScroll={e => {
                 const el = e.currentTarget;
                 if (pintadas.length < visibles.length && el.scrollHeight - el.scrollTop - el.clientHeight < 600) setTope(pintadas.length + PRC_TRAMO);
@@ -442,6 +434,20 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
         </div>
       </div>}
 
+      {verFiltros && <HojaAU titulo="Filtros" clase="ds ds-filtros prc-hoja-f" onCerrar={() => setVerFiltros(false)}>
+        {[['sus', 'Sustanciador', [['', 'Todos'], ...sustanciadores.map(s => [s, _prcProp(s)])]],
+          ['estado', 'Estado', [['', 'Todos'], ['Abierto', 'Abiertos'], ['En apelación', 'En apelación'], ['Cerrado', 'Cerrados']]]].map(([k, t, ops]) => <fieldset key={k}><legend>{t}</legend>
+          {ops.map(([val, txt]) => <label key={val} className="ds-op"><input type="radio" name={'prc-f-' + k} checked={filtro[k] === val} onChange={() => setFiltro(f => ({ ...f, [k]: val }))} />{txt}</label>)}</fieldset>)}
+        <fieldset><legend>Mostrar solo</legend>
+          {[['aviso', 'Con aviso'], ['audiencia', 'Audiencia sin resultado'], (porRevisar > 0 || filtro.revisar) && ['revisar', 'Con datos por revisar (' + porRevisar + ')']].filter(Boolean).map(([k, txt]) =>
+            <label key={k} className="ds-op"><input type="checkbox" checked={!!filtro[k]} onChange={() => alternar(k, true)} />{txt}</label>)}</fieldset>
+        <fieldset><legend>Dónde está la carpeta</legend>
+          <div className="au-chips-per">{locations.map(n => <ChipAU key={n} on={filtro.carpeta === n} onClick={() => alternar('carpeta', n)}>{n}</ChipAU>)}</div></fieldset>
+        <div className="ds-pie">
+          <button type="button" className="ds-btn suave" disabled={!nFiltros} onClick={() => setFiltro(f => ({ ...PRC_EMPTY_FILTERS, tipo: f.tipo }))}>Quitar filtros</button>
+          <button type="button" className="btn-principal" onClick={() => setVerFiltros(false)}>Ver {visibles.length}</button>
+        </div>
+      </HojaAU>}
       {preventiva && <PreventivaHoja refCaso={preventiva} onCerrar={() => { setPreventiva(null); cargar(); }} />}
       {inspeccion && <DecretarHoja cita={inspeccion.cita} fila={inspeccion.fila} suyas={inspeccion.suyas} visitas={inspeccion.visitas} usuario={usuario}
         onCerrar={() => setInspeccion(null)} onListo={info => { setInspNueva({ ...info, id: inspeccion.idProceso }); invalidarCache('visitas'); leerBase(true); }}
@@ -490,11 +496,12 @@ function FilaListaPRC({ v, on, dirty, alert, onClick }) {
 function CabeceraPRC({ v, onFolder }) {
   return (
     <div className="prc-top">
+      <div className="prc-id">
       {v.tipo === 'Proceso' && <div className={'prc-num' + (String(v.carpeta || '').length > 5 ? ' largo' : '')} title="Expediente"><span className="sr-only">Expediente </span>{v.carpeta || '—'}</div>}
       <div className="t">
-        <div className="prc-dir"><span>{direccionVisible(v.dir) || 'Sin dirección'}</span>{v.tipo === 'Proceso' ? <EstadoPRC v={v} /> : <span className="prc-est">{v.tipo}</span>}</div>
+        <div className="prc-dir"><span className="d">{direccionVisible(v.dir) || 'Sin dirección'}</span>{v.tipo === 'Proceso' ? <EstadoPRC v={v} /> : <span className="prc-est">{v.tipo}</span>}</div>
         <div className="prc-lugar">{v.barrio && <span>{v.barrio}</span>}{v.rad && <span>Radicado <b>{v.rad}</b></span>}{v.numOrden && <span>N° de orden <b>{v.numOrden}</b></span>}</div>
-      </div>
+      </div></div>
       <div className="prc-acc">
         {v.rad && typeof abrirPqr === 'function' && <button type="button" className="prc-btn tinte" onClick={() => abrirPqr(v.rad)}>Ver PQR</button>}
         {v.tipo === 'Proceso' && <span className="prc-lugar">{_prcDonde(v.carpetaEn)}</span>}
@@ -655,6 +662,17 @@ function SelPRC({ c, k, label, ops, def, vacio }) {
         {ops.map(o => { const [val, l] = Array.isArray(o) ? o : [o, o]; return <option key={val} value={val}>{l}</option>; })}
       </select>{e && <span className="prc-err">{e}</span>}</div>);
 }
+// Elegir una persona: botones, no lista desplegable. Volver a tocar la elegida no la quita:
+// para eso está `vacio`, donde se puede dejar sin nadie.
+function PersonaPRC({ c, k, label, ops, def, vacio }) {
+  const cur = c.bv(k, def), e = c.errDe(k);
+  return (
+    <div className={'prc-campo ancho' + (e ? ' err' : '')}><span className="lbl" id={'l_' + k}>{label}</span>
+      <div className="au-chips-per" id={'prc_' + k} role="group" aria-labelledby={'l_' + k}>
+        {(vacio && cur ? ops.concat('') : ops).map((o, i) => <button type="button" key={o} className={'au-chip' + (cur === o ? ' on' : '')} aria-pressed={cur === o}
+          data-k={i ? undefined : k} onClick={() => { if (cur !== o) { c.poner(k, o); c.tocar(k); } }}>{o || vacio}</button>)}</div>
+      {e && <span className="prc-err">{e}</span>}</div>);
+}
 function RadPRC({ c, k, label, ops, def, ocultar }) {
   const cur = c.bv(k, def), e = c.errDe(k);
   return (
@@ -766,7 +784,7 @@ function ResultadoAudPRC({ c, r }) {
   return <>
     <RadPRC c={c} k={k('res')} label="Resultado" ops={procRESULTADOS_AUDIENCIA} />
     {hearing.held && <>
-      <RejPRC><SelPRC c={c} k={k('pre')} label="Preside" ops={sus} def={selected || sus[0] || ''} /><SelPRC c={c} k={k('sus')} label="Sustanció" ops={sus} def={selected} /></RejPRC>
+      <PersonaPRC c={c} k={k('pre')} label="Preside" ops={sus} def={selected || sus[0] || ''} /><PersonaPRC c={c} k={k('sus')} label="Sustanció" ops={sus} def={selected} />
       <RadPRC c={c} k={k('repo')} label="¿Se interpuso reposición?" ops={['No', 'Sí']} def="No" />
       {hearing.appeal && <><RadPRC c={c} k={k('repoRes')} label="Se resolvió" ops={PRC_RES_REPO} /><ChkPRC c={c} k={k('subs')} label="Apeló en subsidio" /></>}
       {hearing.term && <ChkPRC c={c} k={k('conc')} label="Se concedió el término de 60 días" por={'Vencería el ' + procCorta(procMasHabiles(procPd(r.fecha), 60))} />}
@@ -796,7 +814,14 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
 
   const recDe = tipo => v.rec.filter(r => r.tipo === tipo);
   const otherMinutes = recDe('Acta de audiencia').filter(r => r !== v.actaDecision);
-  const toggle = name => setEditing(prev => ({ ...prev, [name]: !prev[name] }));
+  // Al editar, los datos ocupan más ancho y el bloque cambia de sitio: se deja a la vista.
+  const toggle = name => {
+    setEditing(prev => ({ ...prev, [name]: !prev[name] }));
+    requestAnimationFrame(() => {
+      const h = scrollRef.current?.querySelector('#prc_h_' + name);
+      if (h) h.closest('section').scrollIntoView({ block: 'start' });
+    });
+  };
   // Abre la etapa o el bloque donde está el campo y lo enfoca.
   function jump(section, key) {
     setVerFaltas(false);
@@ -922,8 +947,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
   // También con el expediente cerrado, por ejemplo para verificar el cumplimiento (usuario, 2026-12-28).
   const puedeInsp = onInspeccion && base && !insp.programada && insp.audiencia;
   const conPapeles = !!porVenir || v.rec.some(r => r.tipo === 'Citación' || r.tipo === 'Suspensión preventiva');
-  // Lo que viene, primero; el historial sigue en su orden.
-  const agendaOrden = agendaRecs.filter(r => r.prox).concat(agendaRecs.filter(r => !r.prox));
+  const agendaOrden = procDeNuevoAViejo(agendaRecs);
 
   const inspAgendada = insp.programada && <div className="prc-insp"><span className="ag-f">{insp.programada.fecha}{insp.programada.hora ? <small>{insp.programada.hora}</small> : null}</span>
           <div><b>Inspección al lugar</b><span className="prc-tag">Programada</span>
@@ -945,10 +969,10 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
                 {r.por && <span className="r-q">{_prcByline(r.por)}</span>}
                 <DocsVisitaPRC r={r} />
                 {r.pend && <div className="prc-pend-box"><ResultadoAudPRC c={c} r={r} /></div>}
-                {r.tipo === 'Audiencia' && ((openSlot && r.idCupo) || r === porVenir || (puedeInsp && r === insp.audiencia)) && <div className="prc-ag-acc">
+                {r.tipo === 'Audiencia' && ((openSlot && r.idCupo) || r === porVenir || (puedeInsp && insp.fila && r === insp.audiencia)) && <div className="prc-ag-acc">
                   {openSlot && r.idCupo && <button type="button" className="prc-btn" disabled={plan.hay || guardando} onClick={() => openSlot(r.idCupo)}>Ver cita</button>}
                   {r === porVenir && btnCitacion}
-                  {puedeInsp && r === insp.audiencia && <button type="button" className="prc-btn" aria-haspopup="dialog" disabled={plan.hay || guardando || !insp.fila}
+                  {puedeInsp && insp.fila && r === insp.audiencia && <button type="button" className="prc-btn" aria-haspopup="dialog" disabled={plan.hay || guardando}
                     onClick={() => onInspeccion({ idCupo: r.idCupo || '', radicado: casoAud.radicado, ordenPolicia: casoAud.ordenPolicia, direccion: v.dir, expediente: v.carpeta || '',
                       fecha: r.fecha, sustanciador: r.sustancio || v.sus || '' }, insp)}><Icon.Pin size={18} />Programar inspección</button>}</div>}
                 {puedeInsp && r === insp.audiencia && !insp.fila && <span className="r-q">Para programar la inspección, el caso necesita una visita registrada.</span>}
@@ -1043,7 +1067,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
     </>,
     otros: () => <>
         <FrowPRC nombre="Actos" ancho>
-          <ListaRecPRC rs={procActosEtapa(v, 'otros')} />
+          <ListaRecPRC rs={procDeNuevoAViejo(procActosEtapa(v, 'otros'))} />
           {(b.otros || []).map((o, i) => (
             <div key={i} className="prc-otro-fila">
               <div className="prc-campo"><span className="lbl">Acto</span><div className="prc-otro-tipo" tabIndex={-1} data-k={'otros.' + i + '.tipo'}>{o.tipo}</div></div>
@@ -1079,9 +1103,9 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
     <li key={i}><span className="r-f">{m.fecha}</span><span className="r-c">{m.detalle}{m.por && <span className="r-q">{_prcByline(m.por)}</span>}</span></li>))}</ul>;
   // Sin permiso de gestionar: lo registrado, sin campos.
   const lectura = id => {
-    const rs = procActosEtapa(v, id);
+    const rs = procDeNuevoAViejo(procActosEtapa(v, id));
     if (id === 'agenda') return <CitacionesDC refCaso={{ procesoId: v.id }} activo={conPapeles} puedeCitar={false}>{(_, papeles) => <>
-      {inspAgendada}{rs.length ? <ListaRecPRC openSlot={openSlot} rs={rs.filter(r => r.prox).concat(rs.filter(r => !r.prox))} v={v} /> : !insp.programada && <p className="prc-no-ap">Sin registros.</p>}
+      {inspAgendada}{rs.length ? <ListaRecPRC openSlot={openSlot} rs={rs} v={v} /> : !insp.programada && <p className="prc-no-ap">Sin registros.</p>}
       {papeles && <div className="dc-proc">{papeles}</div>}</>}</CitacionesDC>;
     return <>{id === 'decision' && v.decision.length > 0 && <p className="prc-dec-txt">{procTextoDec(v)}</p>}
       {rs.length ? <ListaRecPRC openSlot={openSlot} rs={rs} v={v} /> : <p className="prc-no-ap">Sin registros.</p>}</>;
@@ -1100,7 +1124,25 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
       {citasError && <div className="prc-avisos"><div className="prc-av" role="status"><span className="prc-punto ambar" aria-hidden="true" />
         <span>No se pudieron leer las citas de Audiencias: puede faltar alguna. Vuelve a cargar en un momento.</span></div></div>}
 
-      <div className="prc-cols">
+      {/* En qué va, primero; los datos del caso, al lado (como la ficha de la visita). */}
+      <div className={'prc-cols' + (Object.values(editing).some(Boolean) ? ' edita' : '')}>
+        <div className="prc-col-etapas">
+          {/* Con el aviso de arriba ofreciendo «Anotar», la etapa no lo repite. */}
+          {etapas.map(e => {
+            if (e.luego && !abiertas[e.id]) {
+              const mismas = etapas.filter(x => x.luego === e.luego && !abiertas[x.id]);
+              if (mismas[0] !== e) return null;
+              return <div key={e.id} className="prc-luego"><span className="prc-punto vacio" aria-hidden="true" />
+                <span><b>{mismas.map(x => x.nombre).join(' · ')}</b> {e.luego}</span></div>;
+            }
+            return <EtapaPRC key={e.id} e={e} open={!!abiertas[e.id]} falta={secConFalta.has(e.id)}
+              onToggle={() => setAbiertas(prev => ({ ...prev, [e.id]: !prev[e.id] }))}
+              onAnotar={manage && e.id === 'agenda' && pendA.length > 0 && !(primera && primera.seccion === 'agenda' && primera.accion) ? () => jump('agenda', 'a_' + pendA[0].id + '_res') : null}>
+              {manage ? contenido[e.id]() : lectura(e.id)}</EtapaPRC>;
+          })}
+          <RecorridoPRC v={v} base={base} onBase={onBase} />
+        </div>
+
         <div className="prc-col-caso">
           <RevisarPRC filas={pendientes} manage={manage} onRevisar={onRevisar} />
           <DataBlockPRC id="complaint" title="Queja" open={!!editing.complaint} toggle={manage && (() => toggle('complaint'))} summary={<>
@@ -1111,7 +1153,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
           <FrowPRC nombre=""><RejPRC>
             <div className="prc-campo"><span className="lbl">Radicado</span><div className="prc-solo">{v.rad || '—'}</div></div>
             <div className="prc-campo"><span className="lbl">Fecha del radicado</span><div className="prc-solo">{v.fechaRad || '—'}</div></div>
-            <SelPRC c={c} k="dc_sus" label="Sustanciador" ops={c.sustanciadores} def={procSelectedName(c.sustanciadores, v.sus)} vacio="Elige…" />
+            <PersonaPRC c={c} k="dc_sus" label="Sustanciador" ops={c.sustanciadores} def={procSelectedName(c.sustanciadores, v.sus)} vacio="Quitar" />
             <DatoPRC c={c} campo="hechos" label="Hechos denunciados" area={2} ancho /><NumeralesPRC c={c} /></RejPRC></FrowPRC>
           <FrowPRC nombre="Radicados adicionales"><ListaRecPRC rs={radAdRec} sinNombre />
             <RejPRC><InpPRC c={c} k="radAd" label="Agregar otro" ph="11 dígitos" num /></RejPRC></FrowPRC>
@@ -1140,23 +1182,6 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
             <RejPRC><DatoPRC c={c} campo="folios" label="Folios" num /></RejPRC>
             {movimientos}
           </DataBlockPRC>
-        </div>
-
-        <div className="prc-col-etapas">
-          {/* Con el aviso de arriba ofreciendo «Anotar», la etapa no lo repite. */}
-          {etapas.map(e => {
-            if (e.luego && !abiertas[e.id]) {
-              const mismas = etapas.filter(x => x.luego === e.luego && !abiertas[x.id]);
-              if (mismas[0] !== e) return null;
-              return <div key={e.id} className="prc-luego"><span className="prc-punto vacio" aria-hidden="true" />
-                <span><b>{mismas.map(x => x.nombre).join(' · ')}</b> {e.luego}</span></div>;
-            }
-            return <EtapaPRC key={e.id} e={e} open={!!abiertas[e.id]} falta={secConFalta.has(e.id)}
-              onToggle={() => setAbiertas(prev => ({ ...prev, [e.id]: !prev[e.id] }))}
-              onAnotar={manage && e.id === 'agenda' && pendA.length > 0 && !(primera && primera.seccion === 'agenda' && primera.accion) ? () => jump('agenda', 'a_' + pendA[0].id + '_res') : null}>
-              {manage ? contenido[e.id]() : lectura(e.id)}</EtapaPRC>;
-          })}
-          <RecorridoPRC v={v} base={base} onBase={onBase} />
         </div>
       </div>
 
@@ -1208,7 +1233,7 @@ function HojaPRC({ onCerrar: alCerrar, children }) {
       else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
     };
     document.addEventListener('keydown', k);
-    const f = ref.current && ref.current.querySelector('select, input:not([type=checkbox]):not([type=radio]), textarea, .prc-btn.lleno');
+    const f = ref.current && (ref.current.querySelector('select, input:not([type=checkbox]):not([type=radio]), textarea') || ref.current.querySelector('.au-chip, .prc-btn.lleno:not([disabled])'));
     if (f) f.focus();
     return () => {
       document.removeEventListener('keydown', k);
@@ -1249,9 +1274,10 @@ function HojaPreventivaPRC({ onCerrar, onSeguir, visitas }) {
     <div className={'prc-campo' + (r && !radOk ? ' err' : '')}><label htmlFor="prc_sRef">Radicado</label>
       <input id="prc_sRef" value={ref} onChange={e => setRef(e.target.value)} placeholder="Ej. 20261071234" inputMode="numeric" />
       {r !== rTxt && <span className="ayuda">{rTxt} es reiterado de {r}: la orden queda en {r}.</span>}</div>
-    {radOk && lugares.length > 0 && <div className="prc-campo"><label htmlFor="prc_sDir">Dirección</label>
-      <select id="prc_sDir" value={dir ? lugar : ''} onChange={e => setLugar(e.target.value)}><option value="">Elige…</option>
-        {lugares.map(x => <option key={x.placa} value={x.placa}>{x.direccion}</option>)}</select></div>}
+    {radOk && lugares.length > 0 && <div className="prc-campo"><span className="lbl" id="prc_lDirP">Dirección</span>
+      <div id="prc_sDir" role="radiogroup" aria-labelledby="prc_lDirP">{lugares.map(x =>
+        <label key={x.placa} className={'prc-opc' + (lugar === x.placa ? ' on' : '')}><input type="radio" name="prc_sDir" checked={lugar === x.placa} onChange={() => setLugar(x.placa)} />
+          <span>{x.direccion}</span></label>)}</div></div>}
     <div className="prc-pie"><span className="motivo">{motivo}</span>
       <button type="button" className="prc-btn" onClick={onCerrar}>Cancelar</button>
       <button type="button" className="prc-btn lleno" disabled={!!motivo} onClick={() => onSeguir({ radicado: r, direccion: dir })}>Seguir</button></div>
@@ -1285,11 +1311,12 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
     <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Mover carpeta</h2>
     <div className="prc-sub">Exp. {v.carpeta} · hoy: <b>{_prcDonde(v.carpetaEn)}</b></div>
     <div className="prc-campo"><span className="lbl" id="prc_lDest">¿A dónde va?</span>
-      <div className="prc-chips" role="group" aria-labelledby="prc_lDest">{destinos.map(d =>
-        <button type="button" key={d} className="prc-chip" aria-pressed={dest === d} onClick={() => setDest(d)}>{d}</button>)}</div></div>
+      <div className="au-chips-per" role="group" aria-labelledby="prc_lDest">{destinos.map(d =>
+        <ChipAU key={d} on={dest === d} onClick={() => setDest(d)}>{d}</ChipAU>)}</div></div>
     {dest === 'Otro' && <div className="prc-campo"><label htmlFor="prc_mOtro">¿Quién o dónde?</label><input id="prc_mOtro" value={otro} onChange={e => setOtro(e.target.value)} /></div>}
-    <div className="prc-campo"><label htmlFor="prc_mQuien">{reporta ? 'Lo reporta' : 'La entrega'}</label>
-      <select id="prc_mQuien" value={quien} onChange={e => setQuien(e.target.value)}>{opsQuien.map(n => <option key={n}>{n}</option>)}</select></div>
+    <div className="prc-campo"><span className="lbl" id="prc_lQuien">{reporta ? 'Lo reporta' : 'La entrega'}</span>
+      <div id="prc_mQuien" className="au-chips-per" role="group" aria-labelledby="prc_lQuien">{opsQuien.map(n =>
+        <ChipAU key={n} on={quien === n} onClick={() => setQuien(n)}>{n}</ChipAU>)}</div></div>
     {error && <p className="prc-err" role="alert">{error}</p>}
     <div className="prc-pie"><span className="motivo">{motivo}</span>
       <button type="button" className="prc-btn" onClick={onCerrar}>Cancelar</button>
@@ -1508,11 +1535,13 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
           onChange={e => setFechaAud(_prcMascara(e.target.value, /^insert/.test(e.nativeEvent?.inputType || '')))}
           onBlur={e => setFechaAud(_prcCompletar(e.target.value))} placeholder="dd/mm/aaaa" inputMode="numeric" />
           <button type="button" className="prc-btn tinte" onClick={() => setFechaAud(procDmy(hoy))}>Hoy</button></div></div>}
-      {tipo === 'Remitido' && <div className="prc-campo"><label htmlFor="prc_aDep">Se remite a</label>
-        <select id="prc_aDep" value={dep} onChange={e => setDep(e.target.value)}>{procDEPENDENCIAS.map(d => <option key={d}>{d}</option>)}</select></div>}
-      <div className="prc-campo"><label htmlFor="prc_aSus">Sustanciador</label>
-        <select id="prc_aSus" value={sus} onChange={e => setSus(e.target.value)}><option value="">Elige…</option>{sustanciadores.map(s => <option key={s}>{s}</option>)}</select></div>
     </div>
+    {tipo === 'Remitido' && <div className="prc-campo"><span className="lbl" id="prc_lDep">Se remite a</span>
+      <div id="prc_aDep" className="au-chips-per" role="group" aria-labelledby="prc_lDep">{procDEPENDENCIAS.map(d =>
+        <ChipAU key={d} on={dep === d} onClick={() => setDep(d)}>{d}</ChipAU>)}</div></div>}
+    <div className="prc-campo"><span className="lbl" id="prc_lSus">Sustanciador</span>
+      <div id="prc_aSus" className="au-chips-per" role="group" aria-labelledby="prc_lSus">{sustanciadores.map(s =>
+        <ChipAU key={s} on={sus === s} onClick={() => setSus(s)}>{s}</ChipAU>)}</div></div>
     {error && <p className="prc-err" role="alert">{error}</p>}
     <div className="prc-pie"><span className="motivo">{motivo}</span>
       <button type="button" className="prc-btn" onClick={onCerrar}>Cancelar</button>
