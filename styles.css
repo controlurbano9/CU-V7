@@ -5885,6 +5885,11 @@ button.au-ped-r { cursor: pointer; }
 .ph-dia-fr-x:hover { background: var(--carril); color: var(--ink); }
 .ph-dia-fr > .ph-hoja { box-shadow: 0 0 0 1px var(--line); }
 .ph-dia-fr > .ph-vacio { box-shadow: none; padding: 12px 14px; }
+/* Agendar en un día de Audiencias, o por qué no se puede y el primer día que sí. */
+.ph-dia-agendar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; color: var(--ink-2); font-size: var(--fs-2); }
+.ph-dia-agendar .btn-neutro { min-height: 44px; }
+.ph-dia-fr > .ph-dia-agendar { padding: 0 14px; }
+@media (max-width: 899px) { .ph-cab-agendar { display: none; } }
 .ph-dia-fr-cupos { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
 .ph-dia-fr-cupos b { color: var(--ink-2); font-weight: 600; }
 .ph-dia-fr-cupos b.libre { color: var(--green); }

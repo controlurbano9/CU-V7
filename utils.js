@@ -7253,11 +7253,12 @@ function audienciasDelDiaMano(cupos, iso) {
   return (cupos || []).filter(function (c) { return c.estado === 'RESERVADO' && formatearFecha(c.fecha) === f; })
     .sort(function (a, b) { return horaAudienciasMin(a.hora) - horaAudienciasMin(b.hora); });
 }
-function audienciaAMano(iso, hora, sustanciador, cupos) {
+function audienciaAMano(iso, hora, sustanciador, cupos, novedades) {
   var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
   if (!p) return { falta: '' };
   var d = new Date(+p[1], +p[2] - 1, +p[3]), fecha = formatearFecha(d);
   if (!esDiaHabil(d)) return { falta: 'El ' + fecha + ' no es día hábil.', noHabil: true };
+  if (cerradoAudiencia(novedades, fecha, 'TODOS', '')) return { falta: 'El ' + fecha + ' está marcado sin audiencias.', noHabil: true };
   var m = /^(\d{1,2}):(\d{2})$/.exec(String(hora || ''));
   if (!m) return { falta: '' };
   var min = +m[1] * 60 + +m[2];
@@ -7267,20 +7268,63 @@ function audienciaAMano(iso, hora, sustanciador, cupos) {
     return c.estado === 'RESERVADO' && formatearFecha(c.fecha) === fecha && horaAudienciasMin(c.hora) === min &&
       normNombreAudiencias(c.sustanciador) === normNombreAudiencias(sustanciador);
   });
+  if (cerradoAudiencia(novedades, fecha, sustanciador, min < 720 ? 'AM' : 'PM')) return { falta: titleCaseNombre(sustanciador) + ' no tiene audiencias ese día a esa hora.' };
   if (ocupada) return { falta: titleCaseNombre(sustanciador) + ' ya tiene una audiencia ese día a esa hora.' };
   return { cupo: { manual: true, fecha: fecha, sustanciador: sustanciador,
     hora: (+m[1] % 12 || 12) + ':' + m[2] + (+m[1] < 12 ? 'AM' : 'PM') } };
 }
 
-// ¿Se ofrece «Agendar aquí» en ese día de Audiencias? (2026-12-23, pedido del usuario). Día hábil con los
-// 3 días hábiles de anticipación que exige el servidor (ANTICIPACION_MIN_HABILES) y dentro del próximo año.
-// Quien pone audiencias a mano (`aMano`), cualquiera de esos días; los demás, solo si queda un cupo libre.
-function diaParaAgendarAudiencia(fecha, cupos, aMano, hoy) {
+// Los días marcados sin audiencias (novedades): ¿cierran esa fecha para ese sustanciador y franja ('AM' | 'PM')?
+// La misma regla del servidor (_novedadCubre).
+function cerradoAudiencia(novedades, fecha, sustanciador, franja) {
+  var d = parsearFecha(fecha), s = normNombreAudiencias(sustanciador);
+  return !!d && (novedades || []).some(function (n) {
+    var a = parsearFecha(n.desde), b = parsearFecha(n.hasta), de = normNombreAudiencias(n.sustanciador), f = String(n.franja || 'DIA').toUpperCase();
+    return n.activa !== false && a && b && d >= a && d <= b && (!de || de === 'TODOS' || de === s || (n.agenda && normNombreAudiencias(n.agenda) === s)) &&
+      (f === 'DIA' || f === franja);
+  });
+}
+
+// ¿Se puede agendar una audiencia ese día? (2026-12-28, decisión del usuario). Día hábil y dentro del próximo
+// año. El gestor (administrador y sustanciadores, `procesosGestionar`) la pone a mano desde mañana, aunque no
+// haya cupo, salvo que todos tengan el día cerrado. Los demás necesitan un cupo libre y los 3 días hábiles de
+// anticipación. El servidor revisa lo mismo (_decisionReservaCupo).
+//   o = { gestor, cupos, novedades, sustanciadores: [nombres], hoy }
+//   → { puede, motivo, primera }: por qué no, y el primer día que sí (DD/MM/AAAA, desde esa fecha), o ''
+function reglaDiaAudiencia(fecha, o) {
+  o = o || {};
+  var d = parsearFecha(fecha), hoy = _soloFecha(o.hoy || new Date());
+  if (!d) return { puede: false, motivo: '', primera: '' };
+  var tope = new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate());
+  var libres = {};
+  if (!o.gestor) (o.cupos || []).forEach(function (c) { if (c.estado === 'LIBRE') libres[formatearFecha(c.fecha)] = 1; });
+  function motivoDe(x) {
+    var txt = formatearFecha(x);
+    if (x < hoy) return 'Ya pasó.';
+    if (x > tope) return 'Se agenda hasta un año adelante.';
+    if (!esDiaHabil(x)) return 'No es día hábil.';
+    if (+x === +hoy) return o.gestor ? 'Se agenda desde mañana.' : 'Se necesitan 3 días hábiles de anticipación.';
+    if (o.gestor) {
+      var quienes = o.sustanciadores && o.sustanciadores.length ? o.sustanciadores : ['TODOS'];
+      return quienes.every(function (s) { return cerradoAudiencia(o.novedades, txt, s, 'AM') && cerradoAudiencia(o.novedades, txt, s, 'PM'); })
+        ? 'Día marcado sin audiencias.' : '';
+    }
+    if (_diasHabilesEntre(hoy, x) < 3) return 'Se necesitan 3 días hábiles de anticipación.';
+    return libres[txt] ? '' : 'Sin cupos libres.';
+  }
+  var motivo = motivoDe(_soloFecha(d)), primera = '';
+  if (!motivo) return { puede: true, motivo: '', primera: formatearFecha(d) };
+  for (var x = d > hoy ? _soloFecha(d) : hoy; !primera && x <= tope; x = new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1)) {
+    if (!motivoDe(x)) primera = formatearFecha(x);
+  }
+  return { puede: false, motivo: motivo, primera: primera };
+}
+
+// Días hábiles que quedan para citar, si son menos de los 3 de siempre; si no, 0.
+function pocosDiasParaCitar(fecha, hoy) {
   var d = parsearFecha(fecha), h = _soloFecha(hoy || new Date());
-  if (!d || !esDiaHabil(d) || _diasHabilesEntre(h, d) < 3) return false;
-  if (d > new Date(h.getFullYear() + 1, h.getMonth(), h.getDate())) return false;
-  var txt = formatearFecha(d);
-  return !!aMano || (cupos || []).some(function (c) { return c.estado === 'LIBRE' && formatearFecha(c.fecha) === txt; });
+  var n = d && d > h ? _diasHabilesEntre(h, d) : 0;
+  return n < 3 ? n : 0;
 }
 
 // «Otro día» en «Pedir cita» (2026-12-17, decisión del usuario: la app sugiere
@@ -10567,7 +10611,7 @@ var _cuUtilsExports = {
   normOrdenAudiencias: normOrdenAudiencias,
   mismoCasoAudiencias: mismoCasoAudiencias,
   opcionesPedirCita: opcionesPedirCita,
-  audienciaAMano: audienciaAMano, audienciasDelDiaMano: audienciasDelDiaMano, HORAS_AUDIENCIA_MANO: HORAS_AUDIENCIA_MANO, diaParaAgendarAudiencia: diaParaAgendarAudiencia,
+  audienciaAMano: audienciaAMano, audienciasDelDiaMano: audienciasDelDiaMano, HORAS_AUDIENCIA_MANO: HORAS_AUDIENCIA_MANO, reglaDiaAudiencia: reglaDiaAudiencia, cerradoAudiencia: cerradoAudiencia, pocosDiasParaCitar: pocosDiasParaCitar,
   cuposOtroDiaPedirCita: cuposOtroDiaPedirCita,
   esErrorSinRed: esErrorSinRed,
   senaPersona: senaPersona,

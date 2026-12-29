@@ -262,15 +262,12 @@ test('reprogramar: repetir la misma llamada no falla ni duplica', opts, () => {
   assert.equal(m.aud._v.filter(f => f[m.col('RADICADO')] === '20271110002').length, 1);
 });
 
-test('reprogramar: solo quien administra cupos (hoy el admin); ni a un cupo a menos de 3 días hábiles, ni una pasada, ni a uno ocupado', opts, () => {
+test('reprogramar: solo quien administra cupos (hoy el admin); ni una pasada, ni a uno ocupado', opts, () => {
   const m = mundo();
   const base = { accion: 'reprogramarCupo', idCupo: '20270412-0900-VICTOR' };
   const insp = m.post({ ...base, idCupoNuevo: '20270413-0900-PATRICIA', ...m.ses.insp });
   assert.equal(insp.ok, false);
   assert.match(insp.error, /^Sin permiso: Administrar cupos y citas/);
-  const pronto = m.post({ ...base, idCupoNuevo: '20270406-0900-VICTOR', ...m.ses.admin });
-  assert.equal(pronto.ok, false);
-  assert.match(pronto.error, /3 días hábiles/);
   const pasada = m.post({ accion: 'reprogramarCupo', idCupo: '20270401-0900-VICTOR',
     idCupoNuevo: '20270413-0900-PATRICIA', ...m.ses.admin });
   assert.equal(pasada.ok, false);
@@ -433,9 +430,39 @@ test('a mano: el visitador no puede; festivo, pasado, muy pronto y muy tarde se 
   assert.match(pide({ fecha: '10/05/2027', hora: '9:00PM' }).error, /entre las 7/);
   assert.match(pide({ fecha: '17/05/2027' }).error || 'x', /./);
   assert.match(pide({ fecha: '01/04/2027' }).error, /pasada/);
-  assert.match(pide({ fecha: '06/04/2027', hora: '10:00AM' }).error, /días hábiles/);
+  assert.match(pide({ fecha: '05/04/2027', hora: '3:00PM' }).error, /ya tiene audiencia|mañana en adelante/);   // hoy no
   assert.match(pide({ fecha: '05/05/2028' }).error, /próximo año/);
   assert.ok(m.aud._v.length <= antes + 1);
+});
+
+test('las novedades llegan a la pantalla con el nombre de agenda', opts, () => {
+  const m = mundo();
+  const n = m.ctx._novedadesACliente([{ id: 'n', desde: new Date(2027, 3, 6), hasta: new Date(2027, 3, 6), sustanciador: 'PATRICIA LOPEZ RAMIREZ', agenda: 'PATRICIA LOPEZ', franja: 'AM', motivo: '', activa: true }])[0];
+  assert.equal(n.agenda, 'PATRICIA LOPEZ');
+});
+
+// 2026-12-28 (decisión del usuario): la primera audiencia, desde mañana para el administrador y los sustanciadores.
+test('sin los 3 días hábiles: el despacho desde mañana, hoy no; el visitador sigue con los 3', opts, () => {
+  const libre = '20270406-0900-VICTOR';   // mañana
+  const cuposDe = (m, ses) => m.post({ accion: 'listarCupos', ...ses }).cupos.map(c => c.idCupo);
+  const v = mundo();
+  assert.ok(!cuposDe(v, v.ses.insp).includes(libre));
+  assert.match(v.post({ accion: 'reservarCupo', radicado: '20271110003', idCupo: libre, ...v.ses.insp }).error, /3 días hábiles/);
+  assert.equal(v.cupo(libre).ESTADO, '');
+  for (const quien of ['admin', 'sup']) {
+    const m = mundo();
+    assert.ok(cuposDe(m, m.ses[quien]).includes(libre), quien);
+    const hoy = m.post({ accion: 'reservarCupo', radicado: '20271110003', cupoManual: { ...MANO, fecha: '05/04/2027', hora: '3:00PM' }, ...m.ses[quien] });
+    assert.match(hoy.error, /mañana en adelante/);
+    const r = m.post({ accion: 'reservarCupo', radicado: '20271110003', cupoManual: { ...MANO, fecha: '06/04/2027', hora: '3:00PM' }, ...m.ses[quien] });
+    assert.equal(r.ok, true, r.error); assert.equal(r.cupo.fecha, '06/04/2027');
+  }
+  const p = mundo();
+  const mueve = p.post({ accion: 'reprogramarCupo', idCupo: '20270412-0900-VICTOR', idCupoNuevo: libre, ...p.ses.admin });
+  assert.equal(mueve.ok, true, mueve.error);
+  const o = mundoOrden();
+  const orden = o.post({ accion: 'pedirOrdenYCita', oficio: true, idCupo: libre, requestId: 'exc-1', ...o.ses.admin });
+  assert.ok(orden.ok, orden.error);
 });
 
 test('a mano: si a esa hora ya hay un cupo libre de esa persona, se usa ese', opts, () => {

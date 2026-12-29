@@ -463,7 +463,7 @@ function useVueltaMesPR(clave, modo, setModo, setMes, setDia) {
 
 function HojaAudiencias(p) {
   const { usuario, canManageSlots, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores,
-    pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita, estadoRef } = p;
+    pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita, estadoRef, novedades } = p;
   const antes = p.vuelta || {};   // cómo estaba al ir a Procesos
   const canComment = puede('observaciones', usuario);
   const overview = veTodasLasAudiencias(usuario);
@@ -604,9 +604,26 @@ function HojaAudiencias(p) {
   }, [q, enAgenda, filtroSus, includeInspections]);
 
   // «Agendar aquí» (2026-12-23, pedido del usuario): «Pedir cita» con ese día ya puesto.
+  function reglaDia(fecha) {
+    return reglaDiaAudiencia(fecha, { gestor: anota, cupos: cupos, novedades: novedades, hoy: parsearFecha(hoyTxt),
+      sustanciadores: sustanciadores.map(function (s) { return s.nombre; }) });
+  }
+  // Un día abierto en el Mes o buscado en la Lista (2026-12-28, pedido del usuario): agendar ahí o, si no se
+  // puede, por qué y el primer día que sí. Un día pasado con audiencias se está consultando: no dice nada.
+  function salidaDia(fecha, conCitas) {
+    if (!onPedirCita || soloInsp) return null;
+    const r = reglaDia(fecha), d = parsearFecha(r.primera), h = parsearFecha(hoyTxt);
+    if (!r.puede && conCitas && parsearFecha(fecha) < h) return null;
+    return (
+      <span className="ph-dia-agendar">
+        {!r.puede && <span>{r.motivo}</span>}
+        {d && <button type="button" className="btn-neutro" aria-haspopup="dialog" onClick={function () { onPedirCita(null, r.primera); }}>
+          {r.puede ? 'Agendar aquí' : 'Agendar el ' + fechaLargaAgenda(d).toLowerCase() + (d.getFullYear() !== h.getFullYear() ? ' de ' + d.getFullYear() : '')}</button>}
+      </span>
+    );
+  }
   function agendarAqui(fecha) {
-    if (!onPedirCita || soloInsp || parsearFecha(fecha) < parsearFecha(hoyTxt) ||
-        !diaParaAgendarAudiencia(fecha, cupos, anota, parsearFecha(hoyTxt))) return null;
+    if (!onPedirCita || soloInsp || !reglaDia(fecha).puede) return null;
     return <button type="button" className="la-enl la-agendar" aria-haspopup="dialog" aria-label={'Agendar una audiencia el ' + fechaLargaAgenda(parsearFecha(fecha))}
       onClick={function () { onPedirCita(null, fecha); }}>Agendar aquí</button>;
   }
@@ -696,15 +713,16 @@ function HojaAudiencias(p) {
       .filter(Boolean).join(' · ') || (dMes && dMes.festivo ? 'Festivo' : '');
     const vacio = dMes && dMes.festivo ? 'Festivo: no hay audiencias.'
       : soloInsp ? 'Este día no hay inspecciones al lugar.'
-      : dMes && dMes.sinCupos && !nCitas && parsearFecha(diaMes) >= parsearFecha(hoyTxt) ? (dMes.delDespacho ? 'Día del despacho: aquí solo salen las citas anotadas en las visitas, y no hay ninguna.' : 'Sin cupos cargados ni citas este día.')
+      : !anota && dMes && dMes.sinCupos && !nCitas && parsearFecha(diaMes) >= parsearFecha(hoyTxt) ? (dMes.delDespacho ? 'Día del despacho: aquí solo salen las citas anotadas en las visitas, y no hay ninguna.' : 'Sin cupos cargados ni citas este día.')
       : 'Este día no hay audiencias.';
     const libres = cuposDe('libre'), bloq = cuposDe('bloqueado'), apartar = cuposDe('apartar');
     return (
       <DiaFranjaPR fechaTxt={diaMes} hoyTxt={hoyTxt} resumen={resumen} onCerrar={function () { setDiaMes(''); }}
-        acciones={<>{agendarAqui(diaMes)}<button type="button" className="ph-enlace-osc" onClick={function () { delMes.salir({ mes: mesRef, dia: diaMes }); irADia(diaMes); }}>Ver la semana</button></>}>
+        acciones={<button type="button" className="ph-enlace-osc" onClick={function () { delMes.salir({ mes: mesRef, dia: diaMes }); irADia(diaMes); }}>Ver la semana</button>}>
         <ListaAudienciasLA onNavegar={onNavegar} rows={citas} filas={filas} onAbrir={abrir} puedeAbrir={puedeAbrir} sinDias
           hoyTxt={hoyTxt} indice={indice} puedeAnotar={anota}
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada} vacio={emptyHistory || vacio} />
+        {salidaDia(diaMes, citas.length > 0)}
         {(libres.length > 0 || bloq.length > 0 || apartar.length > 0) && (
           <p className="ph-dia-fr-cupos">
             {libres.length > 0 && <span><b className="libre">{_prPlural(libres.length, 'cupo libre', 'cupos libres')}:</b> {lista(libres)}</span>}
@@ -723,6 +741,9 @@ function HojaAudiencias(p) {
         <span className="sp"></span>
         <input className="ph-buscar" type="search" value={q} onChange={e => searchAgenda(e.target.value)}
           placeholder="Buscar persona, radicado, expediente, dirección o fecha" aria-label="Buscar en las audiencias" />
+        {/* En el celular lo hace el «+». Con un día abierto en el Mes, entra con ese día. */}
+        {onPedirCita && <button type="button" className="btn-neutro ph-cab-agendar" aria-haspopup="dialog"
+          onClick={function () { onPedirCita(null, modo === 'mes' && diaMes && reglaDia(diaMes).puede ? diaMes : ''); }}>{palabraCita('Pedir cita', usuario)}</button>}
         <MenuMasLA opciones={[
           cuposEl ? { texto: canManageSlots ? 'Administrar cupos' : 'Ver cupos', on: function () { setModo('tabla'); setVista('cupos'); } } : null,
           canManageSlots ? { texto: 'Citas pedidas hoy' + (pedidas.length ? ' · ' + pedidas.length : ''), on: function () { setModo('tabla'); setVista('pedidas'); } } : null,
@@ -792,8 +813,9 @@ function HojaAudiencias(p) {
           observaciones={observaciones} puedeObs={canComment} onObsGuardada={obsGuardada}
           hoyTxt={hoyTxt} cajaRef={cajaRef} paginaRef={paginaRef} onAgendar={agendarAqui} indice={indice} puedeAnotar={anota}
           onToco={function () { tocoRef.current = true; }}
-          vacio={emptyHistory || (dateQuery ? 'No hay audiencias ' + (dateQuery.dia ? 'el ' : 'en ') + q.trim() + '.'
-            : buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.'))} />
+          vacio={<>{emptyHistory || (dateQuery ? 'No hay audiencias ' + (dateQuery.dia ? 'el ' : 'en ') + q.trim() + '.'
+            : buscando ? 'Nada coincide con «' + q.trim() + '».' : (soySus && mias ? 'No tienes audiencias.' : 'No hay audiencias.'))}
+            {dateValue && salidaDia(_auIsoADdmmaaaa(dateValue))}</>} />
       )}
       {modo === 'tabla' && vista === 'pedidas' && canManageSlots && (
         pedidas.length

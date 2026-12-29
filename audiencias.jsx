@@ -205,9 +205,10 @@ function _auCasoConVisita(base, f) {
 // `origen` (2026-12-21, «Programar nueva audiencia»): la cita de la que viene. La hoja pide primero qué
 // pasó con ella (con expediente, el resultado de Procesos). La que aún no llega se reemplaza: un caso no
 // queda con dos audiencias (2026-12-23, regla del usuario).
+// `soloCita` («Programar audiencia» de la cabecera de Audiencias): sin pedir N° de orden.
 // `diaInicial` (DD/MM/AAAA, «Agendar aquí»): abre con ese día puesto en «Otro día».
 // `reprogramar` (con `origen` por venir, desde la ficha): ya se sabe qué pasa con ella; solo pide la fecha nueva.
-function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen, reprogramar }) {
+function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen, reprogramar }) {
   const [filas, setFilas] = useStateAU([]);
   const hoyTxtO = formatearFecha(_auHoy());
   const R = useResultadoCitaAU(origen || {}, hoyTxtO, !!origen && puede('procesosVer', usuario));
@@ -240,7 +241,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
   const [hecha, setHecha] = useStateAU(null);    // {cupo, caso, encolado, orden, aviso}
   // La orden de policía en el mismo paso (2026-12-22, decisión del usuario): solo si se suspende la obra;
   // de oficio, siempre. La ve quien diligencia visitas.
-  const puedeOrden = !origen && !originSlotId && !diaInicial && !(casoInicial && casoInicial.idProceso) && !!screenAccess(usuario)['nueva-visita'];
+  const puedeOrden = !soloCita && !origen && !originSlotId && !diaInicial && !(casoInicial && casoInicial.idProceso) && !!screenAccess(usuario)['nueva-visita'];
   const [suspende, setSuspende] = useStateAU(false);
   const [sinCita, setSinCita] = useStateAU(false);
   const [citaSrv, setCitaSrv] = useStateAU(null);     // la cita que el servidor dijo que ya tenía el caso
@@ -342,7 +343,7 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
     setManoSus(function (s) { return !s || PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES).indexOf(s) >= 0 ? s : ''; });
   }, [equipoAud]);
   const ocupadas = useMemoAU(function () { return otroDia ? audienciasDelDiaMano(agenda, otroDia) : []; }, [agenda, otroDia]);
-  const mano = puedeMano && otroDia && !sinSenal ? audienciaAMano(otroDia, manoHora, manoSus, agenda) : null;
+  const mano = puedeMano && otroDia && !sinSenal ? audienciaAMano(otroDia, manoHora, manoSus, agenda, novedades) : null;
   // Lo que se va a pedir: un cupo de la lista o la audiencia puesta a mano.
   const pedido = elegido || (mano && mano.cupo) || null;
   // Los cupos por día: el día una vez, cada cupo con su hora y sustanciador.
@@ -685,6 +686,9 @@ function PedirCitaHoja({ usuario, agenda, cuposIniciales, casoInicial, diaInicia
         </div>
         {error && <p className="au-perror">{error}</p>}
         {resumen && <p className="au-dec-resumen">{resumen}</p>}
+        {/* La primera audiencia con menos de 3 días hábiles (2026-12-28, excepción del despacho). */}
+        {resumen && puedeMano && !origen && pocosDiasParaCitar(pedido.fecha, hoyD) > 0 && (
+          <p className="au-res-nota">{pocosDiasParaCitar(pedido.fecha, hoyD) === 1 ? 'Queda 1 día hábil para citar.' : 'Quedan 2 días hábiles para citar.'}</p>)}
         <button type="button" className="btn-principal au-preservar"
           disabled={!!falta || enviando}
           onClick={reservar}>{enviando ? (reprogramar ? 'Reprogramando…' : boton === 'Programar audiencia' ? 'Programando…' : 'Pidiendo…') : falta || boton}</button>
@@ -710,13 +714,12 @@ function DatosProcesoAU({ caso, sinUltima }) {
 // (2026-11-04: antes esta hoja leía la agenda entera cada vez que se abría).
 // Sin señal, la hoja ofrece los cupos apartados.
 function PedirCitaGlobal({ usuario, casoInicial, origen, reprogramar, onCerrar, onReservada }) {
-  const agenda = useMemoAU(function () {
+  const copia = useMemoAU(function () {
+    const c = _auLeerCopia(hearingCacheKey(usuario)) || {};
     // Al reprogramar, el origen lo acaba de dar el servidor: la copia puede traer la que ya se movió.
-    if (reprogramar) return [];
-    const c = _auLeerCopia(hearingCacheKey(usuario));
-    return (c && c.cupos) || [];
+    return { cupos: reprogramar ? [] : c.cupos || [], novedades: c.novedades || [] };
   }, []);
-  return <PedirCitaHoja usuario={usuario} agenda={agenda} casoInicial={casoInicial} origen={origen || null}
+  return <PedirCitaHoja usuario={usuario} agenda={copia.cupos} novedades={copia.novedades} casoInicial={casoInicial} origen={origen || null}
     reprogramar={!!reprogramar} originSlotId={reprogramar ? origen.idCupo : undefined}
     onCerrar={onCerrar} onReservada={onReservada || function () {}} />;
 }
@@ -2807,7 +2810,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           onReprogramada={function () { cargar({ fresca: true }); }} />
       )}
       {canBook && hoja && hoja.t === 'pedir' && (
-        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
+        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} novedades={novedades} soloCita={!!hoja.soloCita} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
           originSlotId={hoja.originSlotId} origen={hoja.origen || null}
           onCerrar={cerrarSobre}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
@@ -2830,7 +2833,8 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           ocupado={ocupado} sinConexion={sinConexion} onReintentar={function () { cargar(); }} clicableCita={clicableCita} onAbrirCita={abrirCita}
           decreto={decretoDe}
           onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
-          onPedirCita={canBook ? function (caso, dia) { setHoja({ t: 'pedir', caso: caso || null, dia: dia || '' }); } : null}
+          novedades={novedades}
+          onPedirCita={canBook ? function (caso, dia) { setHoja({ t: 'pedir', caso: caso || null, dia: dia || '', soloCita: !caso }); } : null}
           onNavegar={onNavegar || function () {}} onHoja={onHoja} vuelta={vuelta && vuelta.lista} estadoRef={estadoListaRef}
           cuposEl={(canManageSlots || overview) ? (
             <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}
