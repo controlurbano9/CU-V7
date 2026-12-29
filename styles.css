@@ -3694,34 +3694,13 @@ html:has(.bq-filtros[open]) { overflow: hidden; }
 .au-lis-buscar { flex: 1 1 230px; min-height: var(--tap-min); padding: 6px 14px; border: 1px solid var(--line-2);
   border-radius: var(--r-full); background: var(--surface); font: 400 var(--fs-3) var(--font-sans); color: var(--ink); }
 .au-lis-buscar:focus { outline: 2px solid var(--valla-bg); border-color: var(--brand); }
-.au-tabla { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
-.au-tabla table { width: 100%; border-collapse: collapse; font: 400 var(--fs-1) var(--font-sans); }
-.au-tabla th { padding: 8px 10px; text-align: left; background: var(--surface-2); white-space: nowrap;
-  font: 400 var(--fs-2) var(--font-sans); color: var(--ink-3); }
-.au-tabla td { padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
-.au-lrows { display: none; }
-.au-lrow { margin-bottom: 6px; padding: 10px 12px; border: 1px solid var(--line);
-  border-radius: var(--r-card); background: var(--surface); }
-.au-lrow .l1 { display: flex; align-items: center; gap: 8px; font: 500 var(--fs-1) var(--font-sans); }
-.au-lrow .l1 .sp { flex: 1; }
-.au-lrow .l2 { margin-top: 2px; font-size: var(--fs-1); }
-.au-lrow .l3 { margin-top: 1px; font-size: var(--fs-1); color: var(--ink-3); overflow-wrap: anywhere; }
 .au-sindoc { color: var(--ink-3); opacity: .75; }
 /* Lista con teclado (2026-11-04): la fila de celular clicable es un botón y en
    la tabla se abre desde el botón de la fecha. Se ven igual que antes. */
-button.au-lrow { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-.au-lrow .l2, .au-lrow .l3 { display: block; }
-.au-tabla-abrir { padding: 0; border: 0; background: none; font: inherit; color: inherit;
-  text-align: left; cursor: pointer; white-space: nowrap; }
 
 /* Cajas del admin y hoja «Días sin audiencias» */
 .au-caja { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 14px 16px; min-width: 0; }
 .au-caja > h2 { font: var(--p-clave) var(--fs-2)/1.25 var(--letra-fuerte); }
-.au-nov { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.au-nov:last-of-type { border-bottom: 0; }
-.au-nov-t { flex: 1; min-width: 0; font-size: var(--fs-1); }
-.au-nov-t b { font-weight: 500; }
-.au-nov-t small { display: block; margin-top: 1px; font-size: var(--fs-1); color: var(--ink-3); }
 .au-x { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--r-ctl);
   background: none; color: var(--ink-3); font-size: var(--fs-4); cursor: pointer; }
 .au-x:hover { color: var(--red); }
@@ -3804,8 +3783,6 @@ button.au-lrow { display: block; width: 100%; text-align: left; font: inherit; c
   .au-mas { min-height: var(--tap); }
   .au-form input, .au-form select { min-height: var(--tap); }
   .au-lis-buscar { min-height: var(--tap); }
-  .au-tabla { display: none; }
-  .au-lrows { display: block; }
   .au-hoj-ovl { display: grid; place-items: end center; padding: 0; align-content: end; }
   .au-hoj { width: 100%; max-height: 88vh; border-radius: var(--r-panel) var(--r-panel) 0 0;
     padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
@@ -3864,7 +3841,6 @@ tr.clic:hover td { background: var(--surface-2); }
    estado (ocre/azul/verde) y el café es acción. Igual en toda la app. */
 .exp-tag { display: inline-block; padding: 0 6px; border: 1px solid var(--ink-2); border-radius: var(--r-ctl);
   color: var(--ink); font-weight: 400; line-height: 1.45; white-space: nowrap; }
-.au-tabla td:nth-child(1), .au-tabla td:nth-child(2) { white-space: nowrap; }
 
 /* Semana en pantallas angostas (2026-10-22): cada día con ancho mínimo para
    que la tarjeta se lea; si no caben los cinco, se desplaza de lado (hoy queda
@@ -5105,16 +5081,8 @@ button.tb-det-n { cursor: pointer; }
    El chip «Cupos» de Audiencias pasó de la semana a la lista: resumen,
    filtros, agregar/bloquear/eliminar y selección múltiple del admin.
    ═══════════════════════════════════════════════════════════════ */
-.au-cl-resumen { margin: 0 0 12px; font-size: var(--fs-2); color: var(--ink-3); }
-.au-cl-resumen b { color: var(--ink); font-weight: 500; }
 
 /* Filtros y acción (sin caja alrededor) */
-.au-cl-fila { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin: 0 0 12px; }
-.au-cl-filtros { display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.au-cl-filtro { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.au-cl-filtro > span { font-size: var(--fs-1); color: var(--ink-4); margin-right: 2px; }
-.au-cl-gestion { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.au-cl-btn-filtros { display: none; }
 
 /* Aviso de cupos por apartar (atención, no error) */
 .au-cl-aviso { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
@@ -5151,8 +5119,6 @@ button.tb-det-n { cursor: pointer; }
 .au-cl-act .btn-neutro { min-height: var(--tap-min); padding: 0 12px; font-size: var(--fs-1); }
 
 /* Supervisor: sin columna de casillas ni acciones */
-.au-cl-sinadm .au-cl-cupo { grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "hora est" "sust sust" "det det"; }
 
 /* Desde 900 px: fila de un renglón con columnas alineadas */
 @media (min-width: 900px) {
@@ -5163,8 +5129,6 @@ button.tb-det-n { cursor: pointer; }
   .au-cl-estado { justify-self: start; }
   .au-cl-det:empty { display: block; }
   .au-cl-act { justify-content: flex-end; padding-top: 0; }
-  .au-cl-sinadm .au-cl-cupo { grid-template-columns: 96px minmax(140px, 180px) 120px minmax(0, 1fr);
-    grid-template-areas: "hora sust est det"; }
 }
 
 /* Barra de selección (fija al pie, sobre la barra de pestañas) */
@@ -5177,7 +5141,6 @@ button.tb-det-n { cursor: pointer; }
 .au-cl-barra-acc { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .au-cl-barra-acc .btn-neutro { min-height: var(--tap-min); padding: 0 14px; }
 /* Mientras la barra está visible, la lista gana espacio abajo */
-.au-cl-con-barra { padding-bottom: 88px; }
 
 /* Hojas: campos, vista previa y acciones */
 .au-cl-campo { margin: 0 0 14px; }
@@ -5187,14 +5150,8 @@ button.tb-det-n { cursor: pointer; }
   width: 100%; border: 1px solid var(--line-2); border-radius: var(--r-ctl);
   padding: 8px 10px; font: inherit; font-size: var(--fs-3); background: var(--surface);
   color: var(--ink); min-height: 44px; }
-.au-cl-campo .au-cl-chips + input[type="text"] { margin-top: 8px; }
-.au-cl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .au-cl-info { font-size: var(--fs-2); margin: 0 0 8px; }
-.au-cl-lineas { font-size: var(--fs-1); color: var(--ink-3); line-height: 1.7; margin: 0 0 12px; }
 .au-cl-err { color: var(--red); font-size: var(--fs-2); margin: 0 0 12px; }
-.au-cl-pre { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 12px; font-size: var(--fs-2); }
-.au-cl-pre p { margin: 0; }
-.au-cl-pre b { font-weight: 500; }
 .au-cl-acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
 .au-cl-texto { background: none; border: 0; color: var(--ink-2); font: inherit;
   font-size: var(--fs-1); text-decoration: underline; text-underline-offset: 3px;
@@ -5231,11 +5188,6 @@ button.tb-det-n { cursor: pointer; }
 .au-dec-ok::before { content: "✓"; margin-right: 6px; }
 .au-row-dec { flex-wrap: wrap; }
 .au-row-dec .t { flex: 1 1 200px; }
-.au-dec-td { white-space: nowrap; }
-.au-lrow-b { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left;
-  font: inherit; color: inherit; }
-button.au-lrow-b { cursor: pointer; }
-.au-lrow-dec .au-dec { margin-top: 8px; }
 @media (max-width: 599px) { .au-row-dec .au-dec { margin-left: 86px; } }
 .au-decreto { margin: 10px 0 0; font-size: var(--fs-1); }
 .au-decreto.ok { color: var(--ink); font-weight: 500; }
@@ -5454,7 +5406,6 @@ body.abriendo-visita .mv-sig:not(.abriendo) { opacity: .5; pointer-events: none;
 .au-exc-sin { color: var(--amber); font-weight: 500; }
 .au-exc-pie, .au-exc-marca { grid-column: 1 / -1; margin: 2px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
 .au-exc-marca { color: var(--green-ink); }
-.au-ver-pegadas { display: block; margin-top: 8px; padding-left: 0; }
 .au-caja .au-exc.au-pegada { opacity: .62; }
 .au-caja .au-exc.au-pegada:hover, .au-caja .au-exc.au-pegada:focus-within { opacity: 1; }
 @media (max-width: 359px) {
@@ -5579,36 +5530,6 @@ body.abriendo-visita .mv-sig:not(.abriendo) { opacity: .5; pointer-events: none;
 .au-hoy-doc { display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px; border: 0; border-radius: var(--r-ctl);
   background: var(--surface-2); font: 500 var(--fs-1) var(--font-sans); color: var(--ink); text-decoration: none; cursor: pointer; white-space: nowrap; }
 .au-hoy-doc.falta { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-4); cursor: default; }
-.au-cu-wrap { overflow-x: auto; margin: 0 0 16px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-panel); }
-.au-cu { border-collapse: separate; border-spacing: 4px; min-width: 100%; }
-.au-cu th { font-weight: 400; text-align: left; white-space: nowrap; }
-.au-cu-hora { padding: 6px 6px 2px; font: 500 var(--fs-2) var(--font-cond); border-bottom: 2px solid var(--ink); }
-.au-cu-sus { padding: 2px 6px 4px; font-size: var(--fs-1); color: var(--ink-3); }
-.au-cu-esq, .au-cu-fecha { position: sticky; left: 0; z-index: 1; background: var(--surface); }
-.au-cu-fecha { padding: 0 8px 0 4px; vertical-align: middle; }
-.au-cu-fbtn { display: flex; align-items: baseline; gap: 6px; padding: 4px 6px; border: 0; background: none; border-radius: var(--r-ctl);
-  font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
-span.au-cu-fbtn { cursor: default; }
-.au-cu-fbtn b { font: 500 var(--fs-2) var(--font-cond); }
-.au-cu-fbtn small { font-size: var(--fs-1); color: var(--ink-4); }
-button.au-cu-fbtn:hover { background: var(--carril); }
-.au-cu-fbtn[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--ink); }
-.au-cu-bdia { display: block; min-height: 24px; padding: 0 6px; font-size: var(--fs-1); }
-.au-cel { display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 112px; height: 46px; padding: 0 10px;
-  border: 0; border-radius: var(--r-ctl); font: inherit; font-size: var(--fs-0); line-height: 1.25; text-align: left; color: var(--ink); }
-button.au-cel { cursor: pointer; }
-.au-cel .e { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.au-cel .s { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.au-cel.libre { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
-.au-cel.libre .e { color: var(--green-ink); }
-.au-cel.reservado { background: var(--info-bg); }
-.au-cel.bloqueado { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, var(--surface-3) 6px 8px); color: var(--ink-3); }
-.au-cel.bloqueado .e { color: var(--ink-2); }
-.au-cel.por_apartar { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--amber); }
-.au-cel.por_apartar .e { color: var(--amber); }
-.au-cel.nada { align-items: center; color: var(--ink-4); background: none; }
-.au-cel[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--ink); background: var(--surface-2); }
-button.au-cel:hover:not([aria-pressed="true"]) { filter: brightness(.97); }
 .au-porhacer h2 { margin: 0 0 4px; font: var(--p-clave) var(--fs-3)/1.2 var(--letra-fuerte); }
 .au-ph-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .au-ph-item:first-of-type { border-top: 0; }
@@ -5644,7 +5565,6 @@ button.au-cel:hover:not([aria-pressed="true"]) { filter: brightness(.97); }
 .au-resultado { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: -2px 0 12px;
   font-size: var(--fs-1); color: var(--ink-3); }
 .au-resultado .au-cl-texto { min-height: var(--tap-min); text-decoration: underline; text-underline-offset: 3px; }
-.au-tabla .au-tabla-sep td { padding: 6px 10px; background: var(--paper); font-weight: 400; color: var(--ink-3); }
 .au-lrows-sep { margin: 10px 0 6px; font: 400 var(--fs-1) var(--font-sans); color: var(--ink-3); }
 .au-lrows-sep:first-child { margin-top: 0; }
 
@@ -5803,14 +5723,7 @@ button.au-ped-r { cursor: pointer; }
    estados con punto de 10 px y su palabra, como los cupos (§8c).
    ═══════════════════════════════════════════════════════════════ */
 .ph-pantalla { max-width: 1800px; margin: 0 auto; padding: 0 0 48px; min-width: 0; }
-.ph-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-.ph-cab h1 { font-weight: var(--p-clave); font-family: var(--letra-fuerte); font-size: var(--fs-5); line-height: 1; margin: 0; }
-.ph-cab .sp { flex: 1; }
-.ph-cab .btn-chico { min-height: var(--tap-min); padding: 0 13px; font-size: var(--fs-1); }
-.ph-buscar { height: 36px; min-width: 280px; border-radius: var(--r-ctl); border: 0; box-shadow: inset 0 0 0 1px var(--line-2);
-  background: var(--surface); padding: 0 14px; font-size: var(--fs-3); }
 .ph-frase { margin: 0 0 12px; font-size: var(--fs-2); color: var(--ink-2); }
-.ph-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0 10px; }
 .ph-pantalla .au-chip.on { background: var(--surface-2); color: var(--ink); font-weight: 500; border-color: var(--ink); }
 .ph-nav { display: inline-flex; align-items: center; gap: 8px; }
 .ph-nav b { font-weight: var(--p-clave); font-family: var(--letra-fuerte); font-size: var(--fs-3); min-width: 150px; text-align: center; }
@@ -5950,10 +5863,8 @@ button.au-ped-r { cursor: pointer; }
 .ph-sem-hr small { display: block; font-family: var(--font-sans); font-weight: 500; font-size: var(--fs-1); color: var(--ink-3); }
 
 @media (max-width: 899px) {
-  .ph-buscar { min-width: 0; flex: 1 1 100%; order: 3; }
-  .ph-cab .btn-chico, .ph-nav-b, .ph-pantalla .au-chip { min-height: 44px; }
+  .ph-nav-b, .ph-pantalla .au-chip { min-height: 44px; }
   .ph-nav-b { width: 44px; height: 44px; }
-  .ph-buscar { height: 44px; }
 }
 
 /* ── Programación · editar en la celda (paso 3, 2026-12-01) ──
@@ -6174,8 +6085,6 @@ button.au-ped-r { cursor: pointer; }
 /* Quejoso y accionado (tabla de Audiencias): se parten en renglones, más angostos que .ph-wrap. */
 
 /* Un control segmentado largo (filtro de sustanciador) no se corta en el celular: se desliza de lado. */
-.ph-barra > .ph-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.ph-barra > .ph-seg button { flex: none; }
 /* Hoja Visitas (2026-12-03): lo programado arriba y «Por agendar» debajo, con las mismas
    columnas y anchos para que se lean como una sola hoja (≥900; en el celular son tarjetas). */
 
@@ -7244,11 +7153,9 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .la-mas > div button { min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: none; font: 500 var(--fs-2)/1.3 var(--font-sans); color: var(--ink); text-align: left; cursor: pointer; }
 .la-mas > div button:hover, .la-mas > div button:focus-visible { background: var(--surface-2); }
 /* Audiencias: el buscador manda en la cabecera; hoy sin amarillo también en el Mes. */
-.ph-audiencias .ph-barra .ph-gris { font-size: var(--fs-2); } .ph-audiencias .ph-cab .sp { flex: 0 1 40px; }
-.ph-audiencias .ph-buscar { flex: 1 1 280px; max-width: 520px; margin-left: auto; height: 44px; border-radius: var(--r-card); }
 .ph-audiencias .ph-mes-d.hoy, .ph-audiencias .ph-mes-d.hoy.sel, .ph-audiencias .ph-mes-d.hoy.sel:hover { background: var(--surface); }
 .ph-audiencias .ph-sem-h.hoy, .ph-audiencias .ph-sem-c.hoy { background: var(--surface); }
-.ph-audiencias .ph-barra button, .ph-audiencias .au-copia button, .ph-audiencias .case-chip { min-height: 44px; }
+.ph-audiencias .au-copia button, .ph-audiencias .case-chip { min-height: 44px; }
 .ph-audiencias .ph-nav-b { width: 44px; }
 .ph-quienes { display: flex; align-items: center; gap: 10px; }
 /* Sin el menú lateral, tres renglones (2026-12-29, pedido del usuario): forma y fecha; personas a todo el
@@ -7283,13 +7190,11 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 /* ── Agenda de visitas (2026-12-22, HojaVisitas en programacion.jsx) ──
    Hoy con etiqueta de tinta, el día elegido con raya de tinta; sin amarillo. */
 .av small { font-size: var(--fs-1); font-weight: 400; color: var(--ink-3); }
-.av .ph-cab { margin-bottom: 0; } .av .ph-cab h1 { flex: 1; }
-.av .ph-buscar { flex: 0 1 400px; height: 44px; border-radius: var(--r-card); }
 .av .btn-neutro, .av .btn-principal { width: auto; flex: none; min-height: 44px; margin: 0; }
 .av:has(> .av-lista) { padding-bottom: 0; }
 @media (min-width: 900px) { .av .ph-busca-i { display: grid; grid-template-columns: minmax(0, 2fr) minmax(150px, 1fr) minmax(260px, auto); align-items: center; } .av .ph-busca-i > .ph-otros-acc { justify-content: flex-end; } }
 .av .ph-busca-i .btn-chico { min-height: 44px; font-size: var(--fs-1); }
-@media (min-width: 900px) and (max-width: 1199px) { .av .ph-cab h1 { white-space: nowrap; font-size: var(--fs-4); } .av-r, .en-lista .av-r { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) !important; } .av-r > .av-acc { grid-column: 1 / -1; justify-content: flex-start; } }
+@media (min-width: 900px) and (max-width: 1199px) { .av-r, .en-lista .av-r { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) !important; } .av-r > .av-acc { grid-column: 1 / -1; justify-content: flex-start; } }
 .av .ph-hoy { background: var(--ink); color: var(--surface); border: 0; border-radius: 4px; padding: 2px 8px 3px; }
 .av .la-hoy { font: 400 var(--fs-2)/1.2 var(--font-cond); }
 .av-sel { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: var(--surface-2); font: 500 var(--fs-2)/1.2 var(--font-sans); color: var(--ink); cursor: pointer; }
@@ -7298,9 +7203,8 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .av ul { list-style: none; margin: 0; padding: 0; }
 .av-tit { display: inline; border: 0; background: none; padding: 0; font: var(--p-clave) var(--fs-3)/1.35 var(--letra-fuerte); color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .av .anillo { width: 14px; height: 14px; flex: none; }
-.av-nota { display: block; font-size: var(--fs-1); font-weight: 500; color: var(--ink-2); } .av-nota.mal { color: var(--red); }
-.av .ph-barra { gap: 8px 10px; padding: 12px 0; } .av .ph-nav { gap: 0; } .av .ph-nav-b { width: 40px; height: 44px; background: none; box-shadow: none; } .av .ph-nav b { min-width: 144px; } .av .ph-barra .ag-seg button { padding: 0 11px; } .av .ph-nav-b:hover { background: var(--surface-2); }
-.av .person-filter button { padding: 0 10px; font-size: var(--fs-1); } .av .ph-barra .av-sel { width: 132px; padding: 0 8px; font-size: var(--fs-1); }
+.av-nota { display: block; font-size: var(--fs-1); font-weight: 500; color: var(--ink-2); } .av-nota.mal { color: var(--red); } .av .ph-nav { gap: 0; } .av .ph-nav-b { width: 40px; height: 44px; background: none; box-shadow: none; } .av .ph-nav b { min-width: 144px; } .av .ph-nav-b:hover { background: var(--surface-2); }
+.av .person-filter button { padding: 0 10px; font-size: var(--fs-1); }
 /* Semana */
 .av-sem { display: grid; grid-template-columns: 116px repeat(5, minmax(0, 1fr)); }
 .av-sem > * { min-width: 0; border-left: 1px solid var(--line); } .av-sem > :nth-child(6n + 1) { border-left: 0; }
@@ -7359,8 +7263,6 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 }
 @media (max-width: 899px) {
   .av { padding: 14px 14px calc(92px + env(safe-area-inset-bottom)); } .av-por-cab { top: var(--header-h); }
-  .av .ph-cab h1 { flex: 1 1 auto; } .av .ph-buscar { flex: 1 1 100%; }
-  .av .ph-barra .sp { display: none; } .av .ph-barra .ph-nav { order: 3; } .av .ph-barra .av-sel { flex: 1 1 100px; width: auto; min-width: 0; } .av .ph-barra .ph-seg button { padding: 0 8px; } .av .ph-barra .btn-neutro { padding: 0 10px; }
   .av-tira { display: grid; grid-template-columns: repeat(5, 1fr); } .av-tira .av-dh > button { padding: 8px 2px; text-align: center; } .av-tira .av-dh b { flex-direction: column; justify-content: flex-end; gap: 2px; min-height: 40px; font-size: var(--fs-2); }
   .av-dia-cel { padding: 10px 14px 14px; } .av-dia-cel h3 { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; font: var(--p-clave) var(--fs-2)/1.3 var(--letra-fuerte); } .av-dia-cel .av-v { margin-top: 6px; padding: 10px 12px; }
   .av-por-cab { padding: 10px 14px; } .av-por-cab .ag-seg { width: 100%; } .av-por-cab .ag-seg button { flex: 1; padding: 0 6px; } .av-por-cab .sp { display: none; } .av-por-cab .av-sel { flex: 1; justify-content: space-between; }
@@ -7788,7 +7690,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 /* «Filtros» abre un panel: es un botón, no un filtro */
 .bq-est.bq-btn-filtros, .bq-est.bq-btn-filtros:hover { text-decoration: none; }
 .bq-est.bq-btn-filtros { background: var(--surface-2); color: var(--ink); padding: 0 12px; }
-@media (max-width: 899px) { .prc-fs { margin-left: -9px; } .av .ph-barra select.av-sel { width: auto; flex: 1 0 116px; padding: 0 0 0 6px; } .av .ph-barra .ag-seg button { padding: 0 7px; } .av .ph-barra .btn-neutro, .av .ph-barra .btn-chico { padding: 0 8px; } }
+@media (max-width: 899px) { .prc-fs { margin-left: -9px; } }
 @media (max-width: 899px) { .btn-neutro.cn-limpiar { min-height: var(--tap); } }
 @media (max-width: 359px) {
   .adm-cab .adm-segm button { padding: 0 2px; font-size: var(--fs-0); }
@@ -7978,3 +7880,402 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 @container (max-width: 700px) {
   .fv-empezada .fv-lat.fv-lat-docs { order: 1; }
 }
+/* ═══════════════════════════════════════════════════════════════
+   Entrega 4 (2026-12-29): Agenda de visitas y lo que faltaba de Audiencias
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Agenda: la cabecera y la barra de Audiencias ── */
+.av.ds .ds-cab .la-mas { flex: none; }
+.av .ds-barra .av-sel { width: auto; background: none; font: 400 var(--t-texto) var(--letra); color: var(--ink-3); }
+.av .ds-barra .av-sel:hover { background: var(--surface-2); }
+.av.ds .av-tit { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.av.ds .av-hoja, .av.ds .av-por { box-shadow: none; }
+.av.ds .av-dh b { font: 500 var(--t-texto) var(--letra); }
+.av.ds .av-ih { font: 500 var(--t-texto) var(--letra); }
+.av.ds small { font-weight: 400; }
+
+/* Semana: cada visita, un bloque suave; lo que manda es la dirección. */
+.av.ds .av-v { border: 0; background: var(--paper); }
+.av.ds .av-v:hover { background: var(--surface-2); }
+.av.ds .av-v.hecha { background: none; }
+.av.ds .av-v.hecha:hover { background: var(--paper); }
+.av.ds .av-v small:has(> b) { color: var(--ink); }
+@media (hover: hover) { .av .av-mover.enc { bottom: 20px; height: 26px; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); } }
+.av .av-f .av-mover { background: none; }
+.av .av-f .av-mover:hover { background: var(--surface-2); }
+
+/* Por agendar: el rojo va una vez, en el título de las vencidas. */
+.av .av-gr.ven { color: var(--red); }
+.av .av-acc .btn-neutro { background: none; min-height: 44px; font: 500 var(--t-texto) var(--letra); }
+.av .av-acc .btn-neutro:hover { background: var(--surface-2); }
+.av .av-acc [aria-pressed="true"] { background: var(--surface); }
+.av .av-por-cab .av-sel { font: 500 var(--t-texto) var(--letra); }
+.av .en-lista.av-por { background: var(--paper); border-top: 0; border-bottom: 1px solid var(--line-2); }
+.av .en-lista .av-por-cab { background: var(--paper); }
+
+/* Buscar un caso para agendarlo */
+.av.ds .ph-otros { background: var(--surface); border-radius: var(--r-panel); margin: 12px 0 16px; padding: 4px 0; }
+.av.ds .ph-otros :is(.ph-sub, .ph-meta) { margin: 0; padding: 12px 20px 8px; }
+.av.ds .ph-busca-l { gap: 0; margin: 0; }
+.av.ds .ph-busca-i { padding: 12px 20px; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; background: none; }
+.av.ds .ph-agd-caso b { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.av.ds .ph-otros-acc .btn-chico { background: var(--surface-2); color: var(--ink); border: 0; box-shadow: none; }
+
+/* A 900-1199 px el menú deja poco ancho: el nombre va en su renglón y los
+   cinco días se reparten todo lo demás (antes la dirección salía en ocho líneas). */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .av-sem { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .av-sem > :first-child { display: none; }
+  .av-sem > .av-ih { grid-column: 1 / -1; padding: 10px 12px 0; }
+  .av-sem > .av-c { border-top: 0; }
+  .av-sem > :nth-child(6n + 1) { border-left: 1px solid var(--line); }
+  .av-sem > :is(:nth-child(6n + 2), .av-ih) { border-left: 0; }
+}
+
+@media (min-width: 900px) and (max-width: 1199px) {
+  .av.ds .av-v { padding: 6px; }
+  .av.ds .av-v .av-tit { gap: 4px; font-size: var(--fs-2); }
+}
+
+/* Panel Mover, Agendar y Bloquear: el mismo de Audiencias y la ficha */
+.ph-mov-velo { display: none; }
+.ph-mov { box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(21, 20, 15, .12); }
+.ph-mov-x { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-3); cursor: pointer; }
+.ph-mov-x:hover { background: var(--surface-2); color: var(--ink); }
+.ph-mov-cab { padding-right: 40px; }
+.ph-mov-cab b { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.ph-mov .ph-mov-l, .ph-mov .ph-mov-otro label { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.ph-mov .ph-mov-op b { font: 500 var(--t-texto) var(--letra); }
+.ph-mov .ph-mov-op { justify-content: center; }
+.ph-mov :is(.ph-mov-exp input, .ph-bloq-fechas input, .ph-bloq-mot) { height: 44px; font: 400 var(--t-texto) var(--letra); }
+.ph-mov .ph-mov-exp input { width: 100%; }
+.ph-mov .ph-bloq-fechas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: column; grid-template-rows: auto auto; gap: 4px 8px; }
+.ph-mov .ph-bloq-fechas input { width: 100%; min-width: 0; }
+.ph-mov .ph-bloq-aviso { background: none; padding: 0; margin: 12px 0 0; color: var(--ink-2); }
+.ph-mov .ph-mov-pie { border-top: 0; padding-top: 0; }
+.ph-mov .ph-mov-pie > :is(.btn-principal, .btn-neutro):only-of-type { min-height: 44px; }
+
+/* El mes se aprieta con la cita abierta al lado: ahí van los conteos. */
+.ds .ph-mes { container-type: inline-size; }
+
+@media (max-width: 899px) {
+  .av.ds { padding: 0 var(--margen) calc(92px + env(safe-area-inset-bottom)); }
+  .av.ds .ds-barra { margin: 0 0 8px; }
+  .av.ds .ds-barra > .ph-seg { flex: 1 1 auto; }
+  .av.ds .ds-barra .ph-seg button { flex: 1; justify-content: center; }
+  .av.ds .ds-barra .ph-nav { flex: 1 1 100%; justify-content: space-between; margin: 0 -10px; }
+  .av.ds :is(.av-hoja, .av-por:not(.en-lista), .ph-otros) { margin-left: calc(-1 * var(--margen)); margin-right: calc(-1 * var(--margen)); border-radius: 0; }
+  .av.ds :is(.av-f, .av-r, .av-dia > h2, .av-por-cab, .av-gr, .av-vacio, .av-por-pie, .av-prop, .ph-busca-i, .ph-otros > :is(.ph-sub, .ph-meta)) { padding-left: 16px; padding-right: 16px; }
+  .av.ds .av-dia-cel { padding: 8px 16px 16px; }
+  .av.ds .av-dia-cel h3 { font: 500 var(--t-texto) var(--letra); }
+  .av .av-acc { gap: 0; margin: 4px -10px 0; }
+  .av .av-acc .btn-neutro:not(.x) { flex: 0 1 auto; }
+  .av.ds .av-f { gap: 2px 12px; }
+  .av .ph-dia-fr-cab .sp { display: none; }
+  .av.ds .av-f > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5)) { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+}
+
+/* En el celular el panel es una hoja desde abajo, con su salida a la vista. */
+@media (max-width: 599px) {
+  .ph-mov-velo { display: block; position: fixed; inset: 0; z-index: 1199; background: rgba(21, 20, 15, .45); }
+  .ph-mov { inset: auto 0 0; width: 100%; max-width: none; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 0; border-radius: var(--r-panel) var(--r-panel) 0 0; }
+  .ph-mov .ph-mov-fin, .ph-mov > .ph-mov-pie, .ph-mov .ph-cd > .ph-mov-pie { position: sticky; bottom: 0; margin: 12px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+  .ph-mov .ph-mov-pie > button { flex: 1; min-height: 48px; }
+  .ph-mov .ph-mov-pie .sp { display: none; }
+}
+
+/* ── Las hojas de Audiencias: el mismo título, cierre y selección ── */
+.au-hoj .au-hoj-cab { align-items: center; margin-bottom: 8px; }
+.au-hoj .au-hoj-cab .t > b { font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); }
+.au-hoj .au-hoj-cab > .au-x { width: 44px; height: 44px; margin-right: -12px; font-size: 1.5rem; font-weight: 400; line-height: 1; }
+.au-hoj .au-hoj-cab > .au-x:hover { background: var(--surface-2); color: var(--ink); }
+.au-hoj .au-ficha > b { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.au-hoj .au-ficha > span { font: 400 var(--t-segundo) var(--letra); }
+.au-hoj .exp-tag { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--ink-2); }
+.au-hoj :is(.au-pleg, .au-pgrupo > legend, .au-pdia-t) { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.au-hoj .au-pdia-t { font-weight: 500; color: var(--ink); }
+.au-hoj .au-chip { min-height: 44px; border: 0; background: var(--surface-2); color: var(--ink); font: 500 var(--t-texto) var(--letra); }
+.au-hoj .au-chip.on { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.au-hoj .au-chips-per { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+/* Casos y cupos: renglones con filete, no una caja por cada uno. */
+.au-hoj :is(.au-pcaso, .au-pcupo) { min-height: 48px; margin: 0; padding: 8px 12px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); }
+.au-hoj :is(.au-pcaso, .au-pcupo):hover { background: var(--paper); }
+.au-hoj :is(.au-pcaso, .au-pcupo).on { border-color: transparent; border-radius: var(--r-ctl); background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
+.au-hoj .au-pcaso.on small { color: var(--ink-3); }
+.au-hoj .au-pcupo.on .sus { color: inherit; }
+.au-hoj .au-pcupo.on input { accent-color: var(--ink); }
+.au-hoj .au-pcaso .t { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.au-hoj .au-pcaso small { font: 400 var(--t-segundo) var(--letra); }
+.au-hoj .au-pcupo .hr { font: 600 var(--t-texto) var(--letra-fuerte); }
+.au-hoj .au-pcupo .sus { font: 400 var(--t-texto) var(--letra); }
+.au-hoj .au-dec-resumen { font: 500 var(--t-dato) var(--letra); }
+
+/* ── Citaciones del inspector: los renglones de Audiencias ── */
+.ds.cit-pantalla { padding: 0 0 48px; }
+.cit-pantalla .ds-cab { margin-bottom: 12px; }
+
+.cit-pantalla .cit-mal { color: var(--red); }
+.cit-pantalla .au-ped-linea { min-height: 44px; margin: 0 0 8px; padding: 0 4px; border: 0; background: none; font: 400 var(--t-texto) var(--letra); }
+.cit-pantalla .au-ped-linea .ver { margin-left: 0; text-decoration: none; font-weight: 500; color: var(--ink); }
+.cit-pantalla .au-ped-abierta { margin: 0 0 12px; border: 0; border-radius: var(--r-panel); background: var(--surface); }
+.cit-pantalla .cit-mas { display: flex; min-height: 44px; margin-top: 8px; }
+@media (max-width: 899px) {
+  .ds.cit-pantalla { padding: 0 var(--margen) calc(88px + env(safe-area-inset-bottom)); }
+  .cit-pantalla .ds-cab .ds-btn { order: 6; }
+}
+
+/* Con la cita abierta al lado, el Mes pasa a conteos en vez de cortar los nombres. */
+@container (max-width: 680px) {
+  .ph-audiencias .ph-mes-ev { display: none; }
+  .ph-audiencias .ph-mes-cnt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+}
+@media (min-width: 900px) and (max-width: 1199px) { .av.ds .av-c { padding: 4px 3px; } .av.ds .av-v { padding: 6px 5px; } .av.ds .av-v small { white-space: normal; } }
+@media (max-width: 899px) { .av.ds .ph-dia-fr-cab .ph-gris { flex: 1 0 100%; } }
+
+/* ═══════════════════════════════════════════════════════════════
+   Cupos de Audiencias (2026-12-29): el mismo lenguaje visual del resto.
+   La vista (`VistaCupos`, montada dentro de `.ph-cupos`) y las hojas de
+   cupos y de «Días sin audiencias» (dentro de `.au-hoj`). Solo tokens del
+   sistema; cada selector lleva `.ph-cupos` o `.au-hoj` delante para no
+   tocar otras pantallas. Lo que ya está en styles.css (ds-btn, btn-neutro,
+   ag-seg/ph-seg, au-hoj) se reutiliza y no se repite aquí.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Vista: cabecera de una fila (resumen a la izquierda, acciones a la derecha) ── */
+.ph-cupos .ph-cupos-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 12px; }
+.ph-cupos .ph-cupos-resumen { margin: 0; font-size: var(--fs-2); color: var(--ink-3); }
+.ph-cupos .ph-cupos-resumen b { color: var(--ink); font-weight: 500; }
+.ph-cupos .ph-cupos-gestion { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+
+/* ── Vista: filtros en una fila. Meses: botones de texto en una tira que se
+   desplaza a lo ancho si no cabe (sin barra visible); el estado, al final. ── */
+.ph-cupos .ph-cupos-filtros { display: flex; align-items: center; gap: 8px 16px; margin: 0 0 12px; min-width: 0; }
+.ph-cupos .ph-cupos-filtros > .ph-seg { flex: none; margin-left: auto; }
+.ph-cupos .ph-cupos-meses { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ph-cupos .ph-cupos-meses::-webkit-scrollbar { display: none; }
+.ph-cupos .ph-cupos-mes { flex: none; min-height: 40px; padding: 0 10px; border: 0; border-radius: var(--r-ctl);
+  background: none; font: inherit; font-size: var(--fs-1); color: var(--ink-3); white-space: nowrap; cursor: pointer; }
+.ph-cupos .ph-cupos-mes:hover { color: var(--ink); }
+.ph-cupos .ph-cupos-mes[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); font-weight: 500; }
+.ph-cupos .ph-cupos-mes:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+/* ── Vista: cuadro. Fondo blanco, filete de 1px entre renglones, sin caja
+   por celda. La caja se desplaza (alto con tope) para que la cabecera quede
+   fija al bajar; la columna del día queda fija al desplazar a los lados. ── */
+.ph-cupos .ph-cupos-tabla { overflow: auto; max-height: calc(100vh - 280px); margin: 0 0 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); }
+.ph-cupos .ph-cupos-cu { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--fs-1); }
+.ph-cupos .ph-cupos-cu th { font-weight: 400; text-align: left; white-space: nowrap; }
+/* Dos renglones de cabecera: horas arriba (fijo en top 0, alto fijo) y nombres
+   debajo (fijo debajo de aquel). La esquina manda en z para no taparse. */
+.ph-cupos .ph-cupos-cu thead th { position: sticky; z-index: 2; box-sizing: border-box;
+  background: var(--surface); border-bottom: 1px solid var(--line); }
+.ph-cupos .ph-cupos-hora { top: 0; height: 34px; padding: 0 10px; font: 500 var(--fs-2) var(--font-sans); color: var(--ink); }
+.ph-cupos .ph-cupos-sus { top: 34px; padding: 6px 10px; color: var(--ink-3); }
+.ph-cupos .ph-cupos-esq { top: 0; left: 0; z-index: 3; }
+.ph-cupos .ph-cupos-cu td { padding: 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.ph-cupos .ph-cupos-fecha { position: sticky; left: 0; z-index: 1; padding: 2px 10px 2px 4px; vertical-align: middle;
+  text-align: left; background: var(--surface); border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+
+/* Columna del día: el número marca el día; «Bloquear el día» debajo, como
+   texto gris sin subrayar (subraya al pasar el mouse o con foco). */
+.ph-cupos .ph-cupos-fbtn { display: flex; align-items: baseline; gap: 6px; min-height: 36px; padding: 4px 8px 4px 4px;
+  border: 0; border-radius: var(--r-ctl); background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.ph-cupos span.ph-cupos-fbtn { cursor: default; }
+.ph-cupos .ph-cupos-fbtn b { font: 500 var(--fs-2) var(--font-sans); }
+.ph-cupos .ph-cupos-fbtn small { font-size: var(--fs-1); color: var(--ink-3); }
+.ph-cupos button.ph-cupos-fbtn:hover { background: var(--surface-2); }
+.ph-cupos .ph-cupos-fbtn[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--ink); }
+.ph-cupos .ph-cupos-bdia { display: block; min-height: 32px; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-ctl);
+  background: none; font: inherit; font-size: var(--fs-1); color: var(--ink-3); white-space: nowrap;
+  text-decoration: none; cursor: pointer; }
+.ph-cupos .ph-cupos-bdia:hover, .ph-cupos .ph-cupos-bdia:focus-visible { color: var(--ink-2);
+  text-decoration: underline; text-underline-offset: 3px; }
+
+/* Celdas (mínimo 44 px de alto). Citado: nombre en 500/fs-2 y expediente gris.
+   Libre en verde; marcado, marco de tinta y fondo gris. Bloqueado, rayado
+   suave. Sin habilitar, texto ámbar. */
+.ph-cupos .ph-cupos-cel { display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 112px;
+  min-height: 44px; padding: 6px 10px; border: 0; border-radius: var(--r-ctl); background: none; font: inherit;
+  font-size: var(--fs-1); line-height: 1.25; text-align: left; color: var(--ink); }
+.ph-cupos button.ph-cupos-cel { cursor: pointer; }
+.ph-cupos .ph-cupos-cel .e { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-cupos .ph-cupos-cel .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-cupos .ph-cupos-cel.libre .e { color: var(--green); }
+.ph-cupos .ph-cupos-cel.por_apartar .e { color: var(--amber); }
+.ph-cupos .ph-cupos-cel.reservado .e { font: 500 var(--fs-2) var(--font-sans); }
+.ph-cupos .ph-cupos-cel.reservado .s { font-size: var(--fs-1); color: var(--ink-3); }
+.ph-cupos .ph-cupos-cel.bloqueado { background: repeating-linear-gradient(135deg, transparent 0 8px, rgba(21, 20, 15, .05) 8px 16px);
+  color: var(--ink-3); }
+.ph-cupos .ph-cupos-cel.bloqueado .e { color: var(--ink-2); }
+.ph-cupos .ph-cupos-cel.nada { align-items: center; color: var(--ink-3); }
+.ph-cupos .ph-cupos-cel[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--ink); }
+.ph-cupos button.ph-cupos-cel:hover:not([aria-pressed="true"]):not(.bloqueado) { background: var(--surface-2); }
+.ph-cupos button.ph-cupos-cel:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+/* Mientras la barra de selección está visible, la vista gana espacio abajo. */
+.ph-cupos .ph-cupos-con-barra { padding-bottom: 88px; }
+
+/* Celular y táctil: la tira de meses en su fila y el estado en la siguiente,
+   siempre a la vista; toques de 44 px. */
+@media (max-width: 899px), (pointer: coarse) {
+  .ph-cupos .ph-cupos-filtros { flex-wrap: wrap; }
+  .ph-cupos .ph-cupos-meses { flex: 1 1 100%; }
+  .ph-cupos .ph-cupos-filtros > .ph-seg { margin-left: 0; }
+  .ph-cupos .ph-cupos-mes { min-height: 44px; }
+  .ph-cupos .ph-cupos-fbtn, .ph-cupos .ph-cupos-bdia { min-height: 44px; }
+  .ph-cupos .ph-cupos-tabla { max-height: calc(100vh - 340px); }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Hojas de cupos: Agregar, Bloquear, Eliminar (`.au-hoj.au-hoj-cp`)
+   ═══════════════════════════════════════════════════════════════ */
+.au-hoj .au-hoj-cp-campo { margin: 0 0 14px; }
+.au-hoj .au-hoj-cp-campo > span, .au-hoj .au-hoj-cp-campo > label { display: block; font-size: var(--fs-1);
+  color: var(--ink-3); margin-bottom: 6px; }
+.au-hoj .au-hoj-cp-campo input[type="date"], .au-hoj .au-hoj-cp-campo input[type="time"],
+.au-hoj .au-hoj-cp-campo input[type="text"] { width: 100%; min-height: 44px; padding: 8px 10px;
+  border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: var(--fs-3); }
+.au-hoj .au-hoj-cp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.au-hoj .au-hoj-cp-chips + input[type="text"] { margin-top: 8px; }
+
+/* Chips de la hoja: 44 px; elegido con fondo blanco y marco de tinta, sin
+   elegir en gris (el au-chip de styles.css es tinta sobre blanco). */
+.au-hoj.au-hoj-cp .au-chip { min-height: 44px; background: var(--surface-2); border-color: transparent;
+  color: var(--ink-2); font-weight: 400; }
+.au-hoj.au-hoj-cp .au-chip.on { background: var(--surface); border-color: transparent; color: var(--ink);
+  font-weight: 500; box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* «Desde» y «Hasta» en dos columnas; una sola por debajo de 360 px. */
+.au-hoj .au-hoj-cp-fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+.au-hoj .au-hoj-cp-info { margin: 0 0 8px; font-size: var(--fs-2); }
+.au-hoj .au-hoj-cp-lineas { margin: 0 0 12px; font-size: var(--fs-1); line-height: 1.7; color: var(--ink-3); }
+.au-hoj .au-hoj-cp-err { margin: 0 0 12px; font-size: var(--fs-2); color: var(--red); }
+/* Guía mientras faltan datos («Elige las fechas…»): gris, no rojo. */
+.au-hoj .au-hoj-cp-aviso { margin: 0 0 12px; font-size: var(--fs-2); color: var(--ink-3); }
+.au-hoj .au-hoj-cp-pre { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--fs-2); }
+.au-hoj .au-hoj-cp-pre p { margin: 0; }
+.au-hoj .au-hoj-cp-pre b { font-weight: 500; }
+
+/* Botón de texto dentro de las hojas («Quitar», «Reprogramar»). */
+.au-hoj .au-hoj-cp-texto { min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: none;
+  font: inherit; font-size: var(--fs-1); color: var(--ink-3); white-space: nowrap; text-decoration: none; cursor: pointer; }
+.au-hoj .au-hoj-cp-texto:hover, .au-hoj .au-hoj-cp-texto:focus-visible { color: var(--ink);
+  text-decoration: underline; text-underline-offset: 3px; }
+.au-hoj .au-hoj-cp-texto:disabled { opacity: .5; cursor: not-allowed; text-decoration: none; }
+
+/* Pie: «Cancelar» (btn-neutro) a la izquierda de la acción llena. En celular
+   las dos en una fila, siempre a la vista (fija al pie de la hoja). */
+.au-hoj .au-hoj-cp-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+  margin-top: 16px; background: var(--surface); }
+.au-hoj .au-hoj-cp-pie .btn-neutro { min-height: 44px; }
+
+/* ═══════════════════════════════════════════════════════════════
+   Hoja «Días sin audiencias» (`.au-hoj.au-hoj-nov`)
+   ═══════════════════════════════════════════════════════════════ */
+/* Sin novedades: una línea gris, sin caja. */
+.au-hoj .au-hoj-nov-vacio { margin: 0 0 8px; font-size: var(--fs-2); color: var(--ink-3); }
+/* Cada novedad: un renglón con filete; nombre, fechas y motivo; «Quitar» a la derecha. */
+.au-hoj .au-hoj-nov-fila { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.au-hoj .au-hoj-nov-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.au-hoj .au-hoj-nov-t b { font: var(--p-clave) var(--fs-3) var(--letra-fuerte); color: var(--ink); }
+.au-hoj .au-hoj-nov-meta { display: block; font-size: var(--fs-1); color: var(--ink-3); }
+
+@media (max-width: 359px) {
+  .au-hoj .au-hoj-cp-fechas { grid-template-columns: 1fr; }
+}
+@media (max-width: 899px), (pointer: coarse) {
+  .au-hoj .au-hoj-cp-pie { position: sticky; bottom: 0; z-index: 1; flex-wrap: nowrap; margin-top: 12px;
+    padding: 10px 0; box-shadow: 0 -1px 0 var(--line); }
+}
+
+/* Opciones a la vista en «Días sin audiencias» */
+.au-hoj .au-hoj-nov-op { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+.au-hoj .au-hoj-nov-op legend { padding: 0; margin-bottom: 4px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.au-hoj .au-hoj-nov-op label { position: relative; display: block; margin: 0; cursor: pointer; }
+.au-hoj .au-hoj-nov-op input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.au-hoj .au-hoj-nov-op span { display: grid; place-items: center; min-height: 44px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--surface-2); font: 500 var(--t-texto) var(--letra); color: var(--ink); }
+.au-hoj .au-hoj-nov-op input:checked + span { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.au-hoj .au-hoj-nov-op input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+.au-hoj .au-hoj-cp-pie > .btn-principal { width: auto; margin: 0; min-height: 44px; }
+
+/* En el celular el cuadro se lee por día, un renglón por turno: nada queda
+   escondido a la derecha. */
+@media (max-width: 699px) {
+  .ph-cupos .ph-cupos-tabla { max-height: none; overflow: visible; margin: 0 calc(-1 * var(--margen)) 16px; border-width: 1px 0; border-radius: 0; }
+  .ph-cupos .ph-cupos-cu, .ph-cupos .ph-cupos-cu :is(tbody, tr, td) { display: block; }
+  .ph-cupos .ph-cupos-cu thead, .ph-cupos .ph-cupos-cu td.nada { display: none; }
+  .ph-cupos .ph-cupos-fecha { display: flex; align-items: center; justify-content: space-between; position: static; padding: 8px 8px 0 12px; border: 0; }
+  .ph-cupos .ph-cupos-fbtn b { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+  .ph-cupos .ph-cupos-cu td { display: flex; align-items: center; padding: 0 8px 0 16px; border: 0; }
+  .ph-cupos .ph-cupos-cu td::before { content: attr(data-turno); flex: 0 0 148px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+  .ph-cupos .ph-cupos-cel { flex: 1; width: auto; min-width: 0; }
+  .ph-cupos .ph-cupos-cu tr { padding-bottom: 8px; border-bottom: 1px solid var(--line-2); }
+  .ph-cupos .ph-cupos-cu tr:last-child { border: 0; }
+  .ph-cupos .ph-cupos-gestion { margin-left: 0; }
+  .au-hoj .au-hoj-cp-pie > button { flex: 1; min-height: 48px; }
+}
+@media (min-width: 700px) and (max-width: 899px) {
+  .ph-cupos .ph-cupos-cu { table-layout: fixed; width: 100%; }
+  .ph-cupos .ph-cupos-esq { width: 118px; }
+  .ph-cupos .ph-cupos-cel { min-width: 0; padding: 6px; }
+  .ph-cupos .ph-cupos-cel :is(.e, .s) { white-space: normal; overflow-wrap: anywhere; }
+}
+.ds .ph-mes-sus > span { background: var(--surface-2); color: var(--ink-2); }
+@media (max-width: 899px) {
+  /* Para el inspector, pedir la cita es lo que más se hace aquí: el botón se queda. */
+  .ds .cit-pantalla .ph-cab-agendar, .ds.cit-pantalla .ds-cab .ph-cab-agendar { display: inline-flex; order: 0; }
+}
+@media (max-width: 599px) {
+  .au-hoj:is(.au-pedir, .au-decretar) > .btn-principal:not(:disabled) { position: sticky; bottom: 0; z-index: 1; margin-bottom: 0; box-shadow: 0 0 0 10px var(--surface), 0 24px 0 10px var(--surface); }
+}
+.au-hoj .au-form.on { margin-top: 8px; padding: 0; border: 0; background: none; }
+.ph-cupos .au-cl-barra .au-cl-texto { text-decoration: none; font: 500 var(--t-texto) var(--letra); }
+.ds-pie > * { flex: 1 1 0; }
+@media (max-width: 899px) {
+  .av.ds .ds-cab h1 { flex: 1; min-width: 0; }
+  .av.ds .av-dia-cel .av-v:has(> .av-mover) { padding-right: 84px; }
+  .av.ds .av-dia-cel .av-v > .av-mover { position: absolute; top: 50%; right: 4px; bottom: auto; margin: 0; height: 44px; transform: translateY(-50%); background: none; box-shadow: none; color: var(--ink); opacity: 1; pointer-events: auto; }
+}
+@media (max-height: 640px) { .ph-cupos .ph-cupos-tabla { max-height: none; } }
+@media (max-width: 599px) { .ph-mov > .ph-cd { padding-top: 36px; } }
+@media (max-width: 899px) {
+  .ph-cupos .ph-cupos-meses { flex-wrap: wrap; }
+  .ph-cupos .ph-cupos-filtros > .ph-seg { flex-wrap: wrap; max-width: 100%; }
+}
+@media (min-width: 360px) and (max-width: 899px) { .av .av-f > :nth-child(4) { white-space: nowrap; } }
+
+/* Al abrir «Por agendar» el navegador sostenía lo de abajo y los casos quedaban escondidos arriba. */
+.av-lista:has(.av-por) { overflow-anchor: none; }
+
+/* Citaciones (usuario, 2026-12-29): compacta, un renglón por cita. */
+.cit-caja { container-type: inline-size; background: var(--surface); border-radius: var(--r-panel); }
+.cit-caja > ul { margin: 0; padding: 0; list-style: none; }
+.cit-cab { display: none; }
+.cit-f { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; padding: 8px 14px; border-bottom: 1px solid var(--line-2); font: 400 var(--t-segundo) var(--letra); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cit-f:last-child { border-bottom: 0; }
+.cit-f.abrible { cursor: pointer; }
+.cit-f.abrible:hover { background: var(--paper); }
+.cit-f small { font: inherit; color: var(--ink-3); }
+.cit-f .la-tit { font: var(--p-clave) var(--t-texto) var(--letra-fuerte); color: var(--ink); }
+.cit-fecha, .cit-hora { color: var(--ink); white-space: nowrap; }
+.cit-quien, .cit-dir { grid-column: 1 / 3; min-width: 0; overflow-wrap: anywhere; }
+.cit-exp { grid-column: 3; text-align: right; }
+.cit-exp small { white-space: nowrap; }
+.cit-sus { grid-area: 1 / 3; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.cit-pre { font-style: normal; }
+.cit-falta { margin-left: 8px; font-weight: 500; color: var(--ink); }
+/* En angosto el radicado baja a su renglón, junto a la dirección. */
+@container (max-width: 859px) { .cit-exp { grid-row: 2 / 4; } .cit-exp small { display: block; } .cit-f { min-height: 44px; } }
+@container (min-width: 860px) {
+  .cit-cab, .cit-f { grid-template-columns: 112px 76px minmax(0, 1.5fr) minmax(0, 1.25fr) minmax(0, 1fr) 88px; column-gap: 16px; align-items: baseline; }
+  .cit-cab { display: grid; padding: 8px 14px; border-bottom: 1px solid var(--line-2); font: 400 var(--t-segundo) var(--letra); color: var(--ink-2); }
+  .cit-f > * { grid-area: auto; }
+  .cit-exp { text-align: left; }
+  .cit-exp .cit-n { color: var(--ink); margin-right: 6px; }
+  .cit-exp .cit-pre { display: none; }
+  .cit-sus { justify-content: flex-start; }
+}
+@media (max-width: 899px) { .cit-pantalla .cit-caja { margin: 0 calc(-1 * var(--margen)); border-radius: 0; } }

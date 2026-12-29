@@ -130,13 +130,18 @@ function PersonaDC({ p, caso, campos, onCambio, conTitulo }) {
     <fieldset className="au-pgrupo dc-per">
       {conTitulo && <legend>{corto}</legend>}
       {suyas.length > 0 && (
-        <label className="au-res-campo">Persona
-          <select value={String(suyas.findIndex(x => x.id ? x.id === p.id : !p.id && x.nombre === p.nombre))}
-            onChange={e => onCambio(Number(e.target.value) < 0 ? personaDocInicial({ direccion: caso.direccion, barrio: caso.barrio }, p.rol, !campos.some(c => c[0] === 'direccion')) : Object.assign(personaDocVacia(p.rol), suyas[Number(e.target.value)]))}>
-            {suyas.map((x, i) => <option key={i} value={i}>{x.nombre}</option>)}
-            <option value="-1">Otra persona</option>
-          </select>
-        </label>)}
+        <div className="au-res-campo" role="group" aria-label={'Persona: ' + corto}>Persona
+          <div className="au-chips-per">
+            {suyas.concat(null).map((x, i) => {
+              const cual = suyas.findIndex(y => y.id ? y.id === p.id : !p.id && y.nombre === p.nombre);
+              const on = x ? cual === i : cual < 0;
+              // Volver a tocar la elegida no repone los datos: borraría lo corregido.
+              return <ChipAU key={i} on={on}
+                onClick={() => !on && onCambio(x ? Object.assign(personaDocVacia(p.rol), x) : personaDocInicial({ direccion: caso.direccion, barrio: caso.barrio }, p.rol, !campos.some(c => c[0] === 'direccion')))}>
+                {x ? x.nombre : 'Otra persona'}</ChipAU>;
+            })}
+          </div>
+        </div>)}
       {campos.map(([k, rotulo, modo]) => (
         <label className="au-res-campo" key={k}><span>{rotulo}{!(p.rol === ROL_QUEJOSO && k === 'nombre') && <em> · si se conoce</em>}</span>
           <input type="text" inputMode={modo} autoComplete="off" value={v[k]} disabled={generico && k !== 'nombre'} onChange={e => pon(k, e.target.value)} />

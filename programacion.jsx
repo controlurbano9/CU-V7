@@ -941,6 +941,8 @@ function PopoverPR({ rect, etiqueta, onCerrar, children }) {
     // Se vuelve a colocar si cambia de alto (el menú «Casos de» crece al
     // elegir «otras comunas»): debajo del ancla o encima si no cabe.
     const colocar = function () {
+      // En el celular es una hoja desde abajo (.ph-mov, styles.css).
+      if (window.innerWidth < 600) { el.style.top = ''; el.style.left = ''; return; }
       const alto = el.offsetHeight, ancho = el.offsetWidth;
       const abajo = rect.bottom + alto + 8 <= window.innerHeight;
       el.style.top = Math.max(8, abajo ? rect.bottom + 4 : Math.max(8, rect.top - alto - 4)) + 'px';
@@ -956,7 +958,12 @@ function PopoverPR({ rect, etiqueta, onCerrar, children }) {
     return function () { if (ro) ro.disconnect(); document.removeEventListener('mousedown', fuera); };
   }, []);
   return ReactDOM.createPortal(
-    <div className="ph-mov" role="dialog" aria-label={etiqueta} ref={ref}>{children}</div>, document.body);
+    <React.Fragment>
+      <div className="ph-mov-velo" aria-hidden="true"></div>
+      <div className="ph-mov" role="dialog" aria-label={etiqueta} ref={ref}>{children}
+        <button type="button" className="ph-mov-x" aria-label="Cerrar" onClick={function () { onCerrar(true); }}><Icon.Close size={20} /></button>
+      </div>
+    </React.Fragment>, document.body);
 }
 
 // Menú de la celda: flota sobre la página (no se recorta dentro del scroll de
@@ -1057,6 +1064,7 @@ function HojaVisitas({ usuario }) {
   const [verTodosDia, setVerTodosDia] = useStatePR(false);
   // En el celular la Semana es una tira de días y lo del día tocado (`diaVer`).
   const [angosto, setAngosto] = useStatePR(_prAngosto);
+  const [verFiltros, setVerFiltros] = useStatePR(false);   // el panel de filtros del celular
   const [diaVer, setDiaVer] = useSitio('av_ver', '');
   // «Programar inspección al lugar» de «Más opciones»: el buscador pide el caso.
   const [buscaInsp, setBuscaInsp] = useStatePR(false);
@@ -1333,7 +1341,7 @@ function HojaVisitas({ usuario }) {
     if (dias.length && !dias.some(function (d) { return d.getTime() === diaPlan.getTime(); })) setDiaPlan(dias[0]);
   }, [modo, lunes]);
   useEffectPR(function () {
-    const f = function () { setAngosto(_prAngosto()); };
+    const f = function () { setAngosto(_prAngosto()); if (!_prAngosto()) setVerFiltros(false); };
     window.addEventListener('resize', f);
     return function () { window.removeEventListener('resize', f); };
   }, []);
@@ -1490,15 +1498,25 @@ function HojaVisitas({ usuario }) {
   const loteRef = useRefPR(false);
 
   // ═ early returns: todos los hooks ya corrieron ═
+  const estadosFiltroAg = [['asignada', 'Asignadas'], ['iniciada', 'Iniciadas'], ['completada', 'Completadas'], ['inspeccion', 'Inspecciones al lugar']];
+  // Lo elegido, dicho en el botón «Filtros» del celular.
+  const nFiltrosAg = (filtroAg.inspector ? 1 : 0) + (filtroAg.estado ? 1 : 0);
+  const textoFiltrosAg = [filtroAg.inspector ? nombrePila(filtroAg.inspector) : '',
+    (estadosFiltroAg.find(function (o) { return o[0] === filtroAg.estado; }) || ['', ''])[1]].filter(Boolean).join(' · ');
   const cabecera = (
-    <header className="ph-cab">
+    <header className="ds-cab">
       <h1>Agenda de visitas</h1>
-      <input className="ph-buscar" type="search" value={q} ref={buscarRef}
+      {!buscando && datos && <span className="ds-cel ds-cab-vista"><button type="button" className="ds-btn" aria-label="Ir a hoy" onClick={irHoy}>Hoy</button></span>}
+      <label className="ds-buscar"><Icon.Search size={18} />
+      <input type="search" value={q} ref={buscarRef}
         onChange={function (e) { setQ(e.target.value); setRegistrando(false); }} onBlur={function () { if (!q.trim()) setBuscaInsp(false); }}
-        placeholder={buscaInsp ? 'Radicado o dirección del caso a inspeccionar' : 'Buscar radicado, expediente o dirección'}
-        aria-label="Buscar por radicado, expediente, orden o dirección" />
+        placeholder={buscaInsp ? 'Radicado o dirección del caso a inspeccionar' : angosto ? 'Radicado o dirección' : 'Radicado, expediente o dirección'}
+        aria-label="Buscar por radicado, expediente, orden o dirección" /></label>
+      {!buscando && datos && <button type="button" className={'ds-btn suave ds-cel ds-filtros-b' + (nFiltrosAg ? ' on' : '')} aria-haspopup="dialog"
+        aria-label={'Filtros' + (nFiltrosAg ? ': ' + textoFiltrosAg : '')} onClick={function () { setVerFiltros(true); }}>
+        {filtroAg.inspector ? <PersonDot name={filtroAg.inspector} /> : <Icon.Filter size={18} />}<span>{nFiltrosAg ? textoFiltrosAg : 'Filtros'}</span></button>}
       <span className="ph-reglas-ancla" ref={masRef}>
-        <MenuMasLA opciones={[
+        <MenuMasLA icono opciones={[
           canSetRules ? { texto: 'Bloquear días', on: abrirBloqueo } : null,
           canSetRules && activos ? { texto: 'Cambiar reglas', on: function () { setReglas(true); } } : null,
           canInspect ? { texto: 'Programar inspección', on: function () { setQ(''); setBuscaInsp(true); if (buscarRef.current) buscarRef.current.focus(); } } : null
@@ -1513,7 +1531,7 @@ function HojaVisitas({ usuario }) {
   );
   if (cargando && !datos) {
     return (
-      <div className="ph-pantalla av" aria-busy="true">
+      <div className="ph-pantalla av ds" aria-busy="true">
         {cabecera}
         <AvisoEspera escalon={escalon} que="las visitas" />
         <Esqueleto tipo="renglon" n={6} />
@@ -1522,7 +1540,7 @@ function HojaVisitas({ usuario }) {
   }
   if (error && !datos) {
     return (
-      <div className="ph-pantalla av">
+      <div className="ph-pantalla av ds">
         {cabecera}
         <ErrorCarga titulo="No se pudieron cargar las visitas." detalle={error} onReintentar={function () { setCargando(true); cargar(); }} />
       </div>
@@ -2323,8 +2341,9 @@ function HojaVisitas({ usuario }) {
         onDragEnd={function () { arrastreRef.current = null; setDropCelda(''); }}>
         <button type="button" className="av-tit" onClick={function (e) { e.stopPropagation(); _prAbrirFicha(f); }}>
           <EstadoAnillo estado={c.status} /><span className="sr-only">{c.label}: </span><span>{c.title}</span></button>
-        {!hecha && <small>{c.inspection && <b>Inspección{c.time ? ' ' + c.time : ''}</b>}{c.inspection && c.place ? ' · ' : ''}{c.place}</small>}
-        {!hecha && <small>{_avRef(c.reference)}</small>}
+        {!hecha && c.inspection && <small><b>Inspección{c.time ? ' ' + c.time : ''}</b></small>}
+        {!hecha && <small>{c.place}</small>}
+        <small>{[c.status === 'ASIGNADO' ? '' : c.label, hecha ? '' : _avRef(c.reference)].filter(Boolean).join(' · ')}</small>
         {!hecha && ordenPreventivaDe(f) && <small className="av-prev">Orden preventiva</small>}
         {enBloqueo && <small className="av-nota">Día bloqueado</small>}
         {avisoFila(f)}
@@ -2388,7 +2407,7 @@ function HojaVisitas({ usuario }) {
         {[['insp', 'Inspecciones decretadas'], ['vencida', 'Vencidas'], ['antiguedad', 'Por antigüedad']].map(function (g) {
           const fs = vis.filter(function (x) { return x.grupo === g[0]; });
           if (!fs.length) return null;
-          return <div key={g[0]}>{canAssign && <h3 className="av-gr">{g[1]}</h3>}<ul>{fs.map(filaPend)}</ul></div>;
+          return <div key={g[0]}>{canAssign && <h3 className={'av-gr' + (g[0] === 'vencida' ? ' ven' : '')}>{g[1]}</h3>}<ul>{fs.map(filaPend)}</ul></div>;
         })}
         {!pend.length && <p className="av-vacio">{canAssign ? 'No queda nada por agendar' + (casosDe.modo === 'dia' ? ' en ' + zonaPlan.toLowerCase() : '') + '.' : 'No hay inspecciones decretadas por programar.'}</p>}
         {(vis.length < pend.length || (verTodosDia && nPend > AV_MAX) || fuera > 0) && (
@@ -2415,7 +2434,7 @@ function HojaVisitas({ usuario }) {
         <span><button type="button" className="av-tit" onClick={function () { _prAbrirFicha(ff); }}>{c.title}</button><small>{c.place}</small></span>
         <span>{_avRef(c.reference)}</span>
         <span>{insp ? 'Inspección decretada' : overview ? rw.nivel : ''}
-          <small className={rw.vencida ? 'ven' : ''}>{insp ? rw.espera.replace(/^decretada /, '') : overview && rw.vencida ? rw.porque.replace(/^vencida/, 'plazo vencido') : rw.espera}</small></span>
+          <small>{insp ? rw.espera.replace(/^decretada /, '') : overview && rw.vencida ? rw.porque.replace(/^vencida/, 'plazo vencido') : rw.espera}</small></span>
         <span className="av-acc">
           {avisoFila(ff)}
           {bloqueo ? <small>{bloqueo}</small>
@@ -2465,10 +2484,24 @@ function HojaVisitas({ usuario }) {
                 <small>{[_avZona(zonaDelDia(f)), resumenDia(d.fecha, d.rows.length)].filter(Boolean).join(' · ')}</small>
                 {etiquetasBloq(d.fecha)}<span className="sp"></span>
                 {verPend && recibeD && <button type="button" className="btn-neutro" aria-expanded={abierto}
-                  onClick={function () { if (abierto) { setDiaAbierto(''); return; } tocoRef.current = true; setDiaPlan(f); setDiaAbierto(d.fecha); }}>{abierto ? 'Cerrar' : 'Agendar'}</button>}
+                  onClick={function (e) {
+                    const dia = e.currentTarget.closest('.av-dia'), caja = cajaRef.current;
+                    const antes = dia.getBoundingClientRect().top;
+                    // Sin esto el navegador sostiene lo de abajo y la vista salta de día.
+                    if (caja) caja.style.overflowAnchor = 'none';
+                    tocoRef.current = true;
+                    if (abierto) setDiaAbierto(''); else { setDiaPlan(f); setDiaAbierto(d.fecha); }
+                    // El día se queda donde estaba; si empezaba más atrás, se vuelve a su comienzo.
+                    requestAnimationFrame(function () {
+                      if (!caja || !dia.isConnected) return;
+                      caja.scrollTop += dia.getBoundingClientRect().top - Math.max(antes, caja.getBoundingClientRect().top);
+                      requestAnimationFrame(function () { caja.style.overflowAnchor = ''; });
+                    });
+                  }}>{abierto ? 'Cerrar' : 'Agendar'}</button>}
               </h2>
-              {d.rows.length > 0 && <ul>{d.rows.map(renglon)}</ul>}
+              {/* Los candidatos, justo debajo de la fecha: al final del día no se veían. */}
               {abierto && recibeD && porAgendar(true)}
+              {d.rows.length > 0 && <ul>{d.rows.map(renglon)}</ul>}
             </section>
           );
         })}
@@ -2708,37 +2741,53 @@ function HojaVisitas({ usuario }) {
     });
     return out;
   })();
-  const estadosFiltroAg = [['asignada', 'Asignadas'], ['iniciada', 'Iniciadas'], ['completada', 'Completadas'], ['inspeccion', 'Inspecciones al lugar']];
-  const irHoy = function () {
+  function irHoy() {
     if (modo === 'tabla') { anclarLista(''); return; }
     setDiaMesV(''); setDiaVer(hoyTxt);
     setLunes(lunesInspecciones(hoyD));
     if (recibeDia(hoyTxt)) setDiaPlan(hoyD);
     setMesRef({ anio: hoyD.getFullYear(), mes: hoyD.getMonth() });
-  };
+  }
 
   return (
-    <div className="ph-pantalla av">
+    <div className="ph-pantalla av ds">
       {cabecera}
       {/* Buscando, la barra (vista, fechas, filtros) no aplica a los resultados. */}
-      {!buscando && <div className="ph-barra">
+      {!buscando && <div className="ds-barra av-barra">
         {delMes.enlace}
         <SegPR etiqueta="Forma de ver" valor={modo} onCambio={function (m) { delMes.salir(null); setModo(m); }}
           opciones={[{ k: 'tabla', texto: 'Lista' }, { k: 'semana', texto: 'Semana' }, { k: 'mes', texto: 'Mes' }]} />
         {modo === 'semana' && _prNavPR(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && _prNavPR(_auMayus(_AU_MESES[mesRef.mes]) + ' de ' + mesRef.anio, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
-        <button type="button" className="btn-neutro" onClick={irHoy}>Ir a hoy</button>
+        <button type="button" className="ds-btn ds-pc" onClick={irHoy}>Hoy</button>
         <span className="sp"></span>
-        <select className="av-sel" value={filtroAg.estado} onChange={function (e) { setFiltroAg({ estado: e.target.value }); }} aria-label="Filtrar por estado">
+        <select className="av-sel ds-pc" value={filtroAg.estado} onChange={function (e) { setFiltroAg({ estado: e.target.value }); }} aria-label="Filtrar por estado">
           <option value="">Estado: todos</option>
           {estadosFiltroAg.map(function (o) { return <option key={o[0]} value={o[0]}>{o[1]}</option>; })}
         </select>
         {overview && (
-          <PersonFilter label="Filtrar por inspector" value={filtroAg.inspector}
+          <div className="ph-quienes ds-pc"><PersonFilter label="Filtrar por inspector" value={filtroAg.inspector}
             onChange={inspector => setFiltroAg({ inspector })}
-            options={[{ key: '', text: 'Todos' }, ...insFiltro.map(name => ({ key: name, name }))]} />
+            options={[{ key: '', text: 'Todos' }, ...insFiltro.map(name => ({ key: name, name }))]} /></div>
         )}
       </div>}
+      {verFiltros && (
+        <HojaAU titulo="Filtros" clase="ds ds-filtros" onCerrar={function () { setVerFiltros(false); }}>
+          {overview && <fieldset><legend>Inspector</legend>
+            {[''].concat(insFiltro).map(function (n) {
+              return <label key={n || 'todos'} className="ds-op"><input type="radio" name="av-filtro-insp" checked={filtroAg.inspector === n} onChange={function () { setFiltroAg({ inspector: n }); }} />
+                {n ? <><PersonDot name={n} />{nombrePropio(n)}</> : 'Todos'}</label>;
+            })}</fieldset>}
+          <fieldset><legend>Estado</legend>
+            {[['', 'Todos']].concat(estadosFiltroAg).map(function (o) {
+              return <label key={o[0] || 'todos'} className="ds-op"><input type="radio" name="av-filtro-est" checked={(filtroAg.estado || '') === o[0]} onChange={function () { setFiltroAg({ estado: o[0] }); }} />{o[1]}</label>;
+            })}</fieldset>
+          <div className="ds-pie">
+            <button type="button" className="ds-btn suave" disabled={!nFiltrosAg} onClick={function () { setFiltroAg({ inspector: '', estado: '' }); }}>Quitar filtros</button>
+            <button type="button" className="btn-principal" onClick={function () { setVerFiltros(false); }}>Listo</button>
+          </div>
+        </HojaAU>
+      )}
 
       {otrosCasos}
 

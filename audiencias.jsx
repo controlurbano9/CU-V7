@@ -665,12 +665,10 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
                       return <option key={h} value={h} disabled={!!oc}>{horaBonitaAudiencias(h) + (oc ? ' · ocupada' : '')}</option>; })}
                   </select>
                 </label>
-                <label>Sustanciador
-                  <select value={manoSus} onChange={function (e) { setManoSus(e.target.value); setElegido(null); }}>
-                    <option value="">Elige</option>
-                    {PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES).map(function (s) { return <option key={s} value={s}>{titleCaseNombre(s)}</option>; })}
-                  </select>
-                </label>
+              </div>
+              <div role="group" aria-label="Sustanciador"><span className="au-dec-sub">Sustanciador</span>
+                <div className="au-chips-per">{PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES).map(function (s) {
+                  return <ChipAU key={s} on={manoSus === s} onClick={function () { if (manoSus !== s) { setManoSus(s); setElegido(null); } }}>{titleCaseNombre(s)}</ChipAU>; })}</div>
               </div>
               {ocupadas.length > 0 && <p className="au-res-nota">Ya hay ese día: {ocupadas.map(function (c) {
                 return horaBonitaAudiencias(c.hora) + ' ' + titleCaseNombre(c.sustanciador).split(' ')[0]; }).join(' · ')}</p>}
@@ -1635,26 +1633,29 @@ function AgregarCuposHoja({ existentes, sustanciadores, hoy, onCerrar, onListo }
   };
 
   return (
-    <HojaAU titulo="Agregar cupos" onCerrar={onCerrar}>
-      <div className="au-cl-campo">
-        <label htmlFor="au-cl-desde">Desde</label>
-        <input id="au-cl-desde" type="date" value={desde} onChange={function (e) { setDesde(e.target.value); }} />
+    <HojaAU titulo="Agregar cupos" clase="au-hoj-cp" onCerrar={onCerrar}>
+      {/* Las dos fechas van juntas en dos columnas (una en celular chico). */}
+      <div className="au-hoj-cp-fechas">
+        <div className="au-hoj-cp-campo">
+          <label htmlFor="au-cl-desde">Desde</label>
+          <input id="au-cl-desde" type="date" value={desde} onChange={function (e) { setDesde(e.target.value); }} />
+        </div>
+        <div className="au-hoj-cp-campo">
+          <label htmlFor="au-cl-hasta">Hasta</label>
+          <input id="au-cl-hasta" type="date" value={hasta} onChange={function (e) { setHasta(e.target.value); }} />
+        </div>
       </div>
-      <div className="au-cl-campo">
-        <label htmlFor="au-cl-hasta">Hasta</label>
-        <input id="au-cl-hasta" type="date" value={hasta} onChange={function (e) { setHasta(e.target.value); }} />
-      </div>
-      <div className="au-cl-campo">
+      <div className="au-hoj-cp-campo">
         <span>Días de la semana</span>
-        <div className="au-cl-chips">
+        <div className="au-hoj-cp-chips">
           {[[1, 'L'], [2, 'M'], [3, 'X'], [4, 'J'], [5, 'V']].map(function (p) {
             return <ChipAU key={'dia' + p[0]} on={!!dias[p[0]]} onClick={function () { alternar(setDias, p[0]); }}>{p[1]}</ChipAU>;
           })}
         </div>
       </div>
-      <div className="au-cl-campo">
+      <div className="au-hoj-cp-campo">
         <span>Horas</span>
-        <div className="au-cl-chips">
+        <div className="au-hoj-cp-chips">
           {[['9:00AM', '9:00 a. m.'], ['2:00PM', '2:00 p. m.']].map(function (p) {
             return <ChipAU key={'hora' + p[0]} on={!!horas[p[0]]} onClick={function () { alternar(setHoras, p[0]); }}>{p[1]}</ChipAU>;
           })}
@@ -1662,14 +1663,14 @@ function AgregarCuposHoja({ existentes, sustanciadores, hoy, onCerrar, onListo }
         </div>
       </div>
       {otra && (
-        <div className="au-cl-campo">
+        <div className="au-hoj-cp-campo">
           <label htmlFor="au-cl-otra">Hora nueva</label>
           <input id="au-cl-otra" type="time" value={otraHora} onChange={function (e) { setOtraHora(e.target.value); }} />
         </div>
       )}
-      <div className="au-cl-campo">
+      <div className="au-hoj-cp-campo">
         <span>Sustanciadores</span>
-        <div className="au-cl-chips">
+        <div className="au-hoj-cp-chips">
           {sustanciadores.map(function (s) {
             return <ChipAU key={'sust' + s.norm} on={susts === null || !!susts[s.nombre]} onClick={function () {
               setSusts(function (prev0) {
@@ -1686,9 +1687,12 @@ function AgregarCuposHoja({ existentes, sustanciadores, hoy, onCerrar, onListo }
           })}
         </div>
       </div>
-      <div className="au-cl-pre">
-        {incompleto || exceso ? (
-          <p className="au-cl-err">{problema || exceso}</p>
+      <div className="au-hoj-cp-pre">
+        {incompleto ? (
+          // Falta un dato, no es un error: la guía va en gris hasta que se completa.
+          <p className="au-hoj-cp-aviso">{problema}</p>
+        ) : exceso ? (
+          <p className="au-hoj-cp-err">{exceso}</p>
         ) : (
           <p>
             {'Se crean '}<b>{prev.crear.length}</b>{' ' + _auPluralCupo(prev.crear.length)}
@@ -1701,13 +1705,14 @@ function AgregarCuposHoja({ existentes, sustanciadores, hoy, onCerrar, onListo }
           </p>
         )}
       </div>
-      {error && <p className="au-cl-err">{error}</p>}
-      <div className="au-cl-acc">
+      {error && <p className="au-hoj-cp-err">{error}</p>}
+      {/* Pie: «Cancelar» a la izquierda de la acción llena; en celular queda fijo abajo. */}
+      <div className="au-hoj-cp-pie">
+        <button type="button" className="btn-neutro btn-chico" onClick={onCerrar}>Cancelar</button>
         <button type="button" className="btn-principal btn-chico"
           disabled={incompleto || !!exceso || !prev.crear.length || enviando} onClick={confirmar}>
           {enviando ? 'Creando…' : (incompleto ? 'Crear cupos' : 'Crear ' + prev.crear.length + ' ' + _auPluralCupo(prev.crear.length))}
         </button>
-        <button type="button" className="au-cl-texto" onClick={onCerrar}>Volver</button>
       </div>
     </HojaAU>
   );
@@ -1745,25 +1750,25 @@ function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo })
     }
   }
   return (
-    <HojaAU titulo={deDia ? 'Bloquear el día' : 'Bloquear'} onCerrar={onCerrar}>
-      {nada ? <p className="au-cl-info">No hay cupos por bloquear en esa selección{sinBloquear ? ' (los que están sin habilitar no se bloquean)' : ''}.</p> : (<>
-        {deDia ? <p className="au-cl-info"><b>{_auMayus(_auFechaLarga(fecha))}</b></p> : (<>
-          <p className="au-cl-info">Se bloquean <b>{cupos.length}</b> {_auPluralCupo(cupos.length)}:</p>
-          <div className="au-cl-lineas">
+    <HojaAU titulo={deDia ? 'Bloquear el día' : 'Bloquear'} clase="au-hoj-cp" onCerrar={onCerrar}>
+      {nada ? <p className="au-hoj-cp-info">No hay cupos por bloquear en esa selección{sinBloquear ? ' (los que están sin habilitar no se bloquean)' : ''}.</p> : (<>
+        {deDia ? <p className="au-hoj-cp-info"><b>{_auMayus(_auFechaLarga(fecha))}</b></p> : (<>
+          <p className="au-hoj-cp-info">Se bloquean <b>{cupos.length}</b> {_auPluralCupo(cupos.length)}:</p>
+          <div className="au-hoj-cp-lineas">
             {cupos.map(function (c) {
               return <div key={c.idCupo}>{c.fecha} · {horaBonitaAudiencias(c.hora)} · {titleCaseNombre(c.sustanciador)}</div>;
             })}
           </div>
         </>)}
         {citados.length > 0 && (
-          <p className="au-cl-err"><b>{citados.length} citaci{citados.length === 1 ? 'ón cae' : 'ones caen'} en {deDia ? 'ese día' : 'esos días'}.</b> No se cancelan.</p>
+          <p className="au-hoj-cp-err"><b>{citados.length} citaci{citados.length === 1 ? 'ón cae' : 'ones caen'} en {deDia ? 'ese día' : 'esos días'}.</b> No se cancelan.</p>
         )}
         {sinBloquear > 0 && (
-          <p className="au-cl-info">{sinBloquear} sin habilitar no se {sinBloquear === 1 ? 'bloquea' : 'bloquean'}: habilítalos o elimínalos.</p>
+          <p className="au-hoj-cp-info">{sinBloquear} sin habilitar no se {sinBloquear === 1 ? 'bloquea' : 'bloquean'}: habilítalos o elimínalos.</p>
         )}
-        <div className="au-cl-campo">
+        <div className="au-hoj-cp-campo">
           <span>Motivo (obligatorio)</span>
-          <div className="au-cl-chips">
+          <div className="au-hoj-cp-chips">
             {_AU_MOTIVOS_BLOQUEO.map(function (m) {
               return <ChipAU key={m} on={motivo === m} onClick={function () { setMotivo(m); }}>{m}</ChipAU>;
             })}
@@ -1771,15 +1776,15 @@ function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo })
           <input type="text" placeholder="Escribe el motivo" aria-label="Motivo" value={motivo}
             onChange={function (e) { setMotivo(e.target.value); }} />
         </div>
-        {error && <p className="au-cl-err">{error}</p>}
+        {error && <p className="au-hoj-cp-err">{error}</p>}
       </>)}
-      <div className="au-cl-acc">
+      <div className="au-hoj-cp-pie">
+        <button type="button" className="btn-neutro btn-chico" onClick={onCerrar}>Cancelar</button>
         {!nada && (
           <button type="button" className="btn-principal btn-chico" disabled={!motivo.trim() || enviando} onClick={confirmar}>
             {enviando ? 'Bloqueando…' : 'Bloquear'}
           </button>
         )}
-        <button type="button" className="au-cl-texto" onClick={onCerrar}>Volver</button>
       </div>
     </HojaAU>
   );
@@ -1801,19 +1806,19 @@ function EliminarCuposHoja({ cupos, onCerrar, onListo }) {
     }
   }
   return (
-    <HojaAU titulo={cupos.length > 1 ? 'Eliminar cupos' : 'Eliminar cupo'} onCerrar={onCerrar}>
-      <p className="au-cl-info">{cupos.length > 1 ? 'Los turnos dejan de existir.' : 'El turno deja de existir.'}</p>
-      <div className="au-cl-lineas">
+    <HojaAU titulo={cupos.length > 1 ? 'Eliminar cupos' : 'Eliminar cupo'} clase="au-hoj-cp" onCerrar={onCerrar}>
+      <p className="au-hoj-cp-info">{cupos.length > 1 ? 'Los turnos dejan de existir.' : 'El turno deja de existir.'}</p>
+      <div className="au-hoj-cp-lineas">
         {cupos.map(function (c) {
           return <div key={c.idCupo}>{c.fecha} · {horaBonitaAudiencias(c.hora)} · {titleCaseNombre(c.sustanciador)}</div>;
         })}
       </div>
-      {error && <p className="au-cl-err">{error}</p>}
-      <div className="au-cl-acc">
+      {error && <p className="au-hoj-cp-err">{error}</p>}
+      <div className="au-hoj-cp-pie">
+        <button type="button" className="btn-neutro btn-chico" onClick={onCerrar}>Cancelar</button>
         <button type="button" className="btn-principal btn-chico" disabled={enviando} onClick={confirmar}>
           {enviando ? 'Eliminando…' : 'Eliminar'}
         </button>
-        <button type="button" className="au-cl-texto" onClick={onCerrar}>Volver</button>
       </div>
     </HojaAU>
   );
@@ -1847,52 +1852,48 @@ function NovedadesHoja({ mias, esAdmin, usuario, sustanciadores, ocupado, onCerr
     const af = await onGuardar(payload);
     if (af) { setAfectadas(af); setAbierto(false); }
   }
+  // Una opción entre pocas, a la vista (la primera viene elegida).
+  const opciones = function (rotulo, nombre, lista) {
+    return (
+      <fieldset className="au-hoj-nov-op"><legend>{rotulo}</legend>
+        {lista.map(function (o, i) {
+          return <label key={o[0]}><input type="radio" name={nombre} value={o[0]} defaultChecked={i === 0} /><span>{o[1]}</span></label>;
+        })}</fieldset>
+    );
+  };
 
   return (
     <HojaAU titulo="Días sin audiencias" clase="au-hoj-nov" onCerrar={onCerrar}>
-      {!mias.length && <p className="au-vacio-hoy">Sin novedades.</p>}
+      {/* Sin novedades: una línea gris, sin caja. Cada novedad, un renglón con filete. */}
+      {!mias.length && <p className="au-hoj-nov-vacio">Sin novedades.</p>}
       {mias.map(function (n) {
         return (
-          <div className="au-nov" key={n.id}>
-            <div className="au-nov-t">
-              <b>{n.sustanciador === 'TODOS' ? 'Todos' : titleCaseNombre(n.sustanciador)}</b> · {n.desde}{n.hasta !== n.desde ? ' – ' + n.hasta : ''} · {n.franja === 'DIA' ? 'Todo el día' : n.franja}
-              <small>{n.motivo}</small>
+          <div className="au-hoj-nov-fila" key={n.id}>
+            <div className="au-hoj-nov-t">
+              <b>{n.sustanciador === 'TODOS' ? 'Todos' : titleCaseNombre(n.sustanciador)}</b>
+              <span className="au-hoj-nov-meta">{n.desde}{n.hasta !== n.desde ? ' – ' + n.hasta : ''} · {{ DIA: 'Todo el día', AM: 'Mañana', PM: 'Tarde' }[n.franja] || n.franja}</span>
+              {n.motivo ? <span className="au-hoj-nov-meta">{n.motivo}</span> : null}
             </div>
-            <button type="button" className="au-x" aria-label={'Quitar novedad de ' + n.sustanciador}
-              disabled={ocupado} onClick={function () { onQuitar(n); }}>×</button>
+            <button type="button" className="au-hoj-cp-texto" aria-label={'Quitar novedad de ' + n.sustanciador}
+              disabled={ocupado} onClick={function () { onQuitar(n); }}>Quitar</button>
           </div>
         );
       })}
       {!abierto && <button type="button" className="au-mas" onClick={function () { setAbierto(true); setAfectadas(null); }}>+ Agregar</button>}
       {abierto && (
         <form className="au-form on" onSubmit={guardar}>
-          <div className="fila">
-            <div>
-              <label htmlFor="au-nv-sus">Sustanciador</label>
-              {esAdmin ? (
-                <select id="au-nv-sus" defaultValue="TODOS">
-                  <option value="TODOS">Todos</option>
-                  {sustanciadores.map(function (s) { return <option key={s.norm} value={s.nombre}>{titleCaseNombre(s.nombre)}</option>; })}
-                </select>
-              ) : <input id="au-nv-sus" type="text" defaultValue={usuario.usuario} disabled />}
-            </div>
-            <div>
-              <label htmlFor="au-nv-franja">Franja</label>
-              <select id="au-nv-franja" defaultValue="DIA">
-                <option value="DIA">Todo el día</option>
-                <option value="AM">Mañana</option>
-                <option value="PM">Tarde</option>
-              </select>
-            </div>
-          </div>
+          {!esAdmin && <p className="au-hoj-nov-meta">Sustanciador: {titleCaseNombre(usuario.usuario)}</p>}
+          {esAdmin && opciones('Sustanciador', 'au-nv-sus', [['TODOS', 'Todos']].concat(sustanciadores.map(function (s) { return [s.nombre, titleCaseNombre(s.nombre)]; })))}
+          {opciones('Franja', 'au-nv-franja', [['DIA', 'Todo el día'], ['AM', 'Mañana'], ['PM', 'Tarde']])}
           <div className="fila">
             <div><label htmlFor="au-nv-desde">Desde</label><input id="au-nv-desde" type="date" required /></div>
             <div><label htmlFor="au-nv-hasta">Hasta</label><input id="au-nv-hasta" type="date" required /></div>
           </div>
           <div><label htmlFor="au-nv-motivo">Motivo</label><input id="au-nv-motivo" type="text" placeholder="Vacaciones, jornada…" /></div>
-          <div className="botones">
+          {/* Mismo pie que las hojas de cupos: «Cancelar» a la izquierda de la acción llena. */}
+          <div className="au-hoj-cp-pie">
             <button type="button" className="btn-neutro btn-chico" onClick={function () { setAbierto(false); }}>Cancelar</button>
-            <button type="submit" className="btn-accion btn-chico" disabled={ocupado}>Guardar novedad</button>
+            <button type="submit" className="btn-principal" disabled={ocupado}>Guardar novedad</button>
           </div>
         </form>
       )}
@@ -1906,7 +1907,7 @@ function NovedadesHoja({ mias, esAdmin, usuario, sustanciadores, ocupado, onCerr
                 <li key={c.idCupo}>{c.fecha} · {horaBonitaAudiencias(c.hora)} · {titleCaseNombre(c.sustanciador)} · {_auCaso(c)}{c.citado ? ' · ' + c.citado : ''}
                   {nueva
                     ? <b className="au-afect-ok"> → {nueva.fecha} · {horaBonitaAudiencias(nueva.hora)}</b>
-                    : puede('cupos', usuario) && <> <button type="button" className="au-cl-texto" onClick={function () { setReprogramar(c); }}>Reprogramar</button></>}
+                    : puede('cupos', usuario) && <> <button type="button" className="au-hoj-cp-texto" onClick={function () { setReprogramar(c); }}>Reprogramar</button></>}
                 </li>
               );
             })}
@@ -1960,7 +1961,6 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
   escribir, onCambio, onAbrirCita, onAbrirNovedades, onHabilitar }) {
   const [fMes, setFMes] = useStateAU('todos');        // 'todos' | 'YYYY-MM'
   const [fEstado, setFEstado] = useStateAU('todos');  // 'todos' | estado del cupo
-  const [filtrosAbiertos, setFiltrosAbiertos] = useStateAU(false);
   const [sel, setSel] = useStateAU({});               // idCupo → true
   const [hoja, setHoja] = useStateAU(null);           // {t:'agregar'} | {t:'bloquear'|'eliminar', ids} | {t:'dia', fecha}
   const cupos = datos.cupos || [];
@@ -2007,7 +2007,11 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
     porFecha[c.fecha].push(c);
   });
   const porApartar = cupos.filter(function (c) { return c.estado === 'POR_APARTAR'; });
-  const nFiltros = (fMes !== 'todos' ? 1 : 0) + (fEstado !== 'todos' ? 1 : 0);
+  // Opciones del estado (SegPR): «Sin habilitar» solo si hay cupos así.
+  const estadosOp = [{ k: 'todos', texto: 'Todos' }]
+    .concat(porApartar.length ? [{ k: 'POR_APARTAR', texto: 'Sin habilitar' }] : [])
+    .concat([['LIBRE', 'Libre'], ['RESERVADO', 'Agendado'], ['BLOQUEADO', 'Bloqueado']]
+      .map(function (p) { return { k: p[0], texto: p[1] }; }));
   const selLista = seleccionCuposVisible(sel, visibles);
   const selIds = selLista.map(function (c) { return c.idCupo; });
   const selCitados = selLista.filter(function (c) { return c.estado === 'RESERVADO'; });
@@ -2120,53 +2124,55 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
       txt = (_AU_ESTADOS_CUPOS[c.estado] || { texto: c.estado }).texto;
     }
     const cuerpo = <><span className="e">{txt}</span>{sub ? <span className="s">{sub}</span> : null}</>;
-    if (!alClic) return <span className={'au-cel ' + est} title={quien}>{cuerpo}</span>;
+    if (!alClic) return <span className={'ph-cupos-cel ' + est} title={quien}>{cuerpo}</span>;
     const etiqueta = c.estado === 'RESERVADO' ? 'Ver la cita del ' + quien
       : c.estado === 'BLOQUEADO' ? 'Desbloquear ' + quien : (pressed ? 'Quitar la marca de ' : 'Marcar ') + quien;
     return (
-      <button type="button" className={'au-cel ' + est} aria-pressed={pressed === undefined ? undefined : pressed}
+      <button type="button" className={'ph-cupos-cel ' + est} aria-pressed={pressed === undefined ? undefined : pressed}
         aria-label={etiqueta + (sub ? ' (' + sub + ')' : '')} title={quien} onClick={alClic}>{cuerpo}</button>
     );
   }
 
   return (
-    <div className={(canManageSlots ? '' : 'au-cl-sinadm') + (selIds.length ? ' au-cl-con-barra' : '')}>
-      <p className="au-cl-resumen">
-        <b>{res.libres}</b> {res.libres === 1 ? 'libre' : 'libres'} · <b>{res.citados}</b> {res.citados === 1 ? 'citado' : 'citados'} ·
-        {' '}<b>{res.bloqueados}</b> {res.bloqueados === 1 ? 'bloqueado' : 'bloqueados'}
-        {res.porApartar > 0 && <> · <b>{res.porApartar}</b> sin habilitar</>}
-        {res.hasta && <> · hasta el {res.hasta}</>}
-      </p>
-      <div className="au-cl-fila">
-        <div className={'au-cl-filtros' + (filtrosAbiertos ? ' abierta' : '')} id="au-cl-filtros">
-          <span className="au-cl-filtro" role="group" aria-label="Mes">
-            <span>Mes</span>
-            <ChipAU on={fMes === 'todos'} onClick={function () { setFMes('todos'); }}>Todos</ChipAU>
-            {meses.map(function (m) { return <ChipAU key={m.k} on={fMes === m.k} onClick={function () { setFMes(m.k); }}>{m.txt}</ChipAU>; })}
-          </span>
-          <span className="au-cl-filtro" role="group" aria-label="Estado">
-            <span>Estado</span>
-            <ChipAU on={fEstado === 'todos'} onClick={function () { setFEstado('todos'); }}>Todos</ChipAU>
-            {(porApartar.length ? [['POR_APARTAR', 'Sin habilitar']] : []).concat([['LIBRE', 'Libre'], ['RESERVADO', 'Agendado'], ['BLOQUEADO', 'Bloqueado']])
-              .map(function (p) { return <ChipAU key={p[0]} on={fEstado === p[0]} onClick={function () { setFEstado(p[0]); }}>{p[1]}</ChipAU>; })}
-          </span>
-        </div>
-        <button type="button" className="au-chip au-cl-btn-filtros" aria-expanded={filtrosAbiertos ? 'true' : 'false'}
-          aria-controls="au-cl-filtros" onClick={function () { setFiltrosAbiertos(!filtrosAbiertos); }}>
-          {nFiltros ? 'Filtros · ' + nFiltros : 'Filtros'}
-        </button>
+    <div className={'ph-cupos-vista' + (selIds.length ? ' ph-cupos-con-barra' : '')}>
+      {/* Cabecera de una fila: resumen a la izquierda, acciones a la derecha. */}
+      <div className="ph-cupos-cab">
+        <p className="ph-cupos-resumen">
+          <b>{res.libres}</b> {res.libres === 1 ? 'libre' : 'libres'} · <b>{res.citados}</b> {res.citados === 1 ? 'citado' : 'citados'} ·
+          {' '}<b>{res.bloqueados}</b> {res.bloqueados === 1 ? 'bloqueado' : 'bloqueados'}
+          {res.porApartar > 0 && <> · <b>{res.porApartar}</b> sin habilitar</>}
+          {res.hasta && <> · hasta el {res.hasta}</>}
+        </p>
         {canManageSlots && (
-          <span className="au-cl-gestion">
-            {onAbrirNovedades && <button type="button" className="btn-neutro btn-chico au-btn-nov" aria-haspopup="dialog" onClick={onAbrirNovedades}>
-              <Icon.Admin size={14} aria-hidden="true" />
+          <div className="ph-cupos-gestion">
+            {onAbrirNovedades && <button type="button" className="ds-btn suave" aria-haspopup="dialog" onClick={onAbrirNovedades}>
               <span>Días sin audiencias{datos.novedadesActivas ? ' · ' + datos.novedadesActivas : ''}</span>
             </button>}
             {/* En tinte: el único botón lleno de la pantalla es «Pedir cita». */}
-            <button type="button" className="btn-neutro btn-chico au-cl-agregar" onClick={function () { setHoja({ t: 'agregar' }); }}>
+            <button type="button" className="ds-btn suave" onClick={function () { setHoja({ t: 'agregar' }); }}>
               Agregar cupos
             </button>
-          </span>
+          </div>
         )}
+      </div>
+      {/* Filtros en una fila: tira de meses (se desplaza si no cabe) y el estado al final. */}
+      <div className="ph-cupos-filtros">
+        <div className="ph-cupos-meses" role="group" aria-label="Mes">
+          <button type="button" className="ph-cupos-mes" aria-pressed={fMes === 'todos' ? 'true' : 'false'}
+            onClick={function () { setFMes('todos'); }}>Todos</button>
+          {meses.map(function (m, i) {
+            // El año solo se escribe cuando cambia respecto del mes anterior.
+            const anio = m.k.slice(0, 4);
+            const conAnio = i === 0 ? anio !== String(_auHoy().getFullYear()) : anio !== meses[i - 1].k.slice(0, 4);
+            return (
+              <button type="button" key={m.k} className="ph-cupos-mes" aria-pressed={fMes === m.k ? 'true' : 'false'} aria-label={m.txt}
+                onClick={function () { setFMes(m.k); }}>
+                {_AU_MESES[m.d.getMonth()].slice(0, 3)}{conAnio ? ' ' + anio : ''}
+              </button>
+            );
+          })}
+        </div>
+        <SegPR etiqueta="Estado" valor={fEstado} opciones={estadosOp} onCambio={setFEstado} />
       </div>
       {canManageSlots && porApartar.length > 0 && (
         <div className="au-cl-aviso">
@@ -2186,20 +2192,21 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
           columna por hora y sustanciador; el mes cabe en una pantalla y se ve
           dónde hay hueco. Libre / sin habilitar: tocar marca (barra de abajo);
           citado: abre la cita; bloqueado: desbloquear. El estado va en color y
-          en forma (borde, barra, rayado, borde ámbar) y en palabra. */}
+          en forma (rayado, marco al marcar) y en palabra. Cabecera fija al bajar
+          y columna del día fija al desplazar a los lados. */}
       {porDia.length > 0 && (
-        <div className="au-cu-wrap">
-          <table className="au-cu">
+        <div className="ph-cupos-tabla">
+          <table className="ph-cupos-cu">
             <thead>
               <tr>
-                <th className="au-cu-esq" rowSpan={2}><span className="sr-only">Día</span></th>
+                <th className="ph-cupos-esq" rowSpan={2}><span className="sr-only">Día</span></th>
                 {columnasCu.horas.map(function (h) {
-                  return <th key={h.hora} className="au-cu-hora" colSpan={h.n}>{horaBonitaAudiencias(h.hora)}</th>;
+                  return <th key={h.hora} className="ph-cupos-hora" colSpan={h.n}>{horaBonitaAudiencias(h.hora)}</th>;
                 })}
               </tr>
               <tr>
                 {columnasCu.cols.map(function (c) {
-                  return <th key={c.k} className="au-cu-sus" scope="col">{_auPrimerNombre(c.sustanciador)}</th>;
+                  return <th key={c.k} className="ph-cupos-sus" scope="col">{_auPrimerNombre(c.sustanciador)}</th>;
                 })}
               </tr>
             </thead>
@@ -2212,9 +2219,9 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
                 const todasMarcadas = marcables.length > 0 && marcables.every(function (c) { return sel[c.idCupo]; });
                 return (
                   <tr key={fecha}>
-                    <th className="au-cu-fecha" scope="row">
+                    <th className="ph-cupos-fecha" scope="row">
                       {canManageSlots && marcables.length > 0 ? (
-                        <button type="button" className="au-cu-fbtn" aria-pressed={todasMarcadas}
+                        <button type="button" className="ph-cupos-fbtn" aria-pressed={todasMarcadas}
                           title={todasMarcadas ? 'Quitar la marca del día' : 'Marcar los cupos libres del día'}
                           onClick={function () {
                             setSel(function (prev) {
@@ -2226,17 +2233,17 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
                           <b>{_AU_DIAS_CORTO[d.getDay()]} {d.getDate()}</b><small>{_AU_MESES[d.getMonth()].slice(0, 3)}</small>
                         </button>
                       ) : (
-                        <span className="au-cu-fbtn"><b>{_AU_DIAS_CORTO[d.getDay()]} {d.getDate()}</b><small>{_AU_MESES[d.getMonth()].slice(0, 3)}</small></span>
+                        <span className="ph-cupos-fbtn"><b>{_AU_DIAS_CORTO[d.getDay()]} {d.getDate()}</b><small>{_AU_MESES[d.getMonth()].slice(0, 3)}</small></span>
                       )}
                       {canManageSlots && onAbrirNovedades && puedeBloquearDiaCupos(diaEntero) && (
-                        <button type="button" className="au-cl-texto au-cu-bdia" onClick={function () { setHoja({ t: 'dia', fecha: fecha }); }}>
+                        <button type="button" className="ph-cupos-bdia" onClick={function () { setHoja({ t: 'dia', fecha: fecha }); }}>
                           Bloquear el día
                         </button>
                       )}
                     </th>
                     {columnasCu.cols.map(function (col) {
                       const c = dia.find(function (x) { return x.hora === col.hora && normNombreAudiencias(x.sustanciador) === col.norm; });
-                      return <td key={col.k}>{c ? celdaCupo(c) : <span className="au-cel nada" aria-label="Sin cupo">—</span>}</td>;
+                      return <td key={col.k} className={c ? '' : 'nada'} data-turno={horaBonitaAudiencias(col.hora) + ' · ' + _auPrimerNombre(col.sustanciador)}>{c ? celdaCupo(c) : <span className="ph-cupos-cel nada" aria-label="Sin cupo">—</span>}</td>;
                     })}
                   </tr>
                 );
@@ -2285,98 +2292,61 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
   );
 }
 
-// ── Vista Lista: todas las citas, también las pasadas ──
-// `decreto(c)`: el botón «Decretar inspección» de la fila (o null). Sin
-// `decreto` (inspector) la tabla no lleva esa columna.
-// (2026-11-11) El buscador es de la pantalla (común con la Agenda). La Lista
-// arranca en «Próximas»; las pasadas van plegadas y, cuando se
-// busca, abiertas (`pasadasAbiertas`). Las inspecciones al lugar de hoy en
-// adelante entran como filas (`c._insp`): abren la visita, sin sustanciador.
-function VistaLista({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando, canManageSlots, clicableCita, onAbrirCita, decreto }) {
+// ── Citaciones del inspector: sus citas, por días ──
+// Los renglones de la lista de Audiencias (.la-*), solo con lo suyo: el
+// inspector no se repite en cada fila (es quien mira). Las pasadas van
+// plegadas y, cuando se busca, abiertas.
+function ListaCitaciones({ proximas, pasadas, pasadasAbiertas, onVerPasadas, buscando, clicableCita, onAbrirCita, hoyTxt }) {
   if (!proximas.length && !pasadas.length) {
-    return <p className="au-vacio-hoy">{buscando ? 'Sin coincidencias' : 'Sin citaciones'}</p>;
+    return <p className="ph-vacio">{buscando ? 'Sin coincidencias.' : 'Sin citaciones.'}</p>;
   }
   const verPasadas = pasadasAbiertas && pasadas.length > 0;
-  const nCol = decreto ? 8 : 7;
-  const sep = function (texto, k) { return <tr className="au-tabla-sep" key={k}><td colSpan={nCol}>{texto}</td></tr>; };
-  const botonPasadas = !buscando && pasadas.length > 0 && (
-    <button type="button" className="au-cl-texto au-ver-pegadas" aria-expanded={pasadasAbiertas ? 'true' : 'false'}
-      onClick={onVerPasadas}>
-      {pasadasAbiertas ? 'Ocultar las pasadas' : 'Anteriores · ' + pasadas.length}
-    </button>
-  );
   return (
-    <div>
-      <div className="au-tabla">
-        <table>
-          <thead><tr><th>Fecha</th><th>Hora</th><th>Sustanciador</th><th>Exp./Radicado</th>
-            <th>Citado</th><th>Documento</th><th>Inspector</th>{decreto && <th>Inspección</th>}</tr></thead>
-          <tbody>
-            {proximas.length > 0 && sep('Próximas', 'sep-prox')}
-            {proximas.map(filaTabla)}
-            {verPasadas && sep('Anteriores', 'sep-pas')}
-            {verPasadas && pasadas.map(filaTabla)}
-          </tbody>
-        </table>
-      </div>
-      <div className="au-lrows">
-        {proximas.length > 0 && <p className="au-lrows-sep">Próximas</p>}
-        {proximas.map(filaMovil)}
-        {verPasadas && <p className="au-lrows-sep">Anteriores</p>}
-        {verPasadas && pasadas.map(filaMovil)}
-      </div>
-      {botonPasadas}
-    </div>
+    <>
+      {proximas.length > 0 ? caja(proximas, 'Próximas') : !verPasadas && <p className="ph-vacio">No tienes citaciones próximas.</p>}
+      {!buscando && pasadas.length > 0 && (
+        <button type="button" className="la-enl cit-mas" aria-expanded={pasadasAbiertas ? 'true' : 'false'} onClick={onVerPasadas}>
+          {pasadasAbiertas ? 'Ocultar las anteriores' : 'Ver las anteriores · ' + pasadas.length}</button>
+      )}
+      {verPasadas && caja(pasadas, 'Anteriores')}
+    </>
   );
 
-  function filaTabla(c) {
-    // Con teclado se abre desde el botón de la fecha (la fila sigue siendo
-    // clicable con el puntero): un <tr> con onClick no recibe foco y la cita
-    // no se podía abrir sin mouse.
-    const clic = clicableCita(c);
+  // Una cita por renglón, con su fecha: la lista se recorre como una tabla.
+  function caja(l, nombre) {
     return (
-      <tr key={c.idCupo} className={clic ? 'clic' : ''}
-        onClick={clic ? function () { onAbrirCita(c); } : undefined}>
-        <td>{clic
-          ? <button type="button" className="au-tabla-abrir"
-              aria-label={'Abrir la cita del ' + c.fecha + ', ' + horaBonitaAudiencias(c.hora) + (c.citado ? ', ' + c.citado : '')}
-              onClick={function (e) { e.stopPropagation(); onAbrirCita(c); }}>{c.fecha}</button>
-          : c.fecha}</td>
-        <td>{horaBonitaAudiencias(c.hora)}</td>
-        <td>{titleCaseNombre(c.sustanciador)}</td>
-        <td>{_auCaso(c)}</td>
-        <td><b>{c.citado}</b> · {c.statusLabel}</td>
-        <td>{c.citado ? _auDocTxt(c) : null}</td>
-        <td>{titleCaseNombre(c.reservadoPor || '')}{canManageSlots && c.sinVisita && <span className="au-sindoc"> · sin visita asociada</span>}</td>
-        {decreto && <td className="au-dec-td">{decreto(c)}</td>}
-      </tr>
+      <div className="cit-caja" role="region" aria-label={nombre}>
+        <div className="cit-cab" aria-hidden="true"><span>Fecha</span><span>Hora</span><span>Citado</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span></div>
+        <ul>{l.map(fila)}</ul>
+      </div>
     );
   }
 
-  function filaMovil(c) {
-    // Clicable = botón (foco y Enter/Espacio); si no, un div.
-    const clic = clicableCita(c);
-    const Fila = clic ? 'button' : 'div';
-    const cuerpo = (<>
-      <span className="l1"><span>{c.fecha} · {horaBonitaAudiencias(c.hora)}</span></span>
-      <span className="l2"><b>{c.citado || _auCaso(c)}</b> · {c.statusLabel}{c.citado ? <> · {_auDocTxt(c)}</> : null}</span>
-      <span className="l3">{_auCaso(c)} · {_auSust(c.sustanciador)}{c.reservadoPor ? ' · ' + _auInsp(c.reservadoPor) : ''}
-        {canManageSlots && c.sinVisita ? ' · sin visita asociada' : ''}</span>
-    </>);
-    const dec = decreto ? decreto(c) : null;
-    // Con el botón de decretar la fila no puede ser un botón (no se anidan):
-    // el borde va afuera y la parte que abre la cita, adentro.
-    if (dec) return (
-      <div className="au-lrow au-lrow-dec" key={c.idCupo}>
-        <Fila className={'au-lrow-b' + (clic ? ' clic' : '')} type={clic ? 'button' : undefined}
-          onClick={clic ? function () { onAbrirCita(c); } : undefined}>{cuerpo}</Fila>
-        <span className="au-dec">{dec}</span>
-      </div>
-    );
+  function fila(c) {
+    const abre = clicableCita(c) ? function () { onAbrirCita(c); } : null;
+    const dia = parsearFecha(c.fecha);
+    const exp = c.expediente && c.expediente !== 'NUEVO' ? c.expediente : '';
+    const ref = c.radicado ? 'Rad. ' + c.radicado : c.ordenPolicia ? 'Orden ' + c.ordenPolicia : '';
+    const lugar = direccionYBarrio(direccionVisible(c.direccion || ''), nombrePropio(c.barrio || ''));
+    const citado = nombrePropio(c.citado || '') || 'Sin registrar';
+    // Lo guardado no se anuncia; solo lo que aún no llega o no se pudo.
+    const falta = c.pending || c.statusLabel === 'No se pudo' || c.statusLabel === 'En cola' ? c.statusLabel : '';
     return (
-      <Fila className={'au-lrow' + (clic ? ' clic' : '')} key={c.idCupo}
-        type={clic ? 'button' : undefined}
-        onClick={clic ? function () { onAbrirCita(c); } : undefined}>{cuerpo}</Fila>
+      <li key={c.idCupo} className={'cit-f' + (abre ? ' abrible' : '')}
+        onClick={abre ? function (e) { if (!e.target.closest('button')) abre(); } : undefined}>
+        <div className="cit-fecha">{c.fecha === hoyTxt ? <b className="la-hoy">Hoy</b> : dia ? ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][dia.getDay()] + ' ' : ''}{c.fecha === hoyTxt && dia ? '' : c.fecha}</div>
+        <div className="cit-hora">{horaBonitaAudiencias(c.hora) || c.hora}</div>
+        <div className="cit-quien">
+          {abre ? <button type="button" className="la-tit" onClick={abre}
+            aria-label={'Abrir la cita del ' + c.fecha + ', ' + horaBonitaAudiencias(c.hora) + (c.citado ? ', ' + c.citado : '')}>{citado}</button>
+            : <span className="la-tit">{citado}</span>}
+          {c.citado ? <small> {_auDocTxt(c)}</small> : null}
+          {falta && <span className={'cit-falta' + (falta === 'No se pudo' ? ' cit-mal' : '')}>{falta}</span>}
+        </div>
+        <div className="cit-dir">{lugar.dir}{lugar.barrio && <small> {lugar.barrio}</small>}</div>
+        <div className="cit-exp">{exp ? <><span className="cit-n"><i className="cit-pre">Exp. </i>{exp}</span> <small>{c.radicado || ref}</small></> : <small>{ref}</small>}</div>
+        <div className="cit-sus" title={titleCaseNombre(c.sustanciador || '')}>{c.sustanciador ? <><PersonDot name={c.sustanciador} />{_auPrimerNombre(c.sustanciador)}</> : <small>Sin sustanciador</small>}</div>
+      </li>
     );
   }
 }
@@ -2401,7 +2371,7 @@ function AuPedidasRenglones({ items, usuario, yo, clicableCita, onAbrirCita }) {
     return (
       <Tag className="au-ped-r" key={it.clave} type={onClic ? 'button' : undefined} onClick={onClic}>
         <span className={'au-est-dot ' + it.estado} role="img"
-          aria-label={it.estado === 'ok' ? 'Confirmada' : it.estado === 'cola' ? 'En cola' : 'No se pudo'}></span>
+          aria-label={it.estado === 'ok' ? 'Guardada' : it.estado === 'cola' ? 'En cola' : 'No se pudo'}></span>
         <span className="cuando">{_auDiaCorto(c.fecha)} · {horaBonitaAudiencias(c.hora)}</span>
         <span className="resto">{_auPrimerNombre(c.sustanciador)} · {_auCaso(c)} · {mia ? 'tú' : _auPrimerNombre(c.reservadoPor)}</span>
         {cuando && <span className={'hace' + (it.estado === 'fallo' ? ' fallo' : '')}>{cuando}</span>}
@@ -2413,7 +2383,7 @@ function AuPedidasRenglones({ items, usuario, yo, clicableCita, onAbrirCita }) {
 function PedidasHoyLinea({ cupos, pendientes, hoyTxt, usuario, yo, clicableCita, onAbrirCita }) {
   const [abierta, setAbierta] = useStateAU(false);
   const items = _auPedidasTodas(cupos, pendientes, hoyTxt);
-  if (!items.length) return <p className="au-ped-linea vacia">Pedidas hoy · 0</p>;
+  if (!items.length) return null;
   const u = items[0].c;
   return (
     <div className="au-ped-wrap">
@@ -2909,12 +2879,9 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   }
 
 
-  return <div className="au-pantalla">
-    <header className="au-cab"><h1>Citaciones</h1>
-      {canBook && <button type="button" className="btn-principal" onClick={() => setHoja({t:'pedir'})}>{palabraCita('Pedir cita', usuario)}</button>}
-    </header>
-    <AvisoCopiaAU motivo={sinConexion} onReintentar={() => cargar()} />
-    <CitacionesInspector sinDatos={sinConexion === 'vacio'} usuario={usuario} datos={datos} pendientes={pendientes} hoyTxt={hoyTxt} onAbrirCita={abrirCita} />
+  return <div className="ph-pantalla ds cit-pantalla">
+    <CitacionesInspector aviso={<AvisoCopiaAU motivo={sinConexion} onReintentar={() => cargar()} />}
+      onPedir={canBook ? () => setHoja({t:'pedir'}) : null} sinDatos={sinConexion === 'vacio'} usuario={usuario} datos={datos} pendientes={pendientes} hoyTxt={hoyTxt} onAbrirCita={abrirCita} />
     {hojasModales}
   </div>;
 }
@@ -2933,17 +2900,22 @@ function AvisoCopiaAU({ motivo, onReintentar }) {
   );
 }
 
-function CitacionesInspector({ sinDatos, usuario, datos, pendientes, hoyTxt, onAbrirCita }) {
+function CitacionesInspector({ aviso, onPedir, sinDatos, usuario, datos, pendientes, hoyTxt, onAbrirCita }) {
   const [query, setQuery] = useSitio('cit_q', '');
   const [past, setPast] = useSitio('cit_pasadas', false);
   const yo = normNombreAudiencias(usuario.usuario);
   const own = ownHearings(datos.cupos, pendientes, usuario);
   const list = partirListaAudiencias(filtrarListaAudiencias(own, { q: query, incluirPasadas: true }), hoyTxt);
   return <>
+    <header className="ds-cab"><h1>Citaciones</h1>
+      <label className="ds-buscar"><Icon.Search size={18} />
+        <input type="search" aria-label="Buscar citaciones" placeholder="Radicado, orden o dirección" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      {onPedir && <button type="button" className="ds-btn suave ph-cab-agendar" aria-haspopup="dialog" onClick={onPedir}>{palabraCita('Pedir cita', usuario)}</button>}
+    </header>
+    {aviso}
     <PedidasHoyLinea cupos={own.filter(c => !c.pending)} pendientes={pendientes.filter(p => normNombreAudiencias(p.owner) === yo && formatearFecha(new Date(p.ts)) === hoyTxt)}
       hoyTxt={hoyTxt} usuario={usuario} yo={yo} clicableCita={() => true} onAbrirCita={onAbrirCita} />
-    <input type="search" style={{minHeight:44,width:'100%'}} aria-label="Buscar citaciones" placeholder="Radicado, orden o dirección" value={query} onChange={e => setQuery(e.target.value)} />
-    {!(sinDatos && !own.length) && <VistaLista buscando={!!query.trim()} {...list} pasadasAbiertas={past || !!query.trim()} onVerPasadas={() => setPast(!past)}
+    {!(sinDatos && !own.length) && <ListaCitaciones hoyTxt={hoyTxt} buscando={!!query.trim()} {...list} pasadasAbiertas={past || !!query.trim()} onVerPasadas={() => setPast(!past)}
       clicableCita={c => !c.pending} onAbrirCita={onAbrirCita} />}
   </>;
 }

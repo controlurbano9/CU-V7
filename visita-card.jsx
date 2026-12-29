@@ -84,8 +84,9 @@ function CaseCard({ item, options, density = 'bloque', onOpen, onAssign, expande
   if (chip) {
     return (
       <button type="button" className={classes} disabled={!onOpen} title={line.title}
+        aria-label={type ? [line.time, 'Inspección', line.reference, line.title, line.person].filter(Boolean).join(', ') : undefined}
         onClick={e => { e.stopPropagation(); onOpen(); }}>
-        <span>{time}{time && ' · '}{type}{type && ' · '}{line.reference ? ref : line.title}</span>
+        <span>{time}{time && ' · '}{type || (line.reference ? ref : line.title)}</span>
         {person && <span className="case-person">{person}</span>}
       </button>
     );
