@@ -6496,6 +6496,20 @@ function repLocativaDesdeRequiere(o) {
   return (o.respuesta === 'NO' && (o.motivos || []).indexOf('Reparación locativa') >= 0) ? 'SI' : 'NO';
 }
 
+// Campo del formulario donde se corrige cada contradicción de reglasBloqueoActa; las demás, en la tipificación.
+// R10: con la obra terminada la suspensión no se ve, así que se corrige en el estado de la obra.
+var CAMPO_DE_REGLA = { R03: 'area', R10: 'estadoObra' };
+function campoDeRegla(id) { return CAMPO_DE_REGLA[id] || 'infraccion'; }
+
+// «Siguiente pendiente»: `lugares` son las posiciones en la página de los campos que faltan y `ultimo` la del
+// último al que se fue (-1 si ninguno). Devuelve el que sigue hacia abajo; al terminar, vuelve al primero.
+function siguientePendiente(lugares, ultimo) {
+  var l = lugares.filter(function (x) { return x >= 0; }).sort(function (a, b) { return a - b; });
+  if (!l.length) return -1;
+  var sigue = l.filter(function (x) { return x > ultimo; });
+  return sigue.length ? sigue[0] : l[0];
+}
+
 // Faltantes para el acta/informe (nombres como los muestra el formulario).
 function faltantesRequiereLicencia(o) {
   o = o || {};
@@ -10938,7 +10952,7 @@ var _cuUtilsExports = {
   oficioDesdeBuscar: oficioDesdeBuscar,
   PERMISOS_POR_ROL_FRONT: PERMISOS_POR_ROL_FRONT,
   puede: puede,
-  screenAccess: screenAccess, PESTANAS: PESTANAS, PERMISO_DE_PESTANA: PERMISO_DE_PESTANA, menuPestanas: menuPestanas,
+  campoDeRegla: campoDeRegla, siguientePendiente: siguientePendiente, screenAccess: screenAccess, PESTANAS: PESTANAS, PERMISO_DE_PESTANA: PERMISO_DE_PESTANA, menuPestanas: menuPestanas,
   pantallaInicial: pantallaInicial, repartirBarra: repartirBarra, estadoPestana: estadoPestana, alternarPestana: alternarPestana,
   quitadasParaGuardar: quitadasParaGuardar, pestanaFija: pestanaFija, nombrePestana: nombrePestana,
   mananaIso: mananaIso, isoADdmm: isoADdmm, hora24ACupo: hora24ACupo, nombreCortoAudiencias: nombreCortoAudiencias,

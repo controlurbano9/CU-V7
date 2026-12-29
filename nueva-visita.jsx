@@ -1208,6 +1208,16 @@ var _SECCION_CORTA = {
   'Funcionarios que realizan la inspección': 'Funcionarios',
   'Conclusiones y revisión': 'Conclusiones',
 };
+// Lleva a un campo ya pintado. En pantallas táctiles el foco va al grupo y no a la casilla: abriría el
+// teclado o el calendario encima.
+function _irACampo(campo) {
+  var el = document.querySelector('[data-campo="' + campo + '"]');
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  var tactil = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  var control = tactil ? null : el.querySelector('input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
+  (control || el).focus({ preventScroll: true });
+}
 function _irASeccion(titulo) {
   var el = document.querySelector('[data-seccion="' + titulo + '"]');
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1706,7 +1716,20 @@ function _Seccion({ titulo, color, estado, accion, children }) {
   );
 }
 
-function _Campo({ label, children, hint, fullWidth, className }) {
+// `campo`: la clave con que _evaluarFormulario nombra el dato; «Siguiente pendiente» lo busca y lo marca.
+const PendienteNV = React.createContext(null);
+function _FaltaCampo({ campo }) {
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- falso positivo: el linter espera mayúscula inicial, es la convención de este archivo
+  const p = React.useContext(PendienteNV);
+  return p && p.campo === campo ? <div className="nv-pide-txt" role="status">Falta: {p.nombre}</div> : null;
+}
+function _GrupoCampo({ campo, className, children, ...rest }) {
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- falso positivo: el linter espera mayúscula inicial, es la convención de este archivo
+  const p = React.useContext(PendienteNV);
+  return <div {...rest} data-campo={campo} tabIndex={campo ? -1 : undefined}
+    className={(className || '') + (campo && p && p.campo === campo ? ' nv-pide' : '')}>{children}</div>;
+}
+function _Campo({ label, children, hint, fullWidth, className, campo }) {
   // eslint-disable-next-line react-hooks/rules-of-hooks -- falso positivo: el linter espera mayúscula inicial, `_Campo` es la convención de este archivo (CLAUDE.md)
   const autoId = React.useId();
   const esUnicoElemento = React.Children.count(children) === 1 && React.isValidElement(children);
@@ -1715,11 +1738,12 @@ function _Campo({ label, children, hint, fullWidth, className }) {
     ? React.cloneElement(children, { id: autoId })
     : children;
   return (
-    <div className={'input-grupo' + (fullWidth ? ' full-width' : '') + (className ? ' ' + className : '')}>
+    <_GrupoCampo campo={campo} className={'input-grupo' + (fullWidth ? ' full-width' : '') + (className ? ' ' + className : '')}>
       <label className="input-label" htmlFor={inputId || undefined}>{label}</label>
       {child}
       {hint && <div style={{ fontSize: 13, color: 'var(--texto-suave)', marginTop: 4 }}>{hint}</div>}
-    </div>
+      {campo && <_FaltaCampo campo={campo} />}
+    </_GrupoCampo>
   );
 }
 
@@ -3411,6 +3435,10 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   const [dirEnfoque, setDirEnfoque] = React.useState(false);
   const dirFilaRef = React.useRef(null);
   const dirBotonRef = React.useRef(null);
+  const [avisoDir, setAvisoDir] = React.useState(0);   // «Guardar» sin confirmar la dirección: dice por qué no guarda
+  // «Siguiente pendiente»: { campo, nombre } al que se llevó, y su lugar en la página.
+  const [pendienteElegido, setPendienteElegido] = React.useState(null);
+  const lugarPendienteRef = React.useRef(-1);
   // ¿Corresponde pedir la confirmación? Solo mientras la carpeta de Drive no
   // exista (primer guardado): reabrir una visita guardada ya no pregunta.
   const requiereDir = !d.linkDrive && direccionRequiereConfirmar(d.direccion, d.comuna, d.barrio);
@@ -3727,7 +3755,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   // El SW puede vaciar la cola antes de avisar qué fila recibió cada visita.
   const _pendingAddRef = React.useRef(null);
   const enColaGuardado = colaGuardado.ids.length > 0;
-  const [fotosInfo, setFotosInfo]       = React.useState({ subidas: 0, enCola: 0 });
+  const [fotosInfo, setFotosInfo]       = React.useState({ subidas: 0, enCola: 0, subiendo: '' });
   // Puntos ámbar de sección: ocultos mientras se diligencia (si no, diez
   // secciones marcadas al abrir = decorado que se aprende a ignorar).
   // Se encienden con el primer intento de generar que encuentre faltantes.
@@ -4371,13 +4399,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     const r = d.reqLicencia || {};
     return (
       <>
-        <_Campo label="¿Las obras requieren licencia?" fullWidth>
+        <_Campo label="¿Las obras requieren licencia?" fullWidth campo="reqLicencia">
           <_Radio value={r.respuesta === REQUIERE_INDETERMINADO ? 'No se pudo determinar' : r.respuesta}
             onChange={v => _setReqLic({ respuesta: v === 'No se pudo determinar' ? REQUIERE_INDETERMINADO : v })}
             opciones={['SI', 'NO', 'No se pudo determinar']} />
         </_Campo>
         {r.respuesta === 'SI' && (
-          <_Campo label="Modalidad que exige" fullWidth>
+          <_Campo label="Modalidad que exige" fullWidth campo="reqLicenciaDetalle">
             {_chipsReqLic(MODALIDADES_EXIGIBLES, 'modalidades')}
           </_Campo>
         )}
@@ -4385,7 +4413,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           <>
             {/* «Otro motivo» al lado de los chips, en el hueco del renglón;
                 baja solo si no cabe. */}
-            <_Campo label="¿Por qué no la requieren?" fullWidth>
+            <_Campo label="¿Por qué no la requieren?" fullWidth campo="reqLicenciaDetalle">
               <div className="nv-chips-otro">
                 {_chipsReqLic(MOTIVOS_NO_REQUIERE, 'motivos')}
                 {(r.motivos || []).indexOf('Otro') >= 0 && (
@@ -4398,7 +4426,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           </>
         )}
         {r.respuesta === REQUIERE_INDETERMINADO && (
-          <_Campo label="¿Por qué no se pudo determinar?" fullWidth>
+          <_Campo label="¿Por qué no se pudo determinar?" fullWidth campo="reqLicenciaDetalle">
             <_Input value={r.motivoIndeterminado || ''} onChange={v => _setReqLic({ motivoIndeterminado: v })} />
           </_Campo>
         )}
@@ -5155,7 +5183,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     return (
       // Sin caja: va dentro de la tarjeta de la sección (era tarjeta dentro de
       // tarjeta). Una línea arriba lo separa de los campos.
-      <div id="nv-revisar-bloque" style={{
+      <div id="nv-revisar-bloque" data-campo="revision" tabIndex={-1} className={pendiente && pendiente.campo === 'revision' ? 'nv-pide' : undefined} style={{
         gridColumn: '1 / -1', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap',
         paddingTop: 14, borderTop: '1px solid var(--line)',
         scrollMarginTop: 'calc(var(--nv-header-h, 0px) + 12px)',
@@ -5888,14 +5916,17 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (requiereDir && !dirConfirmada) {
       const n = normalizarDireccion(d.direccion);
       if (n && n !== d.direccion) setCampo('direccion', n);
-      if (dirFilaRef.current) {
-        dirFilaRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        dirFilaRef.current.classList.add('dir-conf-parpadeo');
-        setTimeout(function() {
-          if (dirFilaRef.current) dirFilaRef.current.classList.remove('dir-conf-parpadeo');
-        }, 650);
-      }
-      if (dirBotonRef.current) dirBotonRef.current.focus();
+      setDirEnfoque(false);
+      setAvisoDir(avisoDir + 1);
+      // El botón no está mientras se escribe la dirección: se espera a que aparezca.
+      setTimeout(function() {
+        const fila = dirFilaRef.current;
+        if (!fila) return;
+        fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        fila.classList.add('dir-conf-parpadeo');
+        setTimeout(function() { fila.classList.remove('dir-conf-parpadeo'); }, 650);
+        if (dirBotonRef.current) dirBotonRef.current.focus({ preventScroll: true });
+      }, 0);
       return;
     }
     const errs = _validar();
@@ -6085,84 +6116,85 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     // ya siguen el orden del formulario. El texto debe ser el título
     // exacto de la sección (_Seccion) — es la llave de `estadosSeccion`.
     let sec = 'Identificación del caso';
-    function req(cond, nombre) {
+    // `campo`: dónde se llena (data-campo). Si puede no estar en pantalla, una lista: vale el primero que esté.
+    function req(cond, nombre, campo) {
       seccionesConObligatorios.add(sec);
-      if (!cond) faltan.push({ nombre: nombre, seccion: sec });
+      if (!cond) faltan.push({ nombre: nombre, seccion: sec, campo: [].concat(campo) });
     }
 
     // Identificación
     if (d.esOficio) {
       // Seguimiento: el radicado es el de la 1ª visita; la orden no es obligatoria.
-      if (!_oficioSeguimiento(d)) req(d.orden, 'N° Orden de policía');
+      if (!_oficioSeguimiento(d)) req(d.orden, 'N° Orden de policía', 'orden');
     } else {
-      req(d.radicado, 'Radicado');
-      req(d.fechaRadicado, 'Fecha del radicado');
+      req(d.radicado, 'Radicado', 'radicado');
+      req(d.fechaRadicado, 'Fecha del radicado', 'fechaRadicado');
     }
-    req(d.fechaVisita, 'Fecha de la visita');
+    req(d.fechaVisita, 'Fecha de la visita', 'fechaVisita');
 
     sec = 'Ubicación del inmueble';
     // Ubicación
-    req(d.direccion, 'Dirección');
-    req(d.barrio && d.barrio !== '__otro__', 'Barrio / Vereda');
-    req(d.comuna, 'Comuna');
+    req(d.direccion, 'Dirección', 'direccion');
+    req(d.barrio && d.barrio !== '__otro__', 'Barrio / Vereda', 'barrio');
+    req(d.comuna, 'Comuna', ['comuna', 'barrio']);
     req(d.lat != null && d.lon != null && d.lat !== '' && d.lon !== '' &&
         isFinite(Number(d.lat)) && isFinite(Number(d.lon)),
-        'Coordenadas GPS (captúrala o toca el predio en el mapa)');
+        'Coordenadas GPS (captúrala o toca el predio en el mapa)', 'punto');
     // Dirección, punto y ficha confirmados juntos (panel «Predio» junto al
     // mapa). Guardar no lo exige; el acta y el informe sí (decisión 2026-09-29).
     req(ubicacionConfirmadaVigente(d.ubicConf, d),
-        'Ubicación confirmada (dirección, punto y ficha catastral, junto al mapa)');
+        'Ubicación confirmada (dirección, punto y ficha catastral, junto al mapa)', 'predio');
 
     // Norma POT (franja de Ubicación)
-    req(d.catastral, 'Código catastral');
+    req(d.catastral, 'Código catastral', ['catastral', 'predio']);
     // PH sin la unidad identificada: basta el código del predio (sin ficha).
-    if (!esCodigoPredioMatriz(d.catastral)) req(d.ficha, 'N° ficha predial');
-    req(d.poligono, 'Polígono de uso del suelo');
-    req(d.amenaza, '¿Amenaza? (Sí/No)');
-    req(d.sueloProt, '¿Suelo de protección? (Sí/No)');
-    req(d.quebrada, '¿Dentro de retiro de quebrada? (Sí/No)');
+    if (!esCodigoPredioMatriz(d.catastral)) req(d.ficha, 'N° ficha predial', ['ficha', 'predio']);
+    req(d.poligono, 'Polígono de uso del suelo', 'poligono');
+    req(d.amenaza, '¿Amenaza? (Sí/No)', 'amenaza');
+    req(d.sueloProt, '¿Suelo de protección? (Sí/No)', 'sueloProt');
+    req(d.quebrada, '¿Dentro de retiro de quebrada? (Sí/No)', 'quebrada');
 
     sec = 'Persona que atiende';
     // Persona que atiende (si se marcó "No se atiende", la sección
     // queda cerrada y estos campos no se diligencian — no bloquear).
     if (!d.noAtiende) {
-      req(d.atiendeNombre, 'Nombre de la persona que atiende');
-      req(d.atiendeId, 'Identificación de la persona que atiende');
-      req(d.atiendeRelacion, 'Relación con el evento');
+      req(d.atiendeNombre, 'Nombre de la persona que atiende', 'atiendeNombre');
+      req(d.atiendeId, 'Identificación de la persona que atiende', 'atiendeId');
+      req(d.atiendeRelacion, 'Relación con el evento', 'atiendeRelacion');
     }
 
     sec = 'Características de la edificación';
     // Características de la edificación
-    req(d.estadoObra, 'Estado de la obra');
-    req(d.habitado, 'Habitado');
-    req(d.alturaPisos, 'Altura en pisos');
-    req(d.destActuales, 'N° destinaciones actuales');
-    req(d.usos, 'Usos actuales');
-    req(d.cubiertaActual, 'Tipo cubierta actual');
+    req(d.estadoObra, 'Estado de la obra', 'estadoObra');
+    req(d.habitado, 'Habitado', 'habitado');
+    req(d.alturaPisos, 'Altura en pisos', 'alturaPisos');
+    req(d.destActuales, 'N° destinaciones actuales', 'destActuales');
+    req(d.usos, 'Usos actuales', 'usos');
+    req(d.cubiertaActual, 'Tipo cubierta actual', 'cubiertaActual');
 
     sec = 'Verificación documental';
     // Verificación documental
-    faltantesRequiereLicencia(d.reqLicencia).forEach(function(f) { req(false, f); });
-    req(d.licenciaAportada, '¿Se aportó licencia? (Sí/No)');
+    faltantesRequiereLicencia(d.reqLicencia).forEach(function(f) { req(false, f, ['reqLicenciaDetalle', 'reqLicencia']); });
+    req(d.licenciaAportada, '¿Se aportó licencia? (Sí/No)', 'licenciaAportada');
     if (d.licenciaAportada === 'SI') {
-      req(d.licencia, 'N° de licencia');
-      req(d.fechaLicencia, 'Fecha de expedición de la licencia');
+      req(d.licencia, 'N° de licencia', 'licencia');
+      req(d.fechaLicencia, 'Fecha de expedición de la licencia', 'fechaLicencia');
       // Al menos un trámite (las modalidades son opcionales: la licencia de
       // urbanización, p. ej., no lleva ninguna).
-      req(parsearTipoModalidad(d.tipoLicencia).tramites.length, 'Tipo de trámite de la licencia');
-      req(d.pisos, 'Pisos aprobados');
-      req(d.destinaciones, 'Destinaciones de licencia');
-      req(d.cubierta, 'Cubierta de licencia');
-      req(d.sistema, 'Sistema estructural');
+      req(parsearTipoModalidad(d.tipoLicencia).tramites.length, 'Tipo de trámite de la licencia', 'tipoLicencia');
+      req(d.pisos, 'Pisos aprobados', 'pisos');
+      req(d.destinaciones, 'Destinaciones de licencia', 'destinaciones');
+      req(d.cubierta, 'Cubierta de licencia', 'cubierta');
+      req(d.sistema, 'Sistema estructural', 'sistema');
     }
 
     sec = 'Descripción de la situación encontrada';
     // Descripción / conclusiones
-    req(d.actuacion, 'Descripción de la situación encontrada');
+    req(d.actuacion, 'Descripción de la situación encontrada', 'actuacion');
     sec = 'Tipificación y medidas';
-    req(_infraccionSoloCatalogo(d.infraccion), 'Tipo de contravención');
+    req(_infraccionSoloCatalogo(d.infraccion), 'Tipo de contravención', 'infraccion');
     req(d.area || d.areaNoMedible || d.areaNoAplica,
-      'Área de contravención (m², "no aplica" o "no se pudo medir")');
+      'Área de contravención (m², "no aplica" o "no se pudo medir")', 'area');
 
     sec = 'Tipificación y medidas';
     // Reglas de coherencia que bloquean (fase 1, reglasBloqueoActa en
@@ -6174,25 +6206,25 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       estadoObra: d.estadoObra, suspension: d.suspension,
       sueloProt: d.sueloProt, quebrada: d.quebrada,
       requiereLicencia: formatearRequiereLicencia(d.reqLicencia).requiere,
-    }).forEach(function(r) { req(false, r.mensaje); });
+    }).forEach(function(r) { req(false, r.mensaje, campoDeRegla(r.id)); });
 
     // Suspensión / citación
     if (d.estadoObra !== 'Terminada') {
-      req(d.suspension, '¿Se decreta suspensión?');
-      if (d.suspension === 'SI') req(d.orden, 'N° Orden de policía');
+      req(d.suspension, '¿Se decreta suspensión?', 'suspension');
+      if (d.suspension === 'SI') req(d.orden, 'N° Orden de policía', 'ordenSuspension');
     }
     if (!d.noCitacion) {
-      req(d.citacionFecha, 'Fecha de citación (o marca "no se deja citación")');
-      req(d.citacionHora,  'Hora de citación');
+      req(d.citacionFecha, 'Fecha de citación (o marca "no se deja citación")', ['citacionFecha', 'citacion']);
+      req(d.citacionHora,  'Hora de citación', ['citacionHora', 'citacion']);
       if (citacionAntesDeVisita(d.citacionFecha, d.fechaVisita)) {
-        req(false, 'Fecha de citación anterior a la visita (' + _isoAFecha(d.fechaVisita) + ')');
+        req(false, 'Fecha de citación anterior a la visita (' + _isoAFecha(d.fechaVisita) + ')', ['citacionFecha', 'citacion']);
       }
-      if (_errOtraCita) req(false, _errOtraCita);
+      if (_errOtraCita) req(false, _errOtraCita, ['citacion', 'citacionFecha']);
     }
 
     sec = 'Funcionarios que realizan la inspección';
     // Funcionarios
-    req(d.visitador, 'Visitador(es) que realizan la inspección');
+    req(d.visitador, 'Visitador(es) que realizan la inspección', 'visitador');
 
     // Conclusiones (sección 10): el texto es opcional; la revisión no.
     // Revisión obligatoria (docs/PROPUESTA_2026-10-14_coherencia-acta.md § 8):
@@ -6203,7 +6235,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (d.actuacion) {
       req(_revisionVigenteD(d),
         d.revision ? 'Revisar el texto otra vez (cambió la descripción, las conclusiones, la tipificación o una casilla que revisa)'
-                   : 'Revisión del texto (botón «Revisar» al final del formulario)');
+                   : 'Revisión del texto (botón «Revisar» al final del formulario)', 'revision');
     }
 
     // Lo que no cabe en la celda del acta sale cortado en el PDF: no se
@@ -6249,6 +6281,26 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     return { faltan: faltan, seccionesConObligatorios: seccionesConObligatorios };
   }
 
+  // Dónde está en pantalla el dato que falta ('' si no está, p. ej. la orden escaneada de los entregables).
+  function _campoEnPantalla(f) {
+    return [].concat(f.campo || []).find(c => document.querySelector('[data-campo="' + c + '"]')) || '';
+  }
+  function irAPendiente(f) {
+    const campo = _campoEnPantalla(f);
+    if (!campo) { _irASeccion(f.seccion); return; }
+    lugarPendienteRef.current = Array.from(document.querySelectorAll('[data-campo]')).findIndex(x => x.dataset.campo === campo);
+    setPendienteElegido({ campo, nombre: f.nombre });
+    // Ya pintado el aviso y medida la cabecera (al cerrar la lista cambia de alto).
+    setTimeout(() => _irACampo(campo), 80);
+  }
+  function irAlSiguiente(faltan) {
+    const claves = Array.from(document.querySelectorAll('[data-campo]')).map(x => x.dataset.campo);
+    const lugar = f => claves.indexOf(_campoEnPantalla(f));
+    const i = siguientePendiente(faltan.map(lugar), lugarPendienteRef.current);
+    const f = faltan.find(x => lugar(x) === i) || faltan[0];
+    if (f) irAPendiente(f);
+  }
+
   // Los avisos de generar y regenerar el acta solo necesitan la lista de faltantes.
   function _validarAntesDeActa() {
     return _evaluarFormulario({ acta: true }).faltan;
@@ -6285,6 +6337,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       (faltaRevisar ? '\n\nDespués, pulsa «Revisar» al final del formulario.' : '') +
       '\n\nLas secciones con datos pendientes quedan marcadas con un punto ámbar. Complétalos, guarda y vuelve a intentarlo.',
       { tono: 'aviso', titulo: 'Faltan datos', btnOk: 'Volver al formulario' });
+    const primero = campos.find(f => _campoEnPantalla(f));
+    if (primero) irAPendiente(primero);
   }
 
   // Paso 1 del F-GGO-46: Sheet de CARACTERIZACIÓN.
@@ -6871,6 +6925,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   // Insumos del centro de control: estado por sección y bloqueo compartido
   // de generadores (una sola acción de documento a la vez).
   const evaluacion = _evaluarFormulario();
+  // La marca se quita sola al llenar el dato.
+  const pendiente = pendienteElegido && evaluacion.faltan.some(f => f.nombre === pendienteElegido.nombre) ? pendienteElegido : null;
   // R11: referencia del POT para el punto actual (null si el pin se movió
   // después de consultar, o si el POT no respondió: entonces se editan a mano).
   const _potRefActual = d.potProtQueb && String(d.potProtQueb.lat) === String(d.lat) &&
@@ -6919,7 +6975,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   // lista ya incluye las de Drive y las de esta sesión, así que el número
   // llega completo (sin max()).
   function _reportarFotos(info) {
-    setFotosInfo({ subidas: info.subidas || 0, enCola: info.enCola || 0 });
+    setFotosInfo({ subidas: info.subidas || 0, enCola: info.enCola || 0, subiendo: info.subiendo || '' });
+  }
+  // La cabecera del celular usa el mismo selector de la sección de fotos. Mientras suben está apagado: se baja a verlas.
+  function _abrirFotos() {
+    const selector = document.getElementById('nv-fotos-selector');
+    if (selector && !selector.disabled) { selector.click(); return; }
+    if (selector) selector.closest('.ent-slot-fotos').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   // Devuelve true si se puede abandonar el formulario. Se usa tanto desde el
@@ -6947,6 +7009,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   }
 
   return (
+    <PendienteNV.Provider value={pendiente}>
     <div className="pantalla activa nv-pantalla">
       {/* Header unificado y FIJO (.nv-header en styles.css) — Volver +
           estado/identidad + guardar, todo en una fila. Se queda arriba
@@ -7007,10 +7070,10 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             reglas). Por SECCIÓN con su número, no campo por campo (decisión
             del usuario: con 20 campos la barra era una lista que nadie lee);
             los campos van en el title y la sección los muestra. */}
-        {filaEditando != null && evaluacion.faltan.length > 0 && (function() {
+        {filaEditando != null && (evaluacion.faltan.length > 0 || d.idCarpetaFotos) && (function() {
           const grupos = evaluacion.faltan.reduce((acc, fa) => {
             const g = acc.find(x => x.seccion === fa.seccion);
-            if (g) g.campos.push(fa.nombre); else acc.push({ seccion: fa.seccion, campos: [fa.nombre] });
+            if (g) g.campos.push(fa.nombre); else acc.push({ seccion: fa.seccion, campos: [fa.nombre], primero: fa });
             return acc;
           }, []);
           const n = evaluacion.faltan.length;
@@ -7019,30 +7082,44 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
               title={g.campos.join(' · ')}
               onClick={e => {
                 if (cerrar) { const det = e.currentTarget.closest('details'); if (det) det.open = false; }
-                _irASeccion(g.seccion);
+                irAPendiente(g.primero);
               }}>
               {_SECCION_CORTA[g.seccion] || g.seccion} <span className="nv-falta-n">{g.campos.length}</span>
             </button>
           );
+          const siguiente = (texto) => (
+            <button type="button" className="nv-siguiente" aria-label="Ir al siguiente pendiente"
+              onClick={e => {
+                const det = e.currentTarget.parentElement.querySelector('details'); if (det) det.open = false;
+                irAlSiguiente(evaluacion.faltan);
+              }}>{texto}</button>
+          );
           return (<>
-            <div className="nv-falta" role="navigation" aria-label="Secciones con campos que faltan">
+            {n > 0 && <div className="nv-falta" role="navigation" aria-label="Secciones con campos que faltan">
               <b>Campos por llenar:</b>
               {grupos.map(g => boton(g, false))}
-            </div>
+              {siguiente('Siguiente pendiente')}
+            </div>}
             {/* Celular (auditoría F21, decisión del usuario 2026-12-16): la
                 tira de arriba se desplazaba de lado y escondía lo que no
-                cabía. Aquí un renglón «Faltan N · primera sección» que al
-                tocarlo despliega la lista completa. */}
-            <details className="nv-falta-cel">
-              <summary>
-                <b>{n === 1 ? 'Falta 1 campo' : 'Faltan ' + n + ' campos'}</b>
-                {' · ' + (_SECCION_CORTA[grupos[0].seccion] || grupos[0].seccion)}
-                {grupos.length > 1 && <span className="nv-falta-mas">{' y ' + (grupos.length - 1) + (grupos.length === 2 ? ' sección más' : ' secciones más')}</span>}
-              </summary>
-              <nav className="nv-falta-lista" aria-label="Secciones con campos que faltan">
-                {grupos.map(g => boton(g, true))}
-              </nav>
-            </details>
+                cabía. Aquí «Faltan N» despliega la lista; al lado, el siguiente
+                pendiente y las fotos, que están al final de la página. */}
+            <div className="nv-cel">
+              {n > 0 && <details className="nv-falta-cel">
+                <summary><b>{n === 1 ? 'Falta 1' : 'Faltan ' + n}</b></summary>
+                <nav className="nv-falta-lista" aria-label="Secciones con campos que faltan">
+                  {grupos.map(g => boton(g, true))}
+                </nav>
+              </details>}
+              {n > 0 && siguiente('Siguiente')}
+              {d.idCarpetaFotos && (
+                <button type="button" className="nv-cel-fotos" onClick={_abrirFotos}
+                  aria-label={fotosInfo.subiendo ? fotosInfo.subiendo + ' Ver las fotos' : 'Seleccionar fotos. ' + (fotosInfo.subidas + fotosInfo.enCola) + ' en la visita'}>
+                  <Icon.Camera size={18} />
+                  {(/\d+\/\d+/.exec(fotosInfo.subiendo) || [])[0] || 'Fotos' + (fotosInfo.subidas + fotosInfo.enCola ? ' ' + (fotosInfo.subidas + fotosInfo.enCola) : '')}
+                </button>
+              )}
+            </div>
           </>);
         })()}
       </div>
@@ -7064,7 +7141,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             {/* Grupo escrito a mano en vez de <_Campo>: _Campo asocia el label
                 clonando su ÚNICO hijo con un id, así que envolver el input en
                 el flex del botón dejaría el <label for> apuntando al div. */}
-            <div className="input-grupo nv-radicado-grupo">
+            <_GrupoCampo campo="radicado" className="input-grupo nv-radicado-grupo">
               <label className="input-label" htmlFor="nv-radicado">Radicado</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <input id="nv-radicado" type="text" className="input-campo mono"
@@ -7090,21 +7167,22 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                   </a>
                 )}
               </div>
-            </div>
-            <_Campo label="Fecha radicado">
+              <_FaltaCampo campo="radicado" />
+            </_GrupoCampo>
+            <_Campo label="Fecha radicado" campo="fechaRadicado" className="nv-medio">
               <_Input type="date" value={d.fechaRadicado} onChange={v => setCampo('fechaRadicado', v)} />
             </_Campo>
           </>
         )}
         {d.esOficio && (
-          <_Campo label="N° Orden de policía">
+          <_Campo label="N° Orden de policía" campo="orden">
             {_campoOrdenPolicia()}
           </_Campo>
         )}
         <_AvisoCasosRelacionados casos={_casosRelacPor('orden')} motivo="orden"
           ofrecerSeguimiento={_ofrecerSeguimiento} onAbrir={_abrirCasoRelacionado}
           onOcultar={() => setCasosRelacVistos(_casosRelacClave)} />
-        <_Campo label="Fecha de visita">
+        <_Campo label="Fecha de visita" campo="fechaVisita" className={d.esOficio ? '' : 'nv-medio'}>
           <_Input type="date" value={d.fechaVisita} onChange={v => setCampo('fechaVisita', v)} />
         </_Campo>
       </_Seccion>
@@ -7123,7 +7201,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             `#` y estorbaría. Al salir el inspector ve el resultado, confirma
             «Confirmar dirección escrita» o lo corrige. La clave de carpeta de Drive no
             cambia (tests/direcciones.test.js). */}
-        <div className="input-grupo">
+        <_GrupoCampo campo="direccion" className="input-grupo">
           <label className="input-label" htmlFor="nv-direccion">Dirección del inmueble</label>
           {/* «Confirmar dirección escrita» al lado del campo, no debajo: en escritorio
               sobra ancho. Al tocarlo se vuelve el estado «✓ Dirección
@@ -7132,7 +7210,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           <div className="dir-conf-wrap">
             <input id="nv-direccion" type="text" className="input-campo"
               value={d.direccion || ''}
-              onChange={e => { setCampo('direccion', e.target.value); setDirConfirmada(false); }}
+              onChange={e => { setCampo('direccion', e.target.value); setDirConfirmada(false); setAvisoDir(0); }}
               onFocus={() => setDirEnfoque(true)}
               onBlur={() => {
                 setDirEnfoque(false);
@@ -7150,10 +7228,12 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                   botón del panel «Predio» (auditoría de diseño, F22). */}
               <button type="button" ref={dirBotonRef} className="btn-neutro dir-conf-btn"
                 onClick={() => setDirConfirmada(true)}>Confirmar dirección escrita</button>
+              {avisoDir > 0 && <span key={avisoDir} role="alert" className="dir-conf-aviso">Confirma la dirección para guardar</span>}
             </div>
           )}
           </div>
-        </div>
+          <_FaltaCampo campo="direccion" />
+        </_GrupoCampo>
         {/* Al lado de la dirección, una sola línea (decisión del usuario): lo
             que no es nomenclatura va aquí, porque Maps, catastro y POT leen la
             dirección tal cual. La unidad (AP 301, IN 105) sí va en la
@@ -7182,7 +7262,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             </div>
           </div>
         ) : (<>
-        <_Campo label="Barrio / Vereda">
+        <_Campo label="Barrio / Vereda" campo="barrio">
           <_SelectBarrio
             barrio={d.barrio}
             barrioOtro={barrioOtro}
@@ -7192,7 +7272,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             onChangeComuna={v => setCampo('comuna', v)}
           />
         </_Campo>
-        <_Campo label="Comuna">
+        <_Campo label="Comuna" campo="comuna">
           <_Input value={d.comuna} onChange={v => setCampo('comuna', v)}
             placeholder="4" />
         </_Campo>
@@ -7204,7 +7284,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             táctiles (CSS): un computador ubica por la red, con cientos de
             metros de error, y el pin caería en la oficina. Móvil: GPS, mapa,
             predio. */}
-        <div className="ubic-mapa-grid">
+        <_GrupoCampo campo="punto" className="ubic-mapa-grid">
         <div className="gps-box">
           <div style={{ flex: 1 }}>
             <div className="gps-coords">
@@ -7271,7 +7351,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             ejecutarBusquedaCatastral(lat, lon, true);
           }} />
         </div>
-        <div className="ubic-lado">
+        <_GrupoCampo campo="predio" className="ubic-lado">
+        <_FaltaCampo campo="punto" /><_FaltaCampo campo="predio" />
         <_PanelPredio
           esRural={_esRuralUbic} estadoBusq={predioDirEstado} predioDir={predioDir}
           terrenoElegido={terrenoDirElegido} onElegir={setTerrenoDirElegido}
@@ -7306,41 +7387,41 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           </div>
           {catastralManual && (
             <div className="norma-manual">
-              <_Campo label="Código catastral">
+              <_Campo label="Código catastral" campo="catastral">
                 <_Input mono value={d.catastral}
                   onChange={v => { setCatEditando(true); setCampo('catastral', v); }} />
               </_Campo>
-              <_Campo label="N° ficha predial">
+              <_Campo label="N° ficha predial" campo="ficha">
                 <_Input mono value={d.ficha}
                   onChange={v => { setCatEditando(true); setCampo('ficha', v); }} />
               </_Campo>
             </div>
           )}
-          <_Campo label="Polígono de uso del suelo">
+          <_Campo label="Polígono de uso del suelo" campo="poligono">
             <_Input mono value={d.poligono} onChange={v => setCampo('poligono', v)}
               placeholder="ZR-CN-1" />
           </_Campo>
-          <_Campo label="¿Amenaza?">
+          <_Campo label="¿Amenaza?" campo="amenaza">
             <_Radio value={d.amenaza} onChange={v => setCampo('amenaza', v)}
               opciones={['SI', 'NO']} />
           </_Campo>
           {/* R11: con el POT del punto actual, estas dos casillas no se
               editan a mano (pasarlas a NO esquivaría A1): se mueve el pin. */}
-          <_Campo label="¿Suelo de protección?"
+          <_Campo label="¿Suelo de protección?" campo="sueloProt"
             hint={_potRefActual && _potRefActual.sueloProt ? 'Lo da el POT del punto: se cambia moviendo el pin.' : undefined}>
             <_Radio value={d.sueloProt} onChange={v => setCampo('sueloProt', v)}
               disabled={!!(_potRefActual && _potRefActual.sueloProt)}
               opciones={['SI', 'NO']} />
           </_Campo>
-          <_Campo label="¿Dentro de retiro de quebrada?"
+          <_Campo label="¿Dentro de retiro de quebrada?" campo="quebrada"
             hint={_potRefActual && _potRefActual.quebrada ? 'Lo da el POT del punto: se cambia moviendo el pin.' : undefined}>
             <_Radio value={d.quebrada} onChange={v => setCampo('quebrada', v)}
               disabled={!!(_potRefActual && _potRefActual.quebrada)}
               opciones={['SI', 'NO']} />
           </_Campo>
         </div>
-        </div>
-        </div>
+        </_GrupoCampo>
+        </_GrupoCampo>
       </_Seccion>
 
       {/* 3. PERSONA QUE ATIENDE ──────────────────────────── */}
@@ -7359,13 +7440,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         {/* Nombre y correo más anchos que cédula y teléfono (10 dígitos):
             la fila mide su propio ancho (container), no el de la ventana. */}
         <div className="nv-atiende"><div className="nv-atiende-grid">
-        <_Campo label="Nombre completo">
+        <_Campo label="Nombre completo" campo="atiendeNombre">
           <_Input value={d.atiendeNombre} onChange={v => setCampo('atiendeNombre', v)} />
         </_Campo>
-        <_Campo label="Cédula">
+        <_Campo label="Cédula" campo="atiendeId" className="nv-medio">
           <_Input mono inputMode="numeric" value={d.atiendeId} onChange={v => setCampo('atiendeId', v)} />
         </_Campo>
-        <_Campo label={<>Teléfono <_CheckNoAporta checked={d.telNoAporta} onChange={v => setCampo('telNoAporta', v)} /></>}>
+        <_Campo className="nv-medio" label={<>Teléfono <_CheckNoAporta checked={d.telNoAporta} onChange={v => setCampo('telNoAporta', v)} /></>}>
           <_Input mono type="tel" value={d.atiendeTel} onChange={v => setCampo('atiendeTel', v)}
             disabled={d.telNoAporta} placeholder={d.telNoAporta ? 'No aporta' : '3000000000'} />
         </_Campo>
@@ -7375,7 +7456,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             disabled={d.emailNoAporta} placeholder={d.emailNoAporta ? 'No aporta' : 'correo@ejemplo.com'} />
         </_Campo>
         </div></div>
-        <_Campo label="Relación con el evento" fullWidth>
+        <_Campo label="Relación con el evento" fullWidth campo="atiendeRelacion">
           <_Radio value={d.atiendeRelacion} onChange={v => setCampo('atiendeRelacion', v)}
             opciones={['Propietario', 'Arrendatario', 'Constructor', 'Otro']} />
           {d.atiendeRelacion === 'Otro' && (
@@ -7415,21 +7496,21 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         estado={estadosSeccion["Características de la edificación"]} color="cafe">
         {/* Sin huecos a la derecha con 4 columnas: Estado (2) + Altura +
             Destinaciones, y ¿Habitado? + Usos (resto del renglón). */}
-        <_Campo label="Estado de la obra" className="nv-span-2">
+        <_Campo label="Estado de la obra" campo="estadoObra" className="nv-span-2">
           <_Radio value={d.estadoObra} onChange={v => setCampo('estadoObra', v)}
             opciones={['En proceso / iniciada', 'Terminada']} />
         </_Campo>
-        <_Campo label="Altura en pisos">
+        <_Campo label="Altura en pisos" campo="alturaPisos" className="nv-medio">
           <_Input mono value={d.alturaPisos} onChange={v => setCampo('alturaPisos', v)} />
         </_Campo>
-        <_Campo label="N° destinaciones actuales">
+        <_Campo label="N° destinaciones actuales" campo="destActuales" className="nv-medio">
           <_Input mono value={d.destActuales} onChange={v => setCampo('destActuales', v)} />
         </_Campo>
-        <_Campo label="¿Habitado?">
+        <_Campo label="¿Habitado?" campo="habitado">
           <_Radio value={d.habitado} onChange={v => setCampo('habitado', v)}
             opciones={['SI', 'NO']} />
         </_Campo>
-        <_Campo label="Usos actuales" className="nv-resto">
+        <_Campo label="Usos actuales" campo="usos" className="nv-resto">
           <_ChipsMulti
             opciones={USOS_OPCIONES}
             value={d.usos}
@@ -7452,7 +7533,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             </div>
           )}
         </_Campo>
-        <_Campo label="Tipo de cubierta actual" fullWidth>
+        <_Campo label="Tipo de cubierta actual" fullWidth campo="cubiertaActual">
           <_ChipsMulti
             opciones={CUBIERTA_ACTUAL_OPCIONES}
             value={d.cubiertaActual}
@@ -7467,20 +7548,20 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       <_Seccion titulo="Verificación documental"
         estado={estadosSeccion["Verificación documental"]} color="cafe">
         {_preguntaRequiereLicencia()}
-        <_Campo label="¿Se aportó licencia?" fullWidth>
+        <_Campo label="¿Se aportó licencia?" fullWidth campo="licenciaAportada">
           <_Radio value={d.licenciaAportada} onChange={v => setCampo('licenciaAportada', v)}
             opciones={['SI', 'NO']} />
         </_Campo>
         {d.licenciaAportada === 'SI' && (
           <>
-            <_Campo label="N° Licencia">
+            <_Campo label="N° Licencia" campo="licencia">
               <_Input mono value={d.licencia} onChange={v => setCampo('licencia', v)} />
             </_Campo>
-            <_Campo label="Fecha de expedición" hint={_ayudaVigenciaLicencia(d)}>
+            <_Campo label="Fecha de expedición" campo="fechaLicencia" hint={_ayudaVigenciaLicencia(d)}>
               <_Input type="date" value={d.fechaLicencia}
                 onChange={v => setCampo('fechaLicencia', v)} />
             </_Campo>
-            <_Campo label="Tipo de trámite" fullWidth>
+            <_Campo label="Tipo de trámite" fullWidth campo="tipoLicencia">
               {_chipsLicencia('tramites')}
             </_Campo>
             <_Campo label="Modalidad" fullWidth>
@@ -7495,13 +7576,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             <_Campo label="Curaduría urbana">
               <_Input value={d.licCuraduria} onChange={v => setCampo('licCuraduria', v)} />
             </_Campo>
-            <_Campo label="Pisos aprobados">
+            <_Campo label="Pisos aprobados" campo="pisos" className="nv-medio">
               <_Input mono value={d.pisos} onChange={v => setCampo('pisos', v)} />
             </_Campo>
-            <_Campo label="Destinaciones aprobadas">
+            <_Campo label="Destinaciones aprobadas" campo="destinaciones" className="nv-medio">
               <_Input value={d.destinaciones} onChange={v => setCampo('destinaciones', v)} />
             </_Campo>
-            <_Campo label="Cubierta aprobada">
+            <_Campo label="Cubierta aprobada" campo="cubierta">
               <select className="input-campo" value={d.cubierta}
                 onChange={e => setCampo('cubierta', e.target.value)}>
                 <option value="">Seleccionar cubierta...</option>
@@ -7510,7 +7591,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                 ))}
               </select>
             </_Campo>
-            <_Campo label="Sistema estructural">
+            <_Campo label="Sistema estructural" campo="sistema">
               <select className="input-campo" value={d.sistema}
                 onChange={e => setCampo('sistema', e.target.value)}>
                 <option value="">Seleccionar sistema...</option>
@@ -7532,7 +7613,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         {/* Primero el documento: decide si el texto tiene el tope del acta. */}
         <_DocumentoVisita valor={documentoVisita(d.documento)} bloqueado={_actaGeneradaD(d)}
           onCambiar={cambiarDocumento} />
-        <_Campo label="Situación encontrada" fullWidth>
+        <_Campo label="Situación encontrada" fullWidth campo="actuacion">
           <TextAreaNV value={d.actuacion} onChange={v => setCampo('actuacion', v)} rows={8} autoAlto />
         </_Campo>
         <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -7554,7 +7635,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             derecha. Si no, uno debajo del otro, como antes. */}
         <div className="nv-tipif"><div className="nv-tipif-in">
         <div className="nv-tipif-chips">
-        <_Campo label="Tipo de contravención (Art. 135 Ley 1801/2016)" fullWidth>
+        <_Campo label="Tipo de contravención (Art. 135 Ley 1801/2016)" fullWidth campo="infraccion">
           {/* Advertencia: si el predio es público o está en área protegida,
               sugerir el comportamiento correcto antes de que el inspector
               tipifique algo incorrecto (ej.: A4 cuando debería ser A1/A3). */}
@@ -7613,7 +7694,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         </_Campo>
         </div>
         <div className="nv-tipif-lado">
-        <_Campo label="Área de contravención (m²)" fullWidth>
+        <_Campo label="Área de contravención (m²)" fullWidth campo="area">
           {/* Dos casillas, excluyentes: "No aplica" es que no hay nada que
               medir (sin infracción) y "No se pudo medir" es que sí lo hay
               pero no se pudo tomar la medida — al acta le llegan textos
@@ -7656,12 +7737,12 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         {/* Suspensión: oculta si obra terminada */}
         {d.estadoObra !== 'Terminada' && (
           <>
-            <_Campo label="¿Se decreta suspensión de obra?" fullWidth>
+            <_Campo label="¿Se decreta suspensión de obra?" fullWidth campo="suspension">
               <_Radio value={d.suspension} onChange={v => setCampo('suspension', v)}
                 opciones={['SI', 'NO']} />
             </_Campo>
             {d.suspension === 'SI' && (
-              <_Campo label="N° Orden de policía">
+              <_Campo label="N° Orden de policía" campo="ordenSuspension">
                 {_campoOrdenPolicia()}
               </_Campo>
             )}
@@ -7669,7 +7750,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         )}
 
         {citaReservada && citaReservada.estadoCita !== 'fallo' ? (
-          <_Campo label="Citación" fullWidth>
+          <_Campo label="Citación" fullWidth campo="citacion">
             <div className={'cita-reservada ' + (citaReservada.estadoCita === 'cola' ? 'cola' : 'ok')}>
               <span className="est">{citaReservada.estadoCita === 'cola'
                 ? '⇡ En cola · se confirma al volver la señal' : '✓ Cita confirmada'}</span>
@@ -7688,7 +7769,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             </div>
           </_Campo>
         )}
-        <_Campo label="Citación" fullWidth>
+        <_Campo label="Citación" fullWidth campo="citacion">
           <label className="check-tap" style={{ marginBottom: 4 }}>
             <input type="checkbox"
               checked={d.noCitacion}
@@ -7711,13 +7792,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             </button>
           )}
         </_Campo>
-        <_Campo label="Fecha de citación">
+        <_Campo label="Fecha de citación" campo="citacionFecha" className="nv-medio">
           <_Input type="date" value={d.citacionFecha}
             onChange={v => setCampo('citacionFecha', v)}
             min={d.fechaVisita || undefined}
             disabled={d.noCitacion} />
         </_Campo>
-        <_Campo label="Hora de citación">
+        <_Campo label="Hora de citación" campo="citacionHora" className="nv-medio">
           <select className="input-campo" value={d.citacionHora}
             onChange={e => setCampo('citacionHora', e.target.value)}
             disabled={d.noCitacion}>
@@ -7762,7 +7843,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       {/* 8. VISITADORES ──────────────────────────────────── */}
       <_Seccion titulo="Funcionarios que realizan la inspección"
         estado={estadosSeccion["Funcionarios que realizan la inspección"]} color="azul">
-        <_Campo label="Visitador(es)" fullWidth>
+        <_Campo label="Visitador(es)" fullWidth campo="visitador">
           <div className="chips">
             {visitadoresDin.map(v => {
               const seleccionados = (d.visitador || '').split(' / ').filter(Boolean);
@@ -8148,6 +8229,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           (.nv-acciones): la barra fija inferior se eliminó para recuperar
           ~92 px de formulario en campo. */}
     </div>
+    </PendienteNV.Provider>
   );
 }
 
@@ -8445,8 +8527,9 @@ function SeccionFotos({ idCarpetaFotos, radicado, situacion, onFotosChange }) {
     onFotosChangeRef.current({
       subidas: fotos.filter(function(f) { return !f.pendiente; }).length,
       enCola:  fotos.filter(function(f) { return !!f.pendiente; }).length,
+      subiendo: progreso,
     });
-  }, [fotos]);
+  }, [fotos, progreso]);
 
   // Una sola fila de miniaturas y una celda «+N» que muestra el resto. Con 18
   // fotos la grilla medía 547 px y era lo que hacía que la columna de
@@ -8517,7 +8600,7 @@ function SeccionFotos({ idCarpetaFotos, radicado, situacion, onFotosChange }) {
           {/* «Seleccionar fotos» y no «Toca para…»: la misma pantalla se usa en
               escritorio, donde no se toca nada. */}
           {subiendo ? progreso : 'Seleccionar fotos'}
-          <input ref={inputRef} type="file" accept="image/*" multiple
+          <input id="nv-fotos-selector" ref={inputRef} type="file" accept="image/*" multiple
             onChange={alSeleccionar} disabled={subiendo} style={{ display: 'none' }} />
         </label>
 

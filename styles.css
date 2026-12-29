@@ -3659,6 +3659,14 @@ html:has(.bq-filtros[open]) { overflow: hidden; }
 }
 /* «Ir a…» del panel de revisión: la sección no queda bajo la cabecera fija. */
 .form-seccion[data-seccion] { scroll-margin-top: calc(var(--nv-header-h, 0px) + 12px); }
+[data-campo] { scroll-margin-top: calc(var(--nv-header-h, 0px) + 20px) !important; }
+/* En celular la cabecera de la visita queda debajo de la de la app (y del aviso sin conexión). */
+@media (max-width: 899px) {
+  .nv-pantalla { --nv-tope: var(--header-h); }
+  body.is-offline .nv-pantalla { --nv-tope: calc(var(--header-h) + 40px); }
+  .form-seccion[data-seccion] { scroll-margin-top: calc(var(--nv-header-h, 0px) + var(--nv-tope) + 12px); }
+  [data-campo] { scroll-margin-top: calc(var(--nv-header-h, 0px) + var(--nv-tope) + 20px) !important; }
+}
 
 /* ═══════════════════════════════════════════════════════════════
    Pestaña «Audiencias» (audiencias.jsx, TASK 3a — maqueta v4).
@@ -4185,10 +4193,22 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .nv-falta-ir + .nv-falta-ir::before { content: '· '; color: var(--ink-4); text-decoration: none; display: inline-block; margin-right: 4px; }
 /* Celular (auditoría F21): en vez de la tira que se desplazaba de lado, un
    renglón «Faltan N · primera sección» que despliega la lista completa. */
-.nv-falta-cel { display: none; }
+.nv-falta-cel, .nv-cel { display: none; }
+.nv-siguiente, .nv-cel-fotos { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line-2);
+  border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: 600 var(--fs-1)/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
+.nv-cel :is(.nv-siguiente, .nv-cel-fotos) { min-height: 44px; }
+.nv-cel-fotos { margin-left: auto; }
+/* El campo al que llevó «Siguiente pendiente». Se quita solo al llenarlo. */
+[data-campo]:focus { outline: none; }
+.nv-pide, .nv-pide:focus { outline: 2px solid var(--amber); outline-offset: 5px; border-radius: var(--r-ctl); }
+.nv-pide-txt, .dir-conf-aviso { font: 600 var(--fs-1)/1.35 var(--font-sans); color: var(--amber); }
+.nv-pide-txt { margin-top: 6px; }
+.dir-conf-aviso { color: var(--red); }
+.dir-conf-fila { flex-wrap: wrap; gap: 4px 10px; }
 @media (max-width: 899px) {
   .nv-falta { display: none; }
-  .nv-falta-cel { display: block; margin-top: var(--s-2); font-size: var(--fs-1); color: var(--ink-3); }
+  .nv-cel { display: flex; align-items: flex-start; gap: 8px; margin-top: var(--s-2); }
+  .nv-falta-cel { display: block; font-size: var(--fs-1); color: var(--ink-3); }
   .nv-falta-cel summary { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; cursor: pointer; list-style: none; }
   .nv-falta-cel summary::-webkit-details-marker { display: none; }
   .nv-falta-cel summary::after { content: ''; width: 7px; height: 7px; margin-left: 6px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: rotate(45deg) translateY(-2px); }
@@ -4224,6 +4244,15 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
   .form-grid-2col > .nv-radicado-grupo { grid-column: span 2; }
 }
 .nv-pedir-cita { margin-top: var(--s-2); }
+/* Celular: los campos cortos (.nv-medio) van de a dos; lo demás, a lo ancho. Alineados abajo, por si un nombre
+   ocupa dos renglones. */
+@media (max-width: 899px) {
+  .form-grid-2col, .nv-tipif-lado { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+  .form-grid-2col > *, .nv-tipif-lado > * { grid-column: 1 / -1; }
+  .form-grid-2col > .nv-medio, .nv-tipif-lado > .nv-medio { grid-column: auto; }
+  .nv-medio { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+  .nv-medio .input-campo { padding-left: 10px; padding-right: 8px; min-width: 0; }
+}
 .nv-falta-n {
   display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 2px; border-radius: var(--r-full);
   background: var(--surface-2); color: var(--ink); font-weight: 600; text-align: center; text-decoration: none;
@@ -4746,6 +4775,10 @@ select.login-input {
 /* Persona que atiende: nombre y correo anchos, cédula y teléfono angostos. */
 .nv-atiende { container-type: inline-size; }
 .nv-atiende-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; }
+@container (max-width: 439px) {
+  .nv-atiende-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+  .nv-atiende-grid > :not(.nv-medio) { grid-column: 1 / -1; }
+}
 @container (min-width: 440px) {
   .nv-atiende-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -4758,7 +4791,7 @@ select.login-input {
 .nv-chips-otro > .input-campo { flex: 1 1 220px; min-width: 0; }
 /* Tipificación: comportamientos (filas de 4) | área, suspensión y citación. */
 .nv-tipif { container-type: inline-size; }
-.nv-tipif-lado { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 16px; align-content: start; }
+@media (min-width: 900px) { .nv-tipif-lado { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 16px; align-content: start; } }
 .nv-tipif-lado > .input-grupo.full-width { grid-column: 1 / -1; }
 @container (min-width: 900px) {
   .nv-tipif-in { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 var(--s-6, 32px); align-items: start; }
