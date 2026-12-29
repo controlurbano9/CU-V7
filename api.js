@@ -1391,6 +1391,13 @@ async function sendProcessChange(action, data) {
 async function abrirProceso(datos) {
   return sendProcessChange('abrirProceso', datos);
 }
+// Accionado y accionante, desde la cita (2026-12-29). Cambian la visita, la cita y la persona de Procesos.
+async function editarPersonasCita(datos) {
+  const r = await sendProcessChange('editarPersonasCita', datos);
+  _docsCaso.clear(); _docsCasoGen++;
+  invalidarCache('visitas');
+  return r;
+}
 async function guardarActuaciones(datos) {
   return sendProcessChange('guardarActuaciones', datos);
 }
@@ -3234,7 +3241,7 @@ Object.assign(window, {
   agendaAudiencias, guardarNovedadAudiencias,
   desactivarNovedadAudiencias, liberarCupoAudiencias,
   reprogramarCupoAudiencias, guardarObservacionAudiencia,
-  pedirOrden, documentosDelCaso, generarCitacion, generarOrdenPreventiva, abrirDocumentoCaso, guardarCopiaDocumento, ordenesSinVisita,
+  editarPersonasCita, pedirOrden, documentosDelCaso, generarCitacion, generarOrdenPreventiva, abrirDocumentoCaso, guardarCopiaDocumento, ordenesSinVisita,
   listarCuposAudiencias, apartarCuposAudiencias, cuposApartadosGuardados, reservarCupoAudiencias,
   offlineListarMios, envioEsMio, cerrarBorradores,
   citasPendientes, copiaProcesos, procesosRecientes, vencerProcesos, filaSinVerificar,

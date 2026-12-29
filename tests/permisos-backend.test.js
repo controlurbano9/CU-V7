@@ -172,7 +172,7 @@ const HOY = [
   // Citaciones y orden preventiva (2026-12-28): además, cada acción revisa que participe en el caso.
   ['documentosDelCaso', 'pedirCita', TODO], ['abrirDocumentoCaso', 'pedirCita', TODO], ['generarCitacion', 'pedirCita', TODO],
   ['guardarCopiaDocumento', 'pedirCita', TODO], ['documentosDelCaso', 'procesosVer', AS], ['abrirDocumentoCaso', 'procesosVer', AS],
-  ['generarOrdenPreventiva', 'procesosGestionar', AS],
+  ['generarOrdenPreventiva', 'procesosGestionar', AS], ['editarPersonasCita', 'procesosGestionar', AS],
 ];
 
 test('equivalencia: cada rol sin excepciones obtiene lo mismo que hoy, control por control', opts, () => {
@@ -706,7 +706,7 @@ test('radicador: cada permiso agregado abre también lo que su pantalla necesita
   assert.deepEqual(de('pedirCita'), ['abrirDocumentoCaso', 'agendaAudiencias', 'apartarCupos', 'documentosDelCaso', 'generarCitacion', 'guardarCopiaDocumento', 'listarCupos', 'reservarCupo']);
   assert.deepEqual(de('observaciones'), ['agendaAudiencias', 'guardarObservacionAudiencia']);
   assert.deepEqual(de('inspecciones'), ['agendaAudiencias', 'decretarInspeccion', 'devolverInspeccion', 'leerConfigAgenda', 'programarInspecciones']);
-  assert.deepEqual(de('procesosGestionar'), ['abrirActaAudiencia', 'abrirDocumentoCaso', 'abrirProceso', 'documentosDelCaso', 'generarOrdenPreventiva', 'guardarActaAudiencia', 'guardarActuaciones', 'listarProcesos', 'marcarPendienteRevisado', 'moverCarpeta', 'pedirNumeroSuelto']);
+  assert.deepEqual(de('procesosGestionar'), ['abrirActaAudiencia', 'abrirDocumentoCaso', 'abrirProceso', 'documentosDelCaso', 'editarPersonasCita', 'generarOrdenPreventiva', 'guardarActaAudiencia', 'guardarActuaciones', 'listarProcesos', 'marcarPendienteRevisado', 'moverCarpeta', 'pedirNumeroSuelto']);
   ['agendaAudiencias', 'listarCupos', 'liberarCupo', 'guardarNovedad', 'desactivarNovedad'].forEach(a => assert.ok(de('cupos').includes(a), a));
   assert.deepEqual(de(''), []);
   // Ninguna acción de apoyo es una escritura de otro permiso: o es lectura, o la función exige cupos.

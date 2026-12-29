@@ -7698,6 +7698,34 @@ function accionanteAudiencia(fila, vista, usuario) {
   return nombrePropio(nombre);
 }
 
+// «Editar» en la cita (2026-12-29): con qué abre el formulario. Lo que no es un nombre («No se atiende») va
+// vacío. El accionante solo si la cita tiene visita, no es de oficio y se puede ver entero.
+function personasCitaInicial(cita, fila, vista, usuario) {
+  var c = cita || {}, v = vista || {}, f = fila || null;
+  var limpio = function (n) { n = String(n || '').trim(); return n === '—' || /^(no (se )?(atiende|aport|suministr|identific)|n\/?a$)/i.test(n) ? '' : n; };
+  var den = f ? String(f['DENUNCIANTE/REMITENTE'] || f.DENUNCIANTE || '').trim() : '';
+  var conQ = !!f && canViewContact(f, usuario) && accionanteAudiencia(f, vista, usuario) !== 'De oficio';
+  return { accionado: limpio(c.citado || v.infractor), documento: /^\d+$/.test(String(c.documentoCitado || '').trim()) ? String(c.documentoCitado).trim() : '',
+    accionante: conQ ? den || limpio(v.quejoso) : null, conocidoAccionante: den };
+}
+// → { error } | { cambios } | {} sin cambios. Solo viaja lo que cambió.
+function cambiosPersonasCita(cita, inicial, form) {
+  var limpio = function (t) { return String(t || '').replace(/\s+/g, ' ').trim(); };
+  var a = limpio(form.accionado), d = String(form.documento || '').replace(/[.\s]/g, ''), q = limpio(form.accionante), out = {};
+  if (a !== limpio(inicial.accionado) || d !== inicial.documento) {
+    if (!a) return { error: 'Escribe el nombre del accionado.' };
+    if (d && !/^\d{5,12}$/.test(d)) return { error: 'La cédula tiene de 5 a 12 dígitos.' };
+    // El «No aportó documento» se conserva si solo se corrigió el nombre.
+    var antes = String(cita.documentoCitado || '').trim();
+    out.accionado = { nombre: a, documento: d || (inicial.documento ? '' : antes), conocido: String(cita.citado || '') };
+  }
+  if (inicial.accionante !== null && q !== limpio(inicial.accionante)) {
+    if (!q) return { error: 'Escribe el nombre del accionante.' };
+    out.accionante = { nombre: q, conocido: inicial.conocidoAccionante };
+  }
+  return out.accionado || out.accionante ? { cambios: out } : {};
+}
+
 // → (renglón) → accionante. `indice` = procIndiceCitas(...) o null. Cada cita
 // se busca una sola vez mientras no cambien los datos.
 function accionantesAudiencias(filas, indice, usuario) {
@@ -10699,7 +10727,7 @@ var _cuUtilsExports = {
   coincideRenglonAudiencias: coincideRenglonAudiencias,
   fechaBuscadaAudiencias, hearingSearchIndex, sortHearingRows, hearingCaseKeys, hearingPage,
   coincideDireccionAudiencias: coincideDireccionAudiencias,
-  accionanteAudiencia: accionanteAudiencia, accionantesAudiencias: accionantesAudiencias,
+  personasCitaInicial: personasCitaInicial, cambiosPersonasCita: cambiosPersonasCita, accionanteAudiencia: accionanteAudiencia, accionantesAudiencias: accionantesAudiencias,
   partirListaAudiencias: partirListaAudiencias,
   citaVisitaTexto: citaVisitaTexto,
   citaDeVisita: citaDeVisita,
