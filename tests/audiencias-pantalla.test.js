@@ -168,7 +168,7 @@ test('reglaDiaAudiencia: el gestor desde mañana, sin cupo; los demás con 3 dí
   const hoy = new Date(2026, 11, 28);   // lunes
   const cupos = [{ fecha: '30/12/2026', estado: 'LIBRE' }, { fecha: '04/01/2027', estado: 'LIBRE' }, { fecha: '05/01/2027', estado: 'RESERVADO' }];
   const g = (f, o) => reglaDiaAudiencia(f, { gestor: true, cupos, hoy, ...o });
-  const n = f => reglaDiaAudiencia(f, { cupos, hoy });
+  const n = f => reglaDiaAudiencia(f, { cupos, reservables: cupos.filter(c => c.estado === 'LIBRE'), hoy });
   assert.deepEqual(g('30/12/2026'), { puede: true, motivo: '', primera: '30/12/2026' });
   assert.deepEqual(g('24/12/2026'), { puede: false, motivo: 'Ya pasó.', primera: '29/12/2026' });
   assert.deepEqual(g('28/12/2026'), { puede: false, motivo: 'Se agenda desde mañana.', primera: '29/12/2026' });
@@ -178,6 +178,22 @@ test('reglaDiaAudiencia: el gestor desde mañana, sin cupo; los demás con 3 dí
   assert.deepEqual(n('30/12/2026'), { puede: false, motivo: 'Se necesitan 3 días hábiles de anticipación.', primera: '04/01/2027' });
   assert.equal(n('04/01/2027').puede, true);
   assert.deepEqual(n('05/01/2027'), { puede: false, motivo: 'Sin cupos libres.', primera: '' });
+});
+
+test('reglaDiaAudiencia: un día con solo cupos apartados por otros no se ofrece', () => {
+  const hoy = new Date(2026, 11, 28);
+  // La agenda muestra como libres los apartados; `reservables` es lo que el servidor deja reservar.
+  const cupos = [{ fecha: '05/01/2027', estado: 'LIBRE' }, { fecha: '06/01/2027', estado: 'LIBRE' }];
+  const r = (f, o) => reglaDiaAudiencia(f, { cupos, hoy, reservables: [{ fecha: '06/01/2027' }], ...o });
+  assert.deepEqual(r('05/01/2027'), { puede: false, motivo: 'Los cupos de este día están apartados.', primera: '06/01/2027' });
+  assert.equal(r('06/01/2027').puede, true);
+  assert.equal(r('07/01/2027').motivo, 'Sin cupos libres.');
+  assert.equal(r('05/01/2027', { reservables: [] }).primera, '');
+  // La agenda de quien solo ve lo suyo no trae cupos libres: manda la lista del servidor.
+  assert.equal(r('06/01/2027', { cupos: [] }).puede, true);
+  // Sin cargar todavía: ni ofrece ni inventa una causa. Al gestor no le hace falta.
+  assert.deepEqual(r('06/01/2027', { reservables: null }), { puede: false, motivo: '', primera: '' });
+  assert.equal(r('05/01/2027', { reservables: null, gestor: true }).puede, true);
 });
 
 test('reglaDiaAudiencia y audienciaAMano: los días marcados sin audiencias', () => {

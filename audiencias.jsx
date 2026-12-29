@@ -2407,6 +2407,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   const [sinConexion, setSinConexion] = useStateAU('');
   const [ocupado, setOcupado] = useStateAU(false); // escritura en curso
   const [cuposPedir, setCuposPedir] = useStateAU(null);    // precargados para «Pedir cita»
+  const [reservables, setReservables] = useStateAU(null);  // todos los que puede reservar (reglaDiaAudiencia)
   const [pendientes, setPendientes] = useStateAU([]);      // citas pedidas sin señal
   const [filas, setFilas] = useStateAU([]);        // BD VISITAS: citas viejas de la Agenda
   // «Decretar inspección» en la fila de la cita (2026-11-04): la fila en curso
@@ -2492,7 +2493,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
 
   function precargarCupos() {
     if (!canBook || !navigator.onLine) return;
-    listarCuposAudiencias().then(function (r) { setCuposPedir(opcionesPedirCita(r.cupos || [], 5, r.sugerirDesde)); })
+    listarCuposAudiencias().then(function (r) { setReservables(r.cupos || []); setCuposPedir(opcionesPedirCita(r.cupos || [], 5, r.sugerirDesde)); })
       .catch(function () {});
   }
 
@@ -2835,7 +2836,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           ocupado={ocupado} sinConexion={sinConexion} onReintentar={function () { cargar(); }} clicableCita={clicableCita} onAbrirCita={abrirCita}
           decreto={decretoDe}
           onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
-          novedades={novedades}
+          novedades={novedades} reservables={reservables}
           onPedirCita={canBook ? function (caso, dia) { setHoja({ t: 'pedir', caso: caso || null, dia: dia || '' }); } : null}
           onNavegar={onNavegar || function () {}} onHoja={onHoja} vuelta={vuelta && vuelta.lista} estadoRef={estadoListaRef}
           cuposEl={(canManageSlots || overview) ? (

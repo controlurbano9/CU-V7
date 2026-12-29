@@ -463,7 +463,7 @@ function useVueltaMesPR(clave, modo, setModo, setMes, setDia) {
 
 function HojaAudiencias(p) {
   const { usuario, canManageSlots, esSup, yo, datos, filas: filasProp, hoyTxt, sustanciadores,
-    pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita, estadoRef, novedades } = p;
+    pendientes, sinConexion, onReintentar, clicableCita, onAbrirCita, onNovedades, onNavegar, onHoja, cuposEl, onPedirCita, estadoRef, novedades, reservables } = p;
   const antes = p.vuelta || {};   // cómo estaba al ir a Procesos
   const canComment = puede('observaciones', usuario);
   const overview = veTodasLasAudiencias(usuario);
@@ -605,7 +605,7 @@ function HojaAudiencias(p) {
 
   // «Agendar aquí» (2026-12-23, pedido del usuario): «Pedir cita» con ese día ya puesto.
   function reglaDia(fecha) {
-    return reglaDiaAudiencia(fecha, { gestor: anota, cupos: cupos, novedades: novedades, hoy: parsearFecha(hoyTxt),
+    return reglaDiaAudiencia(fecha, { gestor: anota, cupos: cupos, reservables: reservables, novedades: novedades, hoy: parsearFecha(hoyTxt),
       sustanciadores: sustanciadores.map(function (s) { return s.nombre; }) });
   }
   // Un día abierto en el Mes o buscado en la Lista (2026-12-28, pedido del usuario): agendar ahí o, si no se
@@ -613,7 +613,7 @@ function HojaAudiencias(p) {
   function salidaDia(fecha, conCitas) {
     if (!onPedirCita || soloInsp) return null;
     const r = reglaDia(fecha), d = parsearFecha(r.primera), h = parsearFecha(hoyTxt);
-    if (!r.puede && conCitas && parsearFecha(fecha) < h) return null;
+    if (!r.puede && (!r.motivo || (conCitas && parsearFecha(fecha) < h))) return null;
     return (
       <span className="ph-dia-agendar">
         {!r.puede && <span>{r.motivo}</span>}

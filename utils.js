@@ -7397,15 +7397,20 @@ function cerradoAudiencia(novedades, fecha, sustanciador, franja) {
 // año. El gestor (administrador y sustanciadores, `procesosGestionar`) la pone a mano desde mañana, aunque no
 // haya cupo, salvo que todos tengan el día cerrado. Los demás necesitan un cupo libre y los 3 días hábiles de
 // anticipación. El servidor revisa lo mismo (_decisionReservaCupo).
-//   o = { gestor, cupos, novedades, sustanciadores: [nombres], hoy }
+//   o = { gestor, cupos, reservables, novedades, sustanciadores: [nombres], hoy }
+//   `reservables`: los cupos que el servidor le deja reservar a esa persona (listarCupos), los mismos que
+//   ofrece la hoja. En `cupos` (la agenda) los apartados por otros salen libres. Sin cargar, no dice nada.
 //   → { puede, motivo, primera }: por qué no, y el primer día que sí (DD/MM/AAAA, desde esa fecha), o ''
 function reglaDiaAudiencia(fecha, o) {
   o = o || {};
   var d = parsearFecha(fecha), hoy = _soloFecha(o.hoy || new Date());
-  if (!d) return { puede: false, motivo: '', primera: '' };
+  if (!d || (!o.gestor && !o.reservables)) return { puede: false, motivo: '', primera: '' };
   var tope = new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate());
-  var libres = {};
-  if (!o.gestor) (o.cupos || []).forEach(function (c) { if (c.estado === 'LIBRE') libres[formatearFecha(c.fecha)] = 1; });
+  var libres = {}, apartados = {};
+  if (!o.gestor) {
+    o.reservables.forEach(function (c) { libres[formatearFecha(c.fecha)] = 1; });
+    (o.cupos || []).forEach(function (c) { if (c.estado === 'LIBRE') apartados[formatearFecha(c.fecha)] = 1; });
+  }
   function motivoDe(x) {
     var txt = formatearFecha(x);
     if (x < hoy) return 'Ya pasó.';
@@ -7418,7 +7423,7 @@ function reglaDiaAudiencia(fecha, o) {
         ? 'Día marcado sin audiencias.' : '';
     }
     if (_diasHabilesEntre(hoy, x) < 3) return 'Se necesitan 3 días hábiles de anticipación.';
-    return libres[txt] ? '' : 'Sin cupos libres.';
+    return libres[txt] ? '' : apartados[txt] ? 'Los cupos de este día están apartados.' : 'Sin cupos libres.';
   }
   var motivo = motivoDe(_soloFecha(d)), primera = '';
   if (!motivo) return { puede: true, motivo: '', primera: formatearFecha(d) };
