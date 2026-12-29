@@ -995,6 +995,31 @@ test('citación: los dos papeles, firmados, con los datos de la cita, y las pers
   assert.equal(m.citar({ destinatarios: [{ rol: INF, nombre: 'PEDRO OBRA' }], requestId: 'c2' }).ok, true); assert.equal(m.personas().length, 2); assert.equal(m.acts().length, 3);
 });
 
+test('editar personas de la cita: visita, cupo y persona guardada; si parece otra, se avisa y no se toca', opts, () => {
+  const ID = '20270412-0900-VICTOR', m = docs(), bd = m.hojas['BD VISITAS']._v;
+  const ed = (x, s) => m.post({ accion: 'editarPersonasCita', idCupo: ID, radicado: R1, ...x, ...(s || m.ses.sup) });
+  const visita = c => bd.find(f => f[1] === 'V-2')[bd[0].indexOf(c)];
+  const cita = () => m.post({ accion: 'agendaAudiencias', incluirPasadas: true, ...m.ses.sup }).cupos.find(c => c.idCupo === ID);
+  const antes = cita().citado, a = (nombre, documento = '', conocido = cita().citado) => ({ accionado: { nombre, documento, conocido } });
+  assert.match(ed(a('Pedro Obras'), m.ses.insp).error, /Sin permiso/);
+  assert.match(ed(a('')).error, /nombre del accionado/); assert.match(ed(a('Pedro', '12')).error, /5 a 12/);
+  assert.equal(ed(a('Pedro Obras', '', 'Otro Nombre')).conflicto, true); assert.equal(ed({ ...a('Pedro Obras'), radicado: R3 }).conflicto, true);
+  assert.equal(cita().citado, antes, 'nada se escribió');
+  // Con personas ya guardadas por una citación.
+  assert.equal(m.citar({ destinatarios: [{ rol: INF, nombre: antes }, { rol: QUE, nombre: 'Ana Quejosa' }] }).ok, true);
+  const r = ed({ ...a(antes + ' Gómez', '43111222'), accionante: { nombre: 'Ana María Quejosa', conocido: 'Ana Quejosa' } });
+  assert.equal(r.ok, true, r.error); assert.equal(r.aviso, '');
+  assert.deepEqual([cita().citado, cita().documentoCitado], [antes + ' Gómez', '43111222']);
+  assert.deepEqual(['CITADO', 'DOCUMENTO_CITADO', 'DENUNCIANTE/REMITENTE'].map(visita), [antes + ' Gómez', '43111222', 'Ana María Quejosa']);
+  assert.deepEqual(m.personas().map(x => [x.ROL, x.NOMBRE, x.DOCUMENTO]), [[INF, antes + ' Gómez', '43111222'], [QUE, 'Ana María Quejosa', '']]);
+  // Otra persona: la cita cambia, la guardada no.
+  const o = ed(a('Constructora Ejemplo'));
+  assert.equal(o.ok, true, o.error); assert.match(o.aviso, /sigue trayendo a/); assert.equal(cita().citado, 'Constructora Ejemplo');
+  assert.equal(m.personas()[0].NOMBRE, antes + ' Gómez');
+  // Repetir lo mismo (una respuesta que se perdió) no da conflicto.
+  assert.equal(ed(a('Constructora Ejemplo', '', antes + ' Gómez')).ok, true);
+});
+
 test('citación: sin nombre va al responsable y no crea persona; el quejoso sí necesita nombre', opts, () => {
   const m = docs(), r = m.citar({ destinatarios: [{ rol: INF, direccion: 'CR 48' }] });
   assert.equal(r.ok, true, r.error); assert.match(m.papeles()[0], /Propietario, poseedor, constructor o responsable de la obra\nDIR CR 48\n12/); assert.equal(m.personas().length, 0);
