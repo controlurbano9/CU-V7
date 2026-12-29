@@ -4252,10 +4252,13 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .cab-titulo { color: var(--surface); }
 .cab-movil .btn-actualizar { color: var(--surface); }
 .cab-titulo { min-width: min-content; }
-/* En dos renglones: en uno pisaba «Control Urbano» desde que el «+» está en la cabecera (2026-12-28). */
-.cab-movil .desc-sin-senal.corto { color: rgba(255,255,255,.78); width: min-content; white-space: normal; line-height: 1.2; text-align: right; }
-@media (max-width: 349px) { .cab-movil .desc-sin-senal.corto { display: none; } }
-.cab-movil .desc-sin-senal.corto.listo { color: var(--green-bg); }
+/* El único aviso de la cabecera es el fallo al actualizar, en dos renglones para que «Control Urbano» quede en
+   uno; la descarga sin señal va en el menú de las iniciales (2026-12-29). */
+.cab-movil .btn-actualizar-fallo { padding: 0 4px; flex-shrink: 0; }
+.cab-movil .btn-actualizar-fallo span { display: block; width: min-content; white-space: normal; line-height: 1.15; text-align: right; }
+.cab-movil .btn-actualizar-fallo::after { display: none; }
+@media (max-width: 349px) { .cab-movil .btn-actualizar-fallo span { display: none; } .cab-movil .btn-actualizar-fallo::after { display: block; } }
+.cab-menu-yo .desc-sin-senal { padding: var(--s-2) 0 0; }
 /* Sobre la barra negra el rojo de error no llega a 4,5:1: el fallo va en el tinte. */
 .cab-movil .btn-actualizar.btn-actualizar-fallo { color: var(--red-bg); }
 .cab-movil .btn-actualizar-fallo::after { background: var(--red-bg); }
@@ -5376,11 +5379,10 @@ body.abriendo-visita .mv-sig:not(.abriendo) { opacity: .5; pointer-events: none;
 .aviso-progreso b { font-weight: 600; color: var(--ink); }
 .aviso-progreso.listo b { color: var(--green-ink); }
 /* La descarga sin señal en su lugar fijo (auditoría F26): pie de la barra
-   lateral en escritorio; en la cabecera del celular, un texto corto. */
+   lateral en escritorio; en el celular, el menú de las iniciales. */
 .desc-sin-senal { display: grid; gap: 6px; padding: 8px 0; font-size: var(--fs-1); color: var(--ink-3); }
 .desc-sin-senal b { font-weight: 600; color: var(--ink); }
-.desc-sin-senal.listo b, .desc-sin-senal.corto.listo { color: var(--green-ink); }
-.desc-sin-senal.corto { display: inline-block; padding: 0; flex-shrink: 0; white-space: nowrap; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.desc-sin-senal.listo b { color: var(--green-ink); }
 .aviso-progreso-fila { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .aviso-progreso-pista { flex: 1; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
 .aviso-progreso-pista span { display: block; height: 100%; background: var(--ink); border-radius: 2px; transition: width .3s; }
@@ -7505,7 +7507,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   position: absolute; top: calc(100% + 6px); left: 12px; right: 12px; padding: 8px;
   background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-card);
 }
-.cab-movil:has(.cola-offline) .desc-sin-senal { display: none; }
+.cab-movil:has(.cola-offline) .btn-actualizar-fallo span { display: none; } .cab-movil:has(.cola-offline) .btn-actualizar-fallo::after { display: block; }
 /* Con el aviso y el «+» el nombre no cabe: queda el escudo, y el espacio sigue separando. */
 .cab-movil:has(.cola-offline):has(.cab-mas) .cab-titulo { visibility: hidden; height: 0; }
 .aviso-comprobando {
