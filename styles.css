@@ -4193,7 +4193,7 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .nv-falta-ir + .nv-falta-ir::before { content: '· '; color: var(--ink-4); text-decoration: none; display: inline-block; margin-right: 4px; }
 /* Celular (auditoría F21): en vez de la tira que se desplazaba de lado, un
    renglón «Faltan N · primera sección» que despliega la lista completa. */
-.nv-falta-cel, .nv-cel { display: none; }
+.nv-cel { display: none; }
 .nv-siguiente, .nv-cel-fotos { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line-2);
   border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: 600 var(--fs-1)/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
 .nv-cel :is(.nv-siguiente, .nv-cel-fotos) { min-height: 44px; }
@@ -4207,20 +4207,10 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .dir-conf-fila { flex-wrap: wrap; gap: 4px 10px; }
 @media (max-width: 899px) {
   .nv-falta { display: none; }
-  .nv-cel { display: flex; align-items: flex-start; gap: 8px; margin-top: var(--s-2); }
-  .nv-falta-cel { display: block; font-size: var(--fs-1); color: var(--ink-3); }
-  .nv-falta-cel summary { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; cursor: pointer; list-style: none; }
-  .nv-falta-cel summary::-webkit-details-marker { display: none; }
-  .nv-falta-cel summary::after { content: ''; width: 7px; height: 7px; margin-left: 6px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: rotate(45deg) translateY(-2px); }
-  .nv-falta-cel[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
-  .nv-falta-cel summary b { color: var(--ink); font-weight: 600; }
-  .nv-falta-lista { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 0 6px; }
-  .nv-falta-lista .nv-falta-ir + .nv-falta-ir::before { content: none; }
-  .nv-falta { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .nv-cel { display: flex; align-items: center; gap: 8px; margin-top: var(--s-2); }
+  .nv-cel-n { color: var(--ink); font: 600 var(--fs-1)/1 var(--font-sans); white-space: nowrap; }
   /* inline-block y no inline-flex: en un flex el subrayado del nombre pasaba
      también al número y al «·». */
-  .nv-falta-ir { flex: none; min-height: 44px; display: inline-block; line-height: 40px; }
-  .nv-falta-n { line-height: 18px; }
 }
 /* Barrio y comuna que dio el POT: texto, no desplegable de ~120 barrios. */
 .barrio-pot { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; min-height: var(--tap); padding-top: 6px; }

@@ -7084,40 +7084,28 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             return acc;
           }, []);
           const n = evaluacion.faltan.length;
-          const boton = (g, cerrar) => (
+          const boton = g => (
             <button key={g.seccion} type="button" className="nv-falta-ir"
               title={g.items.map(x => x.nombre).join(' · ')}
-              onClick={e => {
-                if (cerrar) { const det = e.currentTarget.closest('details'); if (det) det.open = false; }
-                irAlSiguiente(g.items, true);
-              }}>
+              onClick={() => irAlSiguiente(g.items, true)}>
               {_SECCION_CORTA[g.seccion] || g.seccion} <span className="nv-falta-n">{g.items.length}</span>
             </button>
           );
           const siguiente = (texto) => (
             <button type="button" className="nv-siguiente" aria-label="Ir al siguiente pendiente"
-              onClick={e => {
-                const det = e.currentTarget.parentElement.querySelector('details'); if (det) det.open = false;
-                irAlSiguiente(evaluacion.faltan);
-              }}>{texto}</button>
+              onClick={() => irAlSiguiente(evaluacion.faltan)}>{texto}</button>
           );
           return (<>
             {n > 0 && <div className="nv-falta" role="navigation" aria-label="Secciones con campos que faltan">
               <b>Campos por llenar:</b>
-              {grupos.map(g => boton(g, false))}
+              {grupos.map(boton)}
               {siguiente('Siguiente pendiente')}
             </div>}
-            {/* Celular (auditoría F21, decisión del usuario 2026-12-16): la
-                tira de arriba se desplazaba de lado y escondía lo que no
-                cabía. Aquí «Faltan N» despliega la lista; al lado, el siguiente
-                pendiente y las fotos, que están al final de la página. */}
+            {/* Celular: solo cuántos faltan, el siguiente pendiente y las fotos, que
+                están al final de la página. Sin lista por secciones: el usuario
+                la quitó el 2026-12-29. */}
             <div className="nv-cel">
-              {n > 0 && <details className="nv-falta-cel">
-                <summary><b>{n === 1 ? 'Falta 1' : 'Faltan ' + n}</b></summary>
-                <nav className="nv-falta-lista" aria-label="Secciones con campos que faltan">
-                  {grupos.map(g => boton(g, true))}
-                </nav>
-              </details>}
+              {n > 0 && <b className="nv-cel-n">{n === 1 ? 'Falta 1' : 'Faltan ' + n}</b>}
               {n > 0 && siguiente('Siguiente')}
               {d.idCarpetaFotos && (
                 <button type="button" className="nv-cel-fotos" onClick={_abrirFotos}
