@@ -1073,6 +1073,11 @@ var SESION_USUARIO = '', SESION_HASH = '';
 // datos (campos, fotos, mapa, firma). Se ignora ?ui= de la URL.
 var UI_MODE = 'doc';
 function _bodyConSesion(obj) {
+  // Si la misma persona volvió a entrar o cambió su PIN en otra pestaña, la llave es otra.
+  try {
+    var llave = localStorage.getItem('cu_hash');
+    if (llave && localStorage.getItem('cu_usuario') === SESION_USUARIO) SESION_HASH = llave;
+  } catch (e) {}
   return Object.assign({ sesionUsuario: SESION_USUARIO, sesionHash: SESION_HASH }, obj || {});
 }
 // Generar o subir el informe, sabiendo si quedó (enviarPedidoCierto, utils.js).

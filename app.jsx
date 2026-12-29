@@ -245,6 +245,11 @@ function DescargaSinSenal({ mapa, datos, corto }) {
 // ── Indicador de cola offline: muestra cuántas escrituras pendientes hay ──
 // Se monta junto al banner offline; siempre visible si hay items en la cola
 // (aún online, por si el flush periódico todavía no terminó).
+// Al salir a la entrada cambia el contenedor de avisos (ModalHost): uno pedido en ese instante
+// se perdía y la app volvía al PIN sin decir por qué.
+function avisarEnLaEntrada(texto, opciones) {
+  setTimeout(() => appAlert(texto, opciones), 300);
+}
 // Debe coincidir con MAX_INTENTOS de offline-queue.js. Si se cambia ahí, ajustar aquí.
 const OFFLINE_MAX_INTENTOS = 5;
 
@@ -312,7 +317,8 @@ function OfflineColaBadge({ usuario, cabecera }) {
   }
 
   async function eliminar(it) {
-    const atasc = [it];
+    // La copia no lleva la sesión de nadie.
+    const atasc = [Object.assign({}, it, { rechazada: undefined, body: Object.assign({}, it.body, { sesionHash: undefined }) })];
     const ok = await appConfirm(
       _queEnvio(it) + '\n\nNo llegó al servidor. Si lo eliminas, se pierde. Se descarga una copia en este equipo.',
       { titulo: 'Eliminar sin enviar', btnOk: 'Eliminar', btnCancel: 'Cancelar', peligro: true }
@@ -522,6 +528,20 @@ function AppV6() {
     window.addEventListener('cu-debe-cambiar-pin', f);
     return () => window.removeEventListener('cu-debe-cambiar-pin', f);
   }, []);
+  // El servidor ya no acepta esta sesión: se sale como con «Salir». Los borradores sin guardar y la
+  // cola se quedan en el equipo a nombre de la persona.
+  useEffectApp(() => {
+    if (!usuario) return;
+    const f = () => {
+      cerrarBorradores(usuario.usuario);
+      SESSION_V6.borrar();
+      setDebeCambiarPin(false);
+      setUsuario(null);
+      avisarEnLaEntrada('Escribe tu PIN para seguir. Lo que faltaba por enviar sigue en este equipo.', { tono: 'aviso', titulo: 'Tu sesión se cerró' });
+    };
+    window.addEventListener('cu-sesion-cerrada', f);
+    return () => window.removeEventListener('cu-sesion-cerrada', f);
+  }, [usuario]);
   useEffectApp(() => {
     if (!usuario || !veTodasLasVisitas(usuario)) return;
     let vivo = true;
@@ -723,7 +743,7 @@ function AppV6() {
   useEffectApp(() => {
     if (!usuario) return;
     const id = setInterval(() => {
-      if (!SESSION_V6.leer()) { setUsuario(null); appAlert('Tu sesión ha expirado.', { tono: 'error', titulo: 'Sesión expirada' }); }
+      if (!SESSION_V6.leer()) { setUsuario(null); avisarEnLaEntrada('Tu sesión ha expirado.', { tono: 'error', titulo: 'Sesión expirada' }); }
     }, 60000);
     return () => clearInterval(id);
   }, [usuario]);

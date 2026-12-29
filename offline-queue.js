@@ -11,6 +11,7 @@
 //   offlineListar()           → Promise<Array>
 //   offlineEliminar(id)      → Promise<void>
 //   offlineReintentar(ids)    → Promise<{exito, fallo}> (los detenidos vuelven a empezar)
+//   offlineRenovar(usuario, llave) → Promise<void> (al entrar: sus envíos salen con la sesión nueva)
 //   offlineCount()            → Promise<number>
 //   offlineFlush()            → Promise<{exito, fallo}>
 //   offlineOnChange(fn)       → unsubscribe
@@ -23,7 +24,8 @@
 //     descripcion: '...',    // texto para mostrar en UI
 //     created: <timestamp>,
 //     intentos: 0,
-//     ultimoError: ''        // mensaje del último intento fallido
+//     ultimoError: '',       // mensaje del último intento fallido
+//     rechazada: ''          // la credencial que el servidor no aceptó: espera a que la persona entre
 //   }
 // ═══════════════════════════════════════════════════════════════
 
@@ -185,6 +187,52 @@
     });
   }
 
+  // Anota el resultado de un intento sin reescribir el envío: mientras salía, la persona pudo
+  // entrar de nuevo (offlineRenovar) y la copia en memoria trae la llave vieja.
+  async function _anotar(id, campos) {
+    const store = await _tx('readwrite');
+    return new Promise(function(resolve, reject) {
+      const tx = store.transaction;
+      const req = store.getAll();
+      req.onsuccess = function() {
+        const actual = req.result.find(function(it) { return it.id === id; });
+        if (actual) store.put(Object.assign({}, actual, campos));
+      };
+      tx.onabort = function() { reject(tx.error); };
+      tx.oncomplete = function() { _emitirCambio(); resolve(); };
+    });
+  }
+
+  // La persona entró (o cambió su PIN): lo suyo queda con la llave nueva y se manda. Lo que se
+  // había detenido por la sesión vuelve a empezar; lo rechazado por otra cosa se queda como estaba.
+  const _DETENIDO_POR_SESION = /^No autorizado: (sesión|actualiza)|^Demasiados intentos fallidos|^Elige tu PIN/;
+  async function offlineRenovar(usuario, llave) {
+    const persona = function(t) { return String(t || '').trim().toUpperCase(); };
+    if (!persona(usuario) || !llave) return;
+    if (_flushPromise) await _flushPromise;
+    const store = await _tx('readwrite');
+    let suyos = 0;
+    await new Promise(function(resolve, reject) {
+      const tx = store.transaction;
+      const req = store.getAll();
+      req.onsuccess = function() {
+        req.result.forEach(function(it) {
+          if (!it.body || persona(it.body.sesionUsuario) !== persona(usuario)) return;
+          suyos++;
+          const nuevo = Object.assign({}, it, { body: Object.assign({}, it.body, { sesionHash: llave }), rechazada: '' });
+          if (_DETENIDO_POR_SESION.test(it.ultimoError || '')) { nuevo.intentos = 0; nuevo.ultimoError = ''; }
+          store.put(nuevo);
+        });
+      };
+      tx.onabort = function() { reject(tx.error); };
+      tx.oncomplete = resolve;
+    });
+    if (!suyos) return;
+    _emitirCambio();
+    _registrarBgSync();
+    offlineFlush();
+  }
+
   // Un envío detenido (MAX_INTENTOS) vuelve a la fila y se manda ya.
   async function offlineReintentar(ids) {
     if (_flushPromise) await _flushPromise;
@@ -222,8 +270,11 @@
             console.warn('[offline-queue] item #' + item.id + ' excedió MAX_INTENTOS, omitido');
             continue;
           }
+          // La sesión abierta si es de la misma persona; si no, la que lleva dentro.
+          const llave = typeof credencialDeEnvio === 'function' ? credencialDeEnvio(item.body) : ((item.body && item.body.sesionHash) || '');
+          if (item.rechazada && item.rechazada === llave) continue; // espera a que la persona entre
           try {
-            const resultado = await _ejecutarItem(item);
+            const resultado = await _ejecutarItem(item, llave);
             _emitirItemSincronizado(item, resultado);
             await offlineEliminar(item.id);
             exito++;
@@ -234,12 +285,16 @@
               console.warn('[offline-queue] red caída a media flush, deteniendo');
               break;
             }
+            // No aceptaron la sesión: el envío está bien y no gasta intentos.
+            if (typeof esRechazoSesion === 'function' && esRechazoSesion(e)) {
+              if (!(e.respuesta && e.respuesta.bloqueado)) await _anotar(item.id, { rechazada: llave });
+              continue;
+            }
             // Error persistente (validación AS): registramos y seguimos con el resto
-            item.intentos = (item.intentos || 0) + 1;
-            item.ultimoError = (e && e.message) || String(e);
-            await offlineActualizar(item);
+            const intentos = (item.intentos || 0) + 1, ultimoError = (e && e.message) || String(e);
+            await _anotar(item.id, { intentos: intentos, ultimoError: ultimoError });
             fallo++;
-            console.warn('[offline-queue] item #' + item.id + ' falló (' + item.intentos + '/' + MAX_INTENTOS + '):', item.ultimoError);
+            console.warn('[offline-queue] item #' + item.id + ' falló (' + intentos + '/' + MAX_INTENTOS + '):', ultimoError);
           }
         }
       } finally {
@@ -255,7 +310,7 @@
     return _flushPromise;
   }
 
-  async function _ejecutarItem(item) {
+  async function _ejecutarItem(item, llave) {
     // gasPost vive en api.js y ya está en window.
     if (typeof gasPost !== 'function') {
       throw new Error('gasPost no disponible');
@@ -265,7 +320,7 @@
       case 'subirFoto':
       case 'subirOrdenPolicia': // PDF de la orden escaneada en campo
       case 'gasPost':           // genérico por si encolamos otras acciones
-        return await gasPost(item.body);
+        return await gasPost(llave ? Object.assign({}, item.body, { sesionHash: llave }) : item.body);
       default:
         throw new Error('Tipo de cola desconocido: ' + item.tipo);
     }
@@ -322,8 +377,8 @@
     offlineEnqueue: offlineEnqueue,
     offlineReemplazar: offlineReemplazar,
     offlineListar: offlineListar,
-    // cambiarMiPin (api.js) reescribe el sesionHash de lo encolado.
     offlineActualizar: offlineActualizar,
+    offlineRenovar: offlineRenovar,
     offlineEliminar: offlineEliminar,
     offlineReintentar: offlineReintentar,
     offlineCount: offlineCount,

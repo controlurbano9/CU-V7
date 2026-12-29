@@ -260,23 +260,26 @@ test('la carpeta y las fotos tienen que ser de esa visita, también para el admi
   assert.equal(s.post({ accion: 'describirFotos', ids: ['foto-de-visita-2'] }).ok, true);
   assert.equal(s.hechas.length, 1);
 });
-test('por GET se revisa igual; una carpeta recién creada sirve antes de guardar; un archivo ajeno no', opts, () => {
+test('por GET no se entrega nada; una carpeta recién creada sirve antes de guardar; un archivo ajeno no', opts, () => {
   const s = conCarpetas(); s.como('EVA PAZ');
-  assert.equal(s.get({ accion: 'obtenerIdFotos', idCarpeta: 'carpeta-visita-1' }).noEsTuya, true);
-  assert.equal(s.get({ accion: 'describirFotoDesdeId', fileId: 'foto-de-visita-1' }).noEsTuya, true);
+  assert.equal(s.get({ accion: 'obtenerIdFotos', idCarpeta: 'carpeta-visita-1' }).ok, false);
+  assert.equal(s.post({ accion: 'obtenerIdFotos', idCarpeta: 'carpeta-visita-1' }).noEsTuya, true);
+  assert.equal(s.post({ accion: 'describirFotoDesdeId', fileId: 'foto-de-visita-1' }).noEsTuya, true);
   const nueva = pedir(s, { clientId: 'eph_ccc_333' });
   assert.equal(s.post({ accion: 'subirFoto', idCarpeta: nueva.idFotos }).ok, true);
   s.nodo('carpeta-personal', 'Mía', null, true); s.nodo('archivo-personal', 'x', 'carpeta-personal', false);
   assert.equal(s.post({ accion: 'subirFoto', idCarpeta: 'carpeta-personal' }).ok, false);
   assert.equal(s.post({ accion: 'describirFotoDesdeId', fileId: 'archivo-personal' }).ok, false);
 });
-test('la fila y el ID que no son de la misma visita se rechazan, también por GET', opts, () => {
+test('la fila y el ID que no son de la misma visita se rechazan', opts, () => {
   const s = conCarpetas();   // Ana diligencia la 2, no la 1
   const p = { accion: 'leerBorradorInforme', idVisita: 'visita-1', fila: 3, radicadoConocido: R(2) };
-  assert.equal(s.get(p).ok, false); assert.equal(s.post(p).ok, false);
-  assert.equal(s.get({ accion: 'leerBorradorInforme', idVisita: 'visita-2', fila: 2, radicadoConocido: R(1) }).filaMovida, true, 'su ID con la fila de otro');
-  assert.equal(s.get({ ...p, idVisita: '', fila: 2, radicadoConocido: R(2) }).ok, false, 'radicado de otra fila');
-  assert.equal(s.hechas.length, 0);
+  assert.equal(s.post(p).ok, false);
+  // Su ID con la fila de otro: manda el ID y se lee la suya, no la de la fila.
+  const visto = s.post({ accion: 'leerBorradorInforme', idVisita: 'visita-2', fila: 2, radicadoConocido: R(1) });
+  assert.equal(visto.ok, true); assert.ok(!JSON.stringify(visto).includes(R(1)) && !JSON.stringify(visto).includes('visita-1'));
+  assert.equal(s.post({ ...p, idVisita: '', fila: 2, radicadoConocido: R(2) }).ok, false, 'radicado de otra fila');
+  assert.ok(s.hechas.length <= 1);
 });
 test('la carpeta de fotos y las fotos por enlace también se revisan; el oficio y el PDF del acta', opts, () => {
   const s = conCarpetas(); s.como('JEFE', 'ADMIN');

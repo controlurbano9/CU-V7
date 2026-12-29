@@ -187,15 +187,21 @@ async function _idbEliminar(id) {
   });
 }
 
-async function _idbActualizar(item) {
+// Solo los campos del intento: mientras salía, la persona pudo entrar y renovar la llave del envío.
+async function _idbAnotar(id, campos) {
   const db = await _idbAbrir();
   if (!db.objectStoreNames.contains(IDB_STORE)) return;
   return new Promise((resolve) => {
     const tx = db.transaction(IDB_STORE, 'readwrite');
     const store = tx.objectStore(IDB_STORE);
     // Un guardado más reciente pudo reemplazar este id durante el envío.
-    const req = store.getKey(item.id);
-    req.onsuccess = () => { if (req.result !== undefined) store.put(item); };
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const actual = req.result.find(it => it.id === id);
+      // Si ya se renovó, el rechazo era de la llave anterior: no se anota ni se guarda.
+      if (!actual || (campos.rechazada && campos.rechazada !== actual.body.sesionHash)) return;
+      store.put(Object.assign({}, actual, campos));
+    };
     tx.oncomplete = tx.onabort = () => resolve();
   });
 }
@@ -211,7 +217,13 @@ async function _swGasPost(body) {
   let d;
   try { d = await r.json(); }
   catch (e) { throw new Error('Respuesta no válida del servidor'); } // página HTML de error de Google
-  if (!d.ok) throw new Error(d.error || 'Apps Script error');
+  if (!d.ok) {
+    const err = new Error(d.error || 'Apps Script error');
+    // Mismo criterio que esRechazoSesion de api.js.
+    err.sesion = !!(d.sesionVencida || d.bloqueado || d.debeCambiarPin) || /^No autorizado: sesión/.test(err.message);
+    err.bloqueado = !!d.bloqueado;
+    throw err;
+  }
   return d;
 }
 
@@ -231,6 +243,8 @@ async function _swFlushCola() {
   let errorRed;
   for (const item of items) {
     if ((item.intentos || 0) >= MAX_INTENTOS) continue;
+    const llave = (item.body && item.body.sesionHash) || '';
+    if (item.rechazada && item.rechazada === llave) continue; // espera a que la persona entre
     try {
       const resultado = await _swGasPost(item.body);
       await _idbEliminar(item.id);
@@ -242,10 +256,14 @@ async function _swFlushCola() {
         errorRed = e;
         break;
       }
+      // No aceptaron la sesión: el envío está bien y no gasta intentos.
+      if (e.sesion) {
+        if (e.bloqueado) errorRed = e; // pasa solo en minutos: se pide otro intento al terminar
+        else await _idbAnotar(item.id, { rechazada: llave });
+        continue;
+      }
       // Error persistente: contar intento pero no bloquear el resto.
-      item.intentos = (item.intentos || 0) + 1;
-      item.ultimoError = (e && e.message) || String(e);
-      await _idbActualizar(item);
+      await _idbAnotar(item.id, { intentos: (item.intentos || 0) + 1, ultimoError: (e && e.message) || String(e) });
     }
   }
   // Notificar a cualquier cliente abierto (para que refresque badge / lista de visitas).

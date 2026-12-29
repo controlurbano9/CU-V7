@@ -68,10 +68,10 @@ function armar(rol = 'INSPECTOR', nombre = 'ANA RUIZ') {
   return { bd, post, get, subidas: () => subidas };
 }
 
-test('una lectura responde lo mismo por POST que por GET', opts, () => {
+test('las lecturas van por POST; por GET solo queda lo público', opts, () => {
   const s = armar();
   assert.deepEqual(s.post({ accion: 'geocode', address: 'CL 50' }), { ok: true, eco: 'CL 50' });
-  assert.deepEqual(s.get({ accion: 'geocode', address: 'CL 50' }), { ok: true, eco: 'CL 50' });
+  assert.equal(s.get({ accion: 'geocode', address: 'CL 50' }).sesionVencida, true);
   assert.match(s.post({ accion: 'noExiste' }).error, /Acción no reconocida: noExiste/);
 });
 

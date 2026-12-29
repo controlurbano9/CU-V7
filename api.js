@@ -128,10 +128,9 @@ async function hashPin(pin) {
 // deben pisarse. Sin sesión activa (pre-login) no se agrega nada.
 // Lo que se encola para offline también pasa por aquí ANTES de guardarse en
 // IndexedDB, no al enviarlo: el Service Worker reenvía la cola con la pestaña
-// cerrada (BG Sync) y no tiene acceso a SESSION. Sin credenciales dentro del
-// item, el backend responde "No autorizado" —que no es error de red—, el item
-// suma intentos y a los 5 queda atascado; el único camino visible para el
-// inspector es "Eliminar atascados", que le pierde el trabajo de campo.
+// cerrada (BG Sync) y no tiene acceso a SESSION.
+// sesionHash lleva la llave que entrega el login ([SEC:Llave] del backend): firmada, dura 24 h y
+// de ella no se saca el PIN. Con un backend anterior no llega y va el hash del PIN, como antes.
 function _conCredencialesSesion(obj) {
   const s = (typeof SESSION !== 'undefined') ? SESSION.leer() : null;
   if (!s || !s.usuario || !s.hash) return obj;
@@ -154,6 +153,22 @@ function _conCredencialesCola(obj) {
   let hash = '';
   try { hash = localStorage.getItem('cu_hash') || ''; } catch (e) { /* sin almacenamiento */ }
   return Object.assign({ sesionUsuario: _duenoLocal(), sesionHash: hash }, obj);
+}
+// Con qué se manda un envío de la cola: la sesión abierta si es de la misma persona (la que quedó
+// dentro del envío pudo vencer); si no, la suya.
+function credencialDeEnvio(body) {
+  const s = (typeof SESSION !== 'undefined') ? SESSION.leer() : null;
+  const n = t => String(t || '').trim().toUpperCase();
+  return (s && s.hash && n(s.usuario) === n(body && body.sesionUsuario)) ? s.hash : String((body && body.sesionHash) || '');
+}
+// El servidor rechazó la sesión, no el pedido: se guarda y sale cuando la persona vuelva a entrar.
+function esRechazoSesion(e) {
+  const r = e && e.respuesta;
+  return !!(r && (r.sesionVencida || r.bloqueado || r.debeCambiarPin)) || /^No autorizado: sesión/.test((e && e.message) || '');
+}
+// Lo que tiene cola se guarda en el equipo si no hay señal o si la sesión ya no vale.
+function _aLaCola(e) {
+  return (typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) || esRechazoSesion(e);
 }
 // La cola, solo con lo de quien está usando la app.
 async function offlineListarMios() {
@@ -240,6 +255,7 @@ function _parsearRespuesta(texto) {
   if (!d || !d.ok) {
     const err = new Error((d && d.error) || 'Apps Script error');
     err.definitivo = !(d && d.enCurso);
+    err.respuesta = d;
     // Sesión con PIN temporal: el backend solo deja elegir el PIN propio.
     // app.jsx escucha el evento y muestra esa pantalla, venga de donde venga
     // el rechazo (p. ej. alguien que cerró la app sin cambiarlo y volvió).
@@ -411,6 +427,7 @@ function _leerInciertos() {
 // Al quedar bien otro cambio sobre lo mismo (la visita, el cupo, el proceso), el incierto
 // anterior ya no se repite: volver a pedirlo es un cambio nuevo.
 function _anotarIncierto(huella, id, payload) {
+  if (payload.accion === 'cambiarMiPin') return; // de la huella saldría el PIN; ese cambio se comprueba entrando
   try {
     const o = _leerInciertos();
     const de = payload.accion === 'guardarMisPestanas' ? payload.accion   // todas son la misma preferencia
@@ -428,10 +445,9 @@ function _anotarIncierto(huella, id, payload) {
 function _avisarComprobando(v) {
   try { window.dispatchEvent(new CustomEvent('cu-comprobando', { detail: v })); } catch (e) { /* sin ventana (pruebas) */ }
 }
-// `credenciales`: al cambiar el PIN hay que preguntar con el nuevo.
-async function _preguntarPedido(accion, id, credenciales) {
+async function _preguntarPedido(accion, id) {
   for (let i = 0; i < 8; i++) {
-    const r = await _leerWebhook(Object.assign({ accion: 'estadoPedido', pedidoAccion: accion, pedidoId: id }, credenciales));
+    const r = await _leerWebhook({ accion: 'estadoPedido', pedidoAccion: accion, pedidoId: id });
     if (r.estado !== 'enCurso') return r;
     await new Promise(res => setTimeout(res, 3000));
   }
@@ -457,14 +473,33 @@ async function _comprobarPedido(payload, causa) {
   throw _errorRed('No sabemos si quedó: se perdió la conexión. Revisa cómo está antes de repetirlo.', causa, { incierto: true });
 }
 
-function _enviarWebhook(payload, extra) {
-  const cuerpo = JSON.stringify(_conCredencialesSesion(payload));
-  return _llamarWebhook(signal => fetch(CFG.webhook, Object.assign({
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-    body: cuerpo,
-    signal,
-  }, extra)), payload);
+// Rechazaron la sesión que está abierta (la cerró el administrador o venció): app.jsx vuelve a la
+// entrada. Una llave anterior que llegó tarde no la cierra. La espera deja encolar lo que se estaba
+// guardando y escribir el borrador (500 ms).
+const _CLAVE_CAMBIANDO_PIN = 'cu_cambiando_pin';
+function _siRechazanSesion(e, enviada) {
+  // Por el texto también: un servidor anterior no manda sesionVencida.
+  if (!(e && e.respuesta && (e.respuesta.sesionVencida || /^No autorizado: sesión/.test(e.message)))) return;
+  setTimeout(() => {
+    const s = SESSION.leer();
+    if (!s || s.hash !== enviada.sesionHash || s.usuario !== enviada.sesionUsuario) return;
+    // Mientras cambia el PIN, la llave vieja se rechaza y la nueva viene en camino (también en otra pestaña).
+    if (Date.now() - (Number(localStorage.getItem(_CLAVE_CAMBIANDO_PIN)) || 0) < 120000) return;
+    window.dispatchEvent(new CustomEvent('cu-sesion-cerrada'));
+  }, 900);
+}
+
+async function _enviarWebhook(payload, extra) {
+  const conSesion = _conCredencialesSesion(payload);
+  const cuerpo = JSON.stringify(conSesion);
+  try {
+    return await _llamarWebhook(signal => fetch(CFG.webhook, Object.assign({
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: cuerpo,
+      signal,
+    }, extra)), payload);
+  } catch (e) { _siRechazanSesion(e, conSesion); throw e; }
 }
 
 // Las lecturas también llevan la sesión en el cuerpo, sin agregar requestId.
@@ -907,7 +942,7 @@ async function login(nombre, pin) {
       cargo:   d.cargo || 'Inspector',
       rol:     (d.rol || 'INSPECTOR').toUpperCase(),
       ...sessionPermissions(d),
-      hash:    pinHash,  // se conserva para reusar en llamadas admin
+      hash:    d.llave || pinHash, // lo que se guarda en el equipo: la llave, no el PIN
       // PIN temporal (lo generó el admin): hay que elegir el propio antes de entrar.
       debeCambiarPin: !!d.debeCambiarPin,
     };
@@ -969,11 +1004,11 @@ async function listarInspectoresActivos(opts) {
 }
 
 // ── ADMIN: usuarios completos ──────────────────────────────────
-// Requiere credenciales admin (nombre + hash) que el backend valida.
+// Solo ADMIN: decide la sesión, que ya va en el pedido.
 async function listarUsuariosAdmin() {
   const s = SESSION.leer();
   if (!s || !s.hash) throw new Error('Sesión inválida');
-  const d = await gasPost({ accion: 'listarUsuariosAdmin', usuario: s.usuario, hash: s.hash });
+  const d = await gasPost({ accion: 'listarUsuariosAdmin' });
   // Catálogo de permisos y lo que trae cada rol (backend de permisos por
   // persona, 2026-12-16). Con un backend viejo no llegan: Equipo no muestra
   // el bloque de permisos.
@@ -1034,6 +1069,10 @@ async function generarPinTemporal(fila, nombreConocido) {
   const d = await gasPost({ accion: 'generarPinTemporal', fila, nombreConocido });
   return { pin: d.pin, nombre: d.nombre, vence: d.vence };
 }
+// Para un celular perdido: saca a la persona de todos sus equipos. Su PIN no cambia.
+async function cerrarSesiones(fila, nombreConocido) {
+  return gasPost({ accion: 'cerrarSesiones', fila, nombreConocido });
+}
 
 // Cambia el PIN de quien usa la app. pinActual se omite con un PIN temporal.
 async function cambiarMiPin(pinNuevo, pinActual) {
@@ -1041,32 +1080,23 @@ async function cambiarMiPin(pinNuevo, pinActual) {
   const payload = { accion: 'cambiarMiPin', hashNuevo };
   if (pinActual) payload.hashActual = await hashPin(pinActual);
   payload.requestId = _nuevoRequestId();
-  try { await gasPost(payload); }
-  catch (e) {
-    // Si el cambio entró y se perdió la respuesta, el PIN viejo ya no sirve ni para
-    // reintentar ni para preguntar: se pregunta con el nuevo.
-    if (!e.red && !/No autorizado/.test(e.message)) throw e;
-    let r = null;
-    try { r = await _preguntarPedido('cambiarMiPin', payload.requestId, { sesionHash: hashNuevo }); } catch (e2) { /* el PIN sigue siendo el de antes o no hay red */ }
-    if (!r || r.estado !== 'hecho') throw e.incierto ? new Error('No sabemos si el PIN cambió: se perdió la conexión. Cuando vuelva, entra con el nuevo; si no sirve, sigue siendo el de antes.') : e;
-  }
-  SESSION.actualizarHash(hashNuevo);
-  // Lo encolado sin señal lleva dentro el hash de cuando se encoló, y al
-  // reenviarlo gana ese (_conCredencialesSesion no lo pisa): tras el cambio
-  // respondería «No autorizado» y quedaría atascado. Se reescribe con el nuevo.
+  const usuario = _duenoLocal();
+  let nueva = '';
+  try { localStorage.setItem(_CLAVE_CAMBIANDO_PIN, String(Date.now())); } catch (e) { /* sin almacenamiento */ }
   try {
-    const s = SESSION.leer();
-    if (s && typeof offlineListar === 'function' && typeof offlineActualizar === 'function') {
-      const items = await offlineListar();
-      for (const it of items) {
-        if (it && it.body && it.body.sesionUsuario === s.usuario) {
-          it.body.sesionHash = hashNuevo;
-          it.intentos = 0;
-          await offlineActualizar(it);
-        }
-      }
+    try { nueva = (await gasPost(payload)).llave || hashNuevo; }
+    catch (e) {
+      // Si el cambio entró y se perdió la respuesta, la llave vieja ya no sirve ni para
+      // reintentar ni para preguntar: se prueba a entrar con el PIN nuevo.
+      if (!e.red && !esRechazoSesion(e)) throw e;
+      if (e.respuesta && e.respuesta.bloqueado) throw e;
+      const r = await login(usuario, pinNuevo);
+      if (!r.ok) throw e.incierto || r.red ? new Error('No sabemos si el PIN cambió: se perdió la conexión. Cuando vuelva, entra con el nuevo; si no sirve, sigue siendo el de antes.') : e;
+      nueva = r.hash;
     }
-  } catch (e) { console.warn('[cambiarMiPin] no se pudo actualizar la cola offline', e); }
+    // Si entretanto entró otra persona en este equipo, su sesión no se toca.
+    if (_duenoLocal() === usuario) SESSION.actualizarHash(nueva);
+  } finally { try { localStorage.removeItem(_CLAVE_CAMBIANDO_PIN); } catch (e) { /* sin almacenamiento */ } }
   return { ok: true };
 }
 
@@ -1547,6 +1577,7 @@ async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
   if (caso.ordenPolicia) body.ordenPolicia = caso.ordenPolicia;
   if (caso.direccion) body.direccion = caso.direccion;
   if (caso.expediente) body.expediente = caso.expediente; // puede estar solo en Procesos
+  const quien = _conCredencialesCola({}); // antes de enviar: es de quien la pidió
   try {
     return await gasPost(body);
   } catch (e) {
@@ -1554,10 +1585,10 @@ async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
     if (originSlotId) throw e;
     const apartados = cuposApartadosGuardados();
     const esApartado = apartados.some(function (c) { return c.idCupo === cupo.idCupo; });
-    if (esApartado && typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {
+    if (esApartado && _aLaCola(e)) {
       await offlineEnqueue({
         tipo: 'gasPost',
-        body: _conCredencialesCola(body),
+        body: Object.assign({}, quien, body),
         descripcion: 'Cita ' + cupo.fecha + ' ' + cupo.hora + ' · ' + (caso.radicado || caso.ordenPolicia),
       });
       _guardarCitaPendiente({ requestId: body.requestId, caso: caso, cupo: cupo, ts: Date.now() });
@@ -1981,7 +2012,7 @@ async function guardarVisita(payload) {
     }
     return d;
   } catch (e) {
-    if (typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {
+    if (_aLaCola(e)) {
       // Cada guardado lleva la fila completa: el más nuevo reemplaza a los
       // anteriores de la misma visita. Todos se encolan con el mismo
       // ultimaModConocida, así que mandar varios daba conflicto desde el 2.º.
@@ -2044,13 +2075,14 @@ async function subirFotoConDescripcion(idCarpetaFotos, base64, mime, descripcion
     requestId: _nuevoRequestId(), // un reintento no duplica la foto en Drive
   };
   if (orden != null) body.orden = orden;
+  const quien = _conCredencialesCola({});
   try {
     return await gasPost(body);
   } catch (e) {
-    if (typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {
+    if (_aLaCola(e)) {
       const localId = await offlineEnqueue({
         tipo: 'subirFoto',
-        body: _conCredencialesCola(body),
+        body: Object.assign({}, quien, body),
         descripcion: 'Foto: ' + body.nombre,
         visita: visita || '',
       });
@@ -2076,13 +2108,14 @@ async function subirOrdenPolicia(idCarpetaVisita, fila, base64, nombre, orden, r
     orden: orden || '',
     requestId: _nuevoRequestId(),
   };
+  const quien = _conCredencialesCola({});
   try {
     return await gasPost(body);
   } catch (e) {
-    if (typeof _offlineEsErrorDeRed === 'function' && _offlineEsErrorDeRed(e)) {
+    if (_aLaCola(e)) {
       const localId = await offlineEnqueue({
         tipo: 'subirOrdenPolicia',
-        body: _conCredencialesCola(body),
+        body: Object.assign({}, quien, body),
         descripcion: 'Orden de policía ' + (orden || nombre),
       });
       return { ok: true, encolado: true, localId: localId, nombre: nombre, link: '' };
@@ -2552,7 +2585,7 @@ async function afectacionesPOTCerca(lat, lon, radioM) {
 async function leerLogAuditoria(limite) {
   const s = SESSION.leer();
   if (!s || !s.hash) throw new Error('Sesión inválida');
-  const p = { accion: 'leerLogAuditoria', usuario: s.usuario, hash: s.hash };
+  const p = { accion: 'leerLogAuditoria' };
   if (limite) p.limite = limite;
   const d = await gasPost(p);
   const values = d.values || [];
@@ -2684,13 +2717,16 @@ const SESSION = {
     localStorage.setItem('cu_rol', s.rol);
     localStorage.setItem('cu_permissions', JSON.stringify(sessionPermissions(s)));
     localStorage.setItem('cu_sesion_expira', expira.toString());
-    if (s.hash) localStorage.setItem('cu_hash', s.hash);
+    if (s.hash) this.actualizarHash(s.hash);
   },
-  // Tras cambiar el PIN el hash viejo ya no autentica: se reemplaza sin tocar
-  // la expiración de la sesión.
+  // Al entrar y tras cambiar el PIN: la llave nueva, aquí y en lo que esa persona tenga en la cola.
+  // No toca la expiración de la sesión.
   actualizarHash(h) {
-    localStorage.setItem('cu_hash', h);
     sessionStorage.removeItem('cu_hash');
+    localStorage.setItem('cu_hash', h);
+    if (typeof offlineRenovar === 'function') {
+      offlineRenovar(localStorage.getItem('cu_usuario'), h).catch(e => console.warn('[sesión] cola:', e.message));
+    }
   },
   leer() {
     const expira = parseInt(localStorage.getItem('cu_sesion_expira') || '0', 10);
@@ -3076,7 +3112,7 @@ Object.assign(window, {
   login, listarInspectoresActivos, listarUsuariosAdmin,
   toggleActivo, registrarLog, leerLogAuditoria,
   estadoAccesoGestor, guardarAccesoGestor,
-  generarPinTemporal, cambiarMiPin, leerPendientesAdmin, marcarHallazgoRevisado,
+  generarPinTemporal, cerrarSesiones, cambiarMiPin, credencialDeEnvio, esRechazoSesion, leerPendientesAdmin, marcarHallazgoRevisado,
   leerReportesEvidencias, generarReporteEvidencias,
   registrarExportacion, cargarXLSX,
   leerConfigAgenda, guardarConfigAgenda, bloquearDiaAgenda, quitarBloqueoAgenda,

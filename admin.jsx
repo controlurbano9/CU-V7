@@ -693,6 +693,18 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
     } catch (e) { await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se generó el PIN', e) }); }
     setBusy('');
   }
+  async function sacarDeEquipos() {
+    if (busy) return;
+    if (!(await appConfirm(`${nombre} tendrá que escribir su PIN otra vez en todos sus equipos. Su PIN no cambia y lo que ` +
+      'tenga sin enviar no se pierde.\n\nSi perdió el celular y alguien puede saber su PIN, genera mejor un PIN temporal.', {
+      titulo: 'Cerrar sesiones', btnOk: 'Cerrar sesiones', peligro: true }))) return;
+    setBusy('sesiones');
+    try {
+      await cerrarSesiones(u.fila, u.nombre);
+      await appAlert(`${nombre} ya no tiene sesiones abiertas.`, { tono: 'exito', titulo: 'Sesiones cerradas' });
+    } catch (e) { await appAlert(e.message, { tono: 'error', titulo: tituloFallo('No se cerraron las sesiones', e) }); }
+    setBusy('');
+  }
   async function cambiarCuenta() {
     if (busy) return;
     // Cuenta también las asignadas para otro día: inactiva, nadie las vería en Mis visitas.
@@ -774,6 +786,13 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
           <div className={pin.tono || ''}>{pin.texto}{pin.detalle && <small>{pin.detalle}</small>}</div>
           {u.activo && !esYo && <button type="button" className="vc-btn" disabled={!!busy} onClick={generarPin}>{busy === 'pin' ? 'Generando…' : 'Generar PIN temporal'}</button>}
         </div>
+        {u.activo && !esYo && u.conPin && (
+          <div className="adm-ren">
+            <h3>Sesiones</h3>
+            <div>Sacar de todos sus equipos<small>Si perdió el celular. Su PIN no cambia.</small></div>
+            <button type="button" className="vc-btn" disabled={!!busy} onClick={sacarDeEquipos}>{busy === 'sesiones' ? 'Cerrando…' : 'Cerrar sesiones'}</button>
+          </div>
+        )}
         {!esYo && (
           <div className="adm-ren">
             <h3>Cuenta</h3>
