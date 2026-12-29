@@ -486,6 +486,7 @@ function HojaAudiencias(p) {
   const [mesRef, setMesRef] = useStatePR(function () { const h = _auHoy(); return antes.mes || { anio: h.getFullYear(), mes: h.getMonth() }; });
   // El día abierto en el Mes ('' = ninguno).
   const [diaMes, setDiaMes] = useStatePR(antes.diaMes || '');
+  const [verFiltros, setVerFiltros] = useStatePR(false);   // el panel de filtros del celular
   const delMes = useVueltaMesPR('au_', modo, setModo, setMesRef, setDiaMes);
   // La tabla completa vive en una caja con su propio desplazamiento (la
   // cabecera queda fija); al entrar se coloca en hoy y se queda en hoy hasta
@@ -577,7 +578,9 @@ function HojaAudiencias(p) {
       const el = cajaRef.current;
       if (!el) return;
       const nav = document.querySelector('.nav-inferior');
-      const abajo = (nav && nav.offsetParent ? nav.offsetHeight : 0) + 16;
+      // offsetParent es null en lo fijo: la barra se mide por su alto. En el celular la lista llega hasta ella.
+      const barra = nav ? nav.offsetHeight : 0;
+      const abajo = barra || 16;
       el.style.maxHeight = Math.max(320, Math.floor(window.innerHeight - el.getBoundingClientRect().top - abajo)) + 'px';
     }
     medir();
@@ -696,6 +699,15 @@ function HojaAudiencias(p) {
   };
 
   const conSemanaNav = modo === 'semana';
+  // Lo que se está viendo, dicho en el botón del celular («Patricia», «Patricia +1»).
+  const susElegido = sustanciadores.filter(function (s) { return s.norm === filtroSus; })[0] || null;
+  const nFiltros = overview ? (filtroSus ? 1 : 0) + (includeInspections ? 1 : 0) : 0;
+  const textoFiltroCorto = susElegido ? _prPrimerNombre(susElegido.nombre) + (includeInspections ? ' +1' : '') : 'Inspecciones';
+  const textoFiltros = [susElegido ? nombrePropio(susElegido.nombre) : '', includeInspections ? 'inspecciones al lugar' : ''].filter(Boolean).join(' e ');
+  const botonHoy = <button type="button" className="ds-btn" aria-label="Ir a hoy" onClick={function () {
+    if (modo === 'mes') { const h = parsearFecha(hoyTxt); setMesRef({ anio: h.getFullYear(), mes: h.getMonth() }); setDiaMes(''); return; }
+    sitioRef.current = null; if (buscando) searchAgenda(''); else irHoy();
+  }}>Hoy</button>;
 
   // La franja del día en el Mes: los renglones de la Tabla (sin la fecha) y,
   // para el admin, los cupos libres y bloqueados en una línea.
@@ -735,16 +747,24 @@ function HojaAudiencias(p) {
   })();
 
   return (
-    <div className="ph-pantalla ph-audiencias">
-      <header className="ph-cab">
+    <div className={'ph-pantalla ph-audiencias ds' + (conCaja ? ' con-caja' : '')}>
+      <header className="ds-cab">
         <h1>Audiencias</h1>
-        <span className="sp"></span>
-        <input className="ph-buscar" type="search" value={q} onChange={e => searchAgenda(e.target.value)}
-          placeholder="Buscar persona, radicado, expediente, dirección o fecha" aria-label="Buscar en las audiencias" />
+        {/* En el celular, cambiar de vista e ir a hoy van junto al título. */}
+        <span className="ds-cel ds-cab-vista">
+          <button type="button" className="ds-btn" aria-label={modo === 'mes' ? 'Ver la lista' : 'Ver el mes'} onClick={function () { setModo(modo === 'mes' ? 'tabla' : 'mes'); }}>{modo === 'mes' ? 'Lista' : 'Mes'}</button>
+          {(enAgenda || modo === 'mes') && botonHoy}
+        </span>
+        <label className="ds-buscar"><Icon.Search size={18} />
+          <input type="search" value={q} onChange={e => searchAgenda(e.target.value)}
+            placeholder="Persona, caso, dirección o fecha" aria-label="Buscar en las audiencias" /></label>
+        {(overview || enAgenda) && <button type="button" className={'ds-btn suave ds-cel ds-filtros-b' + (nFiltros ? ' on' : '')} aria-haspopup="dialog"
+          aria-label={'Filtros' + (nFiltros ? ': ' + textoFiltros : '')} onClick={function () { setVerFiltros(true); }}>
+          {filtroSus && susElegido ? <PersonDot name={susElegido.nombre} /> : <Icon.Filter size={18} />}<span>{nFiltros ? textoFiltroCorto : 'Filtros'}</span></button>}
         {/* En el celular lo hace el «+». Con un día abierto en el Mes, entra con ese día. */}
-        {onPedirCita && <button type="button" className="btn-neutro ph-cab-agendar" aria-haspopup="dialog"
+        {onPedirCita && <button type="button" className="ds-btn suave ph-cab-agendar" aria-haspopup="dialog"
           onClick={function () { onPedirCita(null, modo === 'mes' && diaMes && reglaDia(diaMes).puede ? diaMes : ''); }}>{palabraCita('Pedir cita', usuario)}</button>}
-        <MenuMasLA opciones={[
+        <MenuMasLA icono opciones={[
           cuposEl ? { texto: canManageSlots ? 'Administrar cupos' : 'Ver cupos', on: function () { setModo('tabla'); setVista('cupos'); } } : null,
           canManageSlots ? { texto: 'Citas pedidas hoy' + (pedidas.length ? ' · ' + pedidas.length : ''), on: function () { setModo('tabla'); setVista('pedidas'); } } : null,
           onNovedades ? { texto: 'Marcar días sin audiencias', on: onNovedades } : null
@@ -756,29 +776,45 @@ function HojaAudiencias(p) {
       {historyStatus === 'fallo' && <p className="au-copia" role="alert">No se pudieron actualizar las audiencias anteriores, expedientes y resultados.
         <button type="button" className="btn-neutro btn-chico" onClick={procesosCitas.reintentar}>Reintentar</button></p>}
 
-      <div className="ph-barra">
-        <SegPR etiqueta="Forma de ver" valor={modo} onCambio={setModo} opciones={[{ k: 'tabla', texto: 'Lista' }, { k: 'mes', texto: 'Mes' }]} />
+      <div className={'ds-barra' + (enAgenda ? ' ds-pc' : '')}>
+        <span className="ds-pc"><SegPR etiqueta="Forma de ver" valor={modo} onCambio={setModo} opciones={[{ k: 'tabla', texto: 'Lista' }, { k: 'mes', texto: 'Mes' }]} /></span>
         {modo === 'tabla' && vista !== 'agenda' && (
-          <button type="button" className="btn-neutro btn-chico" onClick={function () { setVista('agenda'); }}>Volver a la lista</button>
+          <button type="button" className="ds-btn suave" onClick={function () { setVista('agenda'); }}>Volver a la lista</button>
         )}
         {conSemanaNav && nav(rangoSemana, function () { moverSemana(-1); }, function () { moverSemana(1); }, 'Semana')}
         {modo === 'mes' && nav(mesTxt, function () { moverMes(-1); }, function () { moverMes(1); }, 'Mes')}
+        {(enAgenda || modo === 'mes') && <span className="ds-pc">{botonHoy}</span>}
+        {enAgenda && <input type="date" className="ds-fecha ds-pc" aria-label="Ir a una fecha" title="Ir a una fecha" value={dateValue}
+          onChange={e => searchAgenda(_auIsoADdmmaaaa(e.target.value))} />}
+        <span className="sp"></span>
         {overview && (modo !== 'tabla' || vista === 'agenda') && (
-          <div className="ph-quienes">
+          <div className="ph-quienes ds-pc">
             <PersonFilter label="Sustanciador" value={filtroSus} onChange={setFiltroSus}
               options={[{ key: '', text: 'Todas' }, ...sustanciadores.map(x => ({ key: x.norm, name: x.nombre }))]} />
             <button type="button" className="inspection-toggle" aria-pressed={includeInspections}
               onClick={() => setIncludeInspections(!includeInspections)}>Inspecciones al lugar</button>
           </div>
         )}
-        {enAgenda && (
-          <div className="la-dates">
-            <button type="button" className="btn-neutro" onClick={() => { sitioRef.current = null; if (buscando) searchAgenda(''); else irHoy(); }}>Ir a hoy</button>
-            <input type="date" aria-label="Ir a una fecha" value={dateValue}
-              onChange={e => searchAgenda(_auIsoADdmmaaaa(e.target.value))} />
-          </div>
-        )}
       </div>
+      {verFiltros && (
+        <HojaAU titulo="Filtros" clase="ds ds-filtros" onCerrar={function () { setVerFiltros(false); }}>
+          {overview && <fieldset><legend>Sustanciador</legend>
+            {[{ norm: '', nombre: '' }].concat(sustanciadores).map(function (s) {
+              return <label key={s.norm} className="ds-op"><input type="radio" name="au-filtro-sus" checked={filtroSus === s.norm} onChange={function () { setFiltroSus(s.norm); }} />
+                {s.norm ? <><PersonDot name={s.nombre} />{nombrePropio(s.nombre)}</> : 'Todos'}</label>;
+            })}</fieldset>}
+          {overview && <fieldset><legend>Inspecciones al lugar</legend>
+            <label className="ds-op"><input type="checkbox" checked={includeInspections} onChange={function () { setIncludeInspections(!includeInspections); }} />
+              {filtroSus ? 'Incluir las inspecciones' : 'Ver solo inspecciones'}</label></fieldset>}
+          {enAgenda && <fieldset><legend>Ir a una fecha</legend>
+            <input type="date" className="ds-fecha" aria-label="Ir a una fecha" value={dateValue}
+              onChange={e => searchAgenda(_auIsoADdmmaaaa(e.target.value))} /></fieldset>}
+          <div className="ds-pie">
+            <button type="button" className="ds-btn suave" disabled={!nFiltros && !dateValue} onClick={function () { setFiltroSus(''); setIncludeInspections(false); if (dateValue) searchAgenda(''); }}>Quitar filtros</button>
+            <button type="button" className="btn-principal" onClick={function () { setVerFiltros(false); }}>Listo</button>
+          </div>
+        </HojaAU>
+      )}
 
       {/* La búsqueda no encontró audiencias pero hay casos con ese texto
           (2026-12-10, decisión del usuario): el vacío de la tabla es el

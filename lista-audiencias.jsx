@@ -83,6 +83,7 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
   const hora = /^(\S+)\s+(.*)$/.exec(r.hora ? horaBonitaAudiencias(r.hora) : '');
   const accionado = nombrePropio(String(r.citado || (!insp && estado && estado.view && estado.view.infractor !== '—' && estado.view.infractor) || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''));
   const barrio = nombrePropio((fila && (fila['BARRIO/VEREDA'] || fila['BARRIO'])) || '');
+  const lugar = direccionYBarrio(direccionVisible(r.direccion || ''), barrio);
   const quien = insp ? r.inspector : r.sustanciador;
   const titulo = insp ? 'Inspección al lugar' : accionado || 'Sin registrar';
   const res = r.resultado || hecho || (estado && estado.estado === 'anotado' ? estado.rec.resultado : '');
@@ -99,9 +100,9 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
         {!insp && (r.accionante || estado || r.proceso) && <span className="la-per"><small>Accionante</small>
           {r.accionante ? <span className="la-tit">{r.accionante}</span> : <span>Sin registrar</span>}</span>}
       </div>
-      <div className="la-dir">{direccionVisible(r.direccion || '')}{barrio && <small>{barrio}</small>}</div>
+      <div className="la-dir">{lugar.dir}{lugar.barrio && <small>{lugar.barrio}</small>}</div>
       <div className="la-exp">
-        {exp ? <><b><span className="sr-only">Expediente </span>{exp}</b><small>{caso.radicado || (/^Exp/.test(caso.arriba) ? '' : caso.arriba)}</small></> : <span>{ref}</span>}
+        {exp ? <><b><span className="sr-only">Expediente </span><i className="la-exp-pre" aria-hidden="true">Exp. </i>{exp}</b><small>{caso.radicado || (/^Exp/.test(caso.arriba) ? '' : caso.arriba)}</small></> : <span>{ref}</span>}
         {/* Donde irá su número: en la columna del resultado parecía un resultado (2026-12-29). */}
         {onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
       </div>
@@ -242,7 +243,7 @@ function ListaAudienciasLA({ rows: allRows, filas, onAbrir, puedeAbrir, vacio, h
     <React.Fragment>
       <div className={'la' + (cajaRef ? ' la-caja' : '')} ref={cajaRef || undefined}
         onWheel={onToco} onTouchStart={onToco} onPointerDown={onToco} onKeyDown={onToco}>
-        <div className="la-cab" aria-hidden="true"><span>Hora</span><span>Personas</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span><span>Resultado</span></div>
+        <div className="la-cab" aria-hidden="true"><span>Hora</span><span className="la-h-per">Personas</span><span className="la-h-ds">Accionado</span><span className="la-h-ds">Accionante</span><span>Dirección</span><span>Expediente</span><span>Sustanciador</span><span>Resultado</span></div>
         {earlier && <button type="button" className="btn-neutro la-page" onClick={showEarlier}>Ver anteriores</button>}
         {dias.map(function (d, i) {
           const esHoy = d.fecha === hoyTxt;
@@ -274,7 +275,7 @@ function _laFecha(fechaTxt, hoyD) {
 }
 
 // «Más opciones» de la pestaña Audiencias. `opciones` = [{ texto, on }].
-function MenuMasLA({ opciones }) {
+function MenuMasLA({ opciones, icono }) {
   const [abierto, setAbierto] = useStateLA(false);
   const ref = useRefLA(null);
   useEffectLA(function () {
@@ -296,7 +297,8 @@ function MenuMasLA({ opciones }) {
   if (!opciones.length) return null;
   return (
     <div className="la-mas" ref={ref}>
-      <button type="button" className="btn-neutro" aria-haspopup="menu" aria-expanded={abierto} onClick={function () { setAbierto(!abierto); }}>Más opciones</button>
+      <button type="button" className={icono ? 'ds-btn icono' : 'btn-neutro'} aria-label={icono ? 'Más opciones' : undefined} title={icono ? 'Más opciones' : undefined}
+        aria-haspopup="menu" aria-expanded={abierto} onClick={function () { setAbierto(!abierto); }}>{icono ? <Icon.Dots size={20} /> : 'Más opciones'}</button>
       {abierto && <div role="menu">{opciones.map(function (o) {
         return <button key={o.texto} type="button" role="menuitem" onClick={function () { setAbierto(false); o.on(); }}>{o.texto}</button>;
       })}</div>}

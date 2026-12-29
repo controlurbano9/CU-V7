@@ -1539,6 +1539,18 @@ function direccionVisible(dir) {
   return p ? 'Punto GPS' + (p.resto ? ' · ' + p.resto : '') : dir;
 }
 
+// La dirección y el barrio por separado, sin decirlo dos veces: «CL 49A # 43-71 - Niquía» con
+// barrio Niquía → { dir: 'CL 49A # 43-71', barrio: 'Niquía' }. Si el barrio va en medio del
+// texto, la dirección queda entera y el barrio vacío. Solo para mostrar.
+function direccionYBarrio(dir, barrio) {
+  var d = String(dir || '').trim(), b = String(barrio || '').trim();
+  if (!d || !b) return { dir: d, barrio: b };
+  var plano = function (t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); };
+  var m = /^(.*\S)\s*(?:\s-|[,·])\s*([^,·]+)$/.exec(d);
+  if (m && plano(m[2]) === plano(b)) return { dir: m[1], barrio: b };
+  return { dir: d, barrio: (' ' + plano(d) + ' ').indexOf(' ' + plano(b) + ' ') >= 0 ? '' : b };
+}
+
 // La dirección como la dice la ficha: además, la «N» suelta de los registros
 // viejos se lee como numeral («CL 40 N 59DD 23» → «CL 40 # 59DD-23»). Aparte
 // de direccionVisible a propósito: esa también sirve para comparar y reservar
@@ -11038,6 +11050,7 @@ var _cuUtilsExports = {
   describirLog: describirLog,
   puntoDesdeTextoCoord: puntoDesdeTextoCoord,
   direccionVisible: direccionVisible,
+  direccionYBarrio: direccionYBarrio,
   crearNavApp: crearNavApp,
   sitioParaGuardar: sitioParaGuardar, sitioGuardado: sitioGuardado,
   claveComunaAgenda: claveComunaAgenda,

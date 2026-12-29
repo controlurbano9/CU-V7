@@ -101,6 +101,10 @@ const Icon = {
     React.createElement('polyline', { key: 2, points: '1 20 1 14 7 14' }),
     React.createElement('path',     { key: 3, d: 'M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15' }),
   ], p?.size),
+  Dots:    (p) => _svg([5, 12, 19].map(x => React.createElement('circle', { key: x, cx: x, cy: 12, r: 1.4, fill: 'currentColor' })), p?.size),
+  Filter:  (p) => _svg([
+    React.createElement('path', { key: 1, d: 'M4 7h16M7 12h10M10 17h4' }),
+  ], p?.size),
   Edit:    (p) => _svg([
     React.createElement('path', { key: 1, d: 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7' }),
     React.createElement('path', { key: 2, d: 'M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z' }),
