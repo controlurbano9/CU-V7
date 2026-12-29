@@ -757,8 +757,8 @@ function HojaAudiencias(p) {
         </span>
         <label className="ds-buscar"><Icon.Search size={18} />
           <input type="search" value={q} onChange={e => searchAgenda(e.target.value)}
-            placeholder="Persona, caso, dirección o fecha" aria-label="Buscar en las audiencias" /></label>
-        {(overview || enAgenda) && <button type="button" className={'ds-btn suave ds-cel ds-filtros-b' + (nFiltros ? ' on' : '')} aria-haspopup="dialog"
+            placeholder={_prAngosto() ? 'Persona, caso o fecha' : 'Persona, caso, dirección o fecha'} aria-label="Buscar en las audiencias" title="Persona, radicado, expediente, dirección o fecha" /></label>
+        {(enAgenda || (overview && modo === 'mes')) && <button type="button" className={'ds-btn suave ds-cel ds-filtros-b' + (nFiltros ? ' on' : '')} aria-haspopup="dialog"
           aria-label={'Filtros' + (nFiltros ? ': ' + textoFiltros : '')} onClick={function () { setVerFiltros(true); }}>
           {filtroSus && susElegido ? <PersonDot name={susElegido.nombre} /> : <Icon.Filter size={18} />}<span>{nFiltros ? textoFiltroCorto : 'Filtros'}</span></button>}
         {/* En el celular lo hace el «+». Con un día abierto en el Mes, entra con ese día. */}

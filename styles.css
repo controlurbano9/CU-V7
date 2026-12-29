@@ -7641,8 +7641,9 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ds .ds-btn.suave:hover { background: var(--surface-3); }
 .ds .btn-principal, .ds .btn-neutro { font: 500 var(--t-texto) var(--letra); }
 
+
 /* ── Cabecera, buscador y filtros ── */
-.ds.ph-pantalla { padding: 0 0 48px; }
+.ds.ph-pantalla { padding-bottom: 48px; }   /* el lado derecho lo reserva la cita abierta */
 .ds.ph-pantalla.con-caja { padding-bottom: 0; }
 .ds .ds-cel { display: none; }
 .ds-cab { display: flex; align-items: center; gap: 8px; min-height: 44px; }
@@ -7654,6 +7655,8 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ds-buscar input::placeholder { color: var(--ink-4); opacity: 1; }
 .ds-barra { display: flex; align-items: center; gap: 8px; margin: 12px 0; min-height: 44px; }
 .ds-barra > .sp { flex: 1; }
+.ds .person-filter { flex-wrap: nowrap; }
+.ph-pantalla.ds:has(~ .ph-panel) .ds-barra { flex-wrap: wrap; }
 .ds .ag-seg { padding: 2px; border-radius: 8px; }
 .ds .ag-seg button { min-height: 40px; padding: 0 14px; font: 400 var(--t-texto) var(--letra); color: var(--ink-3); }
 .ds .ag-seg button[aria-pressed="true"] { font-weight: 500; color: var(--ink); box-shadow: none; }
@@ -7674,6 +7677,9 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ds .la-mas > div { top: calc(100% + 4px); box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(21, 20, 15, .12); }
 .ds .la-mas > div button { font: 400 var(--t-texto) var(--letra); }
 /* Panel de filtros del celular */
+.ds-filtros .au-hoj-cab { align-items: center; margin-bottom: 8px; }
+.ds-filtros .au-hoj-cab b { font: 600 var(--t-seccion) var(--letra); }
+.ds-filtros .au-hoj-cab .au-x { width: 44px; height: 44px; margin-right: -12px; font-size: 1.5rem; font-weight: 400; line-height: 1; }
 .ds-filtros fieldset { margin: 0 0 24px; padding: 0; border: 0; min-width: 0; }
 .ds-filtros legend { padding: 0; margin-bottom: 4px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
 .ds-op { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); font: 400 var(--t-dato) var(--letra); cursor: pointer; }
@@ -7717,9 +7723,13 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ds .la-lapiz { margin: -11px 0; }
 .ds .la-obs { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); -webkit-line-clamp: 2; }
 .ds .la-page { font-weight: 500; }
+.ds .la-form { max-width: 520px; }
+.ds .la-form-pie { align-items: center; }
+.ds .la-form-pie > button { height: 44px; margin: 0; padding: 0 16px; }
 .ds .ph-vacio { font: 400 var(--t-dato) var(--letra); color: var(--ink-3); box-shadow: none; }
 /* Angosta (celular, o con la cita al lado): un registro en cinco renglones, sin columna vacía. */
-@container (max-width: 860px) {
+/* En rem: con la letra agrandada pasa antes a esta forma, en vez de montar las columnas. */
+@container (max-width: 53.75rem) {
   .ds .la-cab { display: none; }
   .ds .la-dia h2 { top: 0; flex-wrap: nowrap; padding: 12px 16px 6px; border-radius: 0; }
   .ds .la-dia h2 small { white-space: nowrap; }
@@ -7729,7 +7739,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .ds .la-fila > .la-sus { grid-area: 1 / 2; color: var(--ink-3); font: 400 var(--t-segundo) var(--letra); }
   .ds .la-fila > .la-res { grid-area: 1 / 3; justify-self: end; text-align: right; font: 400 var(--t-segundo) var(--letra); }
   .ds .la-fila > .la-quien { display: grid; gap: 2px; grid-column: 1 / -1; grid-row: 2; }
-  .ds .la-per:has(> small) { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 0 8px; align-items: baseline; }
+  .ds .la-per:has(> small) { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); gap: 0 8px; align-items: baseline; }
   .ds .la-per > small { position: static; width: auto; height: auto; clip-path: none; }
   .ds .la-per .la-tit { font: 400 var(--t-segundo) var(--letra); }
   .ds .la-per:first-child .la-tit { font: 500 var(--t-dato) var(--letra); }
@@ -7738,9 +7748,19 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .ds .la-fila > .la-exp { grid-column: 1 / 3; grid-row: 4; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
   .ds .la-exp b { font: 500 var(--t-segundo) var(--letra); color: var(--ink-2); } .ds .la-exp-pre { display: inline; font-style: normal; font-weight: 400; }
   .ds :is(.la-res, .la-exp) .la-enl { min-height: 0; }
-  .ds .la-fila > .la-lapiz { position: relative; grid-column: 3; grid-row: 4; justify-self: end; height: auto; margin: 0; color: var(--ink-3); font: 400 var(--t-segundo) var(--letra); text-decoration: none; white-space: nowrap; }
+  .ds .la-fila > .la-lapiz { position: relative; grid-column: 3; grid-row: 4; justify-self: end; width: auto; height: auto; margin: 0; padding: 0; color: var(--ink-3); font: 400 var(--t-segundo) var(--letra); text-decoration: none; white-space: nowrap; }
+  .ds .la-lapiz svg { display: none; } .ds .la-lapiz span { display: inline; }
   .ds .la-lapiz::after { content: ''; position: absolute; inset: -14px -8px -10px; }
   .ds .la-fila > .la-abajo { grid-column: 1 / -1; grid-row: auto; }
+}
+
+/* Letra muy agrandada en el celular: cada dato en su renglón. */
+@container (max-width: 17rem) {
+  .ds .la-dia h2 { flex-wrap: wrap; position: static; }
+  .ds .la-dia h2 :is(small, .la-agendar) { margin-left: 0; }
+  .ds .la-fila { grid-template-columns: minmax(0, 1fr); }
+  .ds .la-fila > * { grid-area: auto / 1 !important; justify-self: start !important; text-align: left; }
+  .ds .la-per:has(> small) { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ── El mes ── */
@@ -7767,7 +7787,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .ds .ds-pc { display: none; }
   .ds .ds-cel { display: inline-flex; }
   .ds .ph-cab-agendar { display: none; }   /* lo hace el «+» */
-  .ds.ph-pantalla { padding: 0 var(--margen); padding-bottom: 24px; }
+  .ds.ph-pantalla { padding: 0 var(--margen) 24px; }
   .ds-cab { flex-wrap: wrap; gap: 0 4px; padding: 8px 0; }
   .ds-cab-vista { gap: 0; }
   .ds .la-mas { margin-right: -10px; }
@@ -7785,3 +7805,58 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .ds.ph-audiencias .ph-mes-d { min-height: 76px; }
   .ds .ph-dia-fr-cab { padding: 0 60px 0 16px; } .ds .ph-dia-fr-x { right: 6px; }
 }
+
+/* Hoja de la cita */
+.ds.ct { padding-inline: 16px; overflow-wrap: anywhere; }
+.ds.ct .ct-fecha, .ds.ct .ct-sus b, .ds.ct .ct-datos .per dd { font: 500 var(--t-dato) var(--letra); }
+.ds.ct .ct-hoy { font: 500 var(--t-segundo) var(--letra); }
+.ds.ct .ct-hora { margin-top: 4px; flex-wrap: wrap; gap: 4px 12px; font: 600 var(--t-pantalla) var(--letra); letter-spacing: normal; }
+.ds.ct .ct-hora small, .ds.ct .ct-sus span, .ds.ct .ct-datos dt, .ds.ct .ct-datos dd small,
+.ds.ct .ct-nota, .ds.ct .ct-pie, .ds.ct .au-res-campo, .ds.ct .au-res-nota, .ds.ct .au-res-hecho small {
+  font: 400 var(--t-segundo) var(--letra); color: var(--ink-3);
+}
+.ds.ct .ct-caso { margin-top: 12px; padding-top: 12px; }
+.ds.ct .ct-lugar b { font: 600 var(--t-seccion) var(--letra); }
+.ds.ct .ct-lugar span, .ds.ct .ct-datos dd, .ds.ct .ct-hecho, .ds.ct .ct-insp,
+.ds.ct .au-res, .ds.ct .au-res-chk, .ds.ct .ra-txt { font: 400 var(--t-texto) var(--letra); }
+.ds.ct .ct-datos { margin-top: 12px; container-type: inline-size; }
+.ds.ct .ct-datos dd small.enl { white-space: normal; }
+.ds.ct .ct-sel, .ds.ct .au-res-campo select, .ds.ct .au-res-campo input {
+  min-width: 0; width: 100%; font: 400 var(--t-dato) var(--letra);
+}
+/* En hojas estrechas el valor aprovecha todo el ancho bajo el rótulo. */
+@container (max-width: 320px) {
+  .ds.ct .ct-datos > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .ds.ct .ct-datos dd { grid-column: 1 / -1; }
+  .ds.ct .ct-datos .ct-enl { grid-area: 1 / 2; }
+}
+
+.ds.ct .ct-enl, .ds.ct .ra-enl { font: 500 var(--t-segundo) var(--letra); text-decoration: none; white-space: normal; }
+/* Lo que se puede hacer, con el mismo aspecto que «Anotar resultado» en la lista. */
+.ds.ct .ra-enl { min-height: 44px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--surface-2); }
+.ds.ct .ra-enl:hover { background: var(--surface-3); text-decoration: none; }
+.ds.ct .ct-enl::after { inset: -12px -8px; }
+.ds.ct .ct-lugar .ct-enl, .ds.ct .ct-datos .ct-enl { margin-left: auto; text-align: right; }
+.ds.ct .ct-enl:hover, .ds.ct .ra-enl:hover, .ds.ct .ct-docs a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ds.ct .ct-aviso { flex-wrap: wrap; margin-top: 24px; }
+.ds.ct .ct-bloque, .ds.ct .ct-pie { margin-top: 24px; }
+.ds.ct .ct-bloque > h3, .ds.ct .ra > h3, .ds.ct .dc-lista h4, .ds.ct .au-res legend {
+  font: 600 var(--t-dato) var(--letra);
+}
+.ds.ct .ct-dec b, .ds.ct .au-res-hecho b, .ds.ct .dc-doc b { font-weight: 500; }
+
+.ds :is(.ct-bloque, .la-form) .au-res-ops:has(.au-res-op) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.ds :is(.ct-bloque, .la-form) .au-res-op { min-height: 44px; padding: 8px 12px; border-radius: 0; background: none; font: 400 var(--t-texto) var(--letra); }
+.ds :is(.ct-bloque, .la-form) .au-res-op + .au-res-op { border-top: 1px solid var(--line); }
+.ds :is(.ct-bloque, .la-form) .au-res-op.on { background: var(--surface-2); color: var(--ink); font-weight: 500; }
+.ds :is(.ct-bloque, .la-form) .au-res-op input { margin: 0; }
+.ds.ct .au-res-campo { min-width: 0; }
+
+.ds.ct .ct-docs { gap: 0 16px; }
+.ds.ct .ct-docs a { gap: 8px; padding: 0; border: 0; background: none; font: 500 var(--t-texto) var(--letra); }
+.ds.ct .ct-accs { border: 0; border-radius: 0; overflow: visible; margin-top: 24px; }
+.ds.ct .dc-cita .ct-accs { margin-top: 0; }
+.ds.ct .ct-acc { padding-inline: 0; border-top: 1px solid var(--line); font: 500 var(--t-texto) var(--letra); }
+/* Si solo hay un botón de citación, continúa la lista de acciones. */
+.ds.ct .dc-cita:has(> .ct-accs:only-child) + .ct-accs { margin-top: 0; }
+
