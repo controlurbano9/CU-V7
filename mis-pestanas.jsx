@@ -34,6 +34,7 @@ function MisPestanas({ menu, onCerrar }) {
   }
   return (
     <HojaAU titulo="Mis pestañas" onCerrar={onCerrar}>
+      <p className="mp-nota">En el celular, las primeras quedan abajo y las demás en «Más».</p>
       <ul className="mp-lista">
         {lista.map((p, i) => (
           <li key={p.k}>

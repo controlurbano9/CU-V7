@@ -24,11 +24,11 @@ const vistas = e => U.PESTANAS.map(p => p[0]).filter(k => U.estadoPestana(k, e, 
 const guardadas = e => U.quitadasParaGuardar(e, porRol, catalogo);
 const alt = (k, e) => U.alternarPestana(k, e, porRol, catalogo);
 
-test('menú: sin nada guardado cada rol ve lo de siempre, en el mismo orden', () => {
+test('menú: sin nada guardado, cada rol empieza por lo suyo y no pierde ninguna', () => {
   assert.equal(menu(ses('INSPECTOR')), 'Mis visitas · Buscar · Citaciones · Norma');
   assert.equal(menu(ses('RADICADOR')), 'Buscar');
-  assert.equal(menu(ses('SUPERVISOR')), 'Inicio · Buscar · Agenda de visitas · Audiencias · Procesos · Norma · Tablero');
-  assert.equal(menu(ses('ADMIN'), true), 'Inicio · Mis visitas · Buscar · Agenda de visitas · Audiencias · Procesos · Norma · Tablero');
+  assert.equal(menu(ses('SUPERVISOR')), 'Inicio · Audiencias · Procesos · Buscar · Agenda de visitas · Norma · Tablero');
+  assert.equal(menu(ses('ADMIN'), true), 'Inicio · Buscar · Agenda de visitas · Audiencias · Mis visitas · Procesos · Norma · Tablero');
   assert.equal(U.pantallaInicial(ses('INSPECTOR')), 'mis-visitas');
   assert.equal(U.pantallaInicial(ses('RADICADOR')), 'buscar');
   assert.equal(U.pantallaInicial(ses('ADMIN')), 'home');
@@ -46,12 +46,29 @@ test('quitada: sale del menú y de las rutas; Buscar y la Administración del AD
 test('oculta: solo sale del menú; el orden propio manda y una pestaña nueva entra en su sitio', () => {
   const s = ses('SUPERVISOR', { quitadas: [], ocultas: ['home', 'buscar', 'tablero'], orden: ['procesos', 'audiencias', 'buscar'] });
   assert.equal(U.screenAccess(s).home, true);
-  assert.equal(menu(s), 'Inicio- · Procesos · Norma · Tablero- · Audiencias · Buscar · Agenda de visitas');
+  assert.equal(menu(s), 'Inicio- · Procesos · Audiencias · Buscar · Agenda de visitas · Norma · Tablero-');
   const claves = U.menuPestanas(s).filter(p => !p.oculta).map(p => p.k);
   assert.ok(claves.indexOf('procesos') < claves.indexOf('audiencias') && claves.indexOf('audiencias') < claves.indexOf('buscar'));
   assert.equal(U.pantallaInicial(s), 'procesos');
-  assert.equal(U.pantallaInicial(s, ['audiencias', 'buscar']), 'audiencias', 'en el celular, la primera de la barra');
   assert.equal(U.menuPestanas(ses('INSPECTOR', { quitadas: [], ocultas: ['tablero'], orden: ['tablero', 'home'] })).some(p => p.k === 'tablero'), false, 'nunca agrega');
+});
+
+test('barra del celular: hasta cinco, todas; si son más, cuatro y «Más»; Administración nunca en la barra', () => {
+  const barra = (s, mis) => {
+    const r = U.repartirBarra(U.menuPestanas(s, mis).filter(p => !p.oculta), U.screenAccess(s).admin);
+    return r.barra.map(p => p.k).join() + ' | ' + r.mas.map(p => p.k).join();
+  };
+  assert.equal(barra(ses('ADMIN')), 'home,buscar,agenda,audiencias | procesos,consulta-norma,tablero,admin');
+  assert.equal(barra(ses('ADMIN'), true), 'home,buscar,agenda,audiencias | mis-visitas,procesos,consulta-norma,tablero,admin', '«Mis visitas» llega tarde y no mueve la barra');
+  assert.equal(barra(ses('SUPERVISOR')), 'home,audiencias,procesos,buscar | agenda,consulta-norma,tablero');
+  assert.equal(barra(ses('INSPECTOR')), 'mis-visitas,buscar,audiencias,consulta-norma | ');
+  assert.equal(barra(ses('RADICADOR')), 'buscar | ');
+  const conOcultas = ses('SUPERVISOR', { quitadas: [], ocultas: ['tablero', 'consulta-norma'], orden: [] });
+  assert.equal(barra(conOcultas), 'home,audiencias,procesos,buscar,agenda | ', 'cinco: todas, sin «Más»');
+  const propio = ses('ADMIN', { quitadas: [], ocultas: [], orden: ['mis-visitas', 'procesos', 'buscar', 'home', 'agenda', 'audiencias', 'consulta-norma', 'tablero'] });
+  assert.equal(barra(propio, true).split(' | ')[0], 'mis-visitas,procesos,buscar,home', 'quien ya guardó su orden lo conserva');
+  const administra = ses('INSPECTOR', null, porRol.INSPECTOR.concat('administrar'));
+  assert.equal(barra(administra), 'mis-visitas,buscar,audiencias,consulta-norma | admin');
 });
 
 test('acceso: marcar una pestaña agrega su permiso y abre solo esa; arrepentirse lo devuelve', () => {

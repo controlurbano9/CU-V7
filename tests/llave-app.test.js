@@ -251,3 +251,13 @@ test('«Cerrar sesiones» en Equipo, el informe con la llave vigente y la copia 
   assert.match(leer('informe/index.html'), /SESION_HASH = llave/);
   assert.doesNotMatch(leer('api.js'), /usuario: s\.usuario, hash: s\.hash \}/);
 });
+
+test('orden de oficio: el reintento repite el pedido del formulario y otro oficio no hereda el que quedó sin respuesta', async () => {
+  const ids = [];
+  const m = montar(b => { if (b.accion === 'pedirOrdenVisita') ids.push(b.requestId); throw new TypeError('Failed to fetch'); });
+  m.entra('ANA', 'A1');
+  const pedir = f => assert.rejects(m.c.pedirOrdenVisita({ oficio: true, formulario: f, requestId: 'oficio-' + f }));
+  await pedir('F1'); await pedir('F2'); await pedir('F1');
+  assert.deepEqual([...new Set(ids)], ['oficio-F1', 'oficio-F2']);
+  assert.equal(ids[ids.length - 1], 'oficio-F1');
+});

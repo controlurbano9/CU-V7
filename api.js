@@ -1397,6 +1397,7 @@ async function guardarActuaciones(datos) {
 // El visitador pide desde la visita el N° de orden de la suspensión en campo (2026-12-16). Solo con
 // señal: no se encola (el número hay que escribirlo en la orden en papel en ese momento).
 async function pedirOrdenVisita(datos) {
+  _ordenesSV = null;   // también si se pierde la respuesta: el número pudo quedar dado y «Continuar la orden» lo ofrece
   const r = await gasPost(Object.assign({ accion: 'pedirOrdenVisita' }, datos));
   _ordenesSV = null;
   _avisarCambioProcesos();

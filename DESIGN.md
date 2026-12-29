@@ -99,7 +99,7 @@ components:
     padding: "0 13px"
     height: "36px"
   chip-selected:
-    backgroundColor: "{colors.valla-bg}"
+    backgroundColor: "{colors.surface-2}"
     textColor: "{colors.ink}"
   visit-card:
     backgroundColor: "{colors.surface}"
@@ -129,10 +129,12 @@ Spacing: s-1 4px, s-2 8px, s-3 12px, s-4 16px, s-5 24px, s-6 32px, s-7 48px, s-8
 Radius: ctl 6px, card 8px, panel 12px, full 999px
 North Star: "La valla de obra"
 Rules:
-- The Pale Yellow Rule. `valla-bg` tiene tres usos: la cabecera del día de hoy, lo seleccionado y
+- The Selected Rule (2026-12-29). Lo seleccionado va en `surface-2` con borde `ink` y letra 600, nunca en amarillo.
+- The Yellow Rule (2026-12-29). `valla` marca la pestaña activa y «Siguiente visita»; además, foco de teclado, mapas, escáner, impresión y entrada.
+  Ni las iniciales ni «hoy» llevan amarillo. `valla-bg` queda para coincidencias de búsqueda y avisos.
 - The Status Rule. El amarillo nunca es estado; los estados van en azul/verde/ámbar/rojo y
 Don't:
-- Don't usar `valla` fuera de sus cinco usos, ni `valla-bg` en un botón.
+- Don't usar `valla` fuera de esos usos, ni `valla-bg` en un botón o en lo seleccionado.
 - Don't usar el amarillo como color de estado, ni el rojo para lo que no es urgente o error.
 - Don't anidar tarjetas: «Predio», «Norma POT» y «Revisión del texto» son bloques planos
 - Don't usar letra por debajo de 13 px ni fuera de la escala de seis tamaños.

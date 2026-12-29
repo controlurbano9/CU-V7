@@ -498,6 +498,7 @@ function AppV6() {
   const [cambiandoPin, setCambiandoPin] = useStateApp(false); // «Cambiar mi PIN» del menú de perfil
   const [editandoPestanas, setEditandoPestanas] = useStateApp(false); // «Mis pestañas»
   const [menuPerfil, setMenuPerfil] = useStateApp(false);    // cabecera móvil: iniciales → menú
+  const [hojaMas, setHojaMas] = useStateApp(false);          // barra del celular: «Más»
   const [menuMas, setMenuMas] = useStateApp(false);          // «+» → Nueva visita / Pedir cita / Pedir orden
   const [pidiendoCita, setPidiendoCita] = useStateApp('');   // 'cita' | 'orden' | ''
   useCapa(menuPerfil, () => setMenuPerfil(false));
@@ -947,9 +948,7 @@ function AppV6() {
   const puedeNuevaVisita = access['nueva-visita'];
   // También cubre el historial y una pestaña cuyo permiso acaba de cambiar.
   const menu = menuPestanas(usuario, conMisVisitas).filter(p => !p.oculta);
-  // En el celular la barra lleva las del día a día; las demás van en el menú de las iniciales.
-  const enBarra = p => ['home', 'mis-visitas', 'buscar', 'consulta-norma'].includes(p.k) || (p.k === 'audiencias' && access.fullHearings);
-  const inicial = pantallaInicial(usuario, isDesktop ? null : menu.filter(enBarra).map(p => p.k));
+  const inicial = pantallaInicial(usuario);
   // Le quitaron la pestaña Procesos a media edición: sigue abierta hasta que guarde o salga. Si perdió el permiso
   // no, porque ya no podría guardar.
   const guard = window._cuGuardSalir;
@@ -1051,10 +1050,11 @@ function AppV6() {
   }
 
   const ICONO_PESTANA = { home: Icon.Home, 'mis-visitas': Icon.Visits, buscar: Icon.Search, agenda: Icon.Agenda,
-    audiencias: Icon.Audiencia, procesos: Icon.Folder, 'consulta-norma': Icon.Norma, tablero: Icon.Tablero };
-  const conIcono = menu.map(p => ({ k: p.k, label: p.label, Icono: ICONO_PESTANA[p.k] }));
-  const tabs = isDesktop ? conIcono : conIcono.filter(enBarra);
-  const enMenu = conIcono.filter(p => !enBarra(p));
+    audiencias: Icon.Audiencia, procesos: Icon.Folder, 'consulta-norma': Icon.Norma, tablero: Icon.Tablero, admin: Icon.Admin };
+  const tabs = menu.map(p => ({ k: p.k, label: p.label, Icono: ICONO_PESTANA[p.k] }));
+  const { barra, mas: enMas } = repartirBarra(tabs, access.admin);
+  const pestanaActiva = pantalla === 'programacion' ? 'agenda' : pantalla;
+  const actualEnMas = enMas.find(p => p.k === pestanaActiva);
   const puedeMisPestanas = !!usuario.pestanas && menuPestanas(usuario, conMisVisitas).length > 1;
 
   const enFormulario = pantalla === 'nueva-visita';
@@ -1085,7 +1085,7 @@ function AppV6() {
         {/* ── HEADER (solo <900; en escritorio todo esto vive en la barra
             lateral) ── Un renglón (decisión 6 de la revisión de arquitectura):
             marca, «Actualizar» como icono y las iniciales, que abren el menú
-            con nombre, Administración, PIN y Salir. «Salir» queda a dos toques
+            con nombre, Mis pestañas, PIN y Salir. «Salir» queda a dos toques
             a propósito: al lado de Actualizar se tocaba por error. */}
         <div className="header">
           <div className="header-top cab-movil">
@@ -1126,16 +1126,6 @@ function AppV6() {
               <b>{titleCaseNombre(usuario.usuario)}</b>
               {usuario.cargo && <small>{usuario.cargo}</small>}
             </div>
-            {enMenu.map(p => (
-              <button key={p.k} type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar(p.k); }}>
-                <p.Icono size={18} /> {p.label}
-              </button>
-            ))}
-            {access.admin && (
-              <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); navegar('admin'); }}>
-                <Icon.Admin size={18} /> Administración
-              </button>
-            )}
             {puedeMisPestanas && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); setEditandoPestanas(true); }}>
                 <Icon.Visits size={18} /> Mis pestañas
@@ -1238,12 +1228,14 @@ function AppV6() {
         </main>
 
         {/* ── NAV INFERIOR (móvil) ── */}
-        {!isDesktop && !enFormulario && tabs.length > 1 && (
+        {!isDesktop && !enFormulario && barra.length + enMas.length > 1 && (
           <nav className="nav-inferior" aria-label="Navegación principal" style={{ display: 'flex' }}>
-            {tabs.map(t => (
-              <BottomTab key={t.k} pantalla={pantalla} setPantalla={navegar}
-                k={t.k} label={t.label} Icono={t.Icono} />
+            {barra.map(t => (
+              <BottomTab key={t.k} activo={t.k === pestanaActiva} onClick={() => navegar(t.k)}
+                label={t.label} corto={t.k === 'agenda' ? 'Agenda' : ''} Icono={t.Icono} />
             ))}
+            {enMas.length > 0 && <BottomTab activo={!!actualEnMas} onClick={() => setHojaMas(true)}
+              label={actualEnMas ? 'Más pestañas, estás en ' + actualEnMas.label : 'Más pestañas'} corto="Más" Icono={Icon.More} hoja />}
           </nav>
         )}
 
@@ -1251,6 +1243,19 @@ function AppV6() {
 
       {pidiendoCita && <PedirCitaGlobal key={pidiendoCita} modo={pidiendoCita} usuario={usuario} onCerrar={() => setPidiendoCita('')} />}
 
+      {hojaMas && !isDesktop && !enFormulario && enMas.length > 0 && (
+        <HojaAU titulo="Más" onCerrar={() => setHojaMas(false)}>
+          <nav className="mas-lista" aria-label="Más pestañas">
+            {enMas.map(p => {
+              const Icono = ICONO_PESTANA[p.k];
+              return (
+                <button key={p.k} type="button" aria-current={p.k === pestanaActiva ? 'page' : undefined}
+                  onClick={() => { setHojaMas(false); navegar(p.k); }}><Icono size={20} /> {p.label}</button>
+              );
+            })}
+          </nav>
+        </HojaAU>
+      )}
       {editandoPestanas && <MisPestanas menu={menuPestanas(usuario, conMisVisitas)} onCerrar={() => setEditandoPestanas(false)} />}
       {cambiandoPin && (
         <CambiarPinScreen modo="voluntario" nombre={usuario.usuario}
@@ -1334,13 +1339,13 @@ function SidebarBtn({ pantalla, setPantalla, k, label, Icono }) {
 }
 
 // ── Botón nav inferior móvil (icono arriba + label abajo) ─────
-function BottomTab({ pantalla, setPantalla, k, label, Icono }) {
-  const activo = pantalla === k;
+function BottomTab({ activo, onClick, label, corto, Icono, hoja }) {
   return (
-    <button onClick={() => setPantalla(k)} className={'bottom-tab' + (activo ? ' activo' : '')}
-      aria-current={activo ? 'page' : undefined}>
+    <button type="button" onClick={onClick} className={'bottom-tab' + (activo ? ' activo' : '')}
+      aria-current={activo && !hoja ? 'page' : undefined} aria-haspopup={hoja ? 'dialog' : undefined}
+      aria-label={corto ? label : undefined}>
       {Icono && <Icono size={20} />}
-      <span>{label}</span>
+      <span>{corto || label}</span>
     </button>
   );
 }

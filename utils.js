@@ -1071,6 +1071,9 @@ function veTodasLasAudiencias(session) {
 // PESTANAS_APP en el backend. Administración va aparte: siempre al final.
 var PESTANAS = [['home', 'Inicio'], ['mis-visitas', 'Mis visitas'], ['buscar', 'Buscar'], ['agenda', 'Agenda de visitas'],
   ['audiencias', 'Audiencias'], ['procesos', 'Procesos'], ['consulta-norma', 'Norma'], ['tablero', 'Tablero'], ['admin', 'Administración']];
+// Con qué empieza el menú de cada rol si la persona no ha guardado su orden (2026-12-29, decisión del usuario);
+// las demás siguen en el orden de PESTANAS. En el celular las cuatro primeras son la barra.
+var PRIMERAS_PESTANAS = { ADMIN: ['home', 'buscar', 'agenda', 'audiencias'], SUPERVISOR: ['home', 'audiencias', 'procesos', 'buscar'] };
 // El permiso que trae cada una; Mis visitas y Norma dependen solo del rol.
 var PERMISO_DE_PESTANA = { home: 'verTodo', agenda: 'verTodo', tablero: 'verTodo', audiencias: 'pedirCita',
   procesos: 'procesosVer', admin: 'administrar' };
@@ -1095,7 +1098,8 @@ function screenAccess(session) {
 // después) entra donde va por defecto. conMisVisitas: quien ve todo solo la tiene si figura en alguna visita.
 function menuPestanas(session, conMisVisitas) {
   var a = screenAccess(session), ocultas = _pestanasDe(session, 'ocultas');
-  var claves = PESTANAS.map(function (p) { return p[0]; }).filter(function (k) { return k !== 'admin'; });
+  var primeras = PRIMERAS_PESTANAS[session && session.rol] || [];
+  var claves = primeras.concat(PESTANAS.map(function (p) { return p[0]; }).filter(function (k) { return k !== 'admin' && primeras.indexOf(k) < 0; }));
   var orden = _pestanasDe(session, 'orden').filter(function (k, i, l) { return claves.indexOf(k) >= 0 && l.indexOf(k) === i; });
   claves.forEach(function (k, i) {
     if (orden.indexOf(k) >= 0) return;
@@ -1109,13 +1113,18 @@ function menuPestanas(session, conMisVisitas) {
       oculta: k !== 'buscar' && ocultas.indexOf(k) >= 0 };
   });
 }
-// La pantalla con la que abre la app: Inicio o, sin ella, la primera de su menú que quepa en `caben`
-// (en el celular, las de la barra). «Mis visitas» de quien ve todo llega tarde: no se abre sola.
-function pantallaInicial(session, caben) {
+// La barra del celular: hasta cinco pestañas van todas; si son más, las cuatro primeras y el resto en «Más».
+// Administración nunca va en la barra. `visibles`: el menú sin las ocultas.
+function repartirBarra(visibles, conAdmin) {
+  var n = !conAdmin && visibles.length <= 5 ? 5 : 4;
+  return { barra: visibles.slice(0, n), mas: visibles.slice(n).concat(conAdmin ? [{ k: 'admin', label: 'Administración' }] : []) };
+}
+// La pantalla con la que abre la app: Inicio o, sin ella, la primera de su menú. «Mis visitas» de quien ve
+// todo llega tarde: no se abre sola.
+function pantallaInicial(session) {
   var menu = menuPestanas(session, false).filter(function (p) { return !p.oculta; });
   if (menu.some(function (p) { return p.k === 'home'; })) return 'home';
-  var p = menu.find(function (x) { return !caben || caben.indexOf(x.k) >= 0; });
-  return p ? p.k : 'buscar';
+  return menu.length ? menu[0].k : 'buscar';
 }
 
 // ── En «Cambiar acceso» ── e = { rol, marcados (permisos efectivos), quitadas, porPestana (permisos que se
@@ -10930,7 +10939,7 @@ var _cuUtilsExports = {
   PERMISOS_POR_ROL_FRONT: PERMISOS_POR_ROL_FRONT,
   puede: puede,
   screenAccess: screenAccess, PESTANAS: PESTANAS, PERMISO_DE_PESTANA: PERMISO_DE_PESTANA, menuPestanas: menuPestanas,
-  pantallaInicial: pantallaInicial, estadoPestana: estadoPestana, alternarPestana: alternarPestana,
+  pantallaInicial: pantallaInicial, repartirBarra: repartirBarra, estadoPestana: estadoPestana, alternarPestana: alternarPestana,
   quitadasParaGuardar: quitadasParaGuardar, pestanaFija: pestanaFija, nombrePestana: nombrePestana,
   mananaIso: mananaIso, isoADdmm: isoADdmm, hora24ACupo: hora24ACupo, nombreCortoAudiencias: nombreCortoAudiencias,
   audienciasParaEditar: audienciasParaEditar, audienciasCambio: audienciasCambio, audienciasFranjasNuevas: audienciasFranjasNuevas,

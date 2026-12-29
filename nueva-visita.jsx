@@ -4494,7 +4494,10 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (!ok) return;
     setPidiendoOrden(true);
     try {
-      const res = await pedirOrdenVisita(d.esOficio ? { oficio: true, formulario: clientId } : { radicado: rad, direccion: String(d.direccion || '').trim() });
+      // De oficio no hay radicado que lo reconozca: el pedido lleva siempre el id de este formulario y un
+      // reintento recibe el mismo número. `formulario` se queda: gasPost reconoce un pedido sin respuesta por
+      // sus datos (sin requestId), y sin él otro oficio recibiría el número de este.
+      const res = await pedirOrdenVisita(d.esOficio ? { oficio: true, formulario: clientId, requestId: 'oficio-' + clientId } : { radicado: rad, direccion: String(d.direccion || '').trim() });
       if (!res || res.ok === false) {
         await appAlert((res && res.error) || 'No se pudo pedir el número. Intenta otra vez.', { tono: 'error', titulo: 'Sin número' });
         return;
