@@ -69,7 +69,7 @@ function useHomeProcesses(enabled, today, visitas) {
     return () => { active = false; };
   }, [enabled, attempt]);
   const views = useMemoH(() => enabled && data ? procViews(Object.assign({}, data, { visitas }), today) : [], [enabled, data, today, visitas]);
-  return { views, error, loading: enabled && !data && !error, retry: () => setAttempt(n => n + 1) };
+  return { views, error, sueltas: (enabled && data && data.personas && data.personas['']) || null, loading: enabled && !data && !error, retry: () => setAttempt(n => n + 1) };
 }
 
 function HomeScreen({ usuario, onContinuar, onNavegar }) {
@@ -292,13 +292,13 @@ function HomeScreen({ usuario, onContinuar, onNavegar }) {
   const rowsAud = useMemoH(() => {
     if (!enAudiencias) return [];
     const dates = diasSemana.map(formatearFecha);
-    const accionante = accionantesAudiencias(filasAud, indiceAud, usuario);
+    const accionante = accionantesAudiencias(filasAud, indiceAud, usuario, processes.sueltas);
     const week = procSupervisorWeek(filasAud, cupos, diasSemana, processes.views, sustanciador);
     const base = _renglonesHojaAudiencias(week.map((day, i) => ({
       fecha: dates[i], citas: day.map(r => ({ ...r, accionante: accionante(r) }))
     })));
     return procHearingRows(processes.views, today, base, { user: usuario, sustanciador, days: new Set(dates), owners: sustanciadores.map(s => s.nombre) });
-  }, [enAudiencias, diasSemana, filasAud, cupos, processes.views, sustanciador, indiceAud, usuario, today, sustanciadores]);
+  }, [enAudiencias, diasSemana, filasAud, cupos, processes.views, processes.sueltas, sustanciador, indiceAud, usuario, today, sustanciadores]);
   const audienciasPorDia = useMemoH(() => diasSemana.map(day => {
     const date = formatearFecha(day);
     return rowsAud.filter(row => row.fecha === date);

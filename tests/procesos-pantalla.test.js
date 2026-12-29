@@ -100,7 +100,7 @@ test('Nuevo expediente empieza sin fecha, ofrece Hoy y distingue consulta fallid
   await new Promise(resolve => setImmediate(resolve));
   assert.match(render(), /No se pudo consultar/);
   assert.doesNotMatch(render(), /no está en la base/);
-  assert.equal(button('Abrir expediente').disabled, true);
+  assert.equal(button('Crear expediente').disabled, true);
   failed = false;
   await button('Reintentar').onClick();
   assert.match(render(), /no está en la base/);
@@ -154,7 +154,7 @@ test('La apertura confirma la orden devuelta por el servidor aunque difiera de l
   button('Hoy').onClick();
   input('prc_aSus').onChange({ target: { value: 'Ana' } });
   assert.match(render(), /2026-09-451 · Suspensión preventiva/);
-  await button('Abrir expediente').onClick();
+  await button('Crear expediente').onClick();
   assert.equal(result.id, 'x');
   assert.match(result.text, /N° de orden 2026-09-453/);
   assert.doesNotMatch(result.text, /2026-09-451/);
@@ -274,7 +274,7 @@ test('Se entra en Procesos; Remitidos y Sin infracción son otra consulta y se v
   assert.match(draw(), /Ver 1 en Remitidos/);
   button('Ver 1 en Remitidos').onClick();
   assert.match(draw(), /^Remitidos.*20261000009/);
-  assert.equal(button('Abrir expediente'), undefined);
+  assert.equal(button('Crear expediente'), undefined);
   assert.equal(button('Guardar'), undefined);
   button('Volver a Procesos').onClick();
   assert.match(draw(), /^Procesos/);

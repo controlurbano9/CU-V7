@@ -1020,6 +1020,30 @@ test('editar personas de la cita: visita, cupo y persona guardada; si parece otr
   assert.equal(ed(a('Constructora Ejemplo', '', antes + ' Gómez')).ok, true);
 });
 
+test('accionante de una cita sin visita: queda como persona del caso, se corrige y pasa al expediente', opts, () => {
+  const ID = '20270412-0900-VICTOR', m = docs(), bd = m.hojas['BD VISITAS']._v, r1 = bd[0].indexOf('RADICADO');
+  bd.slice(1).forEach(f => { if (String(f[r1]).replace(/\D/g, '') === String(R1).replace(/\D/g, '')) f[r1] = '20260000001'; });
+  const au = Object.values(m.hojas).map(h => h._v).find(v => v && v[0] && v[0].includes('ID_CUPO') && v[0].includes('CITADO'));
+  au.find(f => f.includes(ID))[au[0].indexOf('ID_VISITA')] = '';
+  const ed = (nombre, conocido, s) => m.post({ accion: 'editarPersonasCita', idCupo: ID, radicado: R1, accionante: { nombre, conocido }, ...(s || m.ses.sup) });
+  const cita = m.post({ accion: 'agendaAudiencias', incluirPasadas: true, ...m.ses.sup }).cupos.find(c => c.idCupo === ID);
+  assert.equal(cita.sinVisita, true, JSON.stringify(cita));
+  const antes = JSON.stringify(bd);
+  assert.match(ed('Luz Prueba', '', m.ses.insp).error, /Sin permiso/);
+  const r = ed('Luz Prueba', '');
+  assert.equal(r.ok, true, r.error);
+  const q = () => m.personas().filter(x => x.ROL === QUE).map(x => [x.NOMBRE, x.PROCESO, String(x.RADICADO), !!x.ID_CASO]);
+  assert.deepEqual(q(), [['Luz Prueba', '', String(R1), true]]);
+  assert.equal(ed('Luz Prueba', '').ok, true, 'repetir no duplica ni choca'); assert.equal(q().length, 1);
+  assert.equal(ed('Otra', 'Nadie').conflicto, true);
+  assert.equal(ed('Luz Marina Prueba', 'Luz Prueba').ok, true);
+  assert.deepEqual(q().map(x => x[0]), ['Luz Marina Prueba']);
+  assert.equal(JSON.stringify(bd), antes, 'BD VISITAS no se toca');
+  const a = m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R1, carpeta: '9001', sustanciador: 'VICTOR QUIROZ', ...m.ses.sup });
+  assert.equal(a.ok, true, a.error);
+  assert.deepEqual(q().map(x => [x[0], !!x[1]]), [['Luz Marina Prueba', true]]);
+});
+
 test('citación: sin nombre va al responsable y no crea persona; el quejoso sí necesita nombre', opts, () => {
   const m = docs(), r = m.citar({ destinatarios: [{ rol: INF, direccion: 'CR 48' }] });
   assert.equal(r.ok, true, r.error); assert.match(m.papeles()[0], /Propietario, poseedor, constructor o responsable de la obra\nDIR CR 48\n12/); assert.equal(m.personas().length, 0);

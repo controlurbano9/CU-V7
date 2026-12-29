@@ -7702,20 +7702,35 @@ function visitaDeCitaAudiencias(filas, cita) {
 // Quién puso la queja, para saber a quiénes se cita (2026-12-22, decisión del
 // usuario). Sale de la visita y, si no lo trae, del expediente (`vista` de
 // procViews). De oficio no hay accionante.
-function accionanteAudiencia(fila, vista, usuario) {
+function accionanteAudiencia(fila, vista, usuario, suelto) {
   var f = fila || {}, v = vista || {};
-  var nombre = denuncianteFicha(f, usuario) || (v.quejoso && v.quejoso !== '—' ? v.quejoso : '');
+  var nombre = denuncianteFicha(f, usuario) || (v.quejoso && v.quejoso !== '—' ? v.quejoso : '') || String(suelto || '');
   if (v.deOficio || /^OFICIO-/i.test(String(f['RADICADO'] || '').trim()) || /^inspecci[oó]n de control urbano$/i.test(nombre.trim())) return 'De oficio';
   return nombrePropio(nombre);
 }
 
 // «Editar» en la cita (2026-12-29): con qué abre el formulario. Lo que no es un nombre («No se atiende») va
 // vacío. El accionante solo si la cita tiene visita, no es de oficio y se puede ver entero.
-function personasCitaInicial(cita, fila, vista, usuario) {
+// Sin visita ni expediente, el accionante es la persona suelta del caso en Procesos (PROCESO vacío).
+// → sus nombres, o ''.
+function accionanteSuelto(sueltas, cita) {
+  var r = claveRadicado((cita && cita.radicado) || ''), dir = String((cita && cita.direccion) || '').trim();
+  if (!r) return '';
+  return (sueltas || []).filter(function (p) {
+    var suya = String(p.DIRECCION_OBRA || '').trim();
+    return p.ROL === 'Quejoso' && claveRadicado(p.RADICADO || '') === r && !(dir && suya && otroLugar(dir, suya));
+  }).map(function (p) { return String(p.NOMBRE || '').trim(); }).filter(function (n, i, a) { return n && a.indexOf(n) === i; }).join(' · ');
+}
+function personasCitaInicial(cita, fila, vista, usuario, suelto) {
   var c = cita || {}, v = vista || {}, f = fila || null;
   var limpio = function (n) { n = String(n || '').trim(); return n === '—' || /^(no (se )?(atiende|aport|suministr|identific)|n\/?a$)/i.test(n) ? '' : n; };
   var den = f ? String(f['DENUNCIANTE/REMITENTE'] || f.DENUNCIANTE || '').trim() : '';
   var conQ = !!f && canViewContact(f, usuario) && accionanteAudiencia(f, vista, usuario) !== 'De oficio';
+  // Sin visita se guarda en Procesos; con varios accionantes se corrige allá.
+  if (!f && c.sinVisita && accionanteAudiencia({ RADICADO: c.radicado }, vista, usuario) !== 'De oficio') {
+    den = v.quejoso && v.quejoso !== '—' ? v.quejoso : String(suelto || '');
+    conQ = den.indexOf(' · ') < 0;
+  }
   return { accionado: limpio(c.citado || v.infractor), documento: /^\d+$/.test(String(c.documentoCitado || '').trim()) ? String(c.documentoCitado).trim() : '',
     accionante: conQ ? den || limpio(v.quejoso) : null, conocidoAccionante: den };
 }
@@ -7739,7 +7754,7 @@ function cambiosPersonasCita(cita, inicial, form) {
 
 // → (renglón) → accionante. `indice` = procIndiceCitas(...) o null. Cada cita
 // se busca una sola vez mientras no cambien los datos.
-function accionantesAudiencias(filas, indice, usuario) {
+function accionantesAudiencias(filas, indice, usuario, sueltas) {
   var vistos = new Map();
   return function (r) {
     if (!r || r.fuente === 'inspeccion' || r.tipo === 'inspeccion') return '';
@@ -7747,7 +7762,7 @@ function accionantesAudiencias(filas, indice, usuario) {
     if (!k) return '';
     if (!vistos.has(k)) {
       var x = r.cupo && indice ? indice(r.cupo, r.cupo.fecha) : null;
-      vistos.set(k, accionanteAudiencia(r.fila || visitaDeCitaAudiencias(filas, r.cupo), x && x.view, usuario));
+      vistos.set(k, accionanteAudiencia(r.fila || visitaDeCitaAudiencias(filas, r.cupo), x && x.view, usuario, r.cupo && accionanteSuelto(sueltas, r.cupo)));
     }
     return vistos.get(k);
   };
@@ -8117,6 +8132,7 @@ function nombrePropio(texto) {
   if (!s) return '';
   return s.split(' ').map(function (w, i) {
     var u = w.toUpperCase();
+    if (w.indexOf('@') > 0) return w.toLowerCase();
     if (/[.&\d]/.test(w) || _NOMBRE_SIGLAS[u] || (w.length > 1 && w === u && !/[AEIOUÁÉÍÓÚ]/.test(u))) return u;
     var l = w.toLowerCase();
     if (i > 0 && _NOMBRE_MINUSCULA[l]) return l;
@@ -10738,7 +10754,7 @@ var _cuUtilsExports = {
   coincideRenglonAudiencias: coincideRenglonAudiencias,
   fechaBuscadaAudiencias, hearingSearchIndex, sortHearingRows, hearingCaseKeys, hearingPage,
   coincideDireccionAudiencias: coincideDireccionAudiencias,
-  personasCitaInicial: personasCitaInicial, cambiosPersonasCita: cambiosPersonasCita, accionanteAudiencia: accionanteAudiencia, accionantesAudiencias: accionantesAudiencias,
+  personasCitaInicial: personasCitaInicial, cambiosPersonasCita: cambiosPersonasCita, accionanteSuelto: accionanteSuelto, accionanteAudiencia: accionanteAudiencia, accionantesAudiencias: accionantesAudiencias,
   partirListaAudiencias: partirListaAudiencias,
   citaVisitaTexto: citaVisitaTexto,
   citaDeVisita: citaDeVisita,

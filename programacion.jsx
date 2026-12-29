@@ -515,7 +515,7 @@ function HojaAudiencias(p) {
   const procesosCitas = useIndiceCitasLA(usuario, hoyTxt);
   const indice = procesosCitas.indice;
   // El accionante de cada audiencia: en la fila, en la tarjeta y en el buscador.
-  const accionante = useMemoPR(() => accionantesAudiencias(filas, indice, usuario), [filas, indice, usuario]);
+  const accionante = useMemoPR(() => accionantesAudiencias(filas, indice, usuario, procesosCitas.sueltas), [filas, indice, usuario, procesosCitas.sueltas]);
   const filters = useMemoPR(() => {
     const options = { ...hearingFilters(filtroSus, includeInspections), accionante };
     const base = tablaHojaAudiencias(filas, cupos, options);

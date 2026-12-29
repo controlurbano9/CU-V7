@@ -206,12 +206,12 @@ test('decretar exige expediente: sin él no se elige día y se ofrece abrirlo; l
   const h = montar(props, EQUIPO, [], { estado: 'falta', carpeta: '' });
   const arbol = await h.render(props);
   assert.equal(h.grupos(arbol).length, 0);
-  assert.deepEqual(h.botones(arbol).map(h.texto), ['Abrir expediente']);
+  assert.deepEqual(h.botones(arbol).map(h.texto), ['Crear expediente']);
   // La audiencia aún no llega: también se puede abrir (2026-12-29).
   const futura = Object.assign({}, props, { cita: { radicado: '20261020602', fecha: '10/11/2026' } });
   const f = await montar(futura, EQUIPO, [], { estado: 'falta', carpeta: '' });
   const arbolF = await f.render(futura);
-  assert.deepEqual(f.botones(arbolF).map(f.texto), ['Abrir expediente']);
+  assert.deepEqual(f.botones(arbolF).map(f.texto), ['Crear expediente']);
   assert.doesNotMatch(f.textos(arbolF).join(' '), /día de la primera audiencia/);
   // Decretada antes de la regla.
   const vieja = PROPS(FILA, [PRIMERA_MAU, FILA]);

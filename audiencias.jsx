@@ -978,9 +978,9 @@ function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, 
         </div>
       ) : E.estado === 'falta' ? (
         <div className="au-cexp">
-          <p className="au-cnota">Este caso no tiene expediente. Primero se abre, con su carpeta y N° de orden, y después se programa la inspección.
-            {puedeAbrirExp ? '' : ' Se abre en Procesos.'}</p>
-          {puedeAbrirExp && <button type="button" className="btn-principal au-preservar" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
+          <p className="au-cnota">Este caso no tiene expediente. Primero se crea, con su carpeta y N° de orden, y después se programa la inspección.
+            {puedeAbrirExp ? '' : ' Se crea en Procesos.'}</p>
+          {puedeAbrirExp && <button type="button" className="btn-principal au-preservar" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Crear expediente</button>}
           {abrirExp && <AbrirExpedienteCitaPRC cita={citaExp} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
             onHecho={function () { setAbrirExp(false); }} />}
         </div>
@@ -1179,7 +1179,7 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
       return e.message || 'No se pudo guardar.';
     }
   }
-  return Object.assign({}, info, { val, poner, valDec, ponerDec, puedeDecidir, decide, plan, guardar, elegir: setElegido, recargar: function () { vencerProcesos(); setVuelta(function (n) { return n + 1; }); } });
+  return Object.assign({}, info, { sueltas: (datos && datos.personas && datos.personas['']) || null, val, poner, valDec, ponerDec, puedeDecidir, decide, plan, guardar, elegir: setElegido, recargar: function () { vencerProcesos(); setVuelta(function (n) { return n + 1; }); } });
 }
 
 // Qué se decidió en la audiencia: las medidas que permiten los numerales del proceso, o una de las que van solas.
@@ -1291,6 +1291,8 @@ function EditarPersonasAU({ cita, inicial, onCerrar, onGuardado }) {
   const [f, setF] = useStateAU({ accionado: inicial.accionado, documento: inicial.documento, accionante: inicial.accionante || '' });
   const [enviando, setEnviando] = useStateAU(false);
   const [error, setError] = useStateAU('');
+  // Desde «Registrar» se entra directo al accionante (la hoja pone antes el foco en la ×).
+  useEffectAU(() => { const q = inicial.enfoca && document.getElementById('au-ed-accionante'); if (q) q.focus(); }, []);
   const x = cambiosPersonasCita(cita, inicial, f);
   const campo = (k, rotulo, mas) => <label className="au-res-campo"><span>{rotulo}</span>
     <input type="text" autoComplete="off" maxLength={160} value={f[k]} onChange={e => { setError(''); setF({ ...f, [k]: e.target.value }); }} {...mas} /></label>;
@@ -1313,8 +1315,8 @@ function EditarPersonasAU({ cita, inicial, onCerrar, onGuardado }) {
           {campo('accionado', 'Nombre')}
           {campo('documento', 'Cédula (opcional)', { inputMode: 'numeric' })}</fieldset>
         {inicial.accionante !== null && <fieldset className="au-pgrupo" disabled={enviando}><legend>Accionante</legend>
-          {campo('accionante', 'Nombre')}</fieldset>}
-        <p className="au-res-nota">También cambia en la visita. El acta y las citaciones ya hechas quedan como están.</p>
+          {campo('accionante', 'Nombre', { id: 'au-ed-accionante' })}</fieldset>}
+        <p className="au-res-nota">{cita.sinVisita ? '' : 'También cambia en la visita. '}El acta y las citaciones ya hechas quedan como están.</p>
         {error && <p className="au-perror" role="alert">{error}</p>}
         <button type="submit" className="btn-principal au-preservar" disabled={enviando || (!x.cambios && !x.error)}>{enviando ? 'Guardando…' : 'Guardar'}</button>
       </form>
@@ -1380,7 +1382,8 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
     if (e) setResError(e);
   }
   const irNumerales = irProc ? function () { onNavegar('procesos', R.vista.id); } : null;
-  const acc = accionanteAudiencia(fila, R.vista, usuario);
+  const suelto = c.sinVisita ? accionanteSuelto(R.sueltas, c) : '';
+  const acc = accionanteAudiencia(fila, R.vista, usuario, suelto);
   // El resultado de esta misma cita no se avisa: su formulario está aquí.
   const aviso = R.vista ? (procSortedAlerts(R.vista, dH) || []).filter(function (a) { return !(a.id && R.rec && a.id === R.rec.id); })[0] : null;
   const anotado = R.estado === 'anotado' && R.rec;
@@ -1405,6 +1408,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const esHoy = !!(dC && dH && !pasada && !futura);
   const doc = String(c.documentoCitado || '').trim();
   const editable = anota && !!onPersonas && !c.manual && !!c.idCupo && esRadicadoDeCaso(c.radicado);
+  const personas = editable && ['cargando', 'error'].indexOf(R.estado) < 0 ? personasCitaInicial(c, fila, R.vista, usuario, suelto) : null;
   const infractor = R.vista && R.vista.infractor !== '—' ? nombrePropio(R.vista.infractor) : '';
   // El resumen y el acta de esta audiencia. El acta, desde que tiene resultado anotado en Procesos (la vieja no lo necesita).
   const idResumen = idObservacionHoja({ tipo: 'cita', cupo: c.manual ? null : c, idAct: c.idAct, caso: c, fecha: c.fecha, fila }, fila);
@@ -1427,8 +1431,10 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
         <dl className="ct-datos">
           {(c.citado || infractor || editable) && <div className="per"><dt>Accionado</dt><dd>{c.citado || infractor || 'Sin registrar'}{doc && <small>{_auDocTxt(c)}</small>}</dd>
             {editable && <button type="button" className="ct-enl" aria-haspopup="dialog" aria-label="Editar accionado y accionante"
-              onClick={() => setEditaPer(personasCitaInicial(c, fila, R.vista, usuario))}>Editar</button>}</div>}
-          {acc && <div className="per"><dt>Accionante</dt><dd>{acc}</dd></div>}
+              disabled={!personas} onClick={() => setEditaPer(personas)}>Editar</button>}</div>}
+          {acc ? <div className="per"><dt>Accionante</dt><dd>{acc}</dd></div>
+            : personas && personas.accionante !== null && <div className="per"><dt>Accionante</dt><dd>Sin registrar</dd>
+              <button type="button" className="ct-enl" aria-haspopup="dialog" aria-label="Registrar el accionante" onClick={() => setEditaPer({ ...personas, enfoca: 'accionante' })}>Registrar</button></div>}
           <div className={c.citado || infractor || acc ? 'sep' : ''}><dt>Expediente</dt><dd>{expediente || 'Sin expediente'}</dd>
             {irProc && matches.length === 1 && <button type="button" className="ct-enl" onClick={() => onNavegar('procesos', matches[0].id)}>Ver proceso</button>}</div>
           {carpeta && carpeta !== expediente && <div><dt>Carpeta</dt><dd>{carpeta}</dd></div>}
@@ -1447,7 +1453,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
       </section>
 
       {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && puedeAbrirExp &&
-        <button type="button" className={(futura ? 'btn-neutro' : 'btn-principal') + ' ct-lleno'} aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
+        <button type="button" className={(futura ? 'btn-neutro' : 'btn-principal') + ' ct-lleno'} aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Crear expediente</button>}
       {expTxt && <p className="ct-hecho" role="status">{expTxt}</p>}
       {editaPer && <EditarPersonasAU cita={c} inicial={editaPer} onCerrar={() => setEditaPer(null)}
         onGuardado={r => { setEditaPer(null); setExpTxt(['Datos corregidos.', r.aviso].filter(Boolean).join(' ')); onPersonas(r); }} />}

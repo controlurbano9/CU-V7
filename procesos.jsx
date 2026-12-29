@@ -17,7 +17,7 @@ const { useState: useStatePRC, useEffect: useEffectPRC, useRef: useRefPRC, useMe
 
 const PRC_RES_REPO = ['Confirma la decisión', 'Revoca la decisión', 'Modifica la decisión'];
 const PRC_TIPO_ABRIR = [
-  ['Proceso', 'Se abre expediente', 'Lleva carpeta y N° de orden', 'Abrir expediente'],
+  ['Proceso', 'Se abre expediente', 'Lleva carpeta y N° de orden', 'Crear expediente'],
   ['Sin infracción', 'Sin infracción', 'Se responde al quejoso sin abrir proceso', 'Registrar sin infracción'],
   ['Remitido', 'Se remite', 'A otra dependencia (Espacio Público, otra inspección…)', 'Registrar remisión'],
 ];
@@ -371,7 +371,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
         <div className="prc-der">
           {manage && !consulta && <><button type="button" className="prc-btn tinte" disabled={!confirmado} onClick={() => setHoja({ tipo: 'preventiva' })}>Orden preventiva</button>
           <button type="button" className="prc-btn tinte" disabled={!confirmado} onClick={() => setHoja({ tipo: 'abrir' })}>
-            <Icon.Plus size={18} aria-hidden="true" />Abrir expediente</button></>}
+            <Icon.Plus size={18} aria-hidden="true" />Crear expediente</button></>}
           <button type="button" className="prc-btn-ico" disabled={cargando} onClick={() => cargar()} aria-label="Volver a cargar" title="Volver a cargar">
             <span className={cargando ? 'icono-girando' : ''}><Icon.Refresh size={18} /></span></button>
         </div>
@@ -1354,7 +1354,7 @@ function AbrirExpedienteCitaPRC({ cita, hoyTxt, onCerrar, onHecho }) {
     {datos
       ? <HojaAbrirPRC cita={cita} vistas={vistas} sueltas={(datos.actuaciones && datos.actuaciones['']) || []} hoy={hoy}
         sustanciadores={procOpcionesSustanciador('').map(_prcProp)} onCerrar={onCerrar} onHecho={(id, txt) => onHecho(txt)} />
-      : <><h2 className="prc-h-hoja" id={PRC_HOJA_T}>Abrir expediente</h2>
+      : <><h2 className="prc-h-hoja" id={PRC_HOJA_T}>Crear expediente</h2>
         {error ? <p className="prc-err" role="alert">{error} <button type="button" className="prc-enl" onClick={leer}>Reintentar</button></p>
           : <p className="prc-sub" role="status">Buscando la carpeta y el N° de orden que siguen…</p>}</>}
   </HojaPRC></div>, document.body);
@@ -1447,7 +1447,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
     setEnviando(false);
   }
   return <>
-    <h2 className="prc-h-hoja" id={PRC_HOJA_T}>{cita ? 'Abrir expediente' : 'Nuevo expediente'}</h2>
+    <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Crear expediente</h2>
     {cita
       ? <div className="prc-sub">{[nombrePropio(String(cita.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, '')), 'Rad. ' + r, dv && dv.direccion].filter(Boolean).join(' · ')}</div>
       : null}

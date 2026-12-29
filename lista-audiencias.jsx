@@ -35,7 +35,8 @@ function useIndiceCitasLA(usuario, hoyTxt) {
   }, [ve, vuelta]);
   const views = useMemoLA(() => ve && datos ? procViews(datos, parsearFecha(hoyTxt)) : null, [ve, datos, hoyTxt]);
   const indice = useMemoLA(() => views ? procIndiceCitas(views) : null, [views]);
-  return { views, indice, estado: !ve || datos && !fallo ? '' : fallo ? 'fallo' : 'cargando', reintentar: function () { setFallo(false); setVuelta(function (n) { return n + 1; }); } };
+  const sueltas = (ve && datos && datos.personas && datos.personas['']) || null;
+  return { views, indice, sueltas, estado: !ve || datos && !fallo ? '' : fallo ? 'fallo' : 'cargando', reintentar: function () { setFallo(false); setVuelta(function (n) { return n + 1; }); } };
 }
 
 // El resultado de la audiencia, anotado en la misma fila: el formulario y el
@@ -105,7 +106,7 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
       <div className="la-exp">
         {exp ? <><b><span className="sr-only">Expediente </span><i className="la-exp-pre" aria-hidden="true">Exp. </i>{exp}</b><small>{caso.radicado || (/^Exp/.test(caso.arriba) ? '' : caso.arriba)}</small></> : <span>{ref}</span>}
         {/* Donde irá su número: en la columna del resultado parecía un resultado (2026-12-29). */}
-        {onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
+        {onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Crear expediente</button> : null}
       </div>
       <div className="la-sus">{quien ? <><PersonDot name={quien} />{nombrePropio(quien).split(' ')[0]}</> : <small>{insp ? 'Sin inspector' : 'Sin sustanciador'}</small>}</div>
       <div className="la-res">
