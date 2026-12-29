@@ -477,19 +477,35 @@ function procVisitasRecorrido(filas) {
   });
   return out;
 }
-// La visita ya anotada en el proceso (mismo día) solo gana su acta y su informe; las demás se agregan.
+// La visita ya anotada en el proceso (mismo día) se muestra con lo de la app: quién la hizo, acta e informe; las
+// demás se agregan. El Excel anotaba una misma salida como visita y como inspección: la fila importada que sobra
+// ese día no se repite, solo deja su hora (2026-12-29). No cambia `rec`.
+var _TIPOS_VISITA = ['Visita técnica', 'Inspección al lugar'];
 function _conVisitasDelCaso(rec, visitas) {
-  var tipos = ['Visita técnica', 'Inspección al lugar'], usadas = [];
   var lista = (visitas || []).filter(function (x) { return x.tipo; });
   if (!lista.length) return rec || [];
-  var out = (rec || []).map(function (r) {
-    if (tipos.indexOf(r.tipo) < 0) return r;
-    var x = lista.filter(function (y) { return y.hecha && usadas.indexOf(y) < 0 && y.fecha === r.fecha; })[0];
+  var esVisita = function (r) { return _TIPOS_VISITA.indexOf(r.tipo) >= 0; };
+  var importada = function (r) { return /^IMPORTACI[OÓ]N$/i.test(_str(r.por)); };
+  var delDia = function (f) { return lista.filter(function (y) { return y.hecha && y.fecha === f; }); };
+  var usadas = [], pareja = new Map();
+  // Primero las que coinciden también en el tipo; después, cualquiera de ese día.
+  [true, false].forEach(function (mismoTipo) {
+    (rec || []).forEach(function (r) {
+      if (!esVisita(r) || pareja.has(r)) return;
+      var x = delDia(r.fecha).filter(function (y) { return usadas.indexOf(y) < 0 && (!mismoTipo || y.tipo === r.tipo); })[0];
+      if (x) { usadas.push(x); pareja.set(r, x); }
+    });
+  });
+  var sobra = function (r) { return esVisita(r) && !pareja.has(r) && importada(r) && delDia(r.fecha).length > 0; };
+  var out = (rec || []).filter(function (r) { return !sobra(r); }).map(function (r) {
+    var x = pareja.get(r);
     if (!x) return r;
-    usadas.push(x);
     // Al abrir se guardaba el identificador de la visita como detalle: se muestra cuál visita fue y quién la hizo.
-    var det = !_str(r.detalle) || _str(r.detalle) === 'Visita ' + x.id ? x.detalle : r.detalle;
-    return Object.assign({}, r, { detalle: det, acta: x.acta, informe: x.informe });
+    var propio = _str(r.detalle) === 'Visita ' + x.id ? '' : _str(r.detalle);
+    var otras = (rec || []).filter(function (o) { return sobra(o) && o.fecha === r.fecha; });
+    return Object.assign({}, r, { detalle: [x.detalle, propio].filter(Boolean).join(' · '), acta: x.acta, informe: x.informe, deVisita: true,
+      hora: r.hora || (delDia(r.fecha).length === 1 && otras[0] && otras[0].hora) || '',
+      resultado: /^sin resultado/i.test(_str(r.resultado)) ? '' : r.resultado, por: importada(r) ? '' : r.por });
   });
   return out.concat(lista.filter(function (x) { return usadas.indexOf(x) < 0; }).map(function (x) {
     return { id: 'visita:' + x.id, tipo: x.tipo, fecha: x.fecha, hora: '', numero: '', detalle: x.detalle, resultado: '', por: '', deVisita: true,
@@ -1523,7 +1539,15 @@ var _ACTOS_ETAPA = {
 var _ACTOS_SIN_ETAPA = ['Radicado', 'Radicado adicional', 'Concesión del término de 60 días', 'Movimiento de carpeta', 'Apertura del proceso'];
 function procActosEtapa(v, id) {
   var todos = _ACTOS_SIN_ETAPA.concat.apply(_ACTOS_SIN_ETAPA, Object.keys(_ACTOS_ETAPA).map(function (k) { return _ACTOS_ETAPA[k]; }));
-  return (v.rec || []).filter(function (r) {
+  var rec = v.rec || [];
+  // Las visitas hechas salen de la base de visitas, cada una en su fecha (2026-12-29). La inspección
+  // programada va aparte (`procInspeccion`).
+  if (id === 'agenda') {
+    var hechas = procVisitasRecorrido(v.visitas).filter(function (x) { return x.hecha; });
+    if (hechas.length) rec = _conVisitasDelCaso(rec, hechas).map(function (r, i) { return { r: r, i: i, f: procPd(r.fecha) }; })
+      .sort(function (a, b) { return (a.f && b.f ? a.f - b.f : (a.f ? 0 : 1) - (b.f ? 0 : 1)) || a.i - b.i; }).map(function (x) { return x.r; });
+  }
+  return rec.filter(function (r) {
     return id === 'otros' ? todos.indexOf(r.tipo) < 0 : (_ACTOS_ETAPA[id] || []).indexOf(r.tipo) >= 0;
   });
 }
