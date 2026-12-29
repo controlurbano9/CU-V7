@@ -910,7 +910,8 @@ function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, 
     { expediente: expediente.trim() || E.carpeta });
   // El expediente se abre con el radicado de la audiencia, también antes de su día (2026-12-29).
   const hoyTxt = formatearFecha(_auHoy());
-  const citaExp = cita && { radicado: cita.radicado || (fila && fila['RADICADO']) || '', fecha: cita.fecha, sustanciador: cita.sustanciador, citado: cita.citado };
+  const citaExp = cita && { radicado: cita.radicado || (fila && fila['RADICADO']) || '', fecha: cita.fecha, sustanciador: cita.sustanciador, citado: cita.citado,
+    documentoCitado: cita.documentoCitado, direccion: cita.direccion, ordenPolicia: cita.ordenPolicia };
   const puedeAbrirExp = !!citaExp && puede('procesosGestionar', usuario) && esRadicadoDeCaso(citaExp.radicado) && !!parsearFecha(citaExp.fecha);
   // Calendario de «Otro día»: misma regla que el panel de la Agenda
   // (de hoy en adelante, hábil, máximo un año; opcionFechaLibreHoja).

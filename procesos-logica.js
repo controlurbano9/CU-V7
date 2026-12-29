@@ -1389,6 +1389,13 @@ function procNumeroParaAbrir(rad, sueltas, ordenVisita, dir) {
   if (_RE_NUMERO_ACTO.test(ov)) return { numero: ov, de: 'visita', tipo: '' };
   return { numero: '', de: '', tipo: '' };
 }
+// Lo que lleva a la apertura una cita sin visita: no hay barrio, hechos ni numerales. El accionante suelto del
+// caso lo pasa el servidor (_dcAlExpediente).
+function procDatosDeCita(cita, direccion, fechaRadicado) {
+  var c = cita || {}, nombre = _str(c.citado).replace(/\s*-\s*C\.?\s*C\.?.*$/i, ''), doc = _str(c.documentoCitado) || (/-\s*C\.?\s*C\.?\s*([\d.]+)/i.exec(_str(c.citado)) || [])[1] || '';
+  return { idVisita: '', fechaRadicado: _str(fechaRadicado), fechaVisita: '', direccion: _str(direccion), barrio: '', comuna: '', hechos: '',
+    quejosos: [], infractores: nombre ? [{ NOMBRE: nombre, DOCUMENTO: /\d/.test(doc) ? doc : '' }] : [], numerales: '', ordenPolicia: _str(c.ordenPolicia) };
+}
 // La consulta puede estar pendiente o fallar. En ninguno de esos casos se
 // anticipa un consecutivo ni se confunde el fallo con un radicado ausente.
 function procOrderPreview(rad, existing, loose, visit, status) {
@@ -1397,7 +1404,7 @@ function procOrderPreview(rad, existing, loose, visit, status) {
   var order = procNumeroParaAbrir(rad, loose, visit && visit.ordenPolicia, visit && visit.direccion);
   if (!order.numero && status) return status;
   if (!order.numero && !visit) return 'El radicado no está en la base de visitas.';
-  if (!order.numero) return 'Se asignará al abrir';
+  if (!order.numero) return 'Se asignará al crear';
   return order.numero + (order.de === 'visita' ? '' : ' · ' + order.tipo + (order.fecha ? ' del ' + order.fecha : ''));
 }
 // ¿Ya está en Procesos? Uno de otra dirección no cuenta: con placa se compara; sin ella (rural), lo dice quien
@@ -2158,7 +2165,7 @@ var _procFront = {
   procRecorrido: procRecorrido, procVisitasRecorrido: procVisitasRecorrido, procCasosVisitas: procCasosVisitas, procRelacion: procRelacion,
   procLugares: procLugares, procVisitasDelLugar: procVisitasDelLugar,
   procNumeralesDeVisita: procNumeralesDeVisita, procResumenCaso: procResumenCaso, procDatosCaso: procDatosCaso,
-  procNumeroParaAbrir: procNumeroParaAbrir, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
+  procNumeroParaAbrir: procNumeroParaAbrir, procDatosDeCita: procDatosDeCita, procTIPOS_SUSPENSION: procTIPOS_SUSPENSION,
   procFijarSustanciadores: procFijarSustanciadores, PROC_SUSTANCIADORES: PROC_SUSTANCIADORES, PROC_SUSTANCIADORES_EVENTUALES: PROC_SUSTANCIADORES_EVENTUALES, procOpcionesSustanciador: procOpcionesSustanciador,
   procSupervisorNames: procSupervisorNames, procSelectedName: procSelectedName, procNombreCorto: procNombreCorto, procMismaPersona: procMismaPersona,
   // constantes

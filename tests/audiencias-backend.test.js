@@ -1051,6 +1051,32 @@ test('accionante de una cita sin visita: queda como persona del caso, se corrige
   assert.deepEqual(q().map(x => [x[0], !!x[1]]), [['Luz Marina Prueba', true]]);
 });
 
+test('expediente desde una cita sin visita: exige dirección, trae a las personas y la visita posterior queda unida', opts, () => {
+  const ID = '20270412-0900-VICTOR', m = docs(), bd = m.hojas['BD VISITAS']._v, H = bd[0], r1 = H.indexOf('RADICADO');
+  const suyas = bd.slice(1).filter(f => String(f[r1]).replace(/\D/g, '') === String(R1).replace(/\D/g, ''));
+  suyas.forEach(f => { f[r1] = '20260000001'; });
+  const au = Object.values(m.hojas).map(h => h._v).find(v => v && v[0] && v[0].includes('ID_CUPO') && v[0].includes('CITADO'));
+  au.find(f => f.includes(ID))[au[0].indexOf('ID_VISITA')] = '';
+  assert.equal(m.post({ accion: 'editarPersonasCita', idCupo: ID, radicado: R1, accionante: { nombre: 'Luz Prueba', conocido: '' }, ...m.ses.sup }).ok, true);
+  const antes = JSON.stringify(bd);
+  const abrir = datosVisita => m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R1, carpeta: '9002', sustanciador: 'VICTOR QUIROZ', deCita: true, datosVisita, ...m.ses.sup });
+  assert.match(abrir({ direccion: ' ' }).error, /dirección/);
+  assert.match(abrir({ direccion: 'CL 50 # 32-10', fechaRadicado: '31/02/2027' }).error, /fecha del radicado/);
+  const a = abrir({ direccion: 'CL 50 # 32-10', infractores: [{ NOMBRE: 'Pedro Obra', DOCUMENTO: '1234567' }] });
+  assert.equal(a.ok, true, a.error);
+  assert.equal(a.proceso.DIRECCION_OBRA, 'CL 50 # 32-10'); assert.ok(a.proceso.NUMERO_ORDEN); assert.equal(a.proceso.FECHA_RADICADO, '');
+  assert.deepEqual(m.personas().filter(x => x.PROCESO === a.proceso.ID).map(x => x.ROL + ':' + x.NOMBRE + ':' + x.ORIGEN).sort(),
+    ['Presunto infractor:Pedro Obra:Cita', QUE + ':Luz Prueba:Cita'].sort());
+  assert.equal(JSON.stringify(bd), antes, 'BD VISITAS no se toca');
+  assert.match(m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R1, carpeta: '9003', sustanciador: 'VICTOR QUIROZ', deCita: true, datosVisita: { direccion: 'CL 50 # 32-10' }, ...m.ses.sup }).error, /ya tiene proceso/);
+  assert.match(m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: '20269990001', carpeta: '9004', sustanciador: 'VICTOR QUIROZ', deCita: true,
+    datosVisita: { direccion: 'CR 9 # 9-9', ordenPolicia: a.proceso.NUMERO_ORDEN }, ...m.ses.sup }).error, /ya es de Exp. 9002/);
+  // La visita llega después: es del mismo caso y el plan de carpetas le pone la suya.
+  suyas[0][r1] = R1; suyas[0][H.indexOf('DIRECCION')] = 'CL 50 # 32-10';
+  const vr = m.ver({ radicado: R1 }, m.ses.sup), caso = vr.caso || vr;
+  assert.equal(String(caso.expediente && caso.expediente.carpeta || caso.carpeta || caso.expediente), '9002', JSON.stringify(caso).slice(0, 600));
+});
+
 test('citación: sin nombre va al responsable y no crea persona; el quejoso sí necesita nombre', opts, () => {
   const m = docs(), r = m.citar({ destinatarios: [{ rol: INF, direccion: 'CR 48' }] });
   assert.equal(r.ok, true, r.error); assert.match(m.papeles()[0], /Propietario, poseedor, constructor o responsable de la obra\nDIR CR 48\n12/); assert.equal(m.personas().length, 0);

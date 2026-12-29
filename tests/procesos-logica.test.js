@@ -1443,7 +1443,7 @@ test('Apertura informa del origen de la orden y distingue espera, fallo y ausenc
   assert.equal(L.procOrderPreview('', null, [], null), 'Escribe el radicado para comprobar la orden');
   for (const status of ['Buscando…', 'Falló la consulta']) assert.equal(preview([], null, status), status);
   assert.equal(preview([], null), 'El radicado no está en la base de visitas.');
-  assert.equal(preview([], {}), 'Se asignará al abrir');
+  assert.equal(preview([], {}), 'Se asignará al crear');
   assert.equal(preview([], visit), '2026-09-305');
   for (const type of ['Suspensión preventiva', 'Suspensión en campo']) {
     const order = { TIPO: type, RADICADO: rad, NUMERO_ACTO: '2026-09-137', FECHA: '04/12/2026' };

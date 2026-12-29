@@ -339,7 +339,7 @@ test('abrir expediente y mover carpeta distinguen rechazo y pérdida de respuest
       };
       const c = vm.createContext({
         textoFallo: require('../utils.js').textoFallo, abrirProceso: fail, moverCarpeta: fail, setError(value) { displayed = value; }, setEnviando() {},
-        motivo: '', enviando: false, dv: {}, sinNum: false, sinTel: false, tipo: 'Proceso',
+        motivo: '', enviando: false, dv: {}, sinBase: false, sinNum: false, sinTel: false, tipo: 'Proceso',
         r: '1', c: 'A', sus: '', dep: '', fa: '', otra: '', v: {}, lugar: 'Archivo', quien: 'Ana',
       });
       vm.runInContext(section(source, 'async function ' + action + '() {', '\n  return <>'), c);

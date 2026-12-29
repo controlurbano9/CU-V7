@@ -288,3 +288,40 @@ test('Cada botón de la cabecera dice una acción y dónde está la carpeta va c
   assert.match(draw('CabeceraPRC', { v: { ...v, carpetaEn: 'Archivo' } }), /En Archivo$/);
   assert.equal(button('Mover carpeta'), undefined, 'sin permiso no se mueve');
 });
+
+test('Desde una cita sin visita se pide la dirección y se crea; en Procesos se sigue exigiendo la base', async () => {
+  const rad = '20261000001', envios = [];
+  const over = { leerVisitas: async () => ({ datos: [] }), normalizarDireccion: s => s.trim(), formatearFecha: s => s, nombrePropio: s => s,
+    abrirProceso: async d => { envios.push(d); return { ok: true, proceso: { ID: 'x', NUMERO_ORDEN: '2026-09-453' } }; } };
+  const arma = async cita => {
+    const s = screen(over);
+    const render = () => s.draw('HojaAbrirPRC', { vistas: [], sueltas: [], sustanciadores: ['Ana'], hoy: new Date(2026, 11, 29), cita, onHecho() {} });
+    render(); s.effects[0](); await new Promise(r => setImmediate(r));
+    return { ...s, render };
+  };
+  const cita = { radicado: rad, fecha: '08/01/2027', sustanciador: 'Ana', citado: 'Luis Prueba - C.C. 123' };
+  const a = await arma(cita);
+  assert.match(a.render(), /no tiene visita.*Escribe la dirección de la obra/);
+  assert.equal(a.button('Crear expediente').disabled, true);
+  a.input('prc_aObra').onChange({ target: { value: 'CL 50 # 32-10' } }); a.render();
+  a.input('prc_aFr').onChange({ target: { value: '30/12/2026' }, nativeEvent: {} });
+  assert.match(a.render(), /Revisa la fecha del radicado/, 'futura');
+  a.input('prc_aFr').onChange({ target: { value: '' }, nativeEvent: {} });
+  a.input('prc_aSus').onChange({ target: { value: 'Ana' } });
+  assert.match(a.render(), /Se asignará al crear/);
+  assert.equal(a.button('Crear expediente').disabled, false);
+  await a.button('Crear expediente').onClick();
+  const d = envios[0];
+  assert.equal(d.deCita, true); assert.equal(d.fechaAudiencia, ''); assert.equal(d.datosVisita.direccion, 'CL 50 # 32-10');
+  assert.equal(JSON.stringify(d.datosVisita.infractores), JSON.stringify([{ NOMBRE: 'Luis Prueba', DOCUMENTO: '123' }]));
+  // La cita que ya trae dirección no la vuelve a pedir: es la que la une con su expediente.
+  const b = await arma({ ...cita, direccion: 'CR 1 # 2-3', ordenPolicia: '2026-09-111' });
+  b.input('prc_aSus').onChange({ target: { value: 'Ana' } });
+  assert.match(b.render(), /CR 1 # 2-3.*2026-09-111/); assert.equal(b.input('prc_aObra'), undefined);
+  await b.button('Crear expediente').onClick();
+  assert.equal(envios[1].datosVisita.direccion, 'CR 1 # 2-3');
+  // Sin cita, como siempre.
+  const c = await arma(undefined);
+  c.input('prc_aRad').onChange({ target: { value: rad } });
+  assert.match(c.render(), /El radicado no está en la base de visitas/); assert.equal(c.input('prc_aObra'), undefined);
+});
