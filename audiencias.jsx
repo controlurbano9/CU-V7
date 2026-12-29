@@ -1411,11 +1411,12 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const acta = c.idAct ? { id: c.idAct, proceso: c.idProceso, enlace: c.enlace, fecha: c.fecha }
     : anotado || (R.estado === 'vieja' && !R.rec.deAgenda) ? { id: R.rec.id, proceso: R.vista.id, enlace: R.rec.enlace, fecha: R.rec.fecha } : null;
   return (
-    <Marco titulo="Cita" clase="au-cita ct" onCerrar={onCerrar}
-      cabeza={<p className="ct-fecha">{esHoy && <span className="ct-hoy">Hoy</span>}{_auMayus(_auFechaLarga(c.fecha))}</p>}>
-      {/* Sin «Cita confirmada»: una cita que existe ya está confirmada. */}
-      {c.hora && <p className="ct-hora">{horaBonitaAudiencias(c.hora)}
-        {pasada && ['futura', 'vieja', 'sinExpediente', 'varios', 'error'].indexOf(R.estado) >= 0 && <small>Ya pasó</small>}</p>}
+    <Marco titulo="Cita" clase="au-cita ct ds" onCerrar={onCerrar}
+      cabeza={<>
+        <p className="ct-fecha">{esHoy && <span className="ct-hoy">Hoy</span>}{_auMayus(_auFechaLarga(c.fecha))}</p>
+        {c.hora && <p className="ct-hora">{horaBonitaAudiencias(c.hora)}
+          {pasada && ['futura', 'vieja', 'sinExpediente', 'varios', 'error'].indexOf(R.estado) >= 0 && <small>Ya pasó</small>}</p>}
+      </>}>
       {c.sustanciador && <p className="ct-sus"><span>Sustanciador</span> <b>{nombrePropio(c.sustanciador)}</b></p>}
 
       <section className="ct-caso" aria-label="Caso">
@@ -1536,7 +1537,7 @@ function PanelCitaAU({ titulo, cabeza, onCerrar, children }) {
     };
   }, []);
   return (
-    <aside ref={ref} className="ph-panel au-cita ct" tabIndex={-1} aria-label={titulo}>
+    <aside ref={ref} className="ph-panel au-cita ct ds" tabIndex={-1} aria-label={titulo}>
       <div className="au-hoj-cab">
         <div className="t">{cabeza || <b>{titulo}</b>}</div>
         <button type="button" className="au-x" aria-label="Cerrar" onClick={onCerrar}>×</button>

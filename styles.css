@@ -7640,3 +7640,55 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .ds .ds-btn:hover { background: var(--surface-2); }
 .ds .ds-btn.suave:hover { background: var(--surface-3); }
 .ds .btn-principal, .ds .btn-neutro { font: 500 var(--t-texto) var(--letra); }
+
+/* Hoja de la cita */
+.ds.ct { padding-inline: 16px; overflow-wrap: anywhere; }
+.ds.ct .ct-fecha, .ds.ct .ct-sus b, .ds.ct .ct-datos .per dd { font: 500 var(--t-dato) var(--letra); }
+.ds.ct .ct-hoy { font: 500 var(--t-segundo) var(--letra); }
+.ds.ct .ct-hora { margin-top: 4px; flex-wrap: wrap; gap: 4px 12px; font: 600 var(--t-pantalla) var(--letra); letter-spacing: normal; }
+.ds.ct .ct-hora small, .ds.ct .ct-sus span, .ds.ct .ct-datos dt, .ds.ct .ct-datos dd small,
+.ds.ct .ct-nota, .ds.ct .ct-pie, .ds.ct .au-res-campo, .ds.ct .au-res-nota, .ds.ct .au-res-hecho small {
+  font: 400 var(--t-segundo) var(--letra); color: var(--ink-3);
+}
+.ds.ct .ct-caso { margin-top: 12px; padding-top: 12px; }
+.ds.ct .ct-lugar b { font: 600 var(--t-seccion) var(--letra); }
+.ds.ct .ct-lugar span, .ds.ct .ct-datos dd, .ds.ct .ct-hecho, .ds.ct .ct-insp,
+.ds.ct .au-res, .ds.ct .au-res-chk, .ds.ct .ra-txt { font: 400 var(--t-texto) var(--letra); }
+.ds.ct .ct-datos { margin-top: 12px; container-type: inline-size; }
+.ds.ct .ct-datos dd small.enl { white-space: normal; }
+.ds.ct .ct-sel, .ds.ct .au-res-campo select, .ds.ct .au-res-campo input {
+  min-width: 0; width: 100%; font: 400 var(--t-dato) var(--letra);
+}
+/* En hojas estrechas el valor aprovecha todo el ancho bajo el rótulo. */
+@container (max-width: 320px) {
+  .ds.ct .ct-datos > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .ds.ct .ct-datos dd { grid-column: 1 / -1; }
+  .ds.ct .ct-datos .ct-enl { grid-area: 1 / 2; }
+}
+
+.ds.ct .ct-enl, .ds.ct .ra-enl { font: 500 var(--t-segundo) var(--letra); text-decoration: none; white-space: normal; }
+.ds.ct .ct-enl::after { inset: -12px -8px; }
+.ds.ct .ct-lugar .ct-enl, .ds.ct .ct-datos .ct-enl { margin-left: auto; text-align: right; }
+.ds.ct .ct-enl:hover, .ds.ct .ra-enl:hover, .ds.ct .ct-docs a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ds.ct .ct-aviso { flex-wrap: wrap; margin-top: 24px; }
+.ds.ct .ct-aviso:not(.urg) { background: var(--surface-2); color: var(--ink); }
+.ds.ct .ct-bloque, .ds.ct .ct-pie { margin-top: 24px; }
+.ds.ct .ct-bloque > h3, .ds.ct .ra > h3, .ds.ct .dc-lista h4, .ds.ct .au-res legend {
+  font: 600 var(--t-dato) var(--letra);
+}
+.ds.ct .ct-dec b, .ds.ct .au-res-hecho b, .ds.ct .dc-doc b { font-weight: 500; }
+
+.ds.ct .au-res-ops:has(.au-res-op) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.ds.ct .au-res-op { min-height: 44px; padding: 8px 12px; border-radius: 0; background: none; font: 400 var(--t-texto) var(--letra); }
+.ds.ct .au-res-op + .au-res-op { border-top: 1px solid var(--line); }
+.ds.ct .au-res-op.on { background: var(--surface-2); color: var(--ink); font-weight: 500; }
+.ds.ct .au-res-op input { margin: 0; }
+.ds.ct .au-res-campo { min-width: 0; }
+
+.ds.ct .ct-docs { gap: 0 16px; }
+.ds.ct .ct-docs a { gap: 8px; padding: 0; border: 0; background: none; font: 500 var(--t-texto) var(--letra); }
+.ds.ct .ct-accs { border: 0; border-radius: 0; overflow: visible; margin-top: 24px; }
+.ds.ct .dc-cita .ct-accs { margin-top: 0; }
+.ds.ct .ct-acc { padding-inline: 0; border-top: 1px solid var(--line); font: 500 var(--t-texto) var(--letra); }
+/* Si solo hay un botón de citación, continúa la lista de acciones. */
+.ds.ct .dc-cita:has(> .ct-accs:only-child) + .ct-accs { margin-top: 0; }
