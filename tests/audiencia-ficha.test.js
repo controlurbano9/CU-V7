@@ -3,7 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { procHearingRows, procCitaDeRenglon, procViews, procPlan } = require('../procesos-logica.js');
+const { procHearingRows, procCitaDeRenglon, procViews, procPlan, _fijarResultadoDesde } = require('../procesos-logica.js');
+_fijarResultadoDesde('01/01/2000');
 
 const book = {
   procesos: [{ ID: 'P1', TIPO: 'Proceso', CARPETA: '2351', RADICADO: '20261234567', DIRECCION_OBRA: 'CL 31 # 52-36', SUSTANCIADOR: 'Juanse Pinzón' }],

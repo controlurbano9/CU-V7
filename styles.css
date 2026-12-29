@@ -7231,6 +7231,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 /* Un resumen largo se corta a tres renglones en la lista; entero, en la cita y en Procesos. */
 .la-obs { font-size: var(--fs-1); color: var(--ink-2); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 90ch; }
 .la-res .la-acta { display: block; margin-top: 4px; }
+.la-exp .la-enl { display: block; margin-top: 8px; }
 /* Resumen y acta de la audiencia (resumen-acta.jsx) */
 .ra { display: grid; justify-items: start; gap: 6px; margin-top: 8px; }
 .ct-bloque > .ra { margin-top: 0; }
@@ -7267,8 +7268,8 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .la-fila > .la-abajo { grid-column: 2 / -1; }
   .la-dir small { display: inline; margin-left: 6px; }
   .la-exp { display: flex; align-items: baseline; gap: 8px; }
-  .la-res .la-enl { min-height: 44px; }
-  .la-res .la-enl::after { inset: 0 -8px; }
+  .la-res .la-enl, .la-exp .la-enl { min-height: 44px; margin-top: 0; }
+  .la-res .la-enl::after, .la-exp .la-enl::after { inset: 0 -8px; }
 }
 .prc-sobre > .prc-velo { z-index: 9550; }
 .la-mas { position: relative; }

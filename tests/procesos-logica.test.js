@@ -11,6 +11,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const L = require('../procesos-logica.js');
+const CORTE = '29/12/2026';
+L._fijarResultadoDesde('01/01/2000');   // los datos inventados son de antes del corte; el corte tiene su prueba al final
 const HOY = new Date(2026, 11, 14);   // lunes 14/12/2026
 
 test('Recorrido: la suspensión importada sin fecha la toma de su orden o de la visita que dio el número', () => {
@@ -1442,7 +1444,7 @@ test('Apertura informa del origen de la orden y distingue espera, fallo y ausenc
   for (const status of ['Buscando…', 'Falló la consulta']) assert.equal(preview([], null, status), status);
   assert.equal(preview([], null), 'El radicado no está en la base de visitas.');
   assert.equal(preview([], {}), 'Se asignará al abrir');
-  assert.equal(preview([], visit), '2026-09-305 · De la visita');
+  assert.equal(preview([], visit), '2026-09-305');
   for (const type of ['Suspensión preventiva', 'Suspensión en campo']) {
     const order = { TIPO: type, RADICADO: rad, NUMERO_ACTO: '2026-09-137', FECHA: '04/12/2026' };
     assert.equal(preview([order], visit), '2026-09-137 · ' + type + ' del 04/12/2026');
@@ -1742,4 +1744,23 @@ test('El resumen de la audiencia se busca con la clave de Audiencias', () => {
   // Sin resumen todavía, se escribe con el radicado del proceso; nunca se toma el de otro caso.
   const sin = L.procViews({ ...data, resumenes: { 'cupo:c1:20269999999': { texto: 'De otro caso.' } } }, HOY)[0].rec.find(r => r.id === 'A2');
   assert.equal(sin.idResumen, 'cupo:c1:20261000001'); assert.equal(sin.resumen, null);
+});
+
+test('El resultado solo se pide de las audiencias del 29/12/2026 en adelante (decisión del usuario)', () => {
+  L._fijarResultadoDesde(CORTE);
+  try {
+    const hoy = '04/01/2027';
+    const citas = ['18/06/2026', '28/12/2026', '29/12/2026'].map((fecha, i) => ({ idCupo: 'C' + i, fecha, hora: '9:00AM', sustanciador: 'JUANSE' }));
+    const v = L.procVista({ ...PROCESO, DECISION: '', ACTA_DECISION: '' }, [], [], hoy, citas);
+    assert.deepEqual(v.rec.map(r => [r.fecha, r.pend, r.vieja]),
+      [['18/06/2026', false, true], ['28/12/2026', false, true], ['29/12/2026', true, false]]);
+    assert.deepEqual(L.procAvisos(v, hoy).filter(a => a.tipo === 'audienciaSinResultado').map(a => a.fecha), ['29/12/2026']);
+    const estado = i => L.procIndiceCitas([{ ...v, tipo: 'Proceso' }])({ ...citas[i], radicado: v.rad }, hoy).estado;
+    assert.deepEqual([estado(0), estado(1), estado(2)], ['vieja', 'vieja', 'pendiente']);
+    // En los textos no se dice «sin resultado» de una vieja, y su día sirve para la decisión.
+    const sola = L.procVista({ ...PROCESO, DECISION: '', ACTA_DECISION: '' }, [], [], hoy, citas.slice(0, 1));
+    assert.equal(L.procDatosCaso(sola, hoy).audiencia.resultado, '');
+    assert.match(L.procResumenCaso(sola, hoy), /audiencia el 18\/06\/2026$/);
+    assert.deepEqual(L.procAudienciasDecision(sola, {}).map(a => a.fecha), ['18/06/2026']);
+  } finally { L._fijarResultadoDesde('01/01/2000'); }
 });

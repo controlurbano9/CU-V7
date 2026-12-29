@@ -20,7 +20,7 @@ const crypto = require('node:crypto');
 const BACKEND = path.join(__dirname, '..', '..', 'apps_script_unificado.js');
 const hay = fs.existsSync(BACKEND);
 const opts = { skip: hay ? false : 'apps_script_unificado.js no está en esta copia' };
-const SRC = hay ? fs.readFileSync(BACKEND, 'utf8') : '';
+const SRC = hay ? fs.readFileSync(BACKEND, 'utf8').replace("PROC_RESULTADO_DESDE = '29/12/2026'", "PROC_RESULTADO_DESDE = '01/01/2000'") : '';
 
 const BLOQUEO = 'Demasiados intentos fallidos. Espera unos minutos antes de volver a intentar.';
 
@@ -201,8 +201,8 @@ test('A1: listarUsuariosAdmin y leerLogAuditoria deciden por la sesión, no por 
 test('A3: con expediente, la audiencia de un día posterior pasa sin resultado y la de hoy no', opts, () => {
   const nombres = ['_normRadicadoFila', '_normOrdenPolicia', '_cupoDelCaso', '_cuposDelCaso', '_direccionDeCupo',
     '_tienePermiso', '_veAudienciasTodas', '_hasHearingResult', '_checkHearingOrigin', '_procesosDeCita',
-    '_procTipoDe', '_procStr', '_horaCitacionBonita'];
-  let codigo = /var ESTADO_CUPO_RESERVADO = 'RESERVADO';/.exec(SRC)[0] + '\n';
+    '_procTipoDe', '_procStr', '_horaCitacionBonita', '_procAudienciaVieja', '_procFecha', '_procEsDate', '_procClaveDia'];
+  let codigo = /var ESTADO_CUPO_RESERVADO = 'RESERVADO';/.exec(SRC)[0] + '\n' + /var _PROC_RE_FECHA = .+;/.exec(SRC)[0] + '\n' + /var PROC_RESULTADO_DESDE = .+;/.exec(SRC)[0] + '\n';
   nombres.forEach(n => {
     const m = new RegExp('function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n}').exec(SRC);
     assert.ok(m, 'no se encontró ' + n);

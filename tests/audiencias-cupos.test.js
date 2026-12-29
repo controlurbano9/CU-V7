@@ -25,7 +25,7 @@ const opts = { skip: hay ? false : 'apps_script_unificado.js no está en esta co
 
 // ── Contexto con las funciones puras del backend ──
 function cargarBackend(stubs = {}) {
-  const src = fs.readFileSync(BACKEND, 'utf8');
+  const src = fs.readFileSync(BACKEND, 'utf8').replace("PROC_RESULTADO_DESDE = '29/12/2026'", "PROC_RESULTADO_DESDE = '01/01/2000'");
   const nombres = [
     'parsearFechaVisita', '_fechaRadicadoComoDate', '_normRadicadoFila',
     '_normNombre', '_franjaDeHora', '_minutosHora', '_horaCitacionBonita',
@@ -45,7 +45,7 @@ function cargarBackend(stubs = {}) {
     '_idCupoAS', '_idCupoUnico', '_claveCupoAS', '_planAgregarCupos', '_decisionEliminarCupo',
     // 2026-11-04: liberar y reprogramar.
     '_decisionLiberarCupo', '_decisionReprogramarCupo',
-    '_hasHearingResult', '_checkHearingOrigin', '_veAudienciasTodas', '_casoParaCitar', '_citasVigentesDelCaso', '_textoYaCitado', '_ponerCitacionEnCaso', '_textoCitacionCupo', '_fechaTextoCupo', '_procFecha', '_procEsDate', '_procClaveDia',
+    '_hasHearingResult', '_checkHearingOrigin', '_veAudienciasTodas', '_casoParaCitar', '_citasVigentesDelCaso', '_textoYaCitado', '_ponerCitacionEnCaso', '_textoCitacionCupo', '_fechaTextoCupo', '_procFecha', '_procEsDate', '_procClaveDia', '_procAudienciaVieja',
     '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', '_sinAnticipacionAudiencia', 'reservarCupo', 'listarCupos',
     // 2026-12-21: emparejar por el cupo guardado y por la hora en cualquier forma.
     '_procStr', '_procMinutosHoraAud', '_procesosDeCita'
@@ -57,6 +57,7 @@ function cargarBackend(stubs = {}) {
   codigo += mEstado[0] + '\n';
   const mEstadoVars = [
     /var _PROC_RE_FECHA = .+;/,
+    /var PROC_RESULTADO_DESDE = .+;/,
     /var _PROC_RE_RES_AUDIENCIA = .+;/,
     /var ESTADO_CUPO_APARTADO = 'APARTADO';/,
     /var ESTADO_CUPO_POR_APARTAR = 'POR_APARTAR';/,
@@ -76,7 +77,7 @@ function cargarBackend(stubs = {}) {
   });
   const ctx = vm.createContext(stubs);
   vm.runInContext(codigo, ctx);
-  const out = {};
+  const out = { fijarCorte: d => vm.runInContext("PROC_RESULTADO_DESDE = '" + d + "'", ctx) };
   nombres.forEach(n => { out[n] = vm.runInContext(n, ctx); });
   // Fecha construida DENTRO del reino del vm: un Date del host no pasa el
   // `instanceof Date` de las funciones del backend (artefacto del vm, no bug).
@@ -806,6 +807,10 @@ test('Programar nueva audiencia (2026-12-21): de cualquier día, sin expediente,
   assert.equal(B._checkHearingOrigin(slots,'A',radicado,'',HOY,auth).ok, true, 'la de origen es futura (26/10): se aplaza sin resultado');
   source.fecha = HOY;
   assert.equal(B.reservarCupo({}, data, auth).motivo, 'sinResultado');
+  // De una audiencia anterior al día de corte ya no se pide el resultado (2026-12-29).
+  B.fijarCorte('29/12/2026');
+  assert.equal(B._checkHearingOrigin(slots,'A',radicado,'',HOY,auth).ok, true, 'vieja: no se pide');
+  B.fijarCorte('01/01/2000');
   source.fecha = new Date(2026, 9, 26);
   records.push({ PROCESO:'P', TIPO:'Audiencia', FECHA:'26/10/2026', HORA:'', ID_CUPO:'A', RESULTADO:'Reprogramada' });
   assert.equal(B.reservarCupo({}, {...data, liberarOrigen:false}, auth).ok, true);

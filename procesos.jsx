@@ -17,7 +17,7 @@ const { useState: useStatePRC, useEffect: useEffectPRC, useRef: useRefPRC, useMe
 
 const PRC_RES_REPO = ['Confirma la decisión', 'Revoca la decisión', 'Modifica la decisión'];
 const PRC_TIPO_ABRIR = [
-  ['Proceso', 'Se abre expediente', 'Se instaló la primera audiencia: lleva carpeta y N° de orden', 'Abrir expediente'],
+  ['Proceso', 'Se abre expediente', 'Lleva carpeta y N° de orden', 'Abrir expediente'],
   ['Sin infracción', 'Sin infracción', 'Se responde al quejoso sin abrir proceso', 'Registrar sin infracción'],
   ['Remitido', 'Se remite', 'A otra dependencia (Espacio Público, otra inspección…)', 'Registrar remisión'],
 ];
@@ -600,7 +600,7 @@ function FichaSimplePRC({ openSlot, v, hoy, pendientes, manage, onRevisar }) {
 function ResumenActaAudPRC({ v, r }) {
   if (r.tipo !== 'Audiencia' || (r.prox && !r.resumen)) return null;
   return <ResumenActaRA idResumen={r.idResumen} radicado={v.rad} resumen={r.resumen}
-    acta={!r.deAgenda && r.resultado ? { id: r.id, proceso: v.id, enlace: r.enlace, fecha: r.fecha } : null} />;
+    acta={!r.deAgenda && (r.resultado || r.vieja) ? { id: r.id, proceso: v.id, enlace: r.enlace, fecha: r.fecha } : null} />;
 }
 
 function ListaRecPRC({ openSlot, rs, sinNombre, v }) {
@@ -1450,7 +1450,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
     <h2 className="prc-h-hoja" id={PRC_HOJA_T}>{cita ? 'Abrir expediente' : 'Nuevo expediente'}</h2>
     {cita
       ? <div className="prc-sub">{[nombrePropio(String(cita.citado || '').replace(/\s*-\s*C\.?\s*C\.?.*$/i, '')), 'Rad. ' + r, dv && dv.direccion].filter(Boolean).join(' · ')}</div>
-      : <div className="prc-sub">Desde un radicado de la base: trae dirección, quejoso y visita.</div>}
+      : null}
     {!cita && <div className="prc-campo"><label htmlFor="prc_aRad">Radicado</label>
       <input id="prc_aRad" value={rad} onChange={e => setRad(e.target.value)} inputMode="numeric" aria-describedby="prc_aRadAy" />
       <span className="ayuda" id="prc_aRadAy">{ya ? <>Ya está en Procesos: {procTitulo(ya)} · {ya.dir}. <button type="button" className="prc-enl" onClick={() => onVer(ya.id)}>Ver</button></>
@@ -1485,13 +1485,12 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
     <div className="prc-dos">
       {tipo === 'Proceso' && <div className={'prc-campo' + (carpUsada ? ' err' : '')}><label htmlFor="prc_aCarp">Carpeta</label>
         <input id="prc_aCarp" value={carpeta} onChange={e => setCarpeta(e.target.value)} inputMode="numeric" />
-        <span className="ayuda">{carpUsada ? 'La carpeta ' + c + ' ya es de otro proceso. ' : ''}Carpeta sugerida · {sigCarpeta}.</span></div>}
+        {carpUsada && <span className="ayuda">Ya es de otro proceso. Sigue la {sigCarpeta}.</span>}</div>}
       {tipo === 'Proceso' && !antes && <div className={'prc-campo' + (faMal && fa ? ' err' : '')}><label htmlFor="prc_aFa">Fecha de la primera audiencia</label>
         <div className="prc-date"><input id="prc_aFa" value={fechaAud}
           onChange={e => setFechaAud(_prcMascara(e.target.value, /^insert/.test(e.nativeEvent?.inputType || '')))}
           onBlur={e => setFechaAud(_prcCompletar(e.target.value))} placeholder="dd/mm/aaaa" inputMode="numeric" />
-          <button type="button" className="prc-btn tinte" onClick={() => setFechaAud(procDmy(hoy))}>Hoy</button></div>
-        <span className="ayuda">Se instaló aunque el citado no asistiera.</span></div>}
+          <button type="button" className="prc-btn tinte" onClick={() => setFechaAud(procDmy(hoy))}>Hoy</button></div></div>}
       {tipo === 'Remitido' && <div className="prc-campo"><label htmlFor="prc_aDep">Se remite a</label>
         <select id="prc_aDep" value={dep} onChange={e => setDep(e.target.value)}>{procDEPENDENCIAS.map(d => <option key={d}>{d}</option>)}</select></div>}
       <div className="prc-campo"><label htmlFor="prc_aSus">Sustanciador</label>

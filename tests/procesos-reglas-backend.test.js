@@ -548,6 +548,7 @@ test('_procValidarActuaciones: el acta de ejecutoria exige una decisión (en el 
 
 test('Resultado y decisión en un solo guardado desde la cita: lo que arma la pantalla pasa las reglas del servidor', () => {
   const L = require('../procesos-logica.js');
+  L._fijarResultadoDesde('01/01/2000');
   const proceso = { ID: 'P1', TIPO: 'Proceso', ESTADO: 'Abierto', CARPETA: '12', RADICADO: '20261071310', NUMERALES: 'A-4' };
   const hoy = new Date(2026, 11, 14);
   const cita = { idCupo: 'CU1', fecha: '14/12/2026', hora: '9:00', sustanciador: 'Víctor' };
@@ -556,4 +557,16 @@ test('Resultado y decisión en un solo guardado desde la cita: lo que arma la pa
   igual(p.faltas, []);
   igual(p.nuevas.map(a => a.TIPO + ' ' + a.FECHA), ['Audiencia 14/12/2026', 'Acta de audiencia 14/12/2026']);
   igual(_procValidarActuaciones(Object.assign({}, proceso, p.datos), [], p.nuevas, hoy, { citas: [cita] }).errores, []);
+});
+
+test('_procValidarActuaciones: una audiencia de antes del 29/12/2026 sin resultado no frena la decisión', () => {
+  const src = fs.readFileSync(PF.UNIFICADO, 'utf8');
+  const corte = /var PROC_RESULTADO_DESDE = '([^']+)'/.exec(src)[1];
+  assert.equal(corte, /var _resultadoDesde = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'procesos-logica.js'), 'utf8'))[1], 'app y servidor con el mismo día');
+  R("PROC_RESULTADO_DESDE = '" + corte + "'");
+  try {
+    const acta = { ...ACTA, FECHA: '04/01/2027' };
+    igual(validar(PROCESO, [{ TIPO: 'Audiencia', FECHA: '18/06/2026' }], [acta], '04/01/2027', { citas: [{ idCupo: 'x', fecha: '28/12/2026', hora: '9:00AM' }] }).errores, []);
+    igual(validar(PROCESO, [{ TIPO: 'Audiencia', FECHA: '29/12/2026' }], [acta], '04/01/2027').errores, ['Anota primero cómo terminó la audiencia del 29/12/2026.']);
+  } finally { R("PROC_RESULTADO_DESDE = '01/01/2000'"); }
 });

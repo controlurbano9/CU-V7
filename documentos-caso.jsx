@@ -231,7 +231,7 @@ function CitacionHoja({ refCaso, onCerrar }) {
               <label className="check-tap" key={r}><input type="checkbox" checked={sel[r]} onChange={e => setSel(Object.assign({}, sel, { [r]: e.target.checked }))} /><span>{_ROL_CORTO_DC[r]}</span></label>
             ))}</div></fieldset>
           {roles.map(r => <PersonaDC key={r} p={per[r]} caso={caso} campos={_CAMPOS_DC_HOJA} conTitulo onCambio={p => G.setPer(Object.assign({}, per, { [r]: p }))} />)}
-          <p className="au-res-nota"><FirmaDC a={caso.audiencia} /> Queda registrado que la hiciste tú.</p>
+          <p className="au-res-nota"><FirmaDC a={caso.audiencia} /></p>
           {G.error && <p className="au-perror" role="alert">{G.error}</p>}
           <button type="button" className="btn-principal au-preservar" disabled={!!falta || G.enviando}
             onClick={() => G.generar(generarCitacion, { destinatarios: roles.map(r => personaParaServidor(per[r], caso)) }, roles)}>
@@ -268,7 +268,7 @@ function PreventivaHoja({ refCaso, onCerrar }) {
           {!caso.barrio && <label className="au-res-campo">Barrio de la obra<input type="text" autoComplete="off" value={barrio} onChange={e => setBarrio(e.target.value)} /></label>}
           <PersonaDC p={p} caso={caso} campos={_CAMPOS_DC_HOJA.slice(0, 2).map(x => x[0] === 'nombre' ? ['nombre', 'Responsable de la obra', 'text'] : x)}
             onCambio={x => G.setPer({ [ROL_INFRACTOR]: x })} />
-          <p className="au-res-nota"><FirmaDC a={caso.audiencia} /> Queda registrado que la pediste tú.</p>
+          <p className="au-res-nota"><FirmaDC a={caso.audiencia} /></p>
           {G.error && <p className="au-perror" role="alert">{G.error}</p>}
           <button type="button" className="btn-principal au-preservar" disabled={!!falta || G.enviando}
             onClick={() => G.generar(generarOrdenPreventiva, Object.assign({ responsable: personaParaServidor(p, caso) }, caso.barrio ? {} : { barrio: barrio.trim() }), [ROL_INFRACTOR])}>

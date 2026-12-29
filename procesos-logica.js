@@ -293,6 +293,13 @@ function _resultadoAudiencia(r) {
   var m = _RE_RES_AUDIENCIA.exec(_str(r.detalle));
   return m ? m[1] : '';
 }
+// El resultado solo se pide de las audiencias de este día en adelante (2026-12-29, decisión del usuario): las
+// anteriores se quedan como están. Copia de PROC_RESULTADO_DESDE del backend: cambian juntas.
+var _resultadoDesde = '29/12/2026';
+function procAudienciaVieja(fecha) {
+  var f = procPd(fecha);
+  return !!f && _dia(f) < _dia(procPd(_resultadoDesde));
+}
 // Una «Notificación» a secas cuenta como la de segunda instancia si lo dice (filas viejas)
 function _esNotifSegundaInstancia(r) {
   return r.tipo === 'Notificación de segunda instancia' ||
@@ -331,8 +338,9 @@ function procVista(proceso, actuaciones, personas, hoy, citas) {
       numero: _str(a.NUMERO_ACTO), numeroEn: _str(a.NUMERO_EN), detalle: _str(a.DETALLE),
       resultado: resultado, valor: _str(a.VALOR), preside: _str(a.PRESIDE), sustancio: _str(a.SUSTANCIO),
       por: _str(a.REALIZADA_POR) || _str(a.POR), enlace: _str(a.ENLACE), idCupo: _str(a.ID_CUPO),
-      // pend: audiencia cuya fecha ya llegó y no tiene resultado; prox: aún no llega
-      pend: tipo === 'Audiencia' && !resultado && !!f && !!H && _dia(f) <= _dia(H),
+      // pend: audiencia cuya fecha ya llegó y le falta el resultado; vieja: no lo tiene y ya no se pide; prox: aún no llega
+      pend: tipo === 'Audiencia' && !resultado && !!f && !!H && _dia(f) <= _dia(H) && !procAudienciaVieja(f),
+      vieja: tipo === 'Audiencia' && !resultado && procAudienciaVieja(f),
       prox: !!f && !!H && _dia(f) > _dia(H)
     };
   });
@@ -377,7 +385,7 @@ function procVista(proceso, actuaciones, personas, hoy, citas) {
       id: 'cupo:' + _str(c.idCupo), fecha: procDmy(f), hora: _str(c.hora), tipo: 'Audiencia',
       numero: '', numeroEn: '', detalle: ['Ante ' + _str(c.sustanciador), _str(c.citado) ? 'citado ' + _str(c.citado) : ''].filter(function (x) { return x && x !== 'Ante '; }).join(' · '),
       resultado: '', valor: '', preside: '', sustancio: _str(c.sustanciador), por: '', enlace: '', deAgenda: true,
-      pend: !!H && _dia(f) <= _dia(H), prox: !!H && _dia(f) > _dia(H)
+      pend: !!H && _dia(f) <= _dia(H) && !procAudienciaVieja(f), vieja: procAudienciaVieja(f), prox: !!H && _dia(f) > _dia(H)
     });
   });
   // Por fecha, de la más vieja a la más nueva; las que no se leen, al final.
@@ -586,8 +594,8 @@ function procMedidasProceso(v) {
 }
 
 // Audiencias en las que pudo tomarse la decisión (2026-12-23, decisión del usuario: la fecha de la decisión es
-// la de la audiencia y no se escribe). Cuentan las realizadas —también la que se está anotando en `b`— y las
-// que ya tienen su acta (lo importado trae a veces solo el acta). → [{ fecha, hora, sus }], de la más vieja a la
+// la de la audiencia y no se escribe). Cuentan las realizadas —también la que se está anotando en `b`—, las
+// viejas sin resultado y las que ya tienen su acta (lo importado trae a veces solo el acta). → [{ fecha, hora, sus }], de la más vieja a la
 // más nueva, una por día. Vacío: el proceso no tiene ninguna y la fecha se escribe a mano.
 function procAudienciasDecision(v, b) {
   var out = [], otras = {};
@@ -597,7 +605,7 @@ function procAudienciasDecision(v, b) {
   });
   (v.rec || []).forEach(function (r) {
     if (!procFechaOk(r.fecha) || r.prox || otras[r.fecha]) return;   // si ese día otra no se realizó, el servidor no lo acepta
-    var aud = r.tipo === 'Audiencia' && res(r) === 'Se realizó';
+    var aud = r.tipo === 'Audiencia' && (r.vieja || res(r) === 'Se realizó');
     if (!aud && r.tipo !== 'Acta de audiencia') return;
     var ya = out.filter(function (x) { return x.fecha === r.fecha; })[0];
     if (!ya) out.push(ya = { fecha: r.fecha, hora: '', sus: '' });
@@ -608,7 +616,7 @@ function procAudienciasDecision(v, b) {
 
 // ¿En esta audiencia se tomó la decisión vigente?
 function procAudienciaDecidio(v, r) {
-  return !!(v.decision || []).length && r.tipo === 'Audiencia' && r.resultado === 'Se realizó' && !!v.fechaDec && r.fecha === v.fechaDec;
+  return !!(v.decision || []).length && r.tipo === 'Audiencia' && (r.vieja || r.resultado === 'Se realizó') && !!v.fechaDec && r.fecha === v.fechaDec;
 }
 
 // Por qué no se puede marcar la decisión `k` con lo ya marcado ('' = se puede)
@@ -826,7 +834,7 @@ function procAvisos(v, hoy) {
   // Una por cada audiencia pasada sin resultado (antes salía solo la primera).
   rec.filter(function (r) {
     var fecha = procPd(r.fecha);
-    return r.tipo === 'Audiencia' && !_resultadoAudiencia(r) && fecha && fecha < H;
+    return r.tipo === 'Audiencia' && !_resultadoAudiencia(r) && fecha && fecha < H && !procAudienciaVieja(fecha);
   }).forEach(function (pendA) {
     out.push({ tipo: 'audienciaSinResultado', id: pendA.id, fecha: pendA.fecha, c: 'ambar', corto: 'Audiencia sin resultado',
       largo: 'Falta el resultado de la audiencia del ' + pendA.fecha + '.', accion: 'Anotar', seccion: 'agenda' });
@@ -993,7 +1001,7 @@ function _indiceProcesos(vistas) {
 
 // Qué tiene cada cita en Procesos, para la lista de audiencias, con la regla de procRelacion.
 // procIndiceCitas(vistas) → (cupo, hoy) → { estado, view, rec }:
-//   'anotado' · 'pendiente' (ya llegó y no tiene resultado) · 'futura' · 'varios'
+//   'anotado' · 'pendiente' (ya llegó y le falta el resultado) · 'vieja' (no lo tiene y no se pide) · 'futura' · 'varios'
 //   'abrir' (ya llegó y el caso no tiene expediente: se puede abrir con su radicado) · 'sinExpediente'
 //   'otro' (el caso está en Procesos, pero no como proceso o por otra referencia)
 var _RE_RADICADO_ABRIR = /^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/;
@@ -1003,14 +1011,14 @@ function procIndiceCitas(vistas) {
     if (!c || !c.idCupo) return null;
     var f = procPd(c.fecha), H = procPd(hoy), llego = !!f && !!H && _dia(f) <= _dia(H);
     var rel = de(c), v = rel.views[0];
-    if (rel.views.length > 1) return { estado: 'varios', llego: llego };
+    if (rel.views.length > 1) return { estado: 'varios', llego: llego && !procAudienciaVieja(f) };
     if (!v) {
       var rad = _utils.claveRadicado(c.radicado);
       return { estado: llego && _RE_RADICADO_ABRIR.test(rad) ? 'abrir' : 'sinExpediente' };
     }
     if (!rel.seguro || v.tipo !== 'Proceso') return { estado: 'otro', view: v };
     var rec = (v.rec || []).find(function (r) { return r.tipo === 'Audiencia' && r.idCupo === c.idCupo; });
-    return { estado: rec && rec.resultado ? 'anotado' : rec && llego ? 'pendiente' : 'futura', view: v, rec: rec };
+    return { estado: rec && rec.resultado ? 'anotado' : rec && llego ? (procAudienciaVieja(f) ? 'vieja' : 'pendiente') : 'futura', view: v, rec: rec };
   };
 }
 
@@ -1390,7 +1398,7 @@ function procOrderPreview(rad, existing, loose, visit, status) {
   if (!order.numero && status) return status;
   if (!order.numero && !visit) return 'El radicado no está en la base de visitas.';
   if (!order.numero) return 'Se asignará al abrir';
-  return order.numero + ' · ' + (order.de === 'visita' ? 'De la visita' : order.tipo + (order.fecha ? ' del ' + order.fecha : ''));
+  return order.numero + (order.de === 'visita' ? '' : ' · ' + order.tipo + (order.fecha ? ' del ' + order.fecha : ''));
 }
 // ¿Ya está en Procesos? Uno de otra dirección no cuenta: con placa se compara; sin ella (rural), lo dice quien
 // abre (`otra`) y el texto debe ser distinto. La misma regla de _procMotivoNoAbrir (servidor).
@@ -1682,7 +1690,7 @@ function procDatosCaso(v, today) {
     estado: v.tipo === 'Proceso' ? _str(v.estado) : '',
     decision: v.decision && v.decision.length ? procTextoDec(v) : '',
     audiencia: a ? { fecha: _str(a.fecha), proxima: !!prox,
-      resultado: prox ? '' : _str(a.resultado) || (H && _dia(procPd(a.fecha)) === _dia(H) ? 'Es hoy' : 'Sin resultado') } : null
+      resultado: prox ? '' : _str(a.resultado) || (H && _dia(procPd(a.fecha)) === _dia(H) ? 'Es hoy' : a.vieja ? '' : 'Sin resultado') } : null
   };
 }
 function procResumenCaso(v, today) {
@@ -1691,7 +1699,7 @@ function procResumenCaso(v, today) {
   var a = prox || ult, txt = '';
   if (a) {
     var res = _str(a.resultado);
-    txt = 'audiencia el ' + a.fecha + (prox ? '' : ': ' + (res ? res.charAt(0).toLowerCase() + res.slice(1) : H && _dia(procPd(a.fecha)) === _dia(H) ? 'hoy' : 'sin resultado'));
+    txt = 'audiencia el ' + a.fecha + (prox || (a.vieja && !res) ? '' : ': ' + (res ? res.charAt(0).toLowerCase() + res.slice(1) : H && _dia(procPd(a.fecha)) === _dia(H) ? 'hoy' : 'sin resultado'));
   }
   return [v.tipo === 'Proceso' ? v.estado : v.tipo, v.decision && v.decision.length ? 'con decisión' : '', txt].filter(Boolean).join(' · ');
 }
@@ -1892,6 +1900,7 @@ function procPlan(v, b, hoy) {
         var fr = procPd(r.fecha);
         if (!fr || _dia(fr) > _dia(fD)) return;
         var res = r.pend ? F('a_' + r.id + '_res') : r.resultado;
+        if (r.vieja) return;
         if (!res) fal('Anota primero cómo terminó la audiencia del ' + r.fecha + '.', 'a_' + r.id + '_res');
         else if (res !== 'Se realizó' && _dia(fr) === _dia(fD)) fal('La audiencia del ' + r.fecha + ' no se realizó: la decisión no puede constar en su acta.', 'dec_fecha');
       });
@@ -2163,7 +2172,7 @@ var _procFront = {
   procFechaOk: procFechaOk, procPd: procPd, procDmy: procDmy, procEsHabil: procEsHabil, procMasHabiles: procMasHabiles,
   procHabilesEntre: procHabilesEntre, procCorta: procCorta,
   // vista y caso
-  procVista: procVista, procViews: procViews,
+  procVista: procVista, procViews: procViews, procAudienciaVieja: procAudienciaVieja,
   procMatchesSupervisor: procMatchesSupervisor, procIndiceCitas: procIndiceCitas, procExpedienteDelCaso: procExpedienteDelCaso, procSustanciadoresAudiencias: procSustanciadoresAudiencias, procSupervisorWeek: procSupervisorWeek,
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procAudienciasDecision: procAudienciasDecision, procAudienciaDecidio: procAudienciaDecidio, procRazonDecision: procRazonDecision,
@@ -2180,5 +2189,6 @@ if (typeof window !== 'undefined') {
   // La última lista de Equipo, para no arrancar con la fija.
   try { procFijarSustanciadores(JSON.parse(localStorage.getItem('cu_inspectores_v1'))); } catch (e) { /* sin copia local */ }
 }
-else if (typeof module !== 'undefined' && module.exports) module.exports = _procFront;
+// Solo para las pruebas: mover el día desde el que se pide el resultado.
+else if (typeof module !== 'undefined' && module.exports) module.exports = Object.assign(_procFront, { _fijarResultadoDesde: function (d) { _resultadoDesde = d; } });
 })();
