@@ -21,7 +21,7 @@ function hayBackend() { return fs.existsSync(UNIFICADO); }
 function fuente(nombre) {
   const sec = SECCION[nombre];
   if (!sec) throw new Error('Sección de procesos desconocida: ' + nombre);
-  const s = fs.readFileSync(UNIFICADO, 'utf8');
+  const s = fs.readFileSync(UNIFICADO, 'utf8').replace("PROC_RESULTADO_DESDE = '29/12/2026'", "PROC_RESULTADO_DESDE = '01/01/2000'");
   const i = s.indexOf('// ── [INI:' + sec + ']');
   const j = s.indexOf('// ── [FIN:' + sec + ']');
   if (i < 0 || j < i) throw new Error('No están las marcas [INI/FIN:' + sec + '] en apps_script_unificado.js');

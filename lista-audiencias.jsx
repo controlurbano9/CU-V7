@@ -102,13 +102,14 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
       <div className="la-dir">{direccionVisible(r.direccion || '')}{barrio && <small>{barrio}</small>}</div>
       <div className="la-exp">
         {exp ? <><b><span className="sr-only">Expediente </span>{exp}</b><small>{caso.radicado || (/^Exp/.test(caso.arriba) ? '' : caso.arriba)}</small></> : <span>{ref}</span>}
+        {/* Donde irá su número: en la columna del resultado parecía un resultado (2026-12-29). */}
+        {onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
       </div>
       <div className="la-sus">{quien ? <><PersonDot name={quien} />{nombrePropio(quien).split(' ')[0]}</> : <small>{insp ? 'Sin inspector' : 'Sin sustanciador'}</small>}</div>
       <div className="la-res">
         {res ? <span>{res}</span>
-          : r.proceso ? <small>Sin resultado</small>
-          : onAnotar && estado && (estado.estado === 'pendiente' || estado.estado === 'varios' && estado.llego) ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button>
-            : onExpediente && !exp && estado && estado.estado === 'abrir' ? <button type="button" className="la-enl" aria-haspopup="dialog" onClick={onExpediente}>Abrir expediente</button> : null}
+          : r.proceso ? !procAudienciaVieja(r.fecha) && <small>Sin resultado</small>
+          : onAnotar && estado && (estado.estado === 'pendiente' || estado.estado === 'varios' && estado.llego) ? <button type="button" className="la-enl" aria-expanded={editando === 'res'} onClick={onAnotar}>Anotar resultado</button> : null}
         {acta && <BotonActaRA id={acta} texto="Acta" clase="la-enl la-acta" />}
       </div>
       {onObs && <button type="button" className="la-lapiz" aria-label={(texto ? 'Editar ' : 'Escribir ') + (insp ? 'la observación de ' : 'el resumen de ') + (insp || accionado ? titulo : ref)}

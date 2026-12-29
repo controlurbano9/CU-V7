@@ -384,7 +384,9 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
   const origenNoLlega = !!(origen && fO && fO > new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate()));
   const conProc = !!origen && (R.estado === 'pendiente' || R.estado === 'anotado');
   const opsOrigen = origenNoLlega ? ['Reprogramada', 'Cancelada'] : AU_RESULTADOS;
-  const faltaOrigen = !origen ? '' :
+  // De una audiencia vieja no se pide qué pasó (2026-12-29).
+  const origenVieja = !!origen && procAudienciaVieja(origen.fecha) && R.estado !== 'anotado';
+  const faltaOrigen = !origen || origenVieja ? '' :
     R.estado === 'cargando' ? 'Cargando el proceso…' :
     R.estado === 'pendiente' ? (R.val('res') ? '' : 'Elige qué pasó con la audiencia anterior') :
     R.estado === 'anotado' ? '' : !originSlotId ? 'No se pudo leer el proceso' : (quePaso ? '' : 'Elige qué pasó con la audiencia anterior');
@@ -585,7 +587,7 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
         </fieldset>
         )}
 
-        {origen && (
+        {origen && !origenVieja && (
           <div className="au-pgrupo">
             <b className="au-pleg">La audiencia del {_auDiaCorto(origen.fecha)} · {horaBonitaAudiencias(origen.hora)}</b>
             {R.estado === 'cargando' ? <div aria-busy="true"><Esqueleto tipo="renglon" n={2} /></div>
@@ -604,7 +606,6 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
                   <label className="au-res-campo">Motivo (opcional)
                     <input type="text" value={motivoO} onChange={function (e) { setMotivoO(e.target.value); }} /></label>
                 )}
-                {!conProc && R.estado === 'sinExpediente' && <p className="au-res-nota">Sin expediente: la cita solo cambia de cupo.</p>}
               </>)}
             {origenNoLlega && <p className="au-res-nota">La nueva la reemplaza: ese cupo queda libre.</p>}
           </div>
@@ -696,7 +697,7 @@ function DatosProcesoAU({ caso, sinUltima }) {
   const k = caso || {}, u = !sinUltima && k.ultima;
   return <>
     {k.persona && <span className="au-ficha-cit"><small>Accionado</small> {k.persona}</span>}
-    {u && <span>Última audiencia: {u.fecha} · {u.resultado ? u.resultado.toLowerCase() : 'sin resultado'}</span>}
+    {u && <span>Última audiencia: {u.fecha}{u.resultado ? ' · ' + u.resultado.toLowerCase() : u.vieja ? '' : ' · sin resultado'}</span>}
   </>;
 }
 
@@ -1138,7 +1139,7 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
     const base = { vista, rec, sus, defSus, conA4: String(vista.num || '').indexOf('A-4') >= 0 };
     if (rec && rec.resultado) return Object.assign(base, { estado: 'anotado' });
     if (futura || !rec) return Object.assign(base, { estado: 'futura' });
-    return Object.assign(base, { estado: 'pendiente' });
+    return Object.assign(base, { estado: procAudienciaVieja(c.fecha) ? 'vieja' : 'pendiente' });
   }, [datos, activo, c.idCupo, hoyTxt, elegido]);
   const k = function (s) { return 'a_' + (info.rec ? info.rec.id : '') + '_' + s; };
   const poner = function (s, v) { setB(function (p) { return Object.assign({}, p, { [k(s)]: v }); }); };
@@ -1405,16 +1406,16 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const doc = String(c.documentoCitado || '').trim();
   const editable = anota && !!onPersonas && !c.manual && !!c.idCupo && esRadicadoDeCaso(c.radicado);
   const infractor = R.vista && R.vista.infractor !== '—' ? nombrePropio(R.vista.infractor) : '';
-  // El resumen y el acta de esta audiencia. El acta, desde que tiene resultado anotado en Procesos.
+  // El resumen y el acta de esta audiencia. El acta, desde que tiene resultado anotado en Procesos (la vieja no lo necesita).
   const idResumen = idObservacionHoja({ tipo: 'cita', cupo: c.manual ? null : c, idAct: c.idAct, caso: c, fecha: c.fecha, fila }, fila);
   const acta = c.idAct ? { id: c.idAct, proceso: c.idProceso, enlace: c.enlace, fecha: c.fecha }
-    : anotado ? { id: R.rec.id, proceso: R.vista.id, enlace: R.rec.enlace, fecha: R.rec.fecha } : null;
+    : anotado || (R.estado === 'vieja' && !R.rec.deAgenda) ? { id: R.rec.id, proceso: R.vista.id, enlace: R.rec.enlace, fecha: R.rec.fecha } : null;
   return (
     <Marco titulo="Cita" clase="au-cita ct" onCerrar={onCerrar}
       cabeza={<p className="ct-fecha">{esHoy && <span className="ct-hoy">Hoy</span>}{_auMayus(_auFechaLarga(c.fecha))}</p>}>
       {/* Sin «Cita confirmada»: una cita que existe ya está confirmada. */}
       {c.hora && <p className="ct-hora">{horaBonitaAudiencias(c.hora)}
-        {pasada && ['futura', 'sinExpediente', 'varios', 'error'].indexOf(R.estado) >= 0 && <small>Ya pasó</small>}</p>}
+        {pasada && ['futura', 'vieja', 'sinExpediente', 'varios', 'error'].indexOf(R.estado) >= 0 && <small>Ya pasó</small>}</p>}
       {c.sustanciador && <p className="ct-sus"><span>Sustanciador</span> <b>{nombrePropio(c.sustanciador)}</b></p>}
 
       <section className="ct-caso" aria-label="Caso">
@@ -1438,8 +1439,8 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
           {casoC.radicado && casoC.direccion && <div><dt>Radicado</dt><dd>{casoC.radicado}{casoC.fechaRad && <small className="enl"> · {casoC.fechaRad}</small>}</dd></div>}
         </dl>
         {c.nota && <p className="ct-nota">{c.nota}</p>}
-        {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && (expediente || !futura) && (
-          <p className="ct-nota">{[expediente && 'No se encontró su proceso.', !futura && 'El resultado se anota después de abrir el expediente.'].filter(Boolean).join(' ')}</p>
+        {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && expediente && (
+          <p className="ct-nota">No se encontró su proceso.</p>
         )}
         {R.estado === 'error' && <p className="ct-nota" role="alert">No se pudo leer Procesos. <button type="button" className="ct-enl" onClick={R.recargar}>Reintentar</button></p>}
       </section>
@@ -1452,7 +1453,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
       {abrirExp && <AbrirExpedienteCitaPRC cita={c} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
         onHecho={function (txt) { setAbrirExp(false); setExpTxt(txt); }} />}
 
-      {R.estado === 'varios' && !futura && <section className="ct-bloque" aria-label="Expediente"><ElegirProcesoAU R={R} /></section>}
+      {R.estado === 'varios' && !futura && !procAudienciaVieja(c.fecha) && <section className="ct-bloque" aria-label="Expediente"><ElegirProcesoAU R={R} /></section>}
       {R.estado === 'pendiente' && anota && (
         <section className="ct-bloque" aria-label="Resultado de la audiencia">
           <h3>¿Qué pasó en la audiencia?</h3>
@@ -1510,7 +1511,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
       {decreto && decreto !== 'enviando' && <p className="au-perror" role="alert">{decreto}</p>}
       {!c.manual && (
         <div className="ct-pie">
-          <span>{/^importaci[oó]n$/i.test(String(c.reservadoPor || '').trim()) ? 'Importada del Excel' : 'Pedida por ' + nombrePropio(c.reservadoPor || '')}{c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : ''}</span>
+          <span>{!/^importaci[oó]n$/i.test(String(c.reservadoPor || '').trim()) && 'Pedida por ' + nombrePropio(c.reservadoPor || '') + (c.reservadoEn ? ' · ' + String(c.reservadoEn).slice(0, 10) : '')}</span>
           {canManageSlots && !pasada && <button type="button" className="ct-enl" disabled={ocupado} onClick={onLiberar}
             title="Borra la cita sin dejar rastro">Liberar: se pidió por error</button>}
         </div>

@@ -7091,30 +7091,25 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
               {_SECCION_CORTA[g.seccion] || g.seccion} <span className="nv-falta-n">{g.items.length}</span>
             </button>
           );
-          const siguiente = (texto) => (
-            <button type="button" className="nv-siguiente" aria-label="Ir al siguiente pendiente"
-              onClick={() => irAlSiguiente(evaluacion.faltan)}>{texto}</button>
-          );
           return (<>
             {n > 0 && <div className="nv-falta" role="navigation" aria-label="Secciones con campos que faltan">
               <b>Campos por llenar:</b>
               {grupos.map(boton)}
-              {siguiente('Siguiente pendiente')}
+              <button type="button" className="nv-siguiente"
+                onClick={() => irAlSiguiente(evaluacion.faltan)}>Siguiente pendiente</button>
             </div>}
-            {/* Celular: solo cuántos faltan, el siguiente pendiente y las fotos, que
-                están al final de la página. Sin lista por secciones: el usuario
-                la quitó el 2026-12-29. */}
-            <div className="nv-cel">
-              {n > 0 && <b className="nv-cel-n">{n === 1 ? 'Falta 1' : 'Faltan ' + n}</b>}
-              {n > 0 && siguiente('Siguiente')}
-              {d.idCarpetaFotos && (
+            {/* Celular: solo las fotos, que están al final de la página. Lo que falta no
+                va aquí: el usuario quitó la lista, «Siguiente» y el número el 2026-12-29.
+                Lo dice el aviso al generar el acta o el informe, que lleva al primero. */}
+            {d.idCarpetaFotos && (
+              <div className="nv-cel">
                 <button type="button" className="nv-cel-fotos" onClick={_abrirFotos}
                   aria-label={fotosInfo.subiendo ? fotosInfo.subiendo + ' Ver las fotos' : 'Seleccionar fotos. ' + (fotosInfo.subidas + fotosInfo.enCola) + ' en la visita'}>
                   <Icon.Camera size={18} />
                   {(/\d+\/\d+/.exec(fotosInfo.subiendo) || [])[0] || 'Fotos' + (fotosInfo.subidas + fotosInfo.enCola ? ' ' + (fotosInfo.subidas + fotosInfo.enCola) : '')}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </>);
         })()}
       </div>
