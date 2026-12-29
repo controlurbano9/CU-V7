@@ -275,7 +275,7 @@ function useAgendaRules(active, rows) {
 }
 
 function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
-  onAsignar, onAsignarNuevaVisita, accion, conFecha, conExpediente }) {
+  onAsignar, onAsignarNuevaVisita, accion, conFecha, conExpediente, enfocar }) {
   // Hooks antes de cualquier early return (React #310).
   const [fecha, setFecha] = useStateVC('');
   const [aviso, setAviso] = useStateVC('');
@@ -312,11 +312,8 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
   }
 
   return (
-    <div style={{
-      marginTop: 10, padding: 10, background: 'var(--gris-bg)', borderRadius: 'var(--r-card)',
-      display: 'flex', flexDirection: 'column', gap: 6,
-    }}>
-      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 2 }}>
+    <div className="psi">
+      <div className="psi-tit">
         {esNueva ? 'Crear nueva visita y asignar a:'
           : est === 'INICIADO' ? 'Reasignar (conserva el avance) a:'
           : 'Asignar a:'}
@@ -327,7 +324,7 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
       {conFecha && (
       <div className="psi-fecha">
         <label htmlFor={'psi-f-' + f._idx}>Para el día</label>
-        <input id={'psi-f-' + f._idx} type="date" value={fecha}
+        <input id={'psi-f-' + f._idx} type="date" value={fecha} autoFocus={!!enfocar}
           max={maxIso}
           onChange={e => cambiarFecha(e.target.value)} />
         <button type="button" className="vc-btn"
@@ -353,14 +350,10 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
         const disabled = busy || !config || !!slot.reason;
         return (
         <button key={i.nombre} type="button" title={slot.reason}
-          onClick={() => elegir(i.nombre)} disabled={disabled} style={{
-            background: 'var(--superficie)', border: '1px solid var(--borde)', borderRadius: 'var(--r-ctl)',
-            padding: '8px 10px', fontFamily: 'inherit', fontSize: 'var(--fs-1)', textAlign: 'left',
-            cursor: disabled ? 'not-allowed' : 'pointer', minHeight: 44,
-          }}>
-          {i.nombre}
-          {i.cargo && <span style={{ color: 'var(--texto-suave)', fontSize: 'var(--fs-1)' }}> · {i.cargo}</span>}
-          <small style={{ display: 'block', color: 'var(--texto-suave)' }}>
+          className="psi-op" onClick={() => elegir(i.nombre)} disabled={disabled}>
+          <PersonDot name={i.nombre} />
+          <span><b>{nombrePropio(i.nombre)}</b>{i.cargo && <small> · {i.cargo}</small>}</span>
+          <small className="psi-cupo">
             {busy && elegido === i.nombre ? 'Asignando…' : !config ? 'Consultando cupos…' : slot.reason
               ? slot.reason
               : (slot.used >= slot.limit ? 'Completo · ' : '') + slot.used + ' de ' + slot.limit}

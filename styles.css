@@ -2168,9 +2168,8 @@ body.is-offline .header {
   background: var(--surface); color: var(--ink-2);
   font-family: inherit; font-size: var(--fs-3);
 }
-.psi-fecha .vc-btn[aria-pressed="true"] {
-  background: var(--brand); border-color: var(--brand); color: var(--surface);
-}
+.psi .psi-fecha .vc-btn { min-height: var(--tap); border-color: transparent; background: none; color: var(--ink-3); }
+.psi .psi-fecha .vc-btn[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); font-weight: 500; }
 .psi-aviso { font-size: var(--fs-1); color: var(--amber, var(--ink-3)); margin-bottom: 4px; }
 /* Expediente opcional al asignar (2026-10-19): mismo patrón de la fecha. */
 .psi-exp {
@@ -2633,7 +2632,7 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 
 /* Cuándo y quién, con la acción que los cambia. */
 .fv-cq { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 28px; margin-top: 20px; padding: 14px 0;
-  border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .fv-cq dl { min-width: 0; }
 .fv-cq dt { font-size: var(--fs-1); color: var(--ink-3); }
 .fv-cq dd:not(.fv-nota) { font: 500 var(--fs-4)/1.2 var(--font-cond); overflow-wrap: anywhere; }
@@ -2721,9 +2720,9 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 .fv-pie .bq-gestion { display: contents; }
 .fv-pie .bq-seg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fv-pie .bq-seg:empty { display: none; }
-.fv-pie .bq-gestion > :not(.bq-seg) { flex: 1 0 100%; order: -1; margin: 0; max-height: 50vh; overflow-y: auto; }
+.fv-pie .bq-gestion > :not(.bq-seg) { flex: 1 0 100%; order: -1; margin: 0; max-height: 62vh; overflow-y: auto; }
 /* Editando o anulando, el pie es solo de ese panel: un único botón lleno. */
-.fv-pie:has(.correction-panel, .anu-panel) > :not(.bq-gestion), .bq-seg:has(~ .correction-panel, ~ .anu-panel) { display: none; }
+.fv-pie:has(.correction-panel, .anu-panel) > :not(.bq-gestion), .fv-pie .bq-gestion:has(> .correction-panel, > .anu-panel) > .bq-seg { display: none; }
 .fv-motivo { flex: 1 1 180px; font-size: var(--fs-1); color: var(--ink-3); }
 .fv-pie .bq-mas-gestion { position: relative; display: block; }
 .fv-pie .bq-mas-menu { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 5; min-width: 210px; flex-direction: column; flex-wrap: nowrap; gap: 0;
@@ -2746,12 +2745,10 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
   .fv-prin, .fv-lado, .fv-lado-in { display: contents; }
   .fv-cab, .fv-sec { margin-left: var(--fv-pad); margin-right: var(--fv-pad); }
   .fv-cab { padding-top: 16px; }
-  .fv .fv-dir { font-size: var(--fs-4); line-height: 1.15; }
-  .fv-cq { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 14px; }
+  .fv .fv-dir { font-size: var(--fs-5); line-height: 1.1; }
+  .fv-cq { gap: 10px 16px; margin-top: 12px; padding: 10px 0; }
+  .fv-cq > dl { flex: 1 1 5.75rem; }
   .fv-cq dd:not(.fv-nota) { font-size: var(--fs-3); }
-  .fv-slot { grid-column: 1 / -1; margin: 0; width: 100%; align-self: auto; }
-  .fv-slot .fv-btn { flex: 1 1 auto; }
-  .fv-slot:has(.fv-slot-panel) .fv-slot-in > :is(.fv-btn, .fv-slot-panel) { grid-column: 1 / -1; margin: 0; }
   .fv-slot-panel :is(input, .vc-btn) { min-height: 44px; }
   .fv-sec { order: 3; margin-top: 20px; }
   .fv-sec.fv-prim { order: 1; }
@@ -2762,10 +2759,11 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
   .fv-mapa:has(.mv-bloque[hidden]) .fv-llegar { width: 100%; }
   .fv-sec.fv-denuncia { order: 1; }
   .fv-lat { order: 3; padding: 20px var(--fv-pad) 0; }
-  .fv-lat.fv-lat-caso { order: 2; }
+  .fv-lat:is(.fv-lat-caso, .fv-lat-docs) { order: 2; }
   .fv-lat.fv-lat-predio { order: 5; padding-bottom: 0; }
   .fv-lnk, .fv-copiar { min-height: 44px; }
-  .fv-dl dt, .fv-dl dd { padding: 11px 0; }
+  .fv-dl dt, .fv-dl dd, .fv-lat .fv-dl dt, .fv-lat .fv-dl dd { padding: 6px 0; }
+  .fv-dl > div:not(:has(+ div > .fv-fa)) > .fv-fa :is(.fv-lnk, .fv-copiar) { margin: -5px 0; }
   .fv-x { display: none; }
   .fv-hoja-bar { display: flex; position: sticky; top: 0; z-index: 6; align-items: center; gap: 4px; min-height: 52px;
     padding: 4px 14px 4px 4px; background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -2782,7 +2780,6 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
   .fv .fv-vsel-caja { min-height: 44px; }
   .fv-pie .fv-btn.lleno { font-size: var(--fs-3); }
   .fv-pie .bq-seg { flex-wrap: nowrap; }
-  .fv-pie .bq-mas-menu { left: auto; right: 0; }
 }
 @media (pointer: coarse) { .fv-lnk, .fv-copiar { min-height: 44px; } }
 
@@ -3437,7 +3434,7 @@ html:has(.bq-filtros[open]) { overflow: hidden; }
 }
 /* Anular radicado (2026-12-17): motivo obligatorio antes de anular. */
 .anu-panel { margin: 10px 0 0; padding: 10px 12px; border: 0; border-radius: var(--r-card);
-  background: var(--red-bg); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  background: none; display: flex; flex-direction: column; min-width: 0; }
 .anu-panel legend { float: left; width: 100%; padding: 0; margin: 0 0 4px; font-size: var(--fs-2); font-weight: var(--p-clave); font-family: var(--letra-fuerte); color: var(--ink); }
 .anu-op { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: var(--fs-2); color: var(--ink); cursor: pointer; }
 .anu-op input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
@@ -4889,7 +4886,7 @@ select.login-input {
 .tb-mapa-vacio { color: var(--ink-4); font-size: var(--fs-0); }
 
 /* ── Panel contextual ── */
-.tb-panel { display: flex; flex-direction: column; gap: 12px; max-height: 720px; overflow: auto; }
+.tb-panel { display: flex; flex-direction: column; gap: 12px; max-height: 720px; overflow: auto; container-type: inline-size; }
 .tb-vacio { color: var(--ink-4); font-size: var(--fs-0); }
 .tb-rank { display: grid; grid-template-columns: minmax(0, 1fr) 120px 34px; gap: 4px 8px; align-items: center; font-size: var(--fs-0); }
 .tb-rank.tres { grid-template-columns: minmax(0, 1fr) 110px 34px; }
@@ -7907,3 +7904,77 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .bq-res-acc { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .bq-lista .bq-div, .bq-lista .bq-exacta { margin: 0; padding: 12px 14px 6px; }
 @media (min-width: 1200px) { .bq-lista, .mv-lista { padding: 0; background: none; } }
+
+/* ═══════════════════════════════════════════════════════════════
+   Entrega 3 (2026-12-29): ficha y gestión de la visita
+   ═══════════════════════════════════════════════════════════════ */
+/* Asignar o reasignar: personas en renglones, sin caja de fondo. */
+.psi { display: grid; grid-template-columns: minmax(0, 1fr); container: psi / inline-size; margin-top: 4px; text-align: left; }
+.psi-tit { order: 1; padding: 8px 0 4px; font: var(--p-clave) var(--fs-2)/1.3 var(--letra-fuerte); color: var(--ink); }
+.psi-aviso { color: var(--amber); }
+.psi-op { order: 2; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-top: 1px solid var(--line);
+  background: none; color: var(--ink); font: 400 var(--fs-2)/1.3 var(--font-sans); text-align: left; cursor: pointer; }
+.psi-op > span { min-width: 0; }
+.psi-op b { font-weight: 500; }
+.psi-op small { font-size: var(--fs-1); color: var(--ink-3); }
+.psi-op .psi-cupo { margin-left: auto; text-align: right; }
+.psi-op:hover:not(:disabled) { background: var(--surface-2); }
+.psi-op:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.psi-op:disabled { cursor: not-allowed; }
+.psi-op:disabled b { color: var(--ink-3); }
+.psi input[type] { min-height: var(--tap); }
+/* En la columna de un día (Semana), el cupo baja debajo del nombre. */
+@container psi (max-width: 200px) {
+  .psi-op { flex-wrap: wrap; gap: 0 8px; padding: 6px 0; }
+  .psi-op > span:not(.psi-cupo) { flex: 0 1 auto; max-width: calc(100% - 18px); }
+  .psi-op .psi-cupo { flex: 1 0 100%; margin-left: 0; padding-left: 16px; text-align: left; }
+  .psi-fecha input[type="date"] { width: 100%; min-width: 0; }
+}
+
+/* Más: el menú siempre cae dentro de la ficha, esté a la izquierda o a la derecha del pie. */
+.fv-pie .bq-mas-menu { min-width: 230px; }
+@container (max-width: 700px) {
+  .fv-pie .bq-seg { position: relative; }
+  .fv-pie .bq-mas-gestion { position: static; }
+  .fv-pie:has(> .fv-btn) .bq-mas-menu { left: auto; right: 0; }
+}
+.fv-pie .bq-mas-menu button.peligro { border-top: 1px solid var(--line); border-radius: 0; color: var(--red); }
+
+/* Editar y anular: su botón siempre a la vista; el rojo, solo en la confirmación. */
+.fv-pie .rr-botones, .fv-pie .anu-botones { position: sticky; bottom: 0; z-index: 1; padding-top: 10px; background: var(--surface); }
+.fv-pie .rr-botones { flex-direction: row; justify-content: flex-end; }
+.fv-pie .rr-botones > button { width: auto; }
+.fv-pie .anu-panel { padding: 0; }
+.fv-pie .anu-op { min-height: var(--tap); border-top: 1px solid var(--line); }
+
+/* Audiencia y orden: la acción, en el renglón de su dato. */
+.fv-dl-acc { display: block; }
+.fv-dl-acc > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 52px; padding: 4px 0; border-top: 1px solid var(--line); }
+.fv-dl-acc > div:first-child { border-top: 0; }
+.fv .fv-dl-acc dt { flex: 0 0 88px; padding: 0; }
+.fv .fv-dl-acc dd { flex: 1 1 64px; padding: 0; }
+.fv .fv-dl-acc .fv-fa { flex: 0 0 auto; }
+
+/* El número entero y la fecha entera: si no caben juntos, la fecha baja. */
+.fv-lat-caso dd small { display: inline-block; margin-left: 8px; white-space: nowrap; }
+@container (min-width: 701px) and (max-width: 900px) {
+  .fv-lat .fv-dl { grid-template-columns: 78px minmax(0, 1fr) auto; column-gap: 10px; }
+  .fv-lat-caso dd small { display: block; margin-left: 0; }
+}
+/* El pie, en un solo renglón también a 320 px; con la letra grande del equipo sí baja a dos. */
+@container (min-width: 19rem) and (max-width: 700px) {
+  .fv-pie .bq-gestion .bq-seg:not(:has(.bq-haciendo)) { flex-wrap: nowrap; }
+}
+@container (max-width: 372px) {
+  .fv-pie :is(.fv-btn, .bq-gestion .vc-btn) { padding: 0 9px; gap: 4px; }
+  .fv-pie .bq-seg > .vc-btn > svg { display: none; }
+}
+
+/* Expediente: en qué va y su última audiencia, en dos renglones. */
+.fv-exp .fv-ver-exp { gap: 4px; }
+.fv-exp-r p:first-child { line-height: 1.4; }
+
+/* En una columna, los papeles de una visita ya hecha van enseguida de lo encontrado. */
+@container (max-width: 700px) {
+  .fv-empezada .fv-lat.fv-lat-docs { order: 1; }
+}

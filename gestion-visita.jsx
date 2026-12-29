@@ -505,7 +505,11 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // una visita abierta», «Visita N en curso»): la ficha enlaza la otra visita.
   const conDesasignar = canAssign && (est === 'ASIGNADO' || est === 'INICIADO') && !inspection;
   const conReiterado = puede('reiterados') && radicadoReal && est !== 'CERRADO';
-  const hayMas = conDesasignar || casoAnulable || conReiterado || canCorrect;
+  // Completada con seguimiento posible: a la vista queda «+ Nueva visita»; lo demás, en «Más».
+  const nuevaVista = conNueva && !!onNuevaVisita;
+  const reabrirEnMas = puedeReabrir && nuevaVista;
+  const hayMas = conDesasignar || casoAnulable || conReiterado || canCorrect || reabrirEnMas
+    || (nuevaVista && asignandoFila !== 'nueva:' + filaBase._idx);
   // Inspección al lugar sin iniciar (2026-12-23, decisión del usuario): la
   // barra sale también aquí y su botón abre el panel «Mover» de la Agenda,
   // que revisa las horas. Mismo permiso que esa hoja: admin y supervisores.
@@ -522,6 +526,8 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
   // Con solo «Agregar reiterado» tampoco: la barra no se abre para eso en una
   // visita que no tiene nada más que gestionar.
   if (!conPrincipal && !conDesasignar && !casoAnulable && !canCorrect) return null;
+  // «Cancelar» desaparece al tocarlo: el foco vuelve a «Más».
+  const focoEnMas = e => { const s = e.currentTarget.closest('.bq-gestion'); requestAnimationFrame(() => { const x = s && s.querySelector('.bq-mas-gestion summary'); if (x) x.focus(); }); };
   const cerrarMas = e => { const d = e.currentTarget.closest('details'); if (d) d.open = false; };
 
   // Lo que cambia cuándo y quién va junto a esos datos, arriba, con su panel.
@@ -562,7 +568,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
             <Icon.Check size={14} /> Completar
           </button>
         )}
-        {puedeReabrir && (
+        {puedeReabrir && !reabrirEnMas && (
           <button type="button" className="vc-btn" disabled={busy}
             title="Vuelve a INICIADO para corregir y volver a generar el acta o el informe"
             onClick={() => acciones.reabrir(f._idx)}>
@@ -571,17 +577,16 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
         )}
         {conNueva && (
           <>
-            {/* Dos botones, un trabajo cada uno: «+ Nueva visita» abre el
-                formulario; «Asignar» crea la fila ya asignada. */}
-            {onNuevaVisita && <button type="button" className="vc-btn" style={{ borderStyle: 'dashed', borderColor: 'var(--brand-accent)' }}
+            {/* «+ Nueva visita» abre el formulario; «Asignar nueva visita» (en «Más») crea la fila ya asignada. */}
+            {onNuevaVisita && <button type="button" className="vc-btn"
               disabled={busyFila === filaBase._idx}
               onClick={() => onNuevaVisita(filaBase, totalVisitas + 1)}>
               + Nueva visita
             </button>}
-            <button type="button" className="vc-btn" disabled={busyFila === filaBase._idx}
-              onClick={() => abrirPanel('nueva:' + filaBase._idx)}>
-              {panelNuevaAbierto ? 'Cancelar' : 'Asignar'}
-            </button>
+            {(!nuevaVista || panelNuevaAbierto) && <button type="button" className="vc-btn" disabled={busyFila === filaBase._idx}
+              onClick={e => { if (nuevaVista) focoEnMas(e); abrirPanel('nueva:' + filaBase._idx); }}>
+              {panelNuevaAbierto ? 'Cancelar' : 'Asignar nueva visita'}
+            </button>}
           </>
         )}
         {hayMas && (
@@ -590,6 +595,15 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
             onKeyDown={e => { if (e.key === 'Escape' && e.currentTarget.open) { e.nativeEvent.stopPropagation(); e.currentTarget.open = false; e.currentTarget.querySelector('summary').focus(); } }}>
             <summary className="vc-btn">Más <Icon.Chevron size={14} /></summary>
             <div className="bq-mas-menu" role="menu">
+              {nuevaVista && !panelNuevaAbierto && (
+                <button type="button" role="menuitem" disabled={busyFila === filaBase._idx}
+                  onClick={e => { cerrarMas(e); abrirPanel('nueva:' + filaBase._idx); }}>Asignar nueva visita</button>
+              )}
+              {reabrirEnMas && (
+                <button type="button" role="menuitem" disabled={busy}
+                  title="Vuelve a INICIADO para corregir y volver a generar el acta o el informe"
+                  onClick={e => { cerrarMas(e); acciones.reabrir(f._idx); }}>Reabrir</button>
+              )}
               {conDesasignar && (
                 <button type="button" role="menuitem" disabled={busy}
                   onClick={e => { cerrarMas(e); acciones.desasignar(f); }}>Desasignar</button>
@@ -621,7 +635,7 @@ function GestionVisita({ f, todas, inspectores, acciones, onNuevaVisita }) {
       {conNueva && (
         <PanelSeleccionInspector rows={acciones.datos}
           f={filaBase} busy={busyFila === filaBase._idx} abierto={panelNuevaAbierto}
-          inspectores={inspectores} accion="nueva" conFecha conExpediente
+          inspectores={inspectores} accion="nueva" conFecha conExpediente enfocar={nuevaVista}
           onAsignar={acciones.asignar} onAsignarNuevaVisita={acciones.asignarNuevaVisita} />
       )}
     </section>

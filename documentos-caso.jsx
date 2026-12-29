@@ -309,20 +309,23 @@ function AudienciaOrdenDC({ f, usuario, viva, completa, participa, cita, citaTxt
   const conOrden = !!orden && !(ordenEnFicha && orden === ordenF && !prev);
   if (!textoCita && !citaTxt && !conOrden && !(mira && viva) && !(c && c.documentos.length)) return null;
   const cerrar = () => setHoja('');
+  // Cada acción va en el renglón del dato que cambia.
+  const filaCita = !!(textoCita || (mira && viva && !citaTxt));
+  const botonCita = bCita && <button type="button" className="fv-btn" disabled={bCita.espera} aria-busy={bCita.espera || undefined} onClick={bCita.abrir}>{bCita.texto}</button>;
   const falta = !hayCita && !esperando && (bPrev || bCitacion)
     ? 'Para la ' + [bPrev && 'orden preventiva', bCitacion && 'citación'].filter(Boolean).join(' o la ') + (veTodasLasAudiencias(usuario) ? ', primero programa la audiencia.' : ', primero pide la cita.') : '';
   return (
     <section className="fv-sec">
       <h3 className="fv-bt">Audiencia y orden</h3>
-      <dl className="fv-dl">
-        {(textoCita || (mira && viva && !citaTxt)) && <FilaFV l="Audiencia"><span className={cita && cita.urgente ? 'alta' : undefined}>{textoCita || sinDato}</span></FilaFV>}
-        {(conOrden || (mira && viva && !orden)) && <FilaFV l="N° de orden">{orden || sinDato}{prev && prev === orden && <small> · Orden preventiva</small>}</FilaFV>}
+      <dl className="fv-dl fv-dl-acc">
+        {(textoCita || (mira && viva && !citaTxt)) && <FilaFV l="Audiencia" a={filaCita && botonCita}><span className={cita && cita.urgente ? 'alta' : undefined}>{textoCita || sinDato}</span></FilaFV>}
+        {(conOrden || (mira && viva && !orden)) && <FilaFV l="N° de orden" a={bOrden && <button type="button" className="fv-btn" onClick={() => setHoja('orden')}>Pedir orden</button>}>{orden || sinDato}{prev && prev === orden && <small> · Orden preventiva</small>}</FilaFV>}
       </dl>
-      {(bCita || bPrev || bOrden || bCitacion) && <div className="dc-acc">
-        {bCita && <button type="button" className="fv-btn" disabled={bCita.espera} aria-busy={bCita.espera || undefined} onClick={bCita.abrir}>{bCita.texto}</button>}
-        {bOrden && <button type="button" className="fv-btn" onClick={() => setHoja('orden')}>Pedir orden</button>}
-        {bPrev && <button type="button" className="fv-btn" disabled={!hayCita} onClick={() => setHoja('preventiva')}>Orden preventiva</button>}
-        {bCitacion && <button type="button" className="fv-btn" disabled={!hayCita} onClick={() => setHoja('citacion')}>Generar citación</button>}
+      {/* Lo que todavía no se puede no sale apagado: lo dice el renglón de abajo. */}
+      {((bCita && !filaCita) || ((bPrev || bCitacion) && hayCita)) && <div className="dc-acc">
+        {!filaCita && botonCita}
+        {bPrev && hayCita && <button type="button" className="fv-btn" onClick={() => setHoja('preventiva')}>Orden preventiva</button>}
+        {bCitacion && hayCita && <button type="button" className="fv-btn" onClick={() => setHoja('citacion')}>Generar citación</button>}
       </div>}
       {falta && <p className="fv-nota">{falta}</p>}
       {c && <PapelesCasoDC caso={c} />}

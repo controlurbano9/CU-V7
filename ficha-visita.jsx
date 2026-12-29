@@ -87,6 +87,12 @@ function CopiarFV({ texto, etiqueta = 'Copiar' }) {
   );
 }
 
+// La base guarda «EN PROCESO»; en pantalla va como el resto del texto.
+function _valorFV(c) {
+  const v = String(c.v);
+  return c.l === 'Estado de la obra' && v === v.toUpperCase() ? v.charAt(0) + v.slice(1).toLowerCase() : v;
+}
+
 // Un renglón rótulo · valor · acción de «El caso», «Decisión» y «El predio».
 function FilaFV({ l, a, children }) {
   return (
@@ -149,15 +155,14 @@ function ExpedienteFV({ f, usuario, citaFecha }) {
       const esExp = v.tipo === 'Proceso';
       const d = procDatosCaso(v, hoy), a = d.audiencia;
       return seccion(v.id, esExp ? 'Expediente ' + v.carpeta : v.tipo, vistas.length > 1 ? v.dir : '',
-        <button type="button" className="fv-btn" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-proceso', { detail: { id: v.id } }))}>
+        <button type="button" className="fv-lnk fv-ver-exp" onClick={() => window.dispatchEvent(new CustomEvent('cu-ir-proceso', { detail: { id: v.id } }))}>
           {esExp ? 'Ver expediente' : 'Ver en Procesos'} <Icon.ChevronRight size={16} />
         </button>,
-        <dl className="fv-dl">
-          {d.estado && <FilaFV l="Estado">{d.estado}</FilaFV>}
-          {d.decision && <FilaFV l="Decisión">{d.decision}</FilaFV>}
+        <div className="fv-exp-r">
+          {(d.estado || d.decision) && <p>{[d.estado, d.decision].filter(Boolean).join(' · ')}</p>}
           {/* La próxima ya sale en «El caso». */}
-          {a && !(a.proxima && citaFecha && formatearFecha(a.fecha) === formatearFecha(citaFecha)) && <FilaFV l={a.proxima ? 'Audiencia' : 'Última audiencia'}>{_fechaFV(a.fecha) || a.fecha}{a.resultado && <small> · {a.resultado}</small>}</FilaFV>}
-        </dl>);
+          {a && !(a.proxima && citaFecha && formatearFecha(a.fecha) === formatearFecha(citaFecha)) && <p className="fv-nota">{a.proxima ? 'Audiencia' : 'Última audiencia'}: {_fechaFV(a.fecha) || a.fecha}{a.resultado && ' · ' + a.resultado}</p>}
+        </div>);
     })}
   </>);
 }
@@ -541,7 +546,7 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
           <div className="fv-lugar-l">
             {f['REFERENCIA_DIRECCION'] && <><b>{f['REFERENCIA_DIRECCION']}</b> · </>}
             {visiblePlace}
-            {originalPlace && originalPlace.toUpperCase() !== visiblePlace.toUpperCase() &&
+            {originalPlace && normNombreAudiencias(originalPlace) !== normNombreAudiencias(visiblePlace) &&
               <div className="fv-nota">En la hoja figura {originalPlace}</div>}
           </div>
           {otraViva && (
@@ -586,13 +591,20 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
                 title="Abrir la ubicación en Google Maps (pestaña nueva)"><Icon.Pin size={18} /> Cómo llegar</a>
             )}
           </div>
+          {/* Los papeles de lo ya hecho, antes de los datos del caso. */}
+          {docs.length > 0 && (
+            <section className="fv-lat fv-lat-docs">
+              <h3 className="fv-bt">Documentos</h3>
+              <ul className="fv-ents">{docs.map(d => <_DocFV key={d.n} d={d} />)}</ul>
+            </section>
+          )}
           <section className="fv-lat fv-lat-caso">
             <h3 className="fv-bt">El caso</h3>
             <dl className="fv-dl">
               <FilaFV l="Radicado" a={linkPqr && (
                 <a className="fv-lnk" href={linkPqr} target="_blank" rel="noopener noreferrer"
                   title="Abrir el PDF de la PQR radicada (pestaña nueva)">Ver PQR</a>
-              )}>{rad || '—'}{fRadicado && !(cuando && cuando.rotulo === 'Radicada') && <small> · {fRadicado}</small>}</FilaFV>
+              )}>{rad || '—'}{fRadicado && !(cuando && cuando.rotulo === 'Radicada') && <small>{fRadicado}</small>}</FilaFV>
               {denunciante && <FilaFV l="Denunciante">{denunciante}</FilaFV>}
               {/* «7 - Alto» como viene de la BD; rojo desde 8. */}
               {prioTxt && <FilaFV l="Prioridad"><span className={parseInt(prioTxt, 10) >= 8 ? 'alta' : undefined}>{prioTxt.replace(/\s*-\s*/, ' · ')}</span></FilaFV>}
@@ -611,12 +623,6 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
           </section>
           {canRepeat && (reits.length > 0 || agregandoReit) && (
             <div className="fv-lat fv-lat-reit"><ReiteradosVD key={String(f._idx) + '|' + f['RADICADO']} f={f} abrir={agregandoReit} /></div>
-          )}
-          {docs.length > 0 && (
-            <section className="fv-lat fv-lat-docs">
-              <h3 className="fv-bt">Documentos</h3>
-              <ul className="fv-ents">{docs.map(d => <_DocFV key={d.n} d={d} />)}</ul>
-            </section>
           )}
           {(predio.length > 0 || coordsGps) && (
             <section className="fv-lat fv-lat-predio">
@@ -669,7 +675,7 @@ function _BloqueFV({ b }) {
     <section className="fv-sec fv-prim">
       <h3 className="fv-bt">{b.titulo}</h3>
       {textos.map((c, i) => <p key={i} className="fv-texto" lang="es">{c.v}</p>)}
-      {pares.length > 0 && <dl className="fv-dl">{pares.map(c => <FilaFV key={c.l} l={c.l === 'Tipo de contravención' ? 'Contravención' : c.l}>{String(c.v)}</FilaFV>)}</dl>}
+      {pares.length > 0 && <dl className="fv-dl">{pares.map(c => <FilaFV key={c.l} l={c.l === 'Tipo de contravención' ? 'Contravención' : c.l}>{_valorFV(c)}</FilaFV>)}</dl>}
     </section>
   );
 }
