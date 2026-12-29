@@ -941,7 +941,7 @@ function docs(o = {}) {
   const img = p('{{FIRMA_CX}}x{{FIRMA_CY}}'), aud = p('{{AUD_DIA}} {{AUD_MES}} {{AUD_ANIO}} {{AUD_HORA}}') + img + p('{{FIRMANTE}}');
   const datos = p('{{FECHA}}') + p('{{NOMBRE}}') + p('CC {{CEDULA?}}') + p('DIR {{DIRECCION?}}') + p('TEL {{TELEFONO?}}') + p('MAIL {{CORREO?}}');
   const T = { 'ORDEN_PREVENTIVA.docx': word(p('N {{ORDEN}}') + p('{{FECHA}}') + p('Para.{{RESPONSABLE}}') + p('{{OBRA}}') + p('{{RADICADO}}') + p('{{AUD_FECHA}} {{AUD_HORA}}') + img + p('{{FIRMANTE}}')),
-    'CITACION_INFRACTOR.docx': word(datos + aud), 'CITACION_QUEJOSO.docx': word(datos + p('{{RADICADO}} {{OBRA}}') + aud), 'FIRMA_VICTOR.png': PNG };
+    'CITACION_INFRACTOR.docx': word(datos + aud + p('Proyectó: {{PROYECTO}}') + p('Radicado/exp: {{RADICADO_EXP}}')), 'CITACION_QUEJOSO.docx': word(datos + p('{{RADICADO}} {{OBRA}}') + aud), 'FIRMA_VICTOR.png': PNG };
   (o.sin || []).forEach(n => delete T[n]);
   m.ctx.DriveApp.createFolder = (de => x => {
     const r = de(x), nueva = r.createFolder;
@@ -984,7 +984,7 @@ test('citación: los dos papeles, firmados, con los datos de la cita, y las pers
   const r = m.citar({ destinatarios: [{ ...v.caso.personas[0], direccion: 'CR 48 # 63-21 <2>' }, { rol: QUE, nombre: 'Ana Quejosa', correo: 'a@b.co' }], requestId: 'c1' });
   assert.equal(r.ok, true, r.error); assert.equal(r.hechos.length, 2); assert.equal(r.hechos.every(x => x.vigente), true);
   const [a, b] = m.papeles();
-  assert.equal(a, '5 de abril de 2027\nPedro Obra\nCC 1.234.567\nDIR CR 48 # 63-21 &lt;2&gt;\nTEL 3001112233\n12 abril 2027 9:00 a. m.\n2522524x1261262\nVICTOR HUGO QUIROZ PORTILLA\n');
+  assert.equal(a, '5 de abril de 2027\nPedro Obra\nCC 1.234.567\nDIR CR 48 # 63-21 &lt;2&gt;\nTEL 3001112233\n12 abril 2027 9:00 a. m.\n2522524x1261262\nVICTOR HUGO QUIROZ PORTILLA\n' + `Proyectó: ${m.ctx._dcNombrePropio(m.acts()[0].POR)}\nRadicado/exp: 20271110002\n`);
   assert.equal(b, '5 de abril de 2027\nAna Quejosa\nMAIL a@b.co\n20271110002 CR 48 # 63-21, barrio Niquía\n12 abril 2027 9:00 a. m.\n2522524x1261262\nVICTOR HUGO QUIROZ PORTILLA\n');
   assert.deepEqual(m.archivos()[0].getBlob().getBytes()[2].bytes, PNG, 'la firma de verdad');
   assert.deepEqual(m.personas().map(x => [x.PROCESO, x.ROL, x.NOMBRE, x.RADICADO, x.DIRECCION_OBRA]), [['', INF, 'Pedro Obra', R1, 'CR 48 # 63-21'], ['', QUE, 'Ana Quejosa', R1, 'CR 48 # 63-21']]);
@@ -1021,6 +1021,7 @@ test('citación de una audiencia de Juanse: sale con su nombre y el espacio en b
   const a = m.ver({ radicado: R1 }).caso.audiencia; assert.equal(a.aMano, true); assert.match(a.firma, /^Juanse/);
   const r = m.citar(uno); assert.equal(r.ok, true, r.error);
   const w = m.archivos()[0], img = w.getBlob().getBytes().find(x => x.nombre === 'word/media/image1.png').bytes;
+  assert.match(m.xml(w), /Proyectó: [A-ZÁÉÍÓÚÑ][a-záéíóúñ]+ [A-ZÁÉÍÓÚÑ][a-záéíóúñ]+/); assert.ok(m.xml(w).includes('Radicado/exp: ' + R1));
   assert.match(m.xml(w), /JUAN SEBASTIAN PINZON GAONA/); assert.doesNotMatch(m.xml(w), /VICTOR/);
   assert.notDeepEqual(img, PNG); assert.equal(m.ctx._dcTamanoPng(img).ancho, 30);
 });

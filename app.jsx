@@ -204,28 +204,20 @@ function AvisoAbriendo({ onCancelar }) {
 }
 
 // Descarga del mapa y del POT + catastro para usar sin señal. Va en el mismo
-// lugar fijo que «Actualizar» (pie de la barra lateral; cabecera en el
-// celular), no flotando: tapaba los filtros de Mis visitas y parte de Inicio
+// pie de la barra lateral que «Actualizar»; en el celular, en el menú de las
+// iniciales (en la cabecera no cabía, 2026-12-29), no flotando: tapaba los filtros de Mis visitas y parte de Inicio
 // (auditoría F26, decisión del usuario 2026-12-16). Con las dos descargas a la
 // vez muestra primero la del POT y catastro. Al terminar dice «listo» unos
-// segundos (App lo limpia).
-function DescargaSinSenal({ mapa, datos, corto }) {
+// segundos (App lo limpia); con `siempre` (el menú) lo dice mientras esté listo.
+function DescargaSinSenal({ mapa, datos, siempre }) {
   const activa = (x) => x && x !== 'done';
   const d = activa(datos) ? { x: datos, que: 'POT y catastro' }
     : activa(mapa) ? { x: mapa, que: 'el mapa' } : null;
   // «Listo» solo con las dos descargas completas, en esta entrada o en una anterior.
   const hecha = (x, clave) => { try { return x === 'done' || localStorage.getItem(clave) === 'done'; } catch (e) { return x === 'done'; } };
-  const listo = !d && (datos === 'done' || mapa === 'done') && hecha(datos, DATA_PRECACHE_KEY) && hecha(mapa, MAP_PRECACHE_KEY);
+  const listo = !d && (siempre || datos === 'done' || mapa === 'done') && hecha(datos, DATA_PRECACHE_KEY) && hecha(mapa, MAP_PRECACHE_KEY);
   if (!d && !listo) return null;
   const pct = d && d.x.total ? Math.round(d.x.progreso / d.x.total * 100) : 0;
-  if (corto) {
-    return (
-      <span className={'desc-sin-senal corto' + (listo ? ' listo' : '')} role="status"
-        title={listo ? 'Listo para usar sin señal' : 'Descargando ' + d.que + ' para usar sin señal'}>
-        {listo ? 'Listo sin\u00a0señal' : 'Descargando mapas\u00a0' + pct + '\u00a0%'}
-      </span>
-    );
-  }
   return (
     <div className={'desc-sin-senal' + (listo ? ' listo' : '')} role="status">
       <b>{listo ? 'Listo para usar sin señal' : 'Descargando ' + d.que + ' para usar sin señal'}</b>
@@ -1091,7 +1083,6 @@ function AppV6() {
           <div className="header-top cab-movil">
             <img src="logo.jpg" alt="Alcaldía de Bello" className="cab-logo" />
             <b className="cab-titulo">Control Urbano</b>
-            {!isDesktop && <DescargaSinSenal mapa={mapPrecache} datos={dataPrecache} corto />}
             {!isDesktop && <OfflineColaBadge usuario={usuario.usuario} cabecera />}
             {!enFormulario && !isDesktop && <ActualizarDatos ancho={false} soloIcono />}
             {!enFormulario && !isDesktop && accionesMas > 0 && (
@@ -1125,6 +1116,7 @@ function AppV6() {
             <div className="cab-menu-yo">
               <b>{titleCaseNombre(usuario.usuario)}</b>
               {usuario.cargo && <small>{usuario.cargo}</small>}
+              <DescargaSinSenal mapa={mapPrecache} datos={dataPrecache} siempre />
             </div>
             {puedeMisPestanas && (
               <button type="button" role="menuitem" onClick={() => { setMenuPerfil(false); setEditandoPestanas(true); }}>
@@ -1310,7 +1302,7 @@ function ActualizarDatos({ ancho, soloIcono }) {
   // El último intento de actualizar falló: lo que se ve puede estar viejo, y
   // eso se dice en vez de seguir con «Actualizado hace…» como si nada.
   const fallo = falloDescargaVisitas();
-  const texto = girando ? 'Actualizando…' : fallo ? (min == null ? 'Sin actualizar' : 'Sin actualizar · ' + hace)
+  const texto = girando ? 'Actualizando…' : fallo ? (min == null || soloIcono ? 'Sin actualizar' : 'Sin actualizar · ' + hace)
     : (ancho ? 'Actualizado ' : '') + hace;
   const detalle = fallo
     ? 'No se pudo actualizar (' + fallo + '). Datos de ' + hace + ' · tocar para reintentar'
