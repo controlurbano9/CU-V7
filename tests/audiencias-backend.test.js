@@ -892,3 +892,262 @@ test('resumen: se ve en Procesos, y no pisa lo que otra persona cambió', opts, 
   assert.equal(pide({ texto: 'De una app sin actualizar' }).ok, true);
   assert.match(pide({ texto: 'x'.repeat(5001) }).error, /5000/);
 });
+
+// ── Citaciones y orden preventiva en Word (2026-12-28, [SEC:DocumentosCaso]) ──
+const R1 = '20271110002', R3 = '20271110003', LEJOS = '20270420-0900-VICTOR';
+const COLS_BD = ['VISITADOR(ES)', 'BARRIO/VEREDA', 'DENUNCIANTE/REMITENTE', 'CITADO', 'DOCUMENTO_CITADO', 'NOMBRE PERSONA ATIENDE', 'ID PERSONA ATIENDE', 'TELEFONO PERSONA ATIENDE', 'RADICADOS REITERADOS'];
+const p = t => '<w:p><w:r><w:t>' + t + '</w:t></w:r></w:p>';
+const PNG = [0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 0, 0, 0, 0, 128];
+// Un .docx falso: un blob con sus partes. unzip y zip las sacan y las juntan; aquí importa lo que se llena.
+function docs(o = {}) {
+  const m = mundoOrden(o), d = conDrive(m), U = m.ctx.Utilities, bd = m.hojas['BD VISITAS']._v;
+  COLS_BD.forEach(c => bd[0].push(c));
+  const pon = (id, x) => { const f = bd.find(r => r[1] === id); Object.keys(x).forEach(k => { const j = bd[0].indexOf(k); while (f.length <= j) f.push(''); f[j] = x[k]; }); };
+  pon('V-2', { 'VISITADOR(ES)': 'MAURICIO HERRERA / OTRA PERSONA', 'BARRIO/VEREDA': 'Niquía', 'DENUNCIANTE/REMITENTE': 'Ana Quejosa', 'NOMBRE PERSONA ATIENDE': 'Pedro Obra', 'ID PERSONA ATIENDE': '1.234.567', 'TELEFONO PERSONA ATIENDE': '3001112233' });
+  pon('V-3', { 'VISITADOR(ES)': 'OTRA PERSONA', 'BARRIO/VEREDA': 'Cabañas', 'DENUNCIANTE/REMITENTE': 'Luis Queja' });
+  const blob = (x, mime, nombre) => { const b = { bytes: x, mime, nombre, getName: () => b.nombre, setName: n => { b.nombre = n; return b; }, setContentType: t => { b.mime = t; return b; },
+    getBytes: () => b.bytes, getContentType: () => b.mime, getDataAsString: () => String(b.bytes) }; return b; };
+  U.newBlob = blob;
+  U.unzip = b => { assert.equal(b.mime, 'application/zip'); return b.bytes.map(x => blob(x.bytes, x.mime, x.nombre)); };
+  U.zip = (l, n) => blob(l.map(x => ({ bytes: x.bytes, mime: x.mime, nombre: x.nombre })), 'application/zip', n);
+  const word = t => [{ nombre: '[Content_Types].xml', bytes: '<T/>' }, { nombre: 'word/document.xml', bytes: t }, { nombre: 'word/media/image1.png', bytes: [1] }];
+  const img = p('{{FIRMA_CX}}x{{FIRMA_CY}}'), aud = p('{{AUD_DIA}} {{AUD_MES}} {{AUD_ANIO}} {{AUD_HORA}}') + img + p('{{FIRMANTE}}');
+  const datos = p('{{FECHA}}') + p('{{NOMBRE}}') + p('CC {{CEDULA?}}') + p('DIR {{DIRECCION?}}') + p('TEL {{TELEFONO?}}') + p('MAIL {{CORREO?}}');
+  const T = { 'ORDEN_PREVENTIVA.docx': word(p('N {{ORDEN}}') + p('{{FECHA}}') + p('Para.{{RESPONSABLE}}') + p('{{OBRA}}') + p('{{RADICADO}}') + p('{{AUD_FECHA}} {{AUD_HORA}}') + img + p('{{FIRMANTE}}')),
+    'CITACION_INFRACTOR.docx': word(datos + aud), 'CITACION_QUEJOSO.docx': word(datos + p('{{RADICADO}} {{OBRA}}') + aud), 'FIRMA_VICTOR.png': PNG, 'FIRMA_JUANSE.png': PNG };
+  (o.sin || []).forEach(n => delete T[n]);
+  m.ctx.DriveApp.createFolder = (de => x => {
+    const r = de(x), nueva = r.createFolder;
+    r.createFolder = n => { const h = nueva(n); h.archivos = [];
+      h.getFilesByName = q => { const l = h.archivos.filter(a => a.nombre === q); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }; return h; };
+    return r;
+  })(m.ctx.DriveApp.createFolder);
+  const plant = m.ctx._dcCarpeta('PLANTILLAS');
+  Object.keys(T).forEach(n => plant.archivos.push({ nombre: n, isTrashed: () => false, getBlob: () => blob(T[n], 'x', n) }));
+  const xml = a => a.getBlob().getBytes().find(x => x.nombre === 'word/document.xml').bytes.replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '');
+  Object.values(d.archivos).forEach(a => { a.x = 1; });
+  const guard = m.ctx.DriveApp.getFileById;
+  m.ctx.DriveApp.getFileById = guard;
+  const objs = (h, enc) => m.hojas[h]._v.slice(1).map(f => Object.fromEntries(m.hojas[h]._v[0].map((c, i) => [c, f[i] == null ? '' : f[i]])));
+  return Object.assign(m, { d, pon, T, xml, archivos: () => Object.values(d.archivos), papeles: () => Object.values(d.archivos).map(xml), personas: () => objs('PERSONAS'), acts: () => objs('ACTUACIONES'),
+    ver: (x, s) => m.post({ accion: 'documentosDelCaso', ...x, ...(s || m.ses.insp) }), citar: (x, s) => m.post({ accion: 'generarCitacion', radicado: R1, audiencia: AU, ...x, ...(s || m.ses.insp) }),
+    prev: (x, s) => m.post({ accion: 'generarOrdenPreventiva', radicado: R3, audiencia: AUP, ...x, ...(s || m.ses.sup) }) });
+}
+const AU = '12/04/2027 · 9:00 AM', AUP = '14/04/2027 · 9:00 AM', INF = 'Presunto infractor', QUE = 'Quejoso';
+const conCita = m => { assert.equal(m.post({ accion: 'reservarCupo', idCupo: CUPO_A, radicado: R3, ...m.ses.sup }).ok, true); return m; };
+
+test('expediente cerrado: ya no se cita, pero los Word hechos se siguen viendo', opts, () => {
+  const m = conCita(docs()), quien = { destinatarios: [{ rol: INF, nombre: 'Pedro Obra' }], radicado: R3, audiencia: AUP };
+  const a = m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R3, carpeta: '77', sustanciador: 'Patricia Lopez', datosVisita: { direccion: 'CL 45 # 75A-12' }, ...m.ses.sup });
+  assert.equal(a.ok, true, a.error);
+  const uno = m.citar({ ...quien, requestId: 'z1' }, m.ses.sup);
+  assert.equal(uno.ok, true, uno.error);
+  const P = m.hojas.PROCESOS._v;
+  P.slice(1).forEach(f => { f[P[0].indexOf('ESTADO')] = 'Cerrado'; });
+  const r = m.citar({ ...quien, requestId: 'z2' }, m.ses.sup);
+  assert.equal(r.ok, false); assert.match(r.error, /está cerrado/);
+  const v = m.ver({ radicado: R3 }, m.ses.sup);
+  assert.equal(v.caso.cerrado, true); assert.equal(v.caso.documentos.length, 1);
+});
+
+test('citación: los dos papeles, firmados, con los datos de la cita, y las personas quedan en Procesos', opts, () => {
+  const m = docs(), v = m.ver({ idCupo: '20270412-0900-VICTOR' });
+  assert.equal(v.ok, true, v.error); assert.equal(v.caso.audiencia.texto, AU); assert.equal(v.caso.audiencia.firma, 'Víctor Quiroz');
+  assert.deepEqual(v.caso.personas.map(x => [x.rol, x.nombre, x.documento, x.telefono]), [[INF, 'Pedro Obra', '1.234.567', '3001112233'], [QUE, 'Ana Quejosa', '', '']]);
+  const r = m.citar({ destinatarios: [{ ...v.caso.personas[0], direccion: 'CR 48 # 63-21 <2>' }, { rol: QUE, nombre: 'Ana Quejosa', correo: 'a@b.co' }], requestId: 'c1' });
+  assert.equal(r.ok, true, r.error); assert.equal(r.hechos.length, 2); assert.equal(r.hechos.every(x => x.vigente), true);
+  const [a, b] = m.papeles();
+  assert.equal(a, '5 de abril de 2027\nPedro Obra\nCC 1.234.567\nDIR CR 48 # 63-21 &lt;2&gt;\nTEL 3001112233\n12 abril 2027 9:00 a. m.\n2522524x1261262\nVICTOR HUGO QUIROZ PORTILLA\n');
+  assert.equal(b, '5 de abril de 2027\nAna Quejosa\nMAIL a@b.co\n20271110002 CR 48 # 63-21, barrio Niquía\n12 abril 2027 9:00 a. m.\n2522524x1261262\nVICTOR HUGO QUIROZ PORTILLA\n');
+  assert.deepEqual(m.archivos()[0].getBlob().getBytes()[2].bytes, PNG, 'la firma de verdad');
+  assert.deepEqual(m.personas().map(x => [x.PROCESO, x.ROL, x.NOMBRE, x.RADICADO, x.DIRECCION_OBRA]), [['', INF, 'Pedro Obra', R1, 'CR 48 # 63-21'], ['', QUE, 'Ana Quejosa', R1, 'CR 48 # 63-21']]);
+  const c = m.acts(); assert.equal(c.length, 2); assert.equal(c[0].ID_CUPO, ''); assert.equal(c[0].NUMERO_ACTO, ''); assert.equal(c[0].AUDIENCIA, AU); assert.doesNotMatch(c[0].DETALLE, /1\.234/, 'la cédula no va en el detalle');
+  assert.ok(c[0].ID_CASO && c[0].ID_CASO === m.personas()[1].ID_CASO);
+  // El mismo pedido no hace otro; otro pedido sin tocar los datos no duplica personas.
+  assert.equal(m.citar({ destinatarios: [{ rol: INF, nombre: 'Pedro Obra' }], requestId: 'c1' }).hechos.length, 2); assert.equal(m.archivos().length, 2);
+  assert.equal(m.citar({ destinatarios: [{ rol: INF, nombre: 'PEDRO OBRA' }], requestId: 'c2' }).ok, true); assert.equal(m.personas().length, 2); assert.equal(m.acts().length, 3);
+});
+
+test('citación: sin nombre va al responsable y no crea persona; el quejoso sí necesita nombre', opts, () => {
+  const m = docs(), r = m.citar({ destinatarios: [{ rol: INF, direccion: 'CR 48' }] });
+  assert.equal(r.ok, true, r.error); assert.match(m.papeles()[0], /Propietario, poseedor, constructor o responsable de la obra\nDIR CR 48\n12/); assert.equal(m.personas().length, 0);
+  assert.match(m.citar({ destinatarios: [{ rol: QUE }] }).error, /nombre del quejoso/);
+  assert.match(m.citar({ destinatarios: [{ rol: INF, documento: '55' }] }).error, /cédula/);
+  assert.match(m.citar({ destinatarios: [] }).error, /a quién/); assert.equal(m.archivos().length, 1);
+});
+
+test('citación: sin cita, con la audiencia movida, con reserva liberada o sin plantilla no sale nada', opts, () => {
+  const m = docs(), uno = { destinatarios: [{ rol: INF, nombre: 'Pedro Obra' }] };
+  const sin = m.citar({ ...uno, radicado: R3 }, m.ses.admin); assert.equal(sin.ok, false); assert.equal(sin.motivo, 'sinCita');
+  const mov = m.citar({ ...uno, audiencia: '13/04/2027 · 9:00 AM' }); assert.equal(mov.conflicto, true); assert.match(mov.error, /12\/04\/2027 a las 9:00 a\. m\./);
+  assert.match(m.citar({ ...uno, radicado: '', idCupo: LEJOS }).error, /ya no está reservada/);
+  assert.equal(m.archivos().length + m.acts().length + m.personas().length, 0);
+  const n = docs({ sin: ['FIRMA_VICTOR.png'] }), f = n.citar(uno); assert.match(f.error, /no está cargada la firma de Víctor/); assert.equal(n.archivos().length + n.personas().length, 0);
+  n.T['x'] = 1;
+  const k = docs(); k.T['CITACION_INFRACTOR.docx'][1].bytes = p('{{NOMBRE}}'); assert.match(k.citar(uno).error, /le falta el campo FECHA/); assert.equal(k.acts().length, 0);
+});
+
+test('citación: el visitador solo en sus casos, y los datos de los ajenos no le llegan', opts, () => {
+  const m = conCita(docs()), uno = { radicado: R3, audiencia: AUP, destinatarios: [{ rol: QUE, nombre: 'Luis Queja' }] };
+  assert.deepEqual(m.ver({ radicado: R3 }), { ok: true, ajeno: true });
+  assert.match(m.citar(uno).error, /participa/); assert.equal(m.archivos().length, 0);
+  const r = m.citar(uno, m.ses.admin); assert.equal(r.ok, true, r.error);
+  const id = r.hechos[0].id;
+  assert.match(m.post({ accion: 'abrirDocumentoCaso', id, ...m.ses.insp }).error, /Sin permiso/);
+  assert.match(m.post({ accion: 'guardarCopiaDocumento', id, conocido: '', base64: WORD, ...m.ses.insp }).error, /Sin permiso/);
+  assert.equal(m.post({ accion: 'abrirDocumentoCaso', id, ...m.ses.sup }).ok, true);
+  m.pon('V-3', { 'VISITADOR(ES)': 'OTRA PERSONA / MAURICIO HERRERA' });
+  assert.equal(m.ver({ radicado: R3 }).caso.personas.some(x => x.nombre === 'Luis Queja'), true);
+  assert.match(m.prev({}, m.ses.insp).error, /Sin permiso/);
+});
+
+test('personas: se completa lo vacío, no se pisa lo que otro cambió y lo parecido se pregunta', opts, () => {
+  const m = docs(), cita = (x, id) => m.citar({ destinatarios: [x], requestId: id });
+  assert.equal(cita({ rol: INF, nombre: 'Pedro Pablo Obra' }, '1').ok, true);
+  const uno = m.ver({ radicado: R1 }).caso.personas.find(x => x.rol === INF); assert.equal(uno.nombre, 'Pedro Pablo Obra'); assert.equal(uno.telefono, '', 'el teléfono de quien atendió no pasa a otra persona');
+  const q = cita({ rol: INF, nombre: 'Pedro Obra' }, '2'); assert.equal(q.ok, false); assert.equal(q.parecida.id, uno.id); assert.equal(m.acts().length, 1);
+  assert.equal(cita({ rol: INF, nombre: 'Pedro Obra', nueva: true }, '3').ok, true); assert.equal(m.personas().length, 2);
+  assert.equal(cita({ ...uno, documento: '99', visto: uno }, '4').ok, true); assert.equal(m.personas()[0].DOCUMENTO, '99');
+  // Quien vio la ficha vieja y escribe otra cédula no pisa la nueva; sin tocarla (vacía) tampoco la borra.
+  const ch = cita({ ...uno, documento: '77', visto: uno }, '5'); assert.equal(ch.conflicto, true); assert.equal(m.personas()[0].DOCUMENTO, '99');
+  assert.equal(cita({ ...uno, visto: uno }, '6').ok, true); assert.equal(m.personas()[0].DOCUMENTO, '99');
+  // Corregir a la vista sí cambia, y el papel anterior conserva lo suyo.
+  assert.equal(cita({ ...uno, documento: '100', visto: { ...uno, documento: '99' } }, '7').ok, true); assert.equal(m.personas()[0].DOCUMENTO, '100');
+  assert.match(m.papeles()[2], /CC 99/);
+  // Por cédula, aunque el nombre venga distinto, es la misma.
+  assert.equal(cita({ rol: INF, nombre: 'P. Obra', documento: '100' }, '8').ok, true); assert.equal(m.personas().length, 2); assert.equal(m.personas()[0].NOMBRE, 'Pedro Pablo Obra');
+});
+
+test('preventiva: número, papel y cita en un lote; repetirla usa el mismo número', opts, () => {
+  const m = conCita(docs()), v = m.ver({ radicado: R3 }, m.ses.sup).caso; assert.equal(v.noPreventiva, ''); assert.equal(v.numero, '');
+  const antes = m.lotes, r = m.prev({ responsable: { nombre: 'Marta Obra', documento: '88' }, requestId: 'p1' });
+  assert.equal(r.ok, true, r.error); assert.equal(m.lotes, antes + 1); assert.equal(r.numero, '2027-09-101');
+  assert.equal(m.papeles()[0], 'N 2027-09-101\n5 de abril de 2027\nPara. Marta Obra, C.C. 88\nCL 45 # 75A-12, barrio Cabañas\n20271110003\nmiércoles 14 de abril de 2027 9:00 a. m.\n2016000x1008000\nVICTOR HUGO QUIROZ PORTILLA\n');
+  const [a] = m.acts(); assert.deepEqual([a.TIPO, a.NUMERO_ACTO, a.POR, a.FIRMA], ['Suspensión preventiva', '2027-09-101', 'PATRICIA LOPEZ', 'Víctor Quiroz']);
+  assert.equal(m.cupo(CUPO_A).ORDEN_POLICIA, '2027-09-101', 'la cita queda con el número');
+  const r2 = m.prev({ responsable: {}, requestId: 'p2' }); assert.equal(r2.numero, '2027-09-101'); assert.match(m.papeles()[1], /Para\.\n/);
+  assert.deepEqual(m.acts().map(x => x.NUMERO_ACTO), ['2027-09-101', ''], 'el número va una sola vez en el libro');
+  assert.equal(r2.caso.documentos.length, 2); assert.equal(r2.caso.documentos.every(x => x.numero === '2027-09-101'), true);
+  // El visitador que pide orden recibe esa misma, y no hay otra.
+  assert.equal(m.post({ accion: 'pedirOrdenVisita', radicado: R3, direccion: 'CL 45 # 75A-12', requestId: 'x', ...m.ses.insp }).numero, '2027-09-101');
+});
+
+test('preventiva: sin cita, sin barrio, con otra orden, con expediente o de oficio no sale ni gasta número', opts, () => {
+  const s = docs(); assert.equal(s.prev({}).motivo, 'sinCita');
+  const m = conCita(docs()); m.pon('V-3', { 'BARRIO/VEREDA': '' });
+  assert.equal(m.prev({}).motivo, 'barrio'); assert.equal(m.prev({ barrio: 'Cabañas' }).ok, true);
+  const v = conCita(docs()); v.pon('V-3', { 'N° ORDEN DE POLICIA': '2027-09-050' }); assert.match(v.prev({}).error, /ya tiene la orden N° 2027-09-050/);
+  const e = conCita(docs({ procesos: [{ ID: 'P', TIPO: 'Proceso', RADICADO: R3, CARPETA: '12', NUMERO_ORDEN: '2027-09-060' }] })); assert.match(e.prev({}).error, /expediente \(Exp\. 12\)/);
+  [s, v, e].forEach(x => assert.equal(x.archivos().length, 0));
+  const f = conCita(docs({ })); const L = f.ctx.Sheets.Spreadsheets.batchUpdate; f.ctx.Sheets.Spreadsheets.batchUpdate = () => { throw new Error('falla'); };
+  assert.equal(f.prev({}).ok, false); assert.equal(f.archivos()[0].basura, true, 'sin guardar, el Word no queda suelto'); assert.equal(f.acts().length, 0);
+  f.ctx.Sheets.Spreadsheets.batchUpdate = L; assert.equal(f.prev({}).numero, '2027-09-101', 'el número no se gastó');
+});
+
+test('preventiva: su audiencia se mueve pero no se libera, y la visita la muestra', opts, () => {
+  const m = conCita(docs()); assert.equal(m.prev({}).ok, true);
+  const lib = m.post({ accion: 'liberarCupo', idCupo: CUPO_A, ...m.ses.admin }); assert.equal(lib.motivo, 'preventiva', lib.error); assert.equal(m.cupo(CUPO_A).ESTADO, 'RESERVADO');
+  assert.equal(m.post({ accion: 'liberarCupo', idCupo: '20270412-0900-VICTOR', ...m.ses.admin }).ok, true, 'las demás se liberan como siempre');
+  const h = m.post({ accion: 'leerHoja', hoja: 'BD VISITAS', compacto: '1', ...m.ses.insp }), j = h.values[0].indexOf('ORDEN_PREVENTIVA');
+  assert.deepEqual(h.values.slice(1).map(f => f[j]), ['', '', '2027-09-101']); assert.equal(m.hojas['BD VISITAS']._v[0].includes('ORDEN_PREVENTIVA'), false);
+  const mov = m.post({ accion: 'reprogramarCupo', idCupo: CUPO_A, idCupoNuevo: LEJOS, motivo: 'x', ...m.ses.admin }); assert.equal(mov.ok, true, mov.error);
+  const d = m.ver({ radicado: R3 }, m.ses.sup).caso; assert.equal(d.documentos[0].vigente, false, 'la citación de antes queda como histórica');
+  assert.equal(m.prev({ audiencia: d.audiencia.texto, requestId: 'n' }).numero, '2027-09-101');
+});
+
+test('abrir expediente: personas y papeles pasan a él, sin duplicar a nadie', opts, () => {
+  const m = conCita(docs()); m.prev({ responsable: { nombre: 'Marta Obra', documento: '88' }, requestId: 'a' }); m.prev({ responsable: { nombre: 'Marta Obra' }, requestId: 'b' });
+  assert.equal(m.citar({ radicado: R3, audiencia: AUP, destinatarios: [{ rol: QUE, nombre: 'Luis Queja' }] }, m.ses.sup).ok, true);
+  const r = m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R3, carpeta: '77', sustanciador: 'Patricia Lopez',
+    datosVisita: { direccion: 'CL 45 # 75A-12', infractores: [{ NOMBRE: 'MARTA OBRA', TELEFONO: '300' }, { NOMBRE: 'Otro Socio' }], quejosos: [{ NOMBRE: 'Luis Queja' }] }, ...m.ses.sup });
+  assert.equal(r.ok, true, r.error); assert.equal(r.proceso.NUMERO_ORDEN, '2027-09-101');
+  const id = r.proceso.ID, per = m.personas();
+  assert.deepEqual(per.map(x => [x.PROCESO === id, x.NOMBRE, x.DOCUMENTO, x.TELEFONO]), [[true, 'Marta Obra', '88', '300'], [true, 'Luis Queja', '', ''], [true, 'Otro Socio', '', '']]);
+  assert.equal(m.acts().every(x => x.PROCESO === id), true); assert.equal(r.personas.length, 3);
+  assert.equal(m.ver({ procesoId: id }, m.ses.sup).caso.documentos.length, 3);
+  // Con expediente, cambiar personas cambia su versión.
+  const v0 = m.hojas.PROCESOS._v[1][m.hojas.PROCESOS._v[0].indexOf('VERSION')];
+  assert.equal(m.citar({ radicado: '', procesoId: id, audiencia: AUP, destinatarios: [{ rol: INF, nombre: 'Nueva Socia' }] }, m.ses.sup).ok, true);
+  assert.notEqual(m.hojas.PROCESOS._v[1][m.hojas.PROCESOS._v[0].indexOf('VERSION')], v0); assert.equal(m.personas()[3].PROCESO, id);
+});
+
+test('un radicado con dos veredas son dos casos: ni personas ni papeles se mezclan', opts, () => {
+  const m = docs(); m.pon('V-3', { DIRECCION: 'Vereda Tierradentro, finca 1' });
+  const bd = m.hojas['BD VISITAS']._v, otra = bd.find(r => r[1] === 'V-3').slice(); otra[1] = 'V-8'; otra[3] = 'Vereda Tierradentro, finca 2'; bd.push(otra);
+  assert.match(m.ver({ radicado: R3 }, m.ses.sup).error, /varias direcciones/);
+  const f = m.aud._v.find(r => r[0] === CUPO_A); [['ESTADO', 'RESERVADO'], ['RADICADO', R3], ['DIRECCION', 'Vereda Tierradentro, finca 1']].forEach(([c, x]) => { let j = m.aud._v[0].indexOf(c); if (j < 0) { j = m.aud._v[0].push(c) - 1; } while (f.length <= j) f.push(''); f[j] = x; });
+  const uno = m.ver({ idVisita: 'V-3' }, m.ses.sup), dos = m.ver({ idVisita: 'V-8' }, m.ses.sup);
+  assert.equal(uno.caso.audiencia.texto, AUP, uno.error); assert.equal(dos.caso.audiencia, null);
+  assert.equal(m.citar({ radicado: '', idVisita: 'V-3', audiencia: AUP, destinatarios: [{ rol: INF, nombre: 'Dueño Uno' }] }, m.ses.sup).ok, true);
+  assert.equal(m.ver({ idVisita: 'V-3' }, m.ses.sup).caso.documentos.length, 1); assert.equal(m.ver({ idVisita: 'V-8' }, m.ses.sup).caso.documentos.length, 0);
+  // Se corrige la dirección de la visita: las personas y los papeles siguen siendo del caso si queda un solo lugar.
+  bd.pop(); m.pon('V-3', { DIRECCION: 'Vereda Tierradentro, finca El Roble' }); assert.equal(m.ver({ idVisita: 'V-3' }, m.ses.sup).caso.documentos.length, 1);
+});
+
+test('copia escaneada: solo de la preventiva; opcional, privada, una foto basta, y nadie pisa la de otro', opts, () => {
+  const m = conCita(docs()), cit = m.citar({ destinatarios: [{ rol: INF, nombre: 'Pedro Obra' }] }), r = m.prev({}), id = r.hechos[0].id;
+  const JPG = Buffer.from([0xFF, 0xD8, 0xFF, 1]).toString('base64'), sube = x => m.post({ accion: 'guardarCopiaDocumento', id, conocido: '', base64: JPG, ...x, ...m.ses.sup });
+  assert.match(sube({ id: cit.hechos[0].id }).error, /no se escanean/);
+  assert.match(sube({ base64: WORD }).error, /PDF o una foto/); assert.match(m.post({ accion: 'abrirDocumentoCaso', id, copia: true, ...m.ses.sup }).error, /no tiene copia/);
+  const a = sube({}); assert.equal(a.ok, true, a.error); assert.equal(sube({}).conflicto, true);
+  assert.equal(m.post({ accion: 'abrirDocumentoCaso', id, copia: true, ...m.ses.sup }).base64, JPG); assert.equal(m.ver({ radicado: R3 }, m.ses.sup).caso.documentos[0].copia, a.copia);
+  assert.equal(sube({ conocido: a.copia }).ok, true); assert.equal(m.archivos()[2].basura, true); assert.equal(m.archivos()[1].basura, false);
+  assert.equal(m.archivos().some(x => x.setSharing), false);
+});
+
+// Hallazgos de la revisión del 2026-12-28.
+test('acceso: ni una cita propia ni una orden abren el caso de otro; reservar tampoco', opts, () => {
+  const m = docs({ procesos: [{ ID: 'P', TIPO: 'Proceso', RADICADO: R3, CARPETA: '12', DIRECCION_OBRA: 'CL 45 # 75A-12' }] });
+  assert.equal(m.post({ accion: 'reservarCupo', idCupo: CUPO_A, radicado: R3, ...m.ses.insp }).ok, true, 'pedir la cita sigue abierto');
+  assert.equal(m.ver({ procesoId: 'P', idCupo: '20270412-0900-VICTOR' }).ajeno, true);
+  assert.equal(m.ver({ procesoId: 'P', idCupo: CUPO_A }).ajeno, true);
+  assert.equal(m.ver({ idCupo: CUPO_A }).ajeno, true); assert.equal(m.ver({ radicado: R3, idVisita: 'V-2', ordenPolicia: '2027-09-001' }).ajeno, true);
+});
+
+test('la cita que pasó a otro caso no recibe los destinatarios del anterior', opts, () => {
+  const m = conCita(docs());
+  const r = m.citar({ radicado: '', idCupo: CUPO_A, audiencia: AUP, visto: { radicado: R1, direccion: 'CR 48 # 63-21' }, destinatarios: [{ rol: INF, nombre: 'Pedro Obra' }] }, m.ses.sup);
+  assert.equal(r.conflicto, true); assert.equal(m.archivos().length + m.personas().length, 0);
+  assert.equal(m.citar({ radicado: '', idCupo: CUPO_A, audiencia: AUP, visto: { radicado: R3, direccion: 'CL 45 # 75A-12' }, destinatarios: [{ rol: INF, nombre: 'Pedro Obra' }] }, m.ses.sup).ok, true);
+});
+
+test('corregir la dirección de la visita no da otro número, ni al generar ni al abrir expediente', opts, () => {
+  const m = conCita(docs()); assert.equal(m.prev({ requestId: 'a' }).numero, '2027-09-101');
+  const f = m.hojas['BD VISITAS']._v.find(x => x[1] === 'V-3'), j = f.indexOf('CL 45 # 75A-12'); assert.ok(j > 0); f[j] = 'CL 45 # 75A-21';
+  const v = m.ver({ idVisita: 'V-3', radicado: R3 }, m.ses.sup).caso; assert.equal(v.numero, '2027-09-101'); assert.equal(v.documentos.length, 1);
+  assert.ok(v.audiencia, 'la cita sigue siendo del caso');
+  assert.equal(m.prev({ idVisita: 'V-3', audiencia: v.audiencia.texto, requestId: 'b' }).numero, '2027-09-101');
+  const r = m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R3, carpeta: '77', sustanciador: 'Patricia Lopez', datosVisita: { direccion: 'CL 45 # 75A-21' }, ...m.ses.sup });
+  assert.equal(r.ok, true, r.error); assert.equal(r.proceso.NUMERO_ORDEN, '2027-09-101'); assert.equal(m.acts().filter(a => a.NUMERO_ACTO && a.NUMERO_ACTO !== '2027-09-101').length, 0);
+});
+
+test('cambiar el nombre entero de alguien guardado se pregunta; no lo pisa', opts, () => {
+  const m = docs(), cita = (x, id) => m.citar({ destinatarios: [x], requestId: id });
+  assert.equal(cita({ rol: INF, nombre: 'Pedro Obra', documento: '99' }, '1').ok, true);
+  const uno = m.ver({ radicado: R1 }).caso.personas.find(x => x.rol === INF);
+  const q = cita({ ...uno, nombre: 'Marta Lara', documento: '55', visto: uno }, '2'); assert.equal(q.parecida.distinta, true); assert.equal(m.personas()[0].NOMBRE, 'Pedro Obra');
+  assert.equal(cita({ rol: INF, nombre: 'Marta Lara', documento: '55', nueva: true }, '3').ok, true); assert.deepEqual(m.personas().map(x => x.NOMBRE), ['Pedro Obra', 'Marta Lara']);
+  assert.equal(cita({ ...uno, nombre: 'Ernesto Gil', visto: uno, misma: true }, '4').ok, true); assert.equal(m.personas()[0].NOMBRE, 'Ernesto Gil'); assert.equal(m.personas().length, 2);
+});
+
+test('sin nombre no sale el teléfono de nadie; quien deja el caso ya no abre lo que hizo', opts, () => {
+  const m = docs(), r = m.citar({ destinatarios: [{ rol: INF, telefono: '3001112233', correo: 'a@b.co', direccion: 'CR 48' }] });
+  assert.equal(r.ok, true, r.error); assert.doesNotMatch(m.papeles()[0], /300111|a@b/);
+  const abre = () => m.post({ accion: 'abrirDocumentoCaso', id: r.hechos[0].id, ...m.ses.insp });
+  assert.equal(abre().ok, true); m.pon('V-2', { 'VISITADOR(ES)': 'OTRA PERSONA' }); assert.match(abre().error, /Sin permiso/);
+});
+
+test('dos fincas sin placa: la segunda no recibe el número ni el papel de la primera', opts, () => {
+  const arma = () => {
+    const m = docs(); m.pon('V-3', { DIRECCION: 'Vereda Tierradentro, finca 1' });
+    const bd = m.hojas['BD VISITAS']._v, otra = bd.find(r => r[1] === 'V-3').slice(); otra[1] = 'V-8'; otra[3] = 'Vereda Tierradentro, finca 2'; bd.push(otra);
+    const f = m.aud._v.find(r => r[0] === CUPO_A); [['ESTADO', 'RESERVADO'], ['RADICADO', R3], ['DIRECCION', 'Vereda Tierradentro, finca 1']].forEach(([c, x]) => { let j = m.aud._v[0].indexOf(c); if (j < 0) { j = m.aud._v[0].push(c) - 1; } while (f.length <= j) f.push(''); f[j] = x; });
+    const r = m.prev({ radicado: '', idVisita: 'V-3', requestId: 'a' }); assert.equal(r.ok, true, r.error); assert.equal(r.numero, '2027-09-101');
+    return m;
+  };
+  const m = arma();
+  assert.equal(m.post({ accion: 'pedirOrdenVisita', radicado: R3, direccion: 'Vereda Tierradentro, finca 1', requestId: 'y', ...m.ses.sup }).numero, '2027-09-101');
+  assert.equal(m.post({ accion: 'pedirOrdenVisita', radicado: R3, direccion: 'Vereda Tierradentro, finca 2', requestId: 'x', ...m.ses.sup }).numero, '2027-09-102');
+  const n = arma(), e = n.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R3, carpeta: '77', sustanciador: 'Patricia Lopez', datosVisita: { direccion: 'Vereda Tierradentro, finca 2' }, ...n.ses.sup });
+  assert.equal(e.ok, true, e.error); assert.equal(e.proceso.NUMERO_ORDEN, '2027-09-102'); assert.equal(n.acts().find(a => a.TIPO === 'Suspensión preventiva').PROCESO, '');
+});

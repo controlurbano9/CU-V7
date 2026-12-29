@@ -169,6 +169,10 @@ const HOY = [
   ['moverCarpeta', 'carpetas', AS], ['marcarPendienteRevisado', 'procesosGestionar', AS], ['pedirNumeroSuelto', 'procesosGestionar', AS],
   // hoy: cualquiera menos RADICADOR (lo frena _requireAuth)
   ['reservarCupo', 'pedirCita', TODO], ['apartarCupos', 'pedirCita', TODO],
+  // Citaciones y orden preventiva (2026-12-28): además, cada acción revisa que participe en el caso.
+  ['documentosDelCaso', 'pedirCita', TODO], ['abrirDocumentoCaso', 'pedirCita', TODO], ['generarCitacion', 'pedirCita', TODO],
+  ['guardarCopiaDocumento', 'pedirCita', TODO], ['documentosDelCaso', 'procesosVer', AS], ['abrirDocumentoCaso', 'procesosVer', AS],
+  ['generarOrdenPreventiva', 'procesosGestionar', AS],
 ];
 
 test('equivalencia: cada rol sin excepciones obtiene lo mismo que hoy, control por control', opts, () => {
@@ -699,10 +703,10 @@ test('cupos, observaciones e inspecciones traen ver todas las visitas', opts, ()
 test('radicador: cada permiso agregado abre también lo que su pantalla necesita, y nada de otro', opts, () => {
   const g = cargar(), base = Object.keys(plain(g('ACCIONES_RADICADOR')));
   const de = p => Object.keys(plain(g('_accionesRadicador')({ rol: 'RADICADOR', permisosExtra: p }))).filter(a => !base.includes(a)).sort();
-  assert.deepEqual(de('pedirCita'), ['agendaAudiencias', 'apartarCupos', 'listarCupos', 'reservarCupo']);
+  assert.deepEqual(de('pedirCita'), ['abrirDocumentoCaso', 'agendaAudiencias', 'apartarCupos', 'documentosDelCaso', 'generarCitacion', 'guardarCopiaDocumento', 'listarCupos', 'reservarCupo']);
   assert.deepEqual(de('observaciones'), ['agendaAudiencias', 'guardarObservacionAudiencia']);
   assert.deepEqual(de('inspecciones'), ['agendaAudiencias', 'decretarInspeccion', 'devolverInspeccion', 'leerConfigAgenda', 'programarInspecciones']);
-  assert.deepEqual(de('procesosGestionar'), ['abrirActaAudiencia', 'abrirProceso', 'guardarActaAudiencia', 'guardarActuaciones', 'listarProcesos', 'marcarPendienteRevisado', 'moverCarpeta', 'pedirNumeroSuelto']);
+  assert.deepEqual(de('procesosGestionar'), ['abrirActaAudiencia', 'abrirDocumentoCaso', 'abrirProceso', 'documentosDelCaso', 'generarOrdenPreventiva', 'guardarActaAudiencia', 'guardarActuaciones', 'listarProcesos', 'marcarPendienteRevisado', 'moverCarpeta', 'pedirNumeroSuelto']);
   ['agendaAudiencias', 'listarCupos', 'liberarCupo', 'guardarNovedad', 'desactivarNovedad'].forEach(a => assert.ok(de('cupos').includes(a), a));
   assert.deepEqual(de(''), []);
   // Ninguna acción de apoyo es una escritura de otro permiso: o es lectura, o la función exige cupos.

@@ -4152,7 +4152,20 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     leerVisitas().then(r => { if (vivo) setVisitasCasoBD((r && r.datos) || []); }).catch(() => {});
     return () => { vivo = false; };
   }, [fase, _primeraVisita, _conOrden]);
+  // La orden preventiva del caso (2026-12-28): se dio en la oficina, antes de la visita. Se muestra, y su papel
+  // no se exige escaneado.
+  const [prevNV, setPrevNV] = React.useState({ numero: '', ref: null });
+  const preventivaNV = prevNV.numero;
+  const _placaPrev = (claveDireccionCatastro(d.direccion) || {}).base || '';
+  React.useEffect(() => {
+    if (fase !== 'formulario' || d.esOficio || !d.radicado) { setPrevNV({ numero: '', ref: null }); return undefined; }
+    let vivo = true;
+    const ref = { radicado: d.radicado, direccion: d.direccion };
+    leerVisitas().then(r => { if (vivo) setPrevNV({ numero: preventivaDelCaso((r && r.datos) || [], ref), ref }); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [fase, d.esOficio, d.radicado, _placaPrev]);
   const exigeOrdenEscaneada = faltaOrdenEscaneada({
+    preventiva: preventivaNV,
     orden: d.orden, linkOrden: d.linkOrdenPolicia,
     nVisita: d.nVisita, radicado: d.radicado, fila: filaEditando,
   }, visitasCasoBD);
@@ -4496,7 +4509,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     const t = setTimeout(async () => {
       const l = await ordenesSinVisita().catch(() => []);
       const o = l.find(x => !x.oficio && claveRadicado(x.radicado) === claveRadicado(d.radicado) && !otroLugar(x.direccion, d.direccion));
-      if (!vivo || !o) return;
+      // El número de la preventiva no dice nada de esta visita: la suspensión la responde quien visita.
+      if (!vivo || !o || esOrdenPreventiva(o.numero, preventivaNV)) return;
       setOrdenAnio(_extraerAnioOrden(o.numero));
       setOrdenConsecutivo(_extraerConsecutivoOrden(o.numero));
       setOrdenPedida(true);
@@ -4505,7 +4519,15 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       setD(prev => prev.suspension && prev.suspension !== 'NO' ? prev : { ...prev, suspension: 'SI' });
     }, 800);
     return () => { vivo = false; clearTimeout(t); };
-  }, [fase, _sinOrden, d.esOficio, d.radicado, estadoVisita, citaVuelta]);
+  }, [fase, _sinOrden, d.esOficio, d.radicado, estadoVisita, citaVuelta, preventivaNV]);
+  // Un caso lleva un solo número: si aquí se decreta la suspensión, es el de la preventiva.
+  React.useEffect(() => {
+    if (fase !== 'formulario' || !preventivaNV || d.suspension !== 'SI' || !_sinOrden || estadoVisita === 'COMPLETADO') return;
+    setOrdenAnio(_extraerAnioOrden(preventivaNV));
+    setOrdenConsecutivo(_extraerConsecutivoOrden(preventivaNV));
+    setOrdenPedida(true);
+    setOrdenAMano(false);
+  }, [fase, preventivaNV, d.suspension, _sinOrden, estadoVisita]);
   const _ordenSoloApp = ordenSoloPorApp(d.fechaVisita);
   const _ordenManoNoVale = _ordenSoloApp && ordenAMano && !!ordenConsecutivo;
   const _campoOrdenPolicia = () => (
@@ -6940,7 +6962,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             nVisita={_nVisitaNum}
             filaEditando={filaEditando}
             fotos={fotosInfo}
-            ordenRelevante={_hayOrdenReal(d.orden)}
+            ordenRelevante={_hayOrdenReal(d.orden) && !esOrdenPreventiva(d.orden, preventivaNV)}
             ordenEscaneada={!!d.linkOrdenPolicia}
             tieneActa={_actaGeneradaD(d)}
             tieneRF={!!d.linkRegistroFotos}
@@ -7613,6 +7635,11 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           />
         </_Campo>
 
+        {preventivaNV && (
+          <_Campo label="Orden preventiva" fullWidth>
+            <OrdenPreventivaVisitaDC numero={preventivaNV} refCaso={prevNV.ref} />
+          </_Campo>
+        )}
         {/* Suspensión: oculta si obra terminada */}
         {d.estadoObra !== 'Terminada' && (
           <>

@@ -369,18 +369,101 @@ function datosOficioConOrden(orden) {
   return orden ? { _oficio: true, _ordenPedida: true, 'N° ORDEN DE POLICIA': orden, 'SUSPENSION DE LA OBRA': 'SI' } : { _oficio: true };
 }
 
-// Qué hace el botón de «Pedir orden o cita» (2026-12-22): la orden solo va si se suspende la obra o el caso
-// es de oficio, y nunca si el caso ya la tiene; la cita, si no la tiene ya y no se marcó «Sin citación».
-// `falta`: por qué no se puede todavía ('' = listo).
-function planOrdenCita(o) {
-  const orden = !!(o.puedeOrden && !o.ordenCaso && (o.oficio || o.suspende));
-  const cita = !o.yaTiene && !(orden && o.sinCita);
-  let falta = '';
-  if (!o.caso) falta = 'Elige el caso';
-  else if (orden && o.sinSenal) falta = 'El N° de orden necesita señal';
-  else if (!orden && !cita) falta = 'Este caso ya tiene cita';
-  else if (cita && !o.cupo) falta = 'Elige la fecha de audiencia';
-  return { orden: orden, cita: cita, falta: falta, boton: orden && cita ? 'Pedir orden y cita' : orden ? 'Pedir orden' : 'Pedir cita' };
+// «Pedir cita» y «Pedir orden» son dos hojas (2026-12-28, decisión del usuario: un botón para cada cosa).
+// Por qué no se puede todavía ('' = listo).
+function faltaPedir(modo, o) {
+  if (!o.caso) return 'Elige el caso';
+  if (modo === 'orden') return o.ordenCaso ? 'Este caso ya tiene orden' : o.sinSenal ? 'El N° de orden necesita señal'
+    : o.radicadoValido || o.oficio ? '' : 'Escribe el radicado completo';
+  return o.yaTiene ? 'Este caso ya tiene cita' : o.cupo ? '' : 'Elige la fecha de audiencia';
+}
+
+// ── Orden preventiva y citaciones en Word (2026-12-28) ──
+// N° de la orden preventiva del caso (ORDEN_PREVENTIVA, campo de lectura del servidor), o ''.
+function ordenPreventivaDe(f) {
+  const n = String((f && f['ORDEN_PREVENTIVA']) || '').trim();
+  return normOrdenAudiencias(n) ? n : '';
+}
+// ¿Ese N° de orden es el de la preventiva? Su papel no se escanea para el acta ni para cerrar la visita.
+function esOrdenPreventiva(orden, preventiva) {
+  const o = normOrdenAudiencias(orden);
+  return !!o && o === normOrdenAudiencias(preventiva);
+}
+// La preventiva del caso de la visita que se diligencia, por radicado y dirección.
+function preventivaDelCaso(filas, caso) {
+  const k = claveRadicado(caso && caso.radicado);
+  if (!k) return '';
+  const f = (filas || []).filter(function (x) {
+    return claveRadicado(x && x['RADICADO']) === k && ordenPreventivaDe(x) && !otroLugar(caso.direccion, _direccionDeFila(x));
+  })[0];
+  return f ? ordenPreventivaDe(f) : '';
+}
+const ROL_INFRACTOR = 'Presunto infractor', ROL_QUEJOSO = 'Quejoso';
+const CAMPOS_PERSONA_DOC = ['nombre', 'documento', 'direccion', 'telefono', 'correo'];
+function personaDocVacia(rol) {
+  return { rol: rol, id: '', nombre: '', documento: '', direccion: '', telefono: '', correo: '' };
+}
+// Con qué abre cada papel: la primera persona guardada de ese rol. La obra es la dirección del infractor
+// mientras no se sepa otra.
+function personaDocInicial(caso, rol, sinObra) {
+  const p = ((caso && caso.personas) || []).filter(function (x) { return x.rol === rol; })[0];
+  const x = Object.assign(personaDocVacia(rol), p || {});
+  if (rol === ROL_INFRACTOR && !x.direccion && caso && !sinObra) x.direccion = obraDelCaso(caso);
+  return x;
+}
+function obraDelCaso(caso) { return [caso && caso.direccion, caso && caso.barrio].filter(Boolean).join(', '); }
+// Sin nombre, el papel del infractor va al responsable de la obra: la cédula, el teléfono y el correo que haya
+// son de otra persona y no salen. Lo mismo que se ve en la hoja es lo que se manda.
+function personaDocVista(p, caso) {
+  if (p.rol !== ROL_INFRACTOR || String(p.nombre || '').trim()) return p;
+  return Object.assign({}, p, { documento: '', telefono: '', correo: '', direccion: p.direccion ? obraDelCaso(caso) : '' });
+}
+function faltaPersonaDoc(p) {
+  return p.rol === ROL_QUEJOSO && !String(p.nombre || '').trim() ? 'Escribe el nombre del quejoso' : '';
+}
+// Lo que falta para generar la citación. `elegidas` = las personas marcadas.
+function faltaCitacion(caso, elegidas) {
+  if (!caso || !caso.audiencia) return 'Primero pide la cita';
+  if (!elegidas.length) return 'Elige a quién se cita';
+  return elegidas.map(faltaPersonaDoc).filter(Boolean)[0] || '';
+}
+// La persona como la recibe el servidor. `visto` = lo guardado que se tenía a la vista: si otro lo cambió, avisa.
+function personaParaServidor(p, caso) {
+  const out = { rol: p.rol, id: p.id || '' };
+  p = personaDocVista(p, caso);
+  CAMPOS_PERSONA_DOC.forEach(function (k) { out[k] = String(p[k] || '').trim(); });
+  // Sin nombre no hay persona que guardar: el papel va al propietario o responsable, solo con la dirección.
+  if (!out.nombre) out.id = '';
+  const suya = out.id && ((caso && caso.personas) || []).filter(function (x) { return x.id === out.id; })[0];
+  if (suya) { out.visto = {}; CAMPOS_PERSONA_DOC.forEach(function (k) { out.visto[k] = suya[k] || ''; }); }
+  if (p.nueva && !out.id) out.nueva = true;
+  if (p.misma && out.id) out.misma = true;
+  return out;
+}
+// Las personas escritas (rol → persona) al volver a leer el caso: queda lo escrito, salvo lo que otro cambió.
+function refrescarPersonasDoc(per, antes, ahora) {
+  const out = {};
+  Object.keys(per).forEach(function (rol) {
+    const p = Object.assign({}, per[rol]);
+    const de = function (c) { return ((c && c.personas) || []).filter(function (x) { return p.id && x.id === p.id; })[0]; };
+    const a = de(antes), b = de(ahora);
+    if (p.id && !b) p.id = '';
+    if (a && b) CAMPOS_PERSONA_DOC.forEach(function (k) { if ((a[k] || '') !== (b[k] || '')) p[k] = b[k] || ''; });
+    out[rol] = p;
+  });
+  return out;
+}
+// «Sí, es la misma»: manda lo guardado y lo escrito solo llena lo que no había.
+// «No, es otra»: queda lo que se escribió; lo que seguía igual era de la persona anterior.
+function separarPersonaDoc(escrita, guardada, caso) {
+  const out = Object.assign({}, escrita, { id: '', nueva: true, misma: false });
+  CAMPOS_PERSONA_DOC.forEach(function (k) { if (k !== 'nombre' && guardada && out[k] === guardada[k] && out[k] !== obraDelCaso(caso)) out[k] = ''; });
+  return out;
+}
+function unirPersonaDoc(escrita, guardada) {
+  const out = Object.assign({}, escrita, { id: guardada.id, nueva: false });
+  CAMPOS_PERSONA_DOC.forEach(function (k) { out[k] = guardada[k] || escrita[k] || ''; });
+  return out;
 }
 
 // Desde el corte del Excel (2026-12-22) solo la app reparte números de orden. Las visitas con fecha
@@ -596,6 +679,22 @@ function _agruparCasos(coincidentes, todas) {
   });
   casos.sort(function (a, b) { return b._maxIdx - a._maxIdx; });
   return casos;
+}
+
+// Para programar, un radicado con varios predios son varios casos (2026-12-28): cada uno con sus visitas y solo los
+// que calzan con lo escrito. Buscar los sigue mostrando juntos.
+function separarCasosPorLugar(casos, texto) {
+  var out = [];
+  (casos || []).forEach(function (c) {
+    var placa = function (f) { var d = claveDireccionCatastro(_direccionDeFila(f)); return d ? d.base : ''; };
+    var placas = c.visitas.map(placa).filter(function (p, i, l) { return p && l.indexOf(p) === i; });
+    if (placas.length < 2) { out.push(c); return; }
+    placas.forEach(function (p) {
+      var suyo = buscarCasos(c.visitas.filter(function (f) { return !placa(f) || placa(f) === p; }), texto).casos[0];
+      if (suyo) out.push(Object.assign({}, suyo, { clave: c.clave + '|' + p }));
+    });
+  });
+  return out;
 }
 
 function buscarCasos(filas, texto) {
@@ -2841,10 +2940,11 @@ function ordenPoliciaDe(f) {
 // visitas (null) un seguimiento la exige igual: en la duda, se espera la
 // orden. Medido el 2026-11-03: desde el escáner (09/09), 12 de 30 visitas
 // con orden la dejaron sin escanear (6 de oficio sin suspensión).
-//   v = { orden, linkOrden, nVisita, radicado, fila }
+//   v = { orden, linkOrden, nVisita, radicado, fila, preventiva }
+// La orden preventiva se hace en la oficina: su papel nunca se exige (2026-12-28).
 function faltaOrdenEscaneada(v, datos) {
   var orden = ordenPoliciaDe({ 'N° ORDEN DE POLICIA': v && v.orden });
-  if (!orden || String(v.linkOrden || '').trim()) return false;
+  if (!orden || String(v.linkOrden || '').trim() || esOrdenPreventiva(orden, v.preventiva)) return false;
   var n = parseInt(v.nVisita, 10) || 1;
   if (n <= 1 || !Array.isArray(datos)) return true;
   // «2026-9-386» y «2026-09-386» son la misma orden.
@@ -2949,7 +3049,7 @@ function entregablesFaltantes(fila) {
     // El acta cuenta en Sheet o en PDF.
     tieneActa: !!(fila['LINK_XLSX_ACTA'] || fila['LINK_PDF_ACTA']),
     tieneInforme: !!fila['LINK_DOCX_INFORME'],
-    ordenRelevante: !!ordenPoliciaDe(fila),
+    ordenRelevante: !!ordenPoliciaDe(fila) && !esOrdenPreventiva(ordenPoliciaDe(fila), ordenPreventivaDe(fila)),
     ordenEscaneada: !!fila['LINK_ORDEN_POLICIA'],
     tieneRF: !!fila['LINK_REGISTRO_FOTOS'],
   });
@@ -3374,6 +3474,12 @@ function visitasDelCaso(datos, f) {
   return [f].concat((datos || []).filter(function (x) {
     return x && x._idx !== f._idx && claveRadicado(_colBuscar(x, 'RADICADO')) === k;
   }));
+}
+
+// Las mismas, pero solo las de su dirección: un radicado puede tener varios predios, cada uno con su inspección
+// (2026-12-28). Una sin placa no se descarta.
+function visitasDelLugar(datos, f) {
+  return visitasDelCaso(datos, f).filter(function (x) { return x === f || !otroLugar(_direccionDeFila(f), _direccionDeFila(x)); });
 }
 
 function prepararCasoBuscar(f, idxBarrios, hoy) {
@@ -8065,7 +8171,7 @@ function filasPorAgendarHoja(datos, candidatas, opts) {
     (((candidatas || {}).comunas) || []).forEach(function (g) {
       (g.visitas || []).forEach(function (v) {
         var f = porIdx[v.fila];
-        if (f && decretados[claveCasoInspeccion(f)]) return;
+        if (f && delLugarInspeccion(decretados, claveCasoInspeccion(f), _direccionDeFila(f))) return;
         visitas.push(v);
       });
     });
@@ -8349,7 +8455,7 @@ function planGuardadoHoja(f, cambio, datos, session) {
     var plan = esInspeccionLugar(f)
       ? { modo: 'reprogramar', fila: f._idx, radicado: rad,
           actual: { fecha: f['FECHA ASIGNACION VISITA'] || '', hora: horaProgramadaDe(f) } }
-      : inspeccionDelCaso(visitasDelCaso(datos || [], f), session);
+      : inspeccionDelCaso(visitasDelLugar(datos || [], f), session);
     if (!plan || plan.puede === false) return { bloqueo: (plan && plan.motivo) || 'No se puede programar esta inspección.' };
     var pc = plan.actual
       ? ((parsearFecha(plan.actual.fecha) ? formatearFecha(parsearFecha(plan.actual.fecha)) : '') + ' ' + (plan.actual.hora || '')).trim()
@@ -9094,6 +9200,18 @@ function claveCasoInspeccionCita(filas, cita) {
   return o ? 'ORDEN ' + o : '';
 }
 
+// Un radicado con varios predios (2026-12-28): los dos mapas de abajo guardan además cada caso con su placa
+// («radicado|placa»). `delLugarInspeccion` da lo de esa dirección, o lo de una fila que no la dice.
+function claveLugarInspeccion(clave, dir) {
+  var d = claveDireccionCatastro(dir);
+  return clave + '|' + (d ? d.base : '');
+}
+function delLugarInspeccion(mapa, clave, dir) {
+  if (!mapa || !clave) return undefined;
+  var k = claveLugarInspeccion(clave, dir);
+  return k === clave + '|' ? mapa[clave] : mapa[k] || mapa[clave + '|'];
+}
+
 // Casos (claveCasoInspeccion) con la inspección al lugar ya decretada: la fila
 // de la cita en Audiencias dice «Inspección decretada» en lugar del botón.
 //   → { '20261102233': '03/11/2026 · JUAN SEBASTIAN PINZON', … }
@@ -9102,7 +9220,10 @@ function inspeccionesDecretadas(datos) {
   (datos || []).forEach(function (f) {
     var marca = String((f && f['INSPECCION_DECRETADA']) || '').trim();
     var k = marca ? claveCasoInspeccion(f) : '';
-    if (k && !out[k]) out[k] = marca;
+    if (!k) return;
+    var kl = claveLugarInspeccion(k, _direccionDeFila(f));
+    if (!out[k]) out[k] = marca;
+    if (!out[kl]) out[kl] = marca;
   });
   return out;
 }
@@ -9119,8 +9240,10 @@ function inspeccionesProgramadasCaso(datos) {
     if (e !== 'ASIGNADO' && e !== 'ASIGNADA' && !_PENDIENTE_BUSCAR[e]) return;
     var d = parsearFecha(f['FECHA ASIGNACION VISITA'] || '');
     var k = claveCasoInspeccion(f);
-    if (!k || !d || out[k]) return;
-    out[k] = { fecha: formatearFecha(d), hora: horaProgramadaDe(f), inspector: primerVisitador(visitadoresBD(f)) };
+    var kl = claveLugarInspeccion(k, _direccionDeFila(f));
+    if (!k || !d || out[kl]) return;
+    out[kl] = { fecha: formatearFecha(d), hora: horaProgramadaDe(f), inspector: primerVisitador(visitadoresBD(f)) };
+    if (!out[k]) out[k] = out[kl];
   });
   return out;
 }
@@ -9156,6 +9279,7 @@ function bandejaInspecciones(datos) {
     var marca = String((f && f['INSPECCION_DECRETADA']) || '').trim();
     if (!marca) return;
     var k = claveCasoInspeccion(f);
+    if (k) k = claveLugarInspeccion(k, _direccionDeFila(f));
     if (!k || vistos[k]) return;
     vistos[k] = 1;
     var p = marca.split(' · ');
@@ -9364,18 +9488,18 @@ function porAgendarDia(datos, candidatas, fecha) {
   var inspecciones = bandejaInspecciones(datos).slice().sort(function (a, b) {
     return (enZona(a.f) ? 0 : 1) - (enZona(b.f) ? 0 : 1);
   });
-  var usadas = {}, clavePorFila = {};
+  var usadas = {}, decretada = {};
   var decretados = inspeccionesDecretadas(datos);
   (datos || []).forEach(function (f) {
     if (!f || f._idx == null) return;
-    clavePorFila[f._idx] = claveCasoInspeccion(f);
+    decretada[f._idx] = !!delLugarInspeccion(decretados, claveCasoInspeccion(f), _direccionDeFila(f));
     if (f._borrador) usadas[f._idx] = true;
   });
   var visitas = [];
   ((((candidatas || {}).comunas) || [])).forEach(function (g) {
     if (!zona || !g || DIAS_GRUPO_INSPECCION[claveComunaAgenda(g.comuna)] !== zona) return;
     (g.visitas || []).forEach(function (v) {
-      if (usadas[v.fila] || decretados[clavePorFila[v.fila]]) return;
+      if (usadas[v.fila] || decretada[v.fila]) return;
       visitas.push(v);
     });
   });
@@ -10507,7 +10631,8 @@ var _cuUtilsExports = {
   lunesInspecciones: lunesInspecciones,
   bandejaInspecciones: bandejaInspecciones,
   inspeccionesDecretadas: inspeccionesDecretadas,
-  claveCasoInspeccion: claveCasoInspeccion,
+  claveCasoInspeccion: claveCasoInspeccion, claveLugarInspeccion: claveLugarInspeccion, delLugarInspeccion: delLugarInspeccion,
+  visitasDelLugar: visitasDelLugar, separarCasosPorLugar: separarCasosPorLugar,
   claveCasoInspeccionCita: claveCasoInspeccionCita,
   choqueZonaInspeccion: choqueZonaInspeccion,
   choqueZonaDia: choqueZonaDia,
@@ -10725,7 +10850,7 @@ var _cuUtilsExports = {
   avisoOrdenVisita: avisoOrdenVisita,
   ordenSoloPorApp: ordenSoloPorApp,
   ordenAnteriorDelCaso: ordenAnteriorDelCaso,
-  ordenDelCaso: ordenDelCaso, planOrdenCita: planOrdenCita, datosOficioConOrden: datosOficioConOrden,
+  ordenDelCaso: ordenDelCaso, faltaPedir: faltaPedir, ordenPreventivaDe: ordenPreventivaDe, esOrdenPreventiva: esOrdenPreventiva, preventivaDelCaso: preventivaDelCaso, ROL_INFRACTOR: ROL_INFRACTOR, ROL_QUEJOSO: ROL_QUEJOSO, CAMPOS_PERSONA_DOC: CAMPOS_PERSONA_DOC, personaDocVacia: personaDocVacia, personaDocInicial: personaDocInicial, faltaPersonaDoc: faltaPersonaDoc, faltaCitacion: faltaCitacion, personaParaServidor: personaParaServidor, unirPersonaDoc: unirPersonaDoc, separarPersonaDoc: separarPersonaDoc, personaDocVista: personaDocVista, refrescarPersonasDoc: refrescarPersonasDoc, datosOficioConOrden: datosOficioConOrden,
   textoReiterados: textoReiterados,
   radicadosReiterados: radicadosReiterados,
   coincideReiterado: coincideReiterado,

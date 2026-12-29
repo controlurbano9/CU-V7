@@ -201,12 +201,14 @@ const _ACCIONES_SOLO_LECTURA = {
   agendaAudiencias: true, listarNovedades: true, listarCupos: true,
   // Procesos (2026-12-15): la base de procesos entera, con firma «sin cambios».
   listarProcesos: true, ordenesSinVisita: true, abrirActaAudiencia: true,
+  // Citaciones y orden preventiva en Word (2026-12-28).
+  documentosDelCaso: true, abrirDocumentoCaso: true,
 };
 // Tiempo límite por intento, solo en lecturas: abortar una escritura en curso
 // no la cancela en el servidor. leerHoja trae la BD completa y en campo, con
 // señal débil, tarda más en bajar.
 const _TIMEOUT_LECTURA_MS = 20000;
-const _TIMEOUT_POR_ACCION_MS = { login: 15000, estadoPedido: 15000, leerHoja: 45000, agendaAudiencias: 45000, listarProcesos: 45000, abrirActaAudiencia: 60000 };
+const _TIMEOUT_POR_ACCION_MS = { login: 15000, estadoPedido: 15000, leerHoja: 45000, agendaAudiencias: 45000, listarProcesos: 45000, abrirActaAudiencia: 60000, documentosDelCaso: 45000, abrirDocumentoCaso: 60000 };
 
 function _politicaReintento(body) {
   const accion = body && body.accion;
@@ -1351,10 +1353,12 @@ async function pedirOrdenVisita(datos) {
   _avisarCambioProcesos();
   return r;
 }
-// La orden y la cita en un solo paso (2026-12-22). Sin señal no se encola. `requestId` lo pone quien llama y
-// lo repite si no llegó la respuesta: el servidor devuelve el mismo número.
-async function pedirOrdenYCita(datos) {
-  const r = await gasPost(Object.assign({ accion: 'pedirOrdenYCita' }, datos));
+// «Pedir orden» (2026-12-28): solo el número. Sin señal no se encola. `requestId` lo pone quien llama y lo
+// repite si no llegó la respuesta: el servidor devuelve el mismo número.
+async function pedirOrden(datos) {
+  const r = await gasPost(Object.assign({ accion: 'pedirOrdenVisita' }, datos));
+  // El caso ya tenía orden preventiva: ese número no es de una orden de campo ni dice que se suspendió.
+  if (r.tipo === 'Suspensión preventiva') { _avisarCambioProcesos(); return r; }
   const nueva = { numero: r.numero, radicado: r.radicado, oficio: !!datos.oficio, fecha: r.fecha || '', direccion: datos.direccion || '' };
   _ordenesSV = { u: _usuarioOrdenesSV(), ts: Date.now(),
     lista: ((_ordenesSV && _ordenesSV.u === _usuarioOrdenesSV() && _ordenesSV.lista) || []).filter(function (o) { return o.numero !== nueva.numero; }).concat([nueva]),
@@ -1387,8 +1391,49 @@ async function ordenesSinVisita() {
   } catch (e) {}
   return lista;
 }
-async function pedirNumeroSuelto(datos) {
-  return sendProcessChange('pedirNumeroSuelto', datos);
+// ── Citaciones y orden preventiva en Word (2026-12-28) ──
+// `ref` = { procesoId | idCupo | idVisita | radicado, ordenPolicia, direccion }. Copia corta en memoria: la
+// misma ficha se abre varias veces seguidas.
+const _docsCaso = new Map();
+let _docsCasoGen = 0;
+function _claveDocsCaso(ref) { return _usuarioOrdenesSV() + '|' + JSON.stringify(ref); }
+async function documentosDelCaso(ref, forzar) {
+  const k = _claveDocsCaso(ref), c = _docsCaso.get(k), gen = _docsCasoGen;
+  if (!forzar && c && Date.now() - c.ts < 120000) return c.r;
+  const r = await gasPost(Object.assign({ accion: 'documentosDelCaso' }, ref));
+  if (gen === _docsCasoGen) _docsCaso.set(k, { ts: Date.now(), r: r });
+  return r;
+}
+function _avisarDocsCaso() {
+  _docsCasoGen++; _docsCaso.clear();
+  try { window.dispatchEvent(new CustomEvent('cu-documentos-caso')); } catch (e) { /* sin ventana (pruebas) */ }
+}
+// Un conflicto o una persona parecida no son fallos: vuelven como respuesta y la hoja los resuelve.
+async function _generarDocumento(accion, datos) {
+  try {
+    const r = await gasPost(Object.assign({ accion: accion }, datos));
+    _avisarDocsCaso(); _avisarCambioProcesos();
+    return r;
+  } catch (e) {
+    const x = e && e.respuesta;
+    if (x && (x.conflicto || x.parecida || x.motivo)) { _docsCaso.clear(); _docsCasoGen++; return x; }
+    throw e;
+  }
+}
+async function generarCitacion(datos) { return _generarDocumento('generarCitacion', datos); }
+async function generarOrdenPreventiva(datos) {
+  const r = await _generarDocumento('generarOrdenPreventiva', datos);
+  // La marca «Orden preventiva» viene con las visitas.
+  if (r && r.ok) { invalidarCache('visitas'); leerVisitas({ forzar: true }).catch(function () {}); }
+  return r;
+}
+async function abrirDocumentoCaso(id, copia) {
+  return gasPost({ accion: 'abrirDocumentoCaso', id: id, copia: !!copia });
+}
+async function guardarCopiaDocumento(id, conocido, base64) {
+  // También si falla: otra persona pudo guardar una copia y la lista tiene que mostrarla.
+  try { return await gasPost({ accion: 'guardarCopiaDocumento', id: id, conocido: conocido || '', base64: base64 }); }
+  finally { _avisarDocsCaso(); }
 }
 async function moverCarpeta(datos) {
   return sendProcessChange('moverCarpeta', datos);
@@ -3119,7 +3164,7 @@ Object.assign(window, {
   agendaAudiencias, guardarNovedadAudiencias,
   desactivarNovedadAudiencias, liberarCupoAudiencias,
   reprogramarCupoAudiencias, guardarObservacionAudiencia,
-  pedirOrdenYCita, ordenesSinVisita,
+  pedirOrden, documentosDelCaso, generarCitacion, generarOrdenPreventiva, abrirDocumentoCaso, guardarCopiaDocumento, ordenesSinVisita,
   listarCuposAudiencias, apartarCuposAudiencias, cuposApartadosGuardados, reservarCupoAudiencias,
   offlineListarMios, envioEsMio, cerrarBorradores,
   citasPendientes, copiaProcesos, procesosRecientes, vencerProcesos, filaSinVerificar,

@@ -305,6 +305,12 @@ function useAudienciaCasoFV(f, usuario) {
     })();
     return () => { vivo = false; };
   }, [clave, conCaso, vuelta]);
+  // Al dar el N° de orden, el servidor también lo escribe en la cita: con la leída antes no dejaría reprogramarla.
+  useEffectFV(() => {
+    const f = () => setVuelta(n => n + 1);
+    window.addEventListener('cu-documentos-caso', f);
+    return () => window.removeEventListener('cu-documentos-caso', f);
+  }, []);
   // En el primer pintado de otra visita, `r` todavía es de la anterior.
   const vale = conCaso && r.clave === clave;
   return { cita: vale ? r.cita : null, consultando: conCaso && (!vale || r.consultando), 
@@ -458,13 +464,14 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
   const cuando = cuandoFicha(f, new Date());
   const anterior = visitaAnteriorFicha(f, visitas);
 
-  // El supervisor pide cita desde la entrada global o Audiencias, como antes.
   const ordenCita = ordenPoliciaDe(f);
   // La audiencia ya va arriba: no se repite en «Decisión».
   const bloques = bloquesFicha(f, usuario).map(b => (citaTxt ? { ...b, campos: b.campos.filter(c => c.l !== 'Fecha citación') } : b)).filter(b => b.campos.length > 0);
-  const accCita = accionAudienciaFicha({ usuario, cita: vigente, consultando: audiencia.consultando, anotada: !!citaVisitaTexto(f),
+  const accion = accionAudienciaFicha({ usuario, cita: vigente, consultando: audiencia.consultando, anotada: !!citaVisitaTexto(f),
     hoyTxt: formatearFecha(_auHoy()),
-    puede: !!(viva && usuario && puede('pedirCita', usuario) && usuario.rol !== 'SUPERVISOR' && (rad || normOrdenAudiencias(ordenCita))) });
+    puede: !!(viva && usuario && puede('pedirCita', usuario) && (rad || normOrdenAudiencias(ordenCita))) });
+  // El supervisor la pide desde aquí; moverla, desde Audiencias.
+  const accCita = accion && (accion.modo === 'pedir' || usuario.rol !== 'SUPERVISOR') ? accion : null;
   const abrirCita = () => setPidiendoCita({ origen: accCita && accCita.modo === 'reprogramar' ? vigente : null });
 
   // Acción principal (una sola). Va llena salvo que la gestión del admin ya
@@ -499,10 +506,10 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
         : nVisita && <span className="fv-tipo">Visita {nVisita}</span>}
     </div>
   );
-  const conPie = !!(gestion || principal || accCita || motivo);
+  const conPie = !!(gestion || principal || motivo);
 
   return (
-    <SlotGestionFV.Provider value={{ slot, cita: accCita && { ...accCita, abrir: abrirCita } }}>
+    <SlotGestionFV.Provider value={{ slot }}>
     <div className={'fv' + (ladoFijo ? ' fv-lado-fijo' : '') + (empezada ? ' fv-empezada' : '')} ref={raizRef}>
       {/* No depende de accCita: al reservar cambia, y la hoja sigue mostrando la confirmación. */}
       {pidiendoCita && (
@@ -511,7 +518,7 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
           casoInicial={pidiendoCita.origen ? { radicado: pidiendoCita.origen.radicado || rad, ordenPolicia: pidiendoCita.origen.ordenPolicia || '',
             direccion: pidiendoCita.origen.direccion || String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || ''), expediente: pidiendoCita.origen.expediente || '' }
             : { radicado: rad, ordenPolicia: normOrdenAudiencias(ordenCita) ? ordenCita : '', direccion: String(f['DIRECCION INFRACCION'] || f['DIRECCION'] || '') }}
-          onCerrar={() => setPidiendoCita(null)} />
+          onCerrar={() => { setPidiendoCita(null); _avisarDocsCaso(); }} />
       )}
 
       {/* Celular: volver y de qué visita se trata, siempre a la vista. */}
@@ -562,6 +569,8 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
         {!deOficio && <DenunciaFV f={f} />}
         {anterior && <VisitaAnteriorFV v={anterior} />}
 
+        <AudienciaOrdenDC key={'ao' + f._idx} f={f} usuario={usuario} viva={viva} completa={completa} participa={!!yo && quienes.some(q => q.toUpperCase() === yo)}
+          cita={cita || citaVisitaTexto(f)} citaTxt={citaTxt} ordenEnFicha={empezada} accCita={accCita && { ...accCita, abrir: abrirCita }} />
         <ExpedienteFV f={f} usuario={usuario} citaFecha={citaTxt ? citaPartes[0] : ''} />
         <OtrosCasosFV f={f} />
       </div>
@@ -630,7 +639,6 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
           derecha (en el celular, primero y a lo ancho). */}
       {conPie && (
         <div className="fv-pie">
-          {accCita && <button type="button" className="fv-btn fv-pie-cita" disabled={accCita.espera} aria-busy={accCita.espera || undefined} onClick={abrirCita}>{accCita.texto}</button>}
           {gestion}
           {motivo && <p className="fv-motivo">{motivo}</p>}
           {principal}

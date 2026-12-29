@@ -201,7 +201,7 @@ test('inspeccionesDecretadas: radicados con la marca, por clave', () => {
     { RADICADO: '20251110870', INSPECCION_DECRETADA: '' },
     { RADICADO: '', INSPECCION_DECRETADA: '01/11/2026 · VICTOR' },
   ]);
-  assert.deepEqual(Object.keys(m), ['20261102233']);
+  assert.deepEqual(Object.keys(m).filter(k => k.indexOf('|') < 0), ['20261102233']);
   assert.equal(m['20261102233'], '03/11/2026 · JUAN');
 });
 

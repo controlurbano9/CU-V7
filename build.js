@@ -51,6 +51,8 @@ const ARCHIVOS = [
   // visitas (programacion.jsx) las reemplazó y trae el panel ⚙ Reglas.
   // audiencias.jsx antes de app.jsx (la pestaña de audiencias del router)
   'audiencias.jsx',
+  // documentos-caso.jsx: «Citación», «Orden preventiva» y su lista (usa HojaAU y FichaCasoAU de audiencias)
+  'documentos-caso.jsx',
   // programacion.jsx después de audiencias.jsx: la hoja usa AudienciasScreen y sus piezas
   'programacion.jsx',
   // mis-pestanas.jsx: «Mis pestañas» (usa HojaAU de audiencias) y useEquipoAudiencias

@@ -272,8 +272,35 @@ test('dos OPERATIVO decretadas: programar una deja la marca de la otra', opts, (
   assert.equal(m.val(5, 'DILIGENCIA'), 'INSPECCION AL LUGAR');
 });
 
+test('dos predios de un radicado: ni la marca ni la visita viva de uno cuentan para el otro (2026-12-28)', opts, () => {
+  const m = mundo(), item = { radicadoConocido: '20271110013', inspector: 'DANIEL PEDRAZA', fecha: '07/04/2027', programadaConocida: '' };
+  const a = m.programar({ ...item, modo: 'montar', fila: 7, hora: '8:00AM' }).resultados[0];
+  assert.equal(a.ok, true, a.error);
+  assert.equal(m.val(8, 'INSPECCION_DECRETADA'), '03/04/2027 · JUAN', 'la del otro predio sigue por programar');
+  m.hojas['BD VISITAS']._v[7][BD.indexOf('ESTADO VISITA')] = 'COMPLETADO';
+  const b = m.programar({ ...item, modo: 'nueva', fila: 8, hora: '10:00AM' }).resultados[0];
+  assert.equal(b.ok, true, b.error);
+  assert.equal(m.val(8, 'INSPECCION_DECRETADA'), '');
+  assert.equal(m.val(b.fila, 'DIRECCION'), 'CL 32 # 7-41');
+  assert.equal(m.programar({ ...item, modo: 'nueva', fila: 8, hora: '11:00AM' }).resultados[0].motivo, 'yaInspeccion', 'en el mismo predio, una sola');
+});
+
+test('la visita nueva cuenta las del mismo radicado escrito con guion', opts, () => {
+  const m = mundo(), v = m.hojas['BD VISITAS']._v, pon = (n, x) => Object.keys(x).forEach(k => { v[n - 1][BD.indexOf(k)] = x[k]; });
+  pon(7, { RADICADO: '2025007730', 'ESTADO VISITA': 'COMPLETADO', DIRECCION: 'CL 32 # 7-40' });
+  pon(8, { RADICADO: '2025-007730', 'N° VISITA': '2', 'ESTADO VISITA': 'COMPLETADO', DIRECCION: 'CL 32 # 7-40' });
+  const item = { modo: 'nueva', fila: 7, radicadoConocido: '2025007730', inspector: 'DANIEL PEDRAZA', fecha: '07/04/2027', hora: '8:00AM' };
+  pon(8, { 'ESTADO VISITA': 'PENDIENTE' });
+  assert.match(m.programar(item).resultados[0].error, /ya tiene una visita/);
+  pon(8, { 'ESTADO VISITA': 'COMPLETADO' });
+  const r = m.programar(item).resultados[0];
+  assert.equal(r.ok, true, r.error);
+  assert.equal(String(r.nVisita), '3');
+});
+
 test('radicado real: programar una fila limpia la marca de todas las del caso', opts, () => {
   const m = mundo();
+  m.hojas['BD VISITAS']._v[7][BD.indexOf('DIRECCION')] = 'CL 32 # 7-40 INT 2';
   const r = m.programar({ modo: 'montar', fila: 7, radicadoConocido: '20271110013',
     inspector: 'DANIEL PEDRAZA', fecha: '07/04/2027', hora: '8:00AM', programadaConocida: '' });
   assert.equal(r.resultados[0].ok, true, r.resultados[0].error);

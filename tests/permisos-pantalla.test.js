@@ -200,7 +200,7 @@ test('Procesos en consulta no envía escrituras ni impide el número de orden de
   c.gasPost = async body => calls.push(body.accion);
   c.SESSION_V6.guardar({ usuario: 'YO', rol: 'INSPECTOR', hash: 'h', permisos: ['procesosVer'] });
   await c.listarProcesos();
-  const actions = ['abrirProceso', 'guardarActuaciones', 'pedirNumeroSuelto', 'moverCarpeta'];
+  const actions = ['abrirProceso', 'guardarActuaciones', 'moverCarpeta'];
   for (const action of actions) await assert.rejects(c[action]({}), /Sin permiso/);
   await c.pedirOrdenVisita({});
   assert.deepEqual(calls, ['listarProcesos', 'pedirOrdenVisita']);

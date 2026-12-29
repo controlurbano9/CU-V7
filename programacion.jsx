@@ -228,7 +228,7 @@ function _prFechaCompleta(fechaTxt) {
 
 // Estado de un renglón con su punto y su palabra (el color solo no basta).
 function _prEstado(r) {
-  const t = { cita: ['cit', 'Citado'], inspeccion: ['insp', 'Inspección al lugar'], libre: ['libre', 'Libre'],
+  const t = { cita: ['cit', 'Agendado'], inspeccion: ['insp', 'Inspección al lugar'], libre: ['libre', 'Libre'],
     bloqueado: ['bloq', 'Bloqueado'], apartar: ['apartar', 'Sin habilitar'], otro: ['bloq', ''] }[r.tipo] || ['bloq', ''];
   return <span className={'ph-est ' + t[0]}><i aria-hidden="true"></i>{t[1]}{r.tipo === 'bloqueado' && r.nota ? ' · ' + r.nota : ''}</span>;
 }
@@ -1319,11 +1319,11 @@ function HojaVisitas({ usuario }) {
   const hallados = useMemoPR(function () {
     if (!buscando) return [];
     // Para programar se consulta también el historial de casos ya terminados.
-    if (overview || !canInspect) return buscarCasos(datosVista, qLimpio).casos;
+    if (overview || !canInspect) return separarCasosPorLugar(buscarCasos(datosVista, qLimpio).casos, qLimpio);
     const visible = new Set(visibleRows);
     const candidates = aplicarCambiosHoja(d0.filter(f => visible.has(f) ||
       ['PENDIENTE', 'COMPLETADO', 'CERRADO'].includes(estadoBuscarDe(f))), ov);
-    return buscarCasos(candidates, qLimpio).casos;
+    return separarCasosPorLugar(buscarCasos(candidates, qLimpio).casos, qLimpio);
   }, [datosVista, visibleRows, d0, ov, q, canInspect, overview]);
 
   // ── La caja de la Lista (modo «tabla») ──
@@ -1430,7 +1430,7 @@ function HojaVisitas({ usuario }) {
         <MenuMasLA opciones={[
           canSetRules ? { texto: 'Bloquear días', on: abrirBloqueo } : null,
           canSetRules && activos ? { texto: 'Cambiar reglas', on: function () { setReglas(true); } } : null,
-          canInspect ? { texto: 'Programar inspección al lugar', on: function () { setQ(''); setBuscaInsp(true); if (buscarRef.current) buscarRef.current.focus(); } } : null
+          canInspect ? { texto: 'Programar inspección', on: function () { setQ(''); setBuscaInsp(true); if (buscarRef.current) buscarRef.current.focus(); } } : null
         ].filter(Boolean)} />
         {reglas && activos && (
           <PanelReglasAgenda activos={activos}
@@ -1489,7 +1489,7 @@ function HojaVisitas({ usuario }) {
   function slotFor(date, inspector, row) {
     let except = row;
     if (row && esInspeccionHoja(row) && !esInspeccionLugar(row)) {
-      const plan = inspeccionDelCaso(visitasDelCaso(d0, row), usuario);
+      const plan = inspeccionDelCaso(visitasDelLugar(d0, row), usuario);
       except = plan && plan.modo !== 'nueva' ? plan.fila : null;
     }
     return agendaCapacity(rowsByDay[date], date, inspector, except, cfg);
@@ -1730,7 +1730,7 @@ function HojaVisitas({ usuario }) {
     const actualTxt = ini.fecha ? resumenDe(ini.fecha, ini.hora, ini.inspector) : '';
     let anterior = '';
     if (insp && !esInspeccionLugar(f)) {
-      const pl = inspeccionDelCaso(visitasDelCaso(d0, f), usuario);
+      const pl = inspeccionDelCaso(visitasDelLugar(d0, f), usuario);
       anterior = pl && pl.inspector ? _primerNombreInsp(pl.inspector) : '';
     }
     const hoyTxtPm = formatearFecha(hoyD);
@@ -1866,7 +1866,7 @@ function HojaVisitas({ usuario }) {
     if (bloqueoEdicionHoja(ff, usuario)) return false;
     // Una decretada que el caso no deja programar (otra visita iniciada) no se mueve.
     if (esInspeccionHoja(ff) && !esInspeccionLugar(ff)) {
-      const pl = inspeccionDelCaso(visitasDelCaso(d0, ff), usuario);
+      const pl = inspeccionDelCaso(visitasDelLugar(d0, ff), usuario);
       return !(pl && pl.puede === false);
     }
     return true;
@@ -2060,7 +2060,7 @@ function HojaVisitas({ usuario }) {
     const e = estadoVisitaAgenda(f);
     const decretada = !esInspeccionLugar(f) && !!String(f['INSPECCION_DECRETADA'] || '').trim();
     if (decretada) {
-      const pl = inspeccionDelCaso(visitasDelCaso(d0, f), usuario);
+      const pl = inspeccionDelCaso(visitasDelLugar(d0, f), usuario);
       if (pl && pl.puede === false) return <span className="ph-estv e-pendiente dos"><span>Por programar<small>{pl.motivo || 'No se puede programar todavía.'}</small></span></span>;
       return <span className="ph-estv e-pendiente">Por programar</span>;
     }
@@ -2254,6 +2254,7 @@ function HojaVisitas({ usuario }) {
           <EstadoAnillo estado={c.status} /><span className="sr-only">{c.label}: </span><span>{c.title}</span></button>
         {!hecha && <small>{c.inspection && <b>Inspección{c.time ? ' ' + c.time : ''}</b>}{c.inspection && c.place ? ' · ' : ''}{c.place}</small>}
         {!hecha && <small>{_avRef(c.reference)}</small>}
+        {!hecha && ordenPreventivaDe(f) && <small className="av-prev">Orden preventiva</small>}
         {enBloqueo && <small className="av-nota">Día bloqueado</small>}
         {avisoFila(f)}
         {botonMover(f, 'enc')}
@@ -2268,6 +2269,7 @@ function HojaVisitas({ usuario }) {
       <li key={r.f._idx} className="av-f" onClick={function (e) { if (!e.target.closest('button')) _prAbrirFicha(r.f); }}>
         <span className="av-est"><EstadoAnillo estado={c.status} />{c.label}</span>
         <span><button type="button" className="av-tit" onClick={function () { _prAbrirFicha(r.f); }}>{c.title}</button><small>{c.place}</small>
+          {r.estado !== 'completada' && ordenPreventivaDe(f) && <small className="av-prev">Orden preventiva</small>}
           {enBloqueo && <small className="av-nota">Día bloqueado</small>}{avisoFila(r.f)}</span>
         <span>{_avRef(c.reference)}</span>
         <span>{c.inspection && <>Inspección<small>{c.time ? horaBonitaAudiencias(r.hora) : 'Sin hora'}</small></>}</span>
@@ -2331,7 +2333,7 @@ function HojaVisitas({ usuario }) {
   function filaPend(rw) {
     const ff = fresca(rw.f);
     const insp = rw.tipo === 'inspeccion';
-    const pl = insp && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelCaso(d0, ff), usuario) : null;
+    const pl = insp && !esInspeccionLugar(ff) ? inspeccionDelCaso(visitasDelLugar(d0, ff), usuario) : null;
     const bloqueo = bloqueoEdicionHoja(ff, usuario) || (pl && pl.puede === false ? (pl.motivo || 'No se puede programar.') : '');
     const o = ov[ff._idx] || {};
     const enProp = o.estado === 'prop';
@@ -2514,7 +2516,7 @@ function HojaVisitas({ usuario }) {
               const caso = casoDeVisitaAudiencias(f);
               const insp = esInspeccionHoja(f);
               const puedeAcc = !!acc.accion && movible(f);
-              const pl = (buscaInsp || !puedeAcc) && canInspect ? inspeccionDelCaso(visitasDelCaso(d0, f), usuario) : null;
+              const pl = (buscaInsp || !puedeAcc) && canInspect ? inspeccionDelCaso(visitasDelLugar(d0, f), usuario) : null;
               const v = valoresDe(f);
               const comuna = claveComunaAgenda(f['COMUNA']);
               const motivo = puedeAcc || (pl && pl.puede) ? '' : (pl && pl.motivo) || acc.motivo;
@@ -2539,7 +2541,7 @@ function HojaVisitas({ usuario }) {
                     )}
                     {pl && pl.puede && (
                       <button type="button" className="btn-neutro btn-chico" onClick={function () { setProgramarDe(f); }}>
-                        {pl.modo === 'reprogramar' ? 'Cambiar la inspección' : 'Programar inspección al lugar'}</button>
+                        {pl.modo === 'reprogramar' ? 'Cambiar la inspección' : 'Programar inspección'}</button>
                     )}
                     {motivo && <span className="ph-gris">{motivo}</span>}
                   </span>
