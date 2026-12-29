@@ -723,7 +723,7 @@ function _purgarBorradoresEditor() {
 
 // Clave por-visita (patrón de _storageKeyBorrador).
 function _claveEditor() {
-  return 'fggo43_editor_' + (V6_CTX.fila || _idEfimeroInforme());
+  return _claveDePersona('fggo43_editor_' + (V6_CTX.fila || _idEfimeroInforme()));
 }
 
 document.body.classList.add('modo-doc');
@@ -2293,7 +2293,7 @@ function _subirBorrador(forzar, keepalive) {
 // Los guardados sin respuesta de este equipo (los 3 últimos: al cerrar sale uno más, que
 // no debe tapar al que se perdió). '' los olvida: ya se sabe en qué quedó.
 // Clave aparte de fggo43_editor_: esas se purgan al abrir si no traen fecha.
-function _clavePedidos() { return 'fggo43_pedido_' + V6_CTX.idVisita; }
+function _clavePedidos() { return _claveDePersona('fggo43_pedido_' + V6_CTX.idVisita); }
 function _anotarPedido(id) {
   try {
     if (id) localStorage.setItem(_clavePedidos(), _pedidosAnotados().concat(id).slice(-3).join(','));
@@ -2529,7 +2529,7 @@ function _enviarObsAVisita(texto) {
   _obsEnvio.texto = texto;
   // `base`: la descripción de la visita sobre la que se corrigió aquí. Si la
   // visita cambió desde entonces, no la pisa (revisión GLM 2026-11-05, P2-1).
-  var msg = { tipo: 'informe-obs', id: id, idVisita: V6_CTX.idVisita || '', fila: V6_CTX.fila,
+  var msg = { tipo: 'informe-obs', de: SESION_USUARIO, id: id, idVisita: V6_CTX.idVisita || '', fila: V6_CTX.fila,
     radicado: V6_CTX.radicado, texto: texto, base: _obsVisita };
   // Iframe → la página que lo contiene; pestaña → BroadcastChannel (no las
   // dos: en el iframe la visita recibiría el mismo cambio dos veces).

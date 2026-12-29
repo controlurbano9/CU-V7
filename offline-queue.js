@@ -272,6 +272,7 @@
           }
           // La sesión abierta si es de la misma persona; si no, la que lleva dentro.
           const llave = typeof credencialDeEnvio === 'function' ? credencialDeEnvio(item.body) : ((item.body && item.body.sesionHash) || '');
+          if (!llave && item.body && item.body.sesionUsuario) continue; // de alguien que ya salió
           if (item.rechazada && item.rechazada === llave) continue; // espera a que la persona entre
           try {
             const resultado = await _ejecutarItem(item, llave);

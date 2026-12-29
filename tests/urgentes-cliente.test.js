@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { senaPersona } = require('../utils.js');
 const { colaGuardadoVisita } = require('../utils.js');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r\n/g, '\n');
@@ -132,7 +133,7 @@ test('el informe abre enlaces cortos y largos sin sesión y descarga con la sesi
   const window = { innerWidth: 400, open(url) { links.push(url); return {}; } };
   vm.runInNewContext(section(modal, 'const INFORME_PATH', 'function InformeModalHost') +
     section(modal, 'function _toQuery', 'window.InformeModalHost ='), {
-    window, URLSearchParams, localStorage, SESSION_V6: { leer: () => ({ usuario: 'Ana', hash: 'clave-prueba' }) },
+    window, URLSearchParams, localStorage, SESSION_V6: { leer: () => ({ usuario: 'Ana', hash: 'clave-prueba' }) }, senaPersona,
   });
   for (const length of [1, 3000]) {
     window.abrirInformeF43({ fila: 3, radicado: 'R', texto: 'x'.repeat(length), sesionHash: 'antigua', sesionUsuario: 'Ana' });
@@ -157,7 +158,7 @@ test('el informe abre enlaces cortos y largos sin sesión y descarga con la sesi
       localStorage.setItem('cu_hash', hash);
     }
     const c = vm.createContext({
-      window: { location }, URLSearchParams, URL, localStorage, sessionStorage, WH: endpoint,
+      window: { location }, URLSearchParams, URL, localStorage, sessionStorage, WH: endpoint, senaPersona,
       history: { replaceState(state, title, url) { location.href = url; } }, _qgis: {}, CATALOGO_HALLAZGOS: null,
       fetch: async (url, options) => { calls.push({ url, options, hash }); return response({ ok: true, values: [['A'], ['B']] }); },
     });
@@ -271,7 +272,7 @@ test('el SW comunica los éxitos aunque luego se corte la red y el formulario mi
   c.offlineOnItemSynced(event => { const { dueno, ...resto } = structuredClone(event); assert.ok(c.envioEsMio(dueno)); events.push(resto); });
   let refreshed;
   Object.assign(c, {
-    React: { useEffect: fn => fn(), useMemo: fn => fn() },
+    React: { useEffect: fn => fn(), useMemo: fn => fn(), useRef: v => ({ current: v }) },
     fase: 'formulario', filaEditando: null, clientId: 'a', colaGuardadoVisita,
     setColaGuardado(value) { c.colaGuardado = value; refreshed(); },
     _idVisitaRef: {}, _radicadoFilaRef: {}, _pendingAddRef: {}, _prevDraftKeyRef: { current: oldKey },

@@ -31,8 +31,9 @@ function baseLocal() {
 }
 const NO = { ok: false, sesionVencida: true, error: 'No autorizado: sesión inválida o expirada. Inicia sesión de nuevo.' };
 // `servidor(cuerpo)` → respuesta, o lanza (sin red).
-function montar(servidor) {
-  const enviados = [], cierres = [], db = baseLocal(), datos = almacen();
+// `equipo`: otra pestaña del mismo equipo (misma sesión guardada y misma cola).
+function montar(servidor, equipo) {
+  const enviados = [], cierres = [], db = equipo ? equipo.db : baseLocal(), datos = equipo ? equipo.datos : almacen();
   const responder = async (u, o) => { const b = JSON.parse(o.body); enviados.push(b); const r = await servidor(b); return { ok: true, json: async () => r, text: async () => JSON.stringify(r) }; };
   const c = vm.createContext({ CU_WEBHOOK_URL: 'x', console: callado, indexedDB: db, localStorage: datos, sessionStorage: almacen(), structuredClone,
     navigator: { onLine: true }, addEventListener() {}, removeEventListener() {}, setInterval() {}, clearTimeout, AbortController, TextEncoder, crypto: require('node:crypto').webcrypto,
@@ -150,6 +151,98 @@ test('SW: un bloqueo pide otro intento; un rechazo que llega tarde no guarda la 
   await m.c.offlineEnqueue(foto('ANA', 'A1', { intentos: 5, ultimoError: 'Elige tu PIN para continuar.' })); await m.c.offlineEnqueue(foto('ANA', 'A1')); m.c.navigator.onLine = false;
   const p = m.sw._swFlushCola(); await un(20); m.entra('ANA', 'A2'); await un(40); suelta(NO); await p;
   assert.ok(!JSON.stringify(m.db.filas()).includes('"A1"')); assert.equal(m.db.filas()[0].intentos, 0);
+});
+
+// Ana tiene la app abierta y en otra pestaña entra Luis.
+async function dosPestanas(servidor, cambiandoPin) {
+  const a = montar(servidor || (() => ({ ok: true }))); a.entra('ANA', 'A1'); assert.equal(a.c.SESSION_V6.leer().usuario, 'ANA');
+  if (cambiandoPin) { a.cambio = a.c.cambiarMiPin('5062', '4826'); await un(20); }
+  const l = montar(() => ({ ok: true }), a); assert.equal(l.c.SESSION_V6.leer().usuario, 'ANA', 'una pestaña nueva abre con la sesión que hay');
+  l.entra('LUIS', 'L1'); await un(40);
+  return { a, l };
+}
+
+test('dos pestañas: lo de Ana no sale con la sesión de Luis; queda en la cola a su nombre y sale cuando vuelve', async () => {
+  const { a, l } = await dosPestanas();
+  assert.ok(a.c.entroOtraPersona()); assert.ok(!l.c.entroOtraPersona()); assert.equal(a.c.SESSION_V6.leer(), null);
+  const antes = a.enviados.length;
+  await assert.rejects(a.c.gasPost({ accion: 'asignarRadicado', fila: 2 }), /Escribe tu PIN/); await assert.rejects(a.c.gasGet({ accion: 'misPermisos' }));
+  assert.ok((await a.c.guardarVisita({ valores: ['x'], clientId: 'c1' })).encolado); assert.ok((await a.c.subirFotoConDescripcion('carpeta', 'AAA', 'image/jpeg', 'd', 'n.jpg')).encolado);
+  assert.deepEqual(a.db.filas().map(f => [f.body.sesionUsuario, f.body.sesionHash]), [['ANA', ''], ['ANA', '']]);
+  await l.c.offlineFlush(); await a.c.offlineFlush(); await a.sw._swFlushCola(); assert.equal(a.enviados.length, antes); assert.equal(l.enviados.filter(b => b.sesionUsuario === 'ANA').length, 0);
+  await l.c.gasPost({ accion: 'asignarRadicado', fila: 3 }); assert.deepEqual([l.enviados.at(-1).sesionUsuario, l.enviados.at(-1).sesionHash], ['LUIS', 'L1']);
+  const e = montar(() => ({ ok: true })); await e.c.offlineEnqueue(foto('ANA', '')); await e.c.offlineFlush(); assert.equal(e.enviados.length, 0, 'en la entrada tampoco: contaría como PIN fallido');
+  await un(60); assert.equal(l.c.SESSION_V6.leer().usuario, 'LUIS'); assert.equal(a.cierres.length, 0);
+  a.entra('ANA', 'A2'); await un(80); assert.equal(a.db.filas().length, 0); assert.ok(a.enviados.slice(antes).every(b => b.sesionUsuario === 'ANA' && b.sesionHash === 'A2'));
+});
+
+test('dos pestañas: la de Ana, al salir o cambiar el PIN, no toca la sesión, los borradores ni las citas de Luis', async () => {
+  let suelta; const { a, l } = await dosPestanas(() => new Promise(r => { suelta = r; }), true);
+  suelta({ ok: true, llave: 'A2' }); await a.cambio;
+  l.datos.setItem('cu_draft_v1_7', JSON.stringify({ _pendiente: false })); l.datos.setItem('cu_citas_pendientes_v1', '["Luis"]'); l.datos.setItem('cu_audiencias_v1_X', '{}');
+  assert.equal(a.c.claveDePersona('cu_draft_v1_7'), 'cu_aparte_v1|ANA|cu_draft_v1_7'); assert.equal(l.c.claveDePersona('cu_draft_v1_7'), 'cu_draft_v1_7');
+  a.datos.setItem(a.c.claveDePersona('cu_draft_v1_9'), 'de Ana');
+  a.c.cerrarBorradores('ANA'); a.c.SESSION_V6.borrar();
+  assert.deepEqual(['cu_usuario', 'cu_hash', 'cu_draft_v1_7', 'cu_citas_pendientes_v1', 'cu_audiencias_v1_X'].map(k => l.datos.getItem(k)), ['LUIS', 'L1', '{"_pendiente":false}', '["Luis"]', '{}']);
+  assert.equal(l.c.SESSION_V6.leer().usuario, 'LUIS');
+  const n = a.enviados.length; await assert.rejects(a.c.gasPost({ accion: 'asignarRadicado', fila: 2 })); assert.equal(a.enviados.length, n, 'después de salir no se usa la llave de nadie');
+  a.entra('ANA', 'A3'); assert.equal(a.datos.getItem('cu_draft_v1_9'), 'de Ana'); assert.equal(a.datos.getItem('cu_draft_v1_7'), null);
+  assert.ok(l.c.entroOtraPersona(), 'ahora la que cede es la de Luis');
+});
+
+test('dos pestañas: la de Ana no usa la llave de Luis, no escribe en su copia y no le muestra lo suyo', async () => {
+  const { a } = await dosPestanas(), ve = t => vm.runInContext(t, a.c);
+  ve('var abiertas = 0; _snapDb = async () => { abiertas++; throw new Error("x"); }');
+  await ve('_snapGuardar("bd_visitas", {})'); assert.equal(a.c.abiertas, 0);
+  a.c.SESSION_V6.borrar();
+  assert.equal(JSON.stringify(ve('_conCredencialesCola({})')), '{"sesionUsuario":"ANA","sesionHash":""}');
+  assert.ok(a.c.cambiaDePersona('LUIS')); assert.ok(!a.c.cambiaDePersona('ANA')); a.entra('LUIS', 'L2');
+  await ve('_snapGuardar("bd_visitas", {})'); assert.ok(a.c.abiertas > 0);
+});
+
+test('cerrar sesión en una pestaña con otra guardando: queda a su nombre; la misma persona en dos pestañas sigue igual', async () => {
+  const a = montar(() => NO); a.entra('ANA', 'A1'); a.c.SESSION_V6.leer();
+  const b = montar(() => ({ ok: true }), a); b.c.SESSION_V6.leer(); b.entra('ANA', 'A2');
+  assert.ok(!a.c.entroOtraPersona()); assert.equal(a.c.SESSION_V6.leer().hash, 'A2');
+  b.c.SESSION_V6.borrar(); assert.equal(a.c.SESSION_V6.leer(), null);
+  assert.ok((await a.c.guardarVisita({ valores: ['x'], clientId: 'c1' })).encolado); assert.equal(a.db.filas()[0].body.sesionUsuario, 'ANA');
+});
+
+test('entrar otra persona en la misma pestaña espera lo que se está guardando', async () => {
+  let suelta; const m = montar(b => b.accion === 'actualizar' ? new Promise(r => { suelta = r; }) : { ok: true }); m.entra('ANA', 'A1');
+  const g = m.c.guardarVisita({ valores: ['x'], fila: 3 }); await un(20);
+  let listo = false; const p = m.c.esperarEnvios().then(() => { listo = true; }); await un(60); assert.ok(!listo);
+  suelta({ ok: true }); await g; await p; assert.ok(listo); assert.equal(m.enviados.find(b => b.accion === 'actualizar').sesionUsuario, 'ANA');
+  // Hasta recargar, lo que siga corriendo (una foto que se estaba comprimiendo) es de Ana.
+  let lote; const q = m.c.contarEnvio(new Promise(r => { lote = r; })); listo = false; const e = m.c.esperarEnvios().then(() => { listo = true; }); await un(40); assert.ok(!listo); lote(); await q; await e;
+  m.c.SESSION_V6.guardarYCeder({ usuario: 'LUIS', cargo: 'x', rol: 'INSPECTOR', permisos: [], hash: 'L1' });
+  assert.ok((await m.c.subirFotoConDescripcion('carpeta', 'AAA', 'image/jpeg', 'd', 'n.jpg')).encolado); assert.deepEqual(m.db.filas().map(f => [f.body.sesionUsuario, f.body.sesionHash]), [['ANA', '']]);
+  await m.c.registrarLog('LUIS', 'Login V6', { sesionUsuario: 'LUIS', sesionHash: 'L1' }); assert.deepEqual([m.enviados.at(-1).accion, m.enviados.at(-1).sesionUsuario], ['log', 'LUIS']);
+  assert.match(leer('nueva-visita.jsx'), /contarEnvio\(subirTodos\(\)\)/); assert.match(leer('nueva-visita.jsx'), /while \(\(montadoRef\.current \|\| !SESSION_V6\.leer\(\)\)/);
+  const l = leer('login.jsx'); assert.ok(l.indexOf('await esperarEnvios()') > 0 && l.indexOf('await esperarEnvios()') < l.indexOf('SESSION_V6.guardarYCeder(usuario)')); assert.match(l, /location\.reload\(\)/);
+});
+
+test('al volver, entre el borrador apartado y uno más nuevo queda el más nuevo', () => {
+  const m = montar(() => ({ ok: true })), pone = (k, ts) => m.datos.setItem(k, JSON.stringify({ _ts: ts })); m.entra('ANA', 'A1');
+  pone('cu_aparte_v1|ANA|cu_draft_v1_1', 5); pone('cu_draft_v1_1', 9); pone('cu_aparte_v1|ANA|cu_draft_v1_2', 9); pone('cu_draft_v1_2', 5);
+  m.entra('ANA', 'A2'); assert.deepEqual([1, 2].map(i => JSON.parse(m.datos.getItem('cu_draft_v1_' + i))._ts), [9, 9]); assert.ok(!Object.keys(m.datos).some(k => /aparte/.test(k)));
+});
+
+test('dos pestañas: las pantallas usan lo de su persona', () => {
+  assert.doesNotMatch(leer('nueva-visita.jsx'), /localStorage\.\w+\((_draftKey|_prevDraftKeyRef)/);
+  assert.match(leer('app.jsx'), /addEventListener\('storage', mirar\)/);
+  const f = /function _claveDePersona\(clave\) \{[\s\S]*?\n\}/.exec(leer('informe/index.html'))[0] + /function _claveEditor\(\) \{[\s\S]*?\n\}/.exec(leer('informe/editor.js'))[0], ls = almacen();
+  assert.doesNotMatch(leer('informe/index.html') + leer('informe/editor.js'), /return 'fggo43_(datos|borrador|editor|pedido)/);
+  assert.match(leer('informe/editor.js'), /tipo: 'informe-obs', de: SESION_USUARIO/); assert.match(leer('nueva-visita.jsx'), /m\.de && !envioEsMio\(m\.de\)/);
+  assert.match(leer('informe-modal.jsx'), /if \(!SESSION_V6\.leer\(\)\)/); assert.match(leer('informe-modal.jsx'), /de: senaPersona\(/);
+  const { senaPersona } = require('../utils.js'); assert.equal(senaPersona('ana '), senaPersona('ANA')); assert.notEqual(senaPersona('ANA'), senaPersona('LUIS')); assert.doesNotMatch(senaPersona('ANA PEREZ'), /ana/i);
+  const abre = (quien, de) => { const t = /var SESION_USUARIO = ''[\s\S]*?\n\}\)\(\);/.exec(leer('informe/index.html'))[0], d = almacen(), va = []; d.setItem('cu_usuario', quien); d.setItem('cu_hash', 'H');
+    const x = vm.createContext({ localStorage: d, sessionStorage: almacen(), senaPersona, location: { replace: u => va.push(u) }, _SESION_QS: new URLSearchParams(de ? { de } : {}), history: { replaceState() {} }, URL });
+    try { vm.runInContext(t, x); } catch (e) { /* se detiene ahí */ } return [x.SESION_USUARIO, va.length]; };
+  assert.deepEqual([abre('ANA', senaPersona('ANA')), abre('LUIS', senaPersona('ANA')), abre('LUIS', '')], [['ANA', 0], ['', 1], ['LUIS', 0]]);
+  const c = vm.createContext({ localStorage: ls, V6_CTX: { fila: 5 }, SESION_USUARIO: 'ANA' }); vm.runInContext(f, c);
+  ls.setItem('cu_datos_de', 'ANA'); assert.equal(c._claveEditor(), 'fggo43_editor_5');
+  ls.setItem('cu_datos_de', 'LUIS'); assert.equal(c._claveEditor(), 'cu_aparte_v1|ANA|fggo43_editor_5');
 });
 
 test('«Cerrar sesiones» en Equipo, el informe con la llave vigente y la copia sin credencial', () => {

@@ -3740,13 +3740,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (_restauradoRef.current) return;
     _restauradoRef.current = true;
     try {
-      const raw = localStorage.getItem(_draftKey);
+      const raw = localStorage.getItem(claveDePersona(_draftKey));
       if (raw) {
         const obj = JSON.parse(raw);
         if (filaEditando && !borradorEsDeLaFila(obj, _radicadoFilaRef.current)) {
           // Borrador de OTRA visita que quedó bajo este número de fila. Nunca
           // restaurarlo: el guardado siguiente la escribiría encima de esta.
-          localStorage.removeItem(_draftKey);
+          localStorage.removeItem(claveDePersona(_draftKey));
           console.warn('[autoguardado] borrador descartado: ' + _draftKey + ' es de otro radicado');
         } else if (obj && obj._d) {
           // Si llega la fila antes del primer autoguardado, migrar también esta copia.
@@ -3807,6 +3807,12 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     }, 0);
   }, [fase, _draftKey, filaEditando]);
 
+  // Si la sesión se cierra a media frase, lo último escrito no espera los 500 ms.
+  const _porEscribirRef = React.useRef(null);
+  React.useEffect(function() {
+    return function() { if (_porEscribirRef.current && !SESSION_V6.leer()) _porEscribirRef.current(); };
+  }, []);
+
   // (2) Persistir borrador local con debounce 500ms en cada cambio.
   // Si la identidad de la visita cambió (p.ej. al teclear el radicado en
   // una visita de oficio, o al recibir `fila` tras el primer guardado),
@@ -3816,7 +3822,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     if (fase !== 'formulario') return;
     if (!_restauradoRef.current) return;
     _descartadoRef.current = false;
-    const t = setTimeout(function() {
+    const escribir = function() {
+      _porEscribirRef.current = null;
       if (_descartadoRef.current) return;
       try {
         // El borrador NO persiste metadatos del servidor (enlaces Drive,
@@ -3836,7 +3843,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         Object.keys(d).forEach(function(k){
           if (_dServidor.indexOf(k) < 0) _dSafe[k] = d[k];
         });
-        localStorage.setItem(_draftKey, JSON.stringify({
+        localStorage.setItem(claveDePersona(_draftKey), JSON.stringify({
           _ts: Date.now(),
           _d: _dSafe,
           _barrioOtro: barrioOtro,
@@ -3849,11 +3856,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         }));
         setSinCopia(false);
         if (_prevDraftKeyRef.current && _prevDraftKeyRef.current !== _draftKey) {
-          try { localStorage.removeItem(_prevDraftKeyRef.current); } catch(_) {}
+          try { localStorage.removeItem(claveDePersona(_prevDraftKeyRef.current)); } catch(_) {}
         }
         _prevDraftKeyRef.current = _draftKey;
       } catch(e) { setSinCopia(true); }
-    }, 500);
+    };
+    _porEscribirRef.current = escribir;
+    const t = setTimeout(escribir, 500);
     return function() { clearTimeout(t); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- lo demás se lee de refs
   }, [d, barrioOtro, fase, _draftKey, clientId, dirty, colaGuardado]);
@@ -4018,6 +4027,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   React.useEffect(function() {
     function _aplicar(m, responder) {
       if (!m) return;
+      if (m.de && !envioEsMio(m.de)) return; // un informe que dejó abierto otra persona
       if (m.tipo === 'informe-obs' && typeof m.texto === 'string') {
         const mia = (m.idVisita && _idVisitaRef.current)
           ? String(m.idVisita) === String(_idVisitaRef.current)
@@ -6924,7 +6934,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     // Se descartan de verdad: si el borrador quedara, al reabrir volvería y se subiría.
     if (ok) {
       _descartadoRef.current = true;
-      try { localStorage.removeItem(_draftKey); } catch (e) { /* sin almacenamiento no hay borrador */ }
+      try { localStorage.removeItem(claveDePersona(_draftKey)); } catch (e) { /* sin almacenamiento no hay borrador */ }
     }
     return ok;
   }
@@ -8345,7 +8355,8 @@ function SeccionFotos({ idCarpetaFotos, radicado, situacion, onFotosChange }) {
       }
       async function trabajador() {
         // Loop dinámico: la cola puede crecer mientras subimos (ver alSeleccionar).
-        while (montadoRef.current && siguiente < colaRef.current.length) {
+        // Si se cerró la sesión a mitad del lote, las que faltan van a la cola de su dueño.
+        while ((montadoRef.current || !SESSION_V6.leer()) && siguiente < colaRef.current.length) {
           var i = siguiente++;
           var item = colaRef.current[i];
           try {
@@ -8401,7 +8412,7 @@ function SeccionFotos({ idCarpetaFotos, radicado, situacion, onFotosChange }) {
                  '\n\nVuelva a seleccionarlas para reintentar.', { tono: 'error', titulo: 'Fotos no subidas' });
       }
     }
-    subirTodos();
+    contarEnvio(subirTodos());
   }, [cola.length, subiendo, idCarpetaFotos]);
 
   // Escuchar sincronización offline de fotos individuales

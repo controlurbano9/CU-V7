@@ -30,7 +30,7 @@ function montar() {
   const pedidos = [];
   const eventos = [];
   const ctx = vm.createContext({
-    CFG: { hoja: 'BD VISITAS' },
+    CFG: { hoja: 'BD VISITAS' }, _datosAjenos: () => false,
     console,
     CustomEvent: function (tipo) { this.type = tipo; },
     window: { dispatchEvent: e => eventos.push(e.type) },
