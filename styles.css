@@ -3992,7 +3992,7 @@ tr.clic:hover td { background: var(--surface-2); }
 .rfe-rej.hay-sel .rfe-ft:not(.on) img { opacity: .55; }
 .rfe-n { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 99px; background: rgba(21,20,15,.72); color: #fff; font-size: var(--fs-1); font-weight: 600; pointer-events: none; }
 .rfe-marca { position: absolute; right: 6px; top: 6px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; background: rgba(21,20,15,.28); box-shadow: 0 0 0 1px rgba(21,20,15,.25); display: flex; align-items: center; justify-content: center; font-size: var(--fs-1); font-weight: 700; color: var(--valla-ink); pointer-events: none; }
-.rfe-ft.on .rfe-marca { background: var(--ink); border-color: var(--surface); }
+.rfe-ft.on .rfe-marca { background: var(--ink); border-color: var(--surface); color: var(--surface); }
 .rfe-lupa { position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-ctl); background: rgba(21,20,15,.62); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .rfe-lupa:hover { background: rgba(21,20,15,.85); }
 .rfe-ver { z-index: 10001; }
