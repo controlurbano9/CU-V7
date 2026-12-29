@@ -12,6 +12,11 @@ const { useState: useStateDC, useEffect: useEffectDC, useRef: useRefDC } = React
 const DC_COPIA_MAX_MB = 10;      // igual que el servidor
 const _ROL_CORTO_DC = { [ROL_INFRACTOR]: 'Infractor', [ROL_QUEJOSO]: 'Quejoso' };
 
+// Quién firma el papel: con su firma puesta o a mano, después de imprimir.
+function FirmaDC({ a }) {
+  return a.aMano ? <>Sale sin firma: la firma a mano <b>{a.firma}</b>.</> : <>Sale con la firma de <b>{a.firma}</b>.</>;
+}
+
 // El caso con su audiencia, sus personas y sus papeles. `ref` como lo recibe documentosDelCaso (api.js).
 function useDocumentosCaso(ref, activo, espera) {
   const clave = activo && ref ? JSON.stringify(ref) : '';
@@ -226,7 +231,7 @@ function CitacionHoja({ refCaso, onCerrar }) {
               <label className="check-tap" key={r}><input type="checkbox" checked={sel[r]} onChange={e => setSel(Object.assign({}, sel, { [r]: e.target.checked }))} /><span>{_ROL_CORTO_DC[r]}</span></label>
             ))}</div></fieldset>
           {roles.map(r => <PersonaDC key={r} p={per[r]} caso={caso} campos={_CAMPOS_DC_HOJA} conTitulo onCambio={p => G.setPer(Object.assign({}, per, { [r]: p }))} />)}
-          <p className="au-res-nota">Sale con la firma de <b>{caso.audiencia.firma}</b>. Queda registrado que la hiciste tú.</p>
+          <p className="au-res-nota"><FirmaDC a={caso.audiencia} /> Queda registrado que la hiciste tú.</p>
           {G.error && <p className="au-perror" role="alert">{G.error}</p>}
           <button type="button" className="btn-principal au-preservar" disabled={!!falta || G.enviando}
             onClick={() => G.generar(generarCitacion, { destinatarios: roles.map(r => personaParaServidor(per[r], caso)) }, roles)}>
@@ -263,7 +268,7 @@ function PreventivaHoja({ refCaso, onCerrar }) {
           {!caso.barrio && <label className="au-res-campo">Barrio de la obra<input type="text" autoComplete="off" value={barrio} onChange={e => setBarrio(e.target.value)} /></label>}
           <PersonaDC p={p} caso={caso} campos={_CAMPOS_DC_HOJA.slice(0, 2).map(x => x[0] === 'nombre' ? ['nombre', 'Responsable de la obra', 'text'] : x)}
             onCambio={x => G.setPer({ [ROL_INFRACTOR]: x })} />
-          <p className="au-res-nota">Sale con la firma de <b>{caso.audiencia.firma}</b>. Queda registrado que la pediste tú.</p>
+          <p className="au-res-nota"><FirmaDC a={caso.audiencia} /> Queda registrado que la pediste tú.</p>
           {G.error && <p className="au-perror" role="alert">{G.error}</p>}
           <button type="button" className="btn-principal au-preservar" disabled={!!falta || G.enviando}
             onClick={() => G.generar(generarOrdenPreventiva, Object.assign({ responsable: personaParaServidor(p, caso) }, caso.barrio ? {} : { barrio: barrio.trim() }), [ROL_INFRACTOR])}>

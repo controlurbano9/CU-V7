@@ -914,7 +914,7 @@ function docs(o = {}) {
   const img = p('{{FIRMA_CX}}x{{FIRMA_CY}}'), aud = p('{{AUD_DIA}} {{AUD_MES}} {{AUD_ANIO}} {{AUD_HORA}}') + img + p('{{FIRMANTE}}');
   const datos = p('{{FECHA}}') + p('{{NOMBRE}}') + p('CC {{CEDULA?}}') + p('DIR {{DIRECCION?}}') + p('TEL {{TELEFONO?}}') + p('MAIL {{CORREO?}}');
   const T = { 'ORDEN_PREVENTIVA.docx': word(p('N {{ORDEN}}') + p('{{FECHA}}') + p('Para.{{RESPONSABLE}}') + p('{{OBRA}}') + p('{{RADICADO}}') + p('{{AUD_FECHA}} {{AUD_HORA}}') + img + p('{{FIRMANTE}}')),
-    'CITACION_INFRACTOR.docx': word(datos + aud), 'CITACION_QUEJOSO.docx': word(datos + p('{{RADICADO}} {{OBRA}}') + aud), 'FIRMA_VICTOR.png': PNG, 'FIRMA_JUANSE.png': PNG };
+    'CITACION_INFRACTOR.docx': word(datos + aud), 'CITACION_QUEJOSO.docx': word(datos + p('{{RADICADO}} {{OBRA}}') + aud), 'FIRMA_VICTOR.png': PNG };
   (o.sin || []).forEach(n => delete T[n]);
   m.ctx.DriveApp.createFolder = (de => x => {
     const r = de(x), nueva = r.createFolder;
@@ -985,6 +985,17 @@ test('citación: sin cita, con la audiencia movida, con reserva liberada o sin p
   const n = docs({ sin: ['FIRMA_VICTOR.png'] }), f = n.citar(uno); assert.match(f.error, /no está cargada la firma de Víctor/); assert.equal(n.archivos().length + n.personas().length, 0);
   n.T['x'] = 1;
   const k = docs(); k.T['CITACION_INFRACTOR.docx'][1].bytes = p('{{NOMBRE}}'); assert.match(k.citar(uno).error, /le falta el campo FECHA/); assert.equal(k.acts().length, 0);
+});
+
+test('citación de una audiencia de Juanse: sale con su nombre y el espacio en blanco para firmar a mano', opts, () => {
+  const m = docs(), A = m.hojas.AUDIENCIAS._v, uno = { destinatarios: [{ rol: INF, nombre: 'Pedro Obra' }] };
+  assert.equal(m.ver({ radicado: R1 }).caso.audiencia.aMano, false);
+  A.slice(1).forEach(f => { f[A[0].indexOf('SUSTANCIADOR')] = 'JUANSE'; });
+  const a = m.ver({ radicado: R1 }).caso.audiencia; assert.equal(a.aMano, true); assert.match(a.firma, /^Juanse/);
+  const r = m.citar(uno); assert.equal(r.ok, true, r.error);
+  const w = m.archivos()[0], img = w.getBlob().getBytes().find(x => x.nombre === 'word/media/image1.png').bytes;
+  assert.match(m.xml(w), /JUAN SEBASTIAN PINZON GAONA/); assert.doesNotMatch(m.xml(w), /VICTOR/);
+  assert.notDeepEqual(img, PNG); assert.equal(m.ctx._dcTamanoPng(img).ancho, 30);
 });
 
 test('citación: el visitador solo en sus casos, y los datos de los ajenos no le llegan', opts, () => {
