@@ -45,6 +45,12 @@ function _prcDetalleRec(r) {
   return [res, r.detalle === r.hora ? '' : r.detalle].filter(Boolean).join(' · ');
 }
 function _prcByline(name) { return /^IMPORTACI[OÓ]N$/i.test(name || '') ? 'Registro importado' : 'Registró ' + _prcProp(name); }
+// Acta e informe de una visita de la app.
+function DocsVisitaPRC({ r }) {
+  if (!r.acta && !r.informe) return null;
+  return <small className="r-docs">{r.acta && <a href={r.acta} target="_blank" rel="noopener noreferrer">Acta</a>}
+    {r.informe && <a href={r.informe} target="_blank" rel="noopener noreferrer">Informe</a>}</small>;
+}
 function _prcActLabel(record) { return 'Acta' + (record.numero ? ' N° ' + record.numero : '') + (record.fecha ? ' del ' + record.fecha : ''); }
 // 'lun 14/12/2026 · 9:00 · Víctor'
 function _prcAudDec(x) { return [procCorta(x.fecha), x.hora, x.sus && _prcProp(x.sus)].filter(Boolean).join(' · '); }
@@ -527,8 +533,7 @@ function RecorridoPRC({ v, base, onBase }) {
       <ol>{(todo ? l : l.slice(0, PRC_RECORRIDO)).map((r, i) => (
         <li key={r.id || i}><span className="r-f">{r.fecha || 'Sin fecha'}</span>
           <span className="r-t"><b>{r.tipo}</b>{r.numero && <> N° {r.numero}</>}<small>{_prcDetalleRec(r)}</small>
-            {(r.acta || r.informe) && <small className="r-docs">{r.acta && <a href={r.acta} target="_blank" rel="noopener noreferrer">Acta</a>}
-              {r.informe && <a href={r.informe} target="_blank" rel="noopener noreferrer">Informe</a>}</small>}</span></li>))}</ol>
+            <DocsVisitaPRC r={r} /></span></li>))}</ol>
       {base === null && <p className="prc-sub" role="status">Buscando las visitas del caso…</p>}
       {base === false && <p className="prc-sub" role="alert">No se pudieron leer las visitas del caso. <button type="button" className="prc-enl" onClick={onBase}>Reintentar</button></p>}
     </section>);
@@ -609,6 +614,7 @@ function ListaRecPRC({ openSlot, rs, sinNombre, v }) {
         {r.numero && !minutes && <span className="r-n">N° {r.numero}</span>}
         {(r.detalle || r.resultado) && <span className="r-d">{_prcDetalleRec(r)}</span>}
         {r.por && <span className="r-q">{_prcByline(r.por)}</span>}
+        <DocsVisitaPRC r={r} />
         {openSlot && r.idCupo && <span className="prc-ag-acc"><button type="button" className="prc-btn" onClick={() => openSlot(r.idCupo)}>Ver cita</button></span>}{v && <ResumenActaAudPRC v={v} r={r} />}</span>
     </li>);
   })}</ul>;
@@ -937,6 +943,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
                 {r.prox && <span className="prc-tag">Programada</span>}{procAudienciaDecidio(v, r) && <span className="prc-tag">Se decidió</span>}
                 {(r.resultado || r.detalle) && <span className="r-d">{_prcDetalleRec(r)}</span>}
                 {r.por && <span className="r-q">{_prcByline(r.por)}</span>}
+                <DocsVisitaPRC r={r} />
                 {r.pend && <div className="prc-pend-box"><ResultadoAudPRC c={c} r={r} /></div>}
                 {r.tipo === 'Audiencia' && ((openSlot && r.idCupo) || r === porVenir || (puedeInsp && r === insp.audiencia)) && <div className="prc-ag-acc">
                   {openSlot && r.idCupo && <button type="button" className="prc-btn" disabled={plan.hay || guardando} onClick={() => openSlot(r.idCupo)}>Ver cita</button>}
