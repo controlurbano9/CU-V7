@@ -1038,8 +1038,15 @@ test('accionante de una cita sin visita: queda como persona del caso, se corrige
   assert.equal(ed('Otra', 'Nadie').conflicto, true);
   assert.equal(ed('Luz Marina Prueba', 'Luz Prueba').ok, true);
   assert.deepEqual(q().map(x => x[0]), ['Luz Marina Prueba']);
+  // Otra persona no hereda la cédula ni el teléfono; una cita que cambió de dirección no se escribe.
+  const P = m.hojas.PERSONAS._v, fq = P.find(f => f.includes('Luz Marina Prueba'));
+  fq[P[0].indexOf('DOCUMENTO')] = '43111222'; fq[P[0].indexOf('TELEFONO')] = '300';
+  assert.equal(m.post({ accion: 'editarPersonasCita', idCupo: ID, radicado: R1, direccion: 'CR 1 # 1-1', accionante: { nombre: 'X', conocido: 'Luz Marina Prueba' }, ...m.ses.sup }).conflicto, true);
+  assert.equal(ed('Pedro Ejemplo', 'Luz Marina Prueba').ok, true);
+  assert.deepEqual(m.personas().filter(x => x.ROL === QUE).map(x => [x.NOMBRE, x.DOCUMENTO, x.TELEFONO]), [['Pedro Ejemplo', '', '']]);
+  assert.equal(ed('Luz Marina Prueba', 'Pedro Ejemplo').ok, true);
   assert.equal(JSON.stringify(bd), antes, 'BD VISITAS no se toca');
-  const a = m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R1, carpeta: '9001', sustanciador: 'VICTOR QUIROZ', ...m.ses.sup });
+  const a = m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R1, carpeta: '9001', sustanciador: 'VICTOR QUIROZ', datosVisita: { quejosos: [{ NOMBRE: 'Luz Marina Prueba Gil' }] }, ...m.ses.sup });
   assert.equal(a.ok, true, a.error);
   assert.deepEqual(q().map(x => [x[0], !!x[1]]), [['Luz Marina Prueba', true]]);
 });

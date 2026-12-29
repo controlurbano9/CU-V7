@@ -1302,7 +1302,7 @@ function EditarPersonasAU({ cita, inicial, onCerrar, onGuardado }) {
     if (x.error) { setError(x.error); return; }
     setEnviando(true); setError('');
     try {
-      const r = await editarPersonasCita({ idCupo: cita.idCupo, radicado: cita.radicado || '', ...x.cambios });
+      const r = await editarPersonasCita({ idCupo: cita.idCupo, radicado: cita.radicado || '', direccion: cita.direccion || '', ...x.cambios });
       if (r && r.ok) { onGuardado(r); return; }
       setError((r && r.error) || 'No se pudo guardar.');
     } catch (err) { setError(err.message || 'No se pudo guardar.'); }
@@ -1408,7 +1408,9 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const esHoy = !!(dC && dH && !pasada && !futura);
   const doc = String(c.documentoCitado || '').trim();
   const editable = anota && !!onPersonas && !c.manual && !!c.idCupo && esRadicadoDeCaso(c.radicado);
-  const personas = editable && ['cargando', 'error'].indexOf(R.estado) < 0 ? personasCitaInicial(c, fila, R.vista, usuario, suelto) : null;
+  const personas = editable ? personasCitaInicial(c, fila, R.vista, usuario, suelto) : null;
+  // Sin haber leído Procesos no se sabe si ya tiene accionante: por ahora solo se edita el accionado.
+  if (personas && c.sinVisita && ['cargando', 'error'].indexOf(R.estado) >= 0) personas.accionante = null;
   const infractor = R.vista && R.vista.infractor !== '—' ? nombrePropio(R.vista.infractor) : '';
   // El resumen y el acta de esta audiencia. El acta, desde que tiene resultado anotado en Procesos (la vieja no lo necesita).
   const idResumen = idObservacionHoja({ tipo: 'cita', cupo: c.manual ? null : c, idAct: c.idAct, caso: c, fecha: c.fecha, fila }, fila);
@@ -1431,7 +1433,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
         <dl className="ct-datos">
           {(c.citado || infractor || editable) && <div className="per"><dt>Accionado</dt><dd>{c.citado || infractor || 'Sin registrar'}{doc && <small>{_auDocTxt(c)}</small>}</dd>
             {editable && <button type="button" className="ct-enl" aria-haspopup="dialog" aria-label="Editar accionado y accionante"
-              disabled={!personas} onClick={() => setEditaPer(personas)}>Editar</button>}</div>}
+              onClick={() => setEditaPer(personas)}>Editar</button>}</div>}
           {acc ? <div className="per"><dt>Accionante</dt><dd>{acc}</dd></div>
             : personas && personas.accionante !== null && <div className="per"><dt>Accionante</dt><dd>Sin registrar</dd>
               <button type="button" className="ct-enl" aria-haspopup="dialog" aria-label="Registrar el accionante" onClick={() => setEditaPer({ ...personas, enfoca: 'accionante' })}>Registrar</button></div>}

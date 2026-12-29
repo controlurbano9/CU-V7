@@ -7704,7 +7704,8 @@ function visitaDeCitaAudiencias(filas, cita) {
 // procViews). De oficio no hay accionante.
 function accionanteAudiencia(fila, vista, usuario, suelto) {
   var f = fila || {}, v = vista || {};
-  var nombre = denuncianteFicha(f, usuario) || (v.quejoso && v.quejoso !== '—' ? v.quejoso : '') || String(suelto || '');
+  var nombre = denuncianteFicha(f, usuario) || (v.quejoso && v.quejoso !== '—' ? v.quejoso : '') ||
+    (suelto ? denuncianteFicha({ RADICADO: f['RADICADO'], 'DENUNCIANTE/REMITENTE': suelto }, usuario) : '');
   if (v.deOficio || /^OFICIO-/i.test(String(f['RADICADO'] || '').trim()) || /^inspecci[oó]n de control urbano$/i.test(nombre.trim())) return 'De oficio';
   return nombrePropio(nombre);
 }
@@ -7718,7 +7719,8 @@ function accionanteSuelto(sueltas, cita) {
   if (!r) return '';
   return (sueltas || []).filter(function (p) {
     var suya = String(p.DIRECCION_OBRA || '').trim();
-    return p.ROL === 'Quejoso' && claveRadicado(p.RADICADO || '') === r && !(dir && suya && otroLugar(dir, suya));
+    return p.ROL === 'Quejoso' && claveRadicado(p.RADICADO || '') === r && (!dir || !suya || normNombreAudiencias(dir) === normNombreAudiencias(suya) ||
+      (!!claveDireccionCatastro(dir) && !!claveDireccionCatastro(suya) && !otroLugar(dir, suya)));
   }).map(function (p) { return String(p.NOMBRE || '').trim(); }).filter(function (n, i, a) { return n && a.indexOf(n) === i; }).join(' · ');
 }
 function personasCitaInicial(cita, fila, vista, usuario, suelto) {

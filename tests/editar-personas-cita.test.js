@@ -37,6 +37,9 @@ test('sin visita, el accionante sale de la persona suelta del caso y se puede re
   assert.equal(U.personasCitaInicial(c, null, { quejoso: 'Uno · Dos' }, ADM, '').accionante, null, 'varios: en Procesos');
   assert.equal(U.personasCitaInicial(c, null, { deOficio: true }, ADM, '').accionante, null, 'de oficio');
   assert.equal(U.accionanteSuelto([{ ...sueltas[0], DIRECCION_OBRA: 'CL 50 # 10-20' }], { ...c, direccion: 'CR 70 # 30-40' }), '', 'otra dirección');
+  const finca = d => U.accionanteSuelto([{ ...sueltas[0], DIRECCION_OBRA: 'Vereda Uno finca 1' }], { ...c, direccion: d });
+  assert.equal(finca('Vereda Uno finca 2'), ''); assert.equal(finca('VEREDA UNO FINCA 1'), 'LUZ PRUEBA');
+  assert.doesNotMatch(U.accionanteAudiencia(null, null, { usuario: 'Z', rol: 'VISITADOR' }, 'Luz 3001112233'), /300/);
 });
 
 test('un correo no se pone en mayúsculas', () => {
