@@ -210,7 +210,7 @@ function _auCasoConVisita(base, f) {
 // `reprogramar` (con `origen` por venir, desde la ficha): ya se sabe qué pasa con ella; solo pide la fecha nueva.
 // `modo` (2026-12-28, un botón para cada cosa): 'cita' solo reserva la audiencia; 'orden' solo da el N° de la
 // orden de campo, que se escribe en el papel.
-function PedirCitaHoja({ modo, usuario, agenda, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen, reprogramar }) {
+function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen, reprogramar }) {
   const [filas, setFilas] = useStateAU([]);
   const hoyTxtO = formatearFecha(_auHoy());
   const R = useResultadoCitaAU(origen || {}, hoyTxtO, !!origen && puede('procesosVer', usuario));
@@ -347,7 +347,7 @@ function PedirCitaHoja({ modo, usuario, agenda, cuposIniciales, casoInicial, dia
     setManoSus(function (s) { return !s || PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES).indexOf(s) >= 0 ? s : ''; });
   }, [equipoAud]);
   const ocupadas = useMemoAU(function () { return otroDia ? audienciasDelDiaMano(agenda, otroDia) : []; }, [agenda, otroDia]);
-  const mano = puedeMano && otroDia && !sinSenal ? audienciaAMano(otroDia, manoHora, manoSus, agenda) : null;
+  const mano = puedeMano && otroDia && !sinSenal ? audienciaAMano(otroDia, manoHora, manoSus, agenda, novedades, hoyD) : null;
   // Lo que se va a pedir: un cupo de la lista o la audiencia puesta a mano.
   const pedido = elegido || (mano && mano.cupo) || null;
   // Los cupos por día: el día una vez, cada cupo con su hora y sustanciador.
@@ -679,6 +679,9 @@ function PedirCitaHoja({ modo, usuario, agenda, cuposIniciales, casoInicial, dia
         </div>}
         {error && <p className="au-perror">{error}</p>}
         {resumen && <p className="au-dec-resumen">{resumen}</p>}
+        {/* La primera audiencia con menos de 3 días hábiles (2026-12-28, excepción del despacho). */}
+        {resumen && puedeMano && !origen && pocosDiasParaCitar(pedido.fecha, hoyD) > 0 && (
+          <p className="au-res-nota">{pocosDiasParaCitar(pedido.fecha, hoyD) === 1 ? 'Queda 1 día hábil para citar.' : 'Quedan 2 días hábiles para citar.'}</p>)}
         <button type="button" className="btn-principal au-preservar"
           disabled={!!falta || enviando}
           onClick={reservar}>{enviando ? (reprogramar ? 'Reprogramando…' : boton === 'Programar audiencia' ? 'Programando…' : 'Pidiendo…') : falta || boton}</button>
@@ -704,13 +707,12 @@ function DatosProcesoAU({ caso, sinUltima }) {
 // (2026-11-04: antes esta hoja leía la agenda entera cada vez que se abría).
 // Sin señal, la hoja ofrece los cupos apartados.
 function PedirCitaGlobal({ modo, usuario, casoInicial, origen, reprogramar, onCerrar, onReservada }) {
-  const agenda = useMemoAU(function () {
+  const copia = useMemoAU(function () {
+    const c = _auLeerCopia(hearingCacheKey(usuario)) || {};
     // Al reprogramar, el origen lo acaba de dar el servidor: la copia puede traer la que ya se movió.
-    if (reprogramar) return [];
-    const c = _auLeerCopia(hearingCacheKey(usuario));
-    return (c && c.cupos) || [];
+    return { cupos: reprogramar ? [] : c.cupos || [], novedades: c.novedades || [] };
   }, []);
-  return <PedirCitaHoja modo={modo} usuario={usuario} agenda={agenda} casoInicial={casoInicial} origen={origen || null}
+  return <PedirCitaHoja modo={modo} usuario={usuario} agenda={copia.cupos} novedades={copia.novedades} casoInicial={casoInicial} origen={origen || null}
     reprogramar={!!reprogramar} originSlotId={reprogramar ? origen.idCupo : undefined}
     onCerrar={onCerrar} onReservada={onReservada || function () {}} />;
 }
@@ -2810,7 +2812,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           onReprogramada={function () { cargar({ fresca: true }); }} />
       )}
       {canBook && hoja && hoja.t === 'pedir' && (
-        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
+        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} novedades={novedades} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
           originSlotId={hoja.originSlotId} origen={hoja.origen || null}
           onCerrar={cerrarSobre}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
@@ -2833,6 +2835,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           ocupado={ocupado} sinConexion={sinConexion} onReintentar={function () { cargar(); }} clicableCita={clicableCita} onAbrirCita={abrirCita}
           decreto={decretoDe}
           onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
+          novedades={novedades}
           onPedirCita={canBook ? function (caso, dia) { setHoja({ t: 'pedir', caso: caso || null, dia: dia || '' }); } : null}
           onNavegar={onNavegar || function () {}} onHoja={onHoja} vuelta={vuelta && vuelta.lista} estadoRef={estadoListaRef}
           cuposEl={(canManageSlots || overview) ? (

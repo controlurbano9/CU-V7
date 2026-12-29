@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const {
   normNombreAudiencias, horaAudienciasMin, horaBonitaAudiencias,
   filtrarListaAudiencias,
-  normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, audienciaAMano, HORAS_AUDIENCIA_MANO, diaParaAgendarAudiencia, casosAgendaHoyAudiencias,
+  normOrdenAudiencias, mismoCasoAudiencias, opcionesPedirCita, audienciaAMano, HORAS_AUDIENCIA_MANO, reglaDiaAudiencia, pocosDiasParaCitar, casosAgendaHoyAudiencias,
   sugerirCasosAudiencias, citaVigenteDelCaso, pedidasHoyAudiencias, esErrorSinRed,
 } = require('../utils.js');
 
@@ -164,17 +164,43 @@ test('opcionesPedirCita: desde la fecha del servidor y nunca un viernes', () => 
   assert.deepEqual(opcionesPedirCita(cupos, 5, '').map(c => c.idCupo), ['28/04/2027', '03/05/2027', '06/05/2027', '10/05/2027']);
 });
 
-test('diaParaAgendarAudiencia: hábil, con 3 días de anticipación, y con cupo si no se pone a mano', () => {
-  const hoy = new Date(2026, 11, 23);
-  const cupos = [{ fecha: '08/04/2027', estado: 'LIBRE' }, { fecha: '06/04/2027', estado: 'RESERVADO' }];
-  assert.equal(diaParaAgendarAudiencia('08/04/2027', cupos, false, hoy), true);
-  assert.equal(diaParaAgendarAudiencia('06/04/2027', cupos, false, hoy), false);   // sin cupo libre
-  assert.equal(diaParaAgendarAudiencia('06/04/2027', cupos, true, hoy), true);     // a mano
-  assert.equal(diaParaAgendarAudiencia('28/12/2026', cupos, true, hoy), false);    // 2 días hábiles
-  assert.equal(diaParaAgendarAudiencia('29/12/2026', cupos, true, hoy), true);
-  assert.equal(diaParaAgendarAudiencia('25/03/2027', cupos, true, hoy), false);    // Jueves Santo
-  assert.equal(diaParaAgendarAudiencia('22/12/2026', cupos, true, hoy), false);
-  assert.equal(diaParaAgendarAudiencia('24/12/2027', cupos, true, hoy), false);    // más de un año
+test('reglaDiaAudiencia: el gestor desde mañana, sin cupo; los demás con 3 días hábiles y cupo libre', () => {
+  const hoy = new Date(2026, 11, 28);   // lunes
+  const cupos = [{ fecha: '30/12/2026', estado: 'LIBRE' }, { fecha: '04/01/2027', estado: 'LIBRE' }, { fecha: '05/01/2027', estado: 'RESERVADO' }];
+  const g = (f, o) => reglaDiaAudiencia(f, { gestor: true, cupos, hoy, ...o });
+  const n = f => reglaDiaAudiencia(f, { cupos, hoy });
+  assert.deepEqual(g('30/12/2026'), { puede: true, motivo: '', primera: '30/12/2026' });
+  assert.deepEqual(g('24/12/2026'), { puede: false, motivo: 'Ya pasó.', primera: '29/12/2026' });
+  assert.deepEqual(g('28/12/2026'), { puede: false, motivo: 'Se agenda desde mañana.', primera: '29/12/2026' });
+  assert.deepEqual(g('01/01/2027'), { puede: false, motivo: 'No es día hábil.', primera: '04/01/2027' });
+  assert.equal(g('29/12/2027').primera, '');            // más de un año
+  assert.equal(n('30/12/2026').puede, false);           // hay cupo, pero son 2 días hábiles
+  assert.deepEqual(n('30/12/2026'), { puede: false, motivo: 'Se necesitan 3 días hábiles de anticipación.', primera: '04/01/2027' });
+  assert.equal(n('04/01/2027').puede, true);
+  assert.deepEqual(n('05/01/2027'), { puede: false, motivo: 'Sin cupos libres.', primera: '' });
+});
+
+test('reglaDiaAudiencia y audienciaAMano: los días marcados sin audiencias', () => {
+  const hoy = new Date(2026, 11, 28), S = ['JUANSE PINZÓN', 'VICTOR QUIROZ'];
+  const nov = (sustanciador, franja, x) => ({ desde: '30/12/2026', hasta: '30/12/2026', sustanciador, franja, ...x });
+  const r = novedades => reglaDiaAudiencia('30/12/2026', { gestor: true, novedades, sustanciadores: S, hoy });
+  assert.deepEqual(r([nov('TODOS', 'DIA')]), { puede: false, motivo: 'Día marcado sin audiencias.', primera: '31/12/2026' });
+  assert.equal(r([nov('TODOS', 'DIA', { activa: false })]).puede, true);
+  assert.equal(r([nov('TODOS', 'AM')]).puede, true);              // queda la tarde
+  assert.equal(r([nov('JUANSE PINZON', 'DIA')]).puede, true);     // queda Víctor
+  assert.equal(r([nov('JUANSE PINZON', 'DIA'), nov('VICTOR QUIROZ', 'AM'), nov('VICTOR QUIROZ', 'PM')]).puede, false);
+  const m = (h, s, n) => audienciaAMano('2026-12-30', h, s, [], n);
+  assert.equal(m('', '', [nov('TODOS', 'DIA')]).noHabil, true);
+  assert.match(m('09:00', 'Juanse Pinzon', [nov('JUANSE PINZÓN', 'AM')]).falta, /no tiene audiencias/);
+  assert.ok(m('14:00', 'Juanse Pinzon', [nov('JUANSE PINZÓN', 'AM')]).cupo);
+  assert.ok(m('09:00', 'Victor Quiroz', [nov('JUANSE PINZÓN', 'DIA')]).cupo);
+  // El que puso el propio sustanciador lleva su nombre completo y, en `agenda`, el de sus cupos.
+  assert.match(m('09:00', 'Patricia Lopez', [nov('PATRICIA LOPEZ RAMIREZ', 'DIA', { agenda: 'PATRICIA LOPEZ' })]).falta, /no tiene audiencias/);
+});
+
+test('pocosDiasParaCitar: avisa con menos de 3 días hábiles', () => {
+  const hoy = new Date(2026, 11, 28);
+  assert.deepEqual(['28/12/2026', '29/12/2026', '30/12/2026', '31/12/2026'].map(f => pocosDiasParaCitar(f, hoy)), [0, 1, 2, 0]);
 });
 
 test('audienciaAMano: un viernes sí; festivo, fin de semana, hora rara o cruce no', () => {
@@ -183,6 +209,10 @@ test('audienciaAMano: un viernes sí; festivo, fin de semana, hora rara o cruce 
     { manual: true, fecha: '14/05/2027', hora: '9:30AM', sustanciador: s });
   assert.equal(audienciaAMano('2027-05-14', '14:00', s, []).cupo.hora, '2:00PM');
   assert.equal(audienciaAMano('2027-05-15', '09:00', s, []).noHabil, true);
+  const hoy14 = new Date(2027, 4, 13, 9, 30);   // hoy y ayer, no; mañana, sí
+  assert.equal(audienciaAMano('2027-05-13', '09:00', s, [], [], hoy14).falta, 'Se agenda desde mañana.');
+  assert.equal(audienciaAMano('2027-05-12', '09:00', s, [], [], hoy14).falta, 'Se agenda desde mañana.');
+  assert.ok(audienciaAMano('2027-05-14', '09:00', s, [], [], hoy14).cupo);
   assert.equal(audienciaAMano('2027-03-25', '09:00', s, []).noHabil, true);   // Jueves Santo
   assert.match(audienciaAMano('2027-05-14', '21:00', s, []).falta, /entre las 7/);
   assert.match(audienciaAMano('2027-05-14', '16:30', s, []).falta, /4:00 p. m./);

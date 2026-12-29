@@ -1619,6 +1619,30 @@ test('El recorrido lee las visitas del caso: no repite la anotada, agrega las de
   assert.deepEqual([dec[1].tipo, dec[1].fecha], ['Inspección al lugar decretada', '05/12/2026']);
 });
 
+test('Audiencias muestra la visita de la app y no repite la del Excel', () => {
+  const act = (ID, TIPO, FECHA, x) => Object.assign({ ID, TIPO, FECHA, POR: 'IMPORTACIÓN' }, x);
+  const d = datosCaso(VIS);
+  d.actuaciones.p1 = [act('a1', 'Visita técnica', '01/10/2026'),
+    act('a2', 'Inspección al lugar', '01/10/2026', { HORA: '10:00AM', RESULTADO: 'Sin resultado · caso nuevo' }),
+    act('a3', 'Audiencia', '20/11/2026', { HORA: '9:00AM', RESULTADO: 'Se realizó' }),
+    act('a4', 'Inspección al lugar', '24/11/2026')];
+  const v = L.procViews(d, HOY)[0], r = L.procActosEtapa(v, 'agenda');
+  assert.deepEqual(r.map(x => [x.fecha, x.tipo, x.acta || x.informe || '', x.por]), [
+    ['01/10/2026', 'Visita técnica', 'acta1', ''],
+    ['10/11/2026', 'Inspección al lugar', 'inf2', ''],
+    ['20/11/2026', 'Audiencia', '', 'IMPORTACIÓN'],
+    ['24/11/2026', 'Inspección al lugar', '', 'IMPORTACIÓN']], 'la del Excel sin visita ese día se conserva; la programada va aparte');
+  assert.match(r[0].detalle, /Ana$/);
+  assert.equal(r[0].resultado, '');
+  assert.equal(r[0].hora, r[2].hora.replace('9', '10'), 'conserva la hora de la fila que no se repite');
+  assert.equal(v.rec.length, 4, 'no cambia lo guardado');
+  assert.equal(L.procRecorrido(v.rec, L.procVisitasRecorrido(v.visitas)).filter(x => x.fecha === '01/10/2026').length, 1, 'el Recorrido tampoco la repite');
+  // Sin visitas leídas (cargando o sin señal) sale lo guardado; lo anotado a mano no se quita.
+  assert.equal(L.procActosEtapa(L.procViews(Object.assign({}, d, { visitas: [] }), HOY)[0], 'agenda').length, 4);
+  d.actuaciones.p1[1].POR = 'Víctor Quiroz';
+  assert.equal(L.procActosEtapa(L.procViews(Object.assign({}, d), HOY)[0], 'agenda').filter(x => x.fecha === '01/10/2026').length, 2);
+});
+
 test('Un reiterado encuentra el caso principal, y uno con visitas propias es su propio caso', () => {
   const views = L.procViews(datosCaso(VIS), HOY);
   assert.deepEqual(L.procFiltrar(views, { q: CASO_B }, HOY).length, 1);
