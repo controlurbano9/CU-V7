@@ -369,8 +369,10 @@ T('acciones: abrir da el número del proceso, guardar no da números, la suspens
   assert.equal(g.ok, true, g.error);
   assert.equal(g.actuaciones.find(a => a.TIPO === 'Acta de audiencia').NUMERO_ACTO || '', '', 'el acta no recibe otro número');
 
-  // Suspensión preventiva antes del expediente: número aparte, que después toma el expediente.
-  const s = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión preventiva', referencia: '2026 1097730', detalle: 'La notifica el quejoso' }, AUTH));
+  // Suspensión en campo antes del expediente: número aparte, que después toma el expediente. La preventiva no
+  // se da por aquí (2026-12-28): sale con su audiencia y su papel.
+  assert.match(fn('pedirNumeroSuelto')({ tipo: 'Suspensión preventiva', referencia: '20261097730' }, AUTH).error, /Orden preventiva/);
+  const s = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: '2026 1097730', detalle: 'La notifica el quejoso' }, AUTH));
   assert.equal(s.numero, '2026-09-451');
   assert.equal(s.actuacion.PROCESO, '');
   assert.equal(s.actuacion.RADICADO, '20261097730');
@@ -398,7 +400,7 @@ T('acciones: abrir da el número del proceso, guardar no da números, la suspens
 
   lista = json(fn('listarProcesos')({}, AUTH));
   assert.equal((lista.actuaciones[''] || []).length, 0, 'la suspensión ya es del expediente');
-  assert.ok(lista.actuaciones[ab2.proceso.ID].some(a => a.TIPO === 'Suspensión preventiva' && a.NUMERO_ACTO === '2026-09-451'));
+  assert.ok(lista.actuaciones[ab2.proceso.ID].some(a => a.TIPO === 'Suspensión en campo' && a.NUMERO_ACTO === '2026-09-451'));
   assert.ok(lista.firma === '' || typeof lista.firma === 'string');
   // Las hojas se crearon con sus encabezados, en el orden del modelo.
   assert.equal(sh.hojas.PERSONAS[0][3], 'REPRESENTA');
@@ -564,9 +566,11 @@ T('P2-03: la dirección del apoderado (que la pantalla no manda) se conserva', (
 });
 
 T('P1-05: el número suelto no toma por repetido un pedido de otro tipo', () => {
-  const { fn } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' } });
+  const { fn, sh } = cargar({ props: { PROCESOS_NUMERO_PISO: '2026-09-449' } });
   const a = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: '20261097730', requestId: 'R-9' }, AUTH));
-  const b = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión preventiva', referencia: '20261097731', requestId: 'R-9' }, AUTH));
+  // La fila guardada con ese pedido es de otro tipo (una preventiva de antes).
+  const [enc, f] = sh.hojas.ACTUACIONES; f[enc.indexOf('TIPO')] = 'Suspensión preventiva';
+  const b = json(fn('pedirNumeroSuelto')({ tipo: 'Suspensión en campo', referencia: '20261097731', requestId: 'R-9' }, AUTH));
   assert.equal(a.ok, true, a.error);
   assert.notEqual(b.numero, a.numero);
 });
@@ -611,6 +615,16 @@ T('_procPlanCarpetas: llena lo vacío, avisa lo distinto y no decide entre vario
   assert.deepEqual(r.escribir.map(x => [x.fila, x.carpeta]), [[2, '10'], [3, '10']]);
   assert.deepEqual(r.distintas.map(x => [x.fila, x.tiene, x.carpeta]), [[5, '9', '10']]);
   assert.deepEqual(r.varios, [RB]);
+});
+
+T('_procIndiceCitas: con dos expedientes en el radicado decide la dirección que guarda la cita', () => {
+  const { fn } = cargar();
+  const p = (ID, CARPETA, DIRECCION_OBRA) => ({ ID, TIPO: 'Proceso', CARPETA, RADICADO: '20269990001', ID_VISITA: '', DIRECCION_OBRA });
+  const de = c => json(fn('_procIndiceCitas')([p('P1', '2101', 'CL 50 # 32-10'), p('P2', '2102', 'CR 48 # 63-21')], [], { deVisita: {}, principal: {} })(
+    { idCupo: 'X', idVisita: '', radicado: '20269990001', expediente: '', ...c }).map(x => x.ID));
+  assert.deepEqual(de({ direccion: 'CR 48 # 63-21' }), ['P2']);
+  assert.deepEqual(de({}), ['P1', 'P2']);
+  assert.deepEqual(de({ direccion: 'CR 48 # 63-21', expediente: '2101' }), ['P1']);
 });
 
 T('_procIndiceCitas: cupo anotado, visita, radicado, reiterado; un proceso va antes que un remitido', () => {

@@ -23,8 +23,8 @@ function screen(overrides = {}) {
   };
   const context = {
     useSitio: (k, i) => React.useState(typeof i === 'function' ? i() : i), useSitioRef: (k, i) => ({ current: i }), useCapa: (a, cerrar) => ({ cerrar }), AppNav: { volver() {} },
-    ...logic, estadoBuscarDe, claveRadicado, normNombreAudiencias, direccionVisible, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Plus: 'i', Refresh: 'i' },
-    Esqueleto: 'i', AvisoEspera: 'i', useEscalera: () => 'nada', useEquipoAudiencias: () => 0, puede: () => true, screenAccess: () => ({}), structuredClone, ...overrides
+    ...logic, estadoBuscarDe, claveRadicado, normNombreAudiencias, direccionVisible, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Plus: 'i', Refresh: 'i', File: () => '', Pin: () => '', Audiencia: () => '' },
+    Esqueleto: 'i', AvisoEspera: 'i', CitacionesDC: p => { const f = [].concat(p.children)[0]; return typeof f === 'function' ? f(p.activo && p.puedeCitar ? p.boton(() => {}, !!p.bloqueo) : null, null) : ''; }, PreventivaHoja: 'i', DecretarHoja: 'i', useEscalera: () => 'nada', useEquipoAudiencias: () => 0, puede: () => true, screenAccess: () => ({}), structuredClone, ...overrides
   };
   vm.runInNewContext(code, context);
   function render(element) {

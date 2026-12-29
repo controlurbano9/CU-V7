@@ -183,6 +183,7 @@ function FichaCasoAU({ caso, children }) {
 }
 
 // El caso con lo que falte tomado de su visita más reciente.
+function _auDirFila(f) { return String((f && (f['DIRECCION INFRACCION'] || f['DIRECCION'])) || ''); }
 function _auCasoConVisita(base, f) {
   const v = f ? casoDeVisitaAudiencias(f) : {};
   const b = base || {};
@@ -205,10 +206,11 @@ function _auCasoConVisita(base, f) {
 // `origen` (2026-12-21, «Programar nueva audiencia»): la cita de la que viene. La hoja pide primero qué
 // pasó con ella (con expediente, el resultado de Procesos). La que aún no llega se reemplaza: un caso no
 // queda con dos audiencias (2026-12-23, regla del usuario).
-// `soloCita` («Programar audiencia» de la cabecera de Audiencias): sin pedir N° de orden.
 // `diaInicial` (DD/MM/AAAA, «Agendar aquí»): abre con ese día puesto en «Otro día».
 // `reprogramar` (con `origen` por venir, desde la ficha): ya se sabe qué pasa con ella; solo pide la fecha nueva.
-function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen, reprogramar }) {
+// `modo` (2026-12-28, un botón para cada cosa): 'cita' solo reserva la audiencia; 'orden' solo da el N° de la
+// orden de campo, que se escribe en el papel.
+function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen, reprogramar }) {
   const [filas, setFilas] = useStateAU([]);
   const hoyTxtO = formatearFecha(_auHoy());
   const R = useResultadoCitaAU(origen || {}, hoyTxtO, !!origen && puede('procesosVer', usuario));
@@ -232,19 +234,21 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
   const [manoHora, setManoHora] = useStateAU('');
   const [manoSus, setManoSus] = useStateAU('');
   const [sinSenal, setSinSenal] = useStateAU(!navigator.onLine);
+  // «Pedir orden» no lee cupos: la señal se mira aquí. La cita la actualiza al volver a cargarlos.
+  useEffectAU(function () {
+    if (modo !== 'orden') return undefined;
+    const f = function () { setSinSenal(!navigator.onLine); };
+    window.addEventListener('online', f); window.addEventListener('offline', f);
+    return function () { window.removeEventListener('online', f); window.removeEventListener('offline', f); };
+  }, [modo]);
   const [elegido, setElegido] = useStateAU(null);
   const [enviando, setEnviando] = useStateAU(false);
   const [error, setError] = useStateAU('');
   // El servidor respondió con error al leer los cupos (no es «sin señal»,
   // auditoría de diseño, F30): se dice con «Reintentar».
   const [errorCupos, setErrorCupos] = useStateAU('');
-  const [hecha, setHecha] = useStateAU(null);    // {cupo, caso, encolado, orden, aviso}
-  // La orden de policía en el mismo paso (2026-12-22, decisión del usuario): solo si se suspende la obra;
-  // de oficio, siempre. La ve quien diligencia visitas.
-  const puedeOrden = !soloCita && !origen && !originSlotId && !diaInicial && !(casoInicial && casoInicial.idProceso) && !!screenAccess(usuario)['nueva-visita'];
-  const [suspende, setSuspende] = useStateAU(false);
-  const [sinCita, setSinCita] = useStateAU(false);
-  const [citaSrv, setCitaSrv] = useStateAU(null);     // la cita que el servidor dijo que ya tenía el caso
+  const [hecha, setHecha] = useStateAU(null);    // {cupo, caso, encolado} o {orden, aviso, oficio, caso}
+  const esOrden = modo === 'orden';
   const [ordenesSV, setOrdenesSV] = useStateAU([]);   // de oficio, pedidas y sin visita guardada
   const pedidoRef = React.useRef(null);               // {clave, id}: el mismo id si no llegó la respuesta
 
@@ -280,10 +284,10 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
   }
   useEffectAU(function () {
     // Con los cupos ya precargados se abre al instante y se refresca por detrás.
-    cargarCupos(!originSlotId && !!cuposIniciales);
+    if (!esOrden) cargarCupos(!originSlotId && !!cuposIniciales);
     leerVisitas().then(function (r) { setFilas((r && r.datos) || []); }).catch(function () {});
     citasPendientes().then(setEnCola).catch(function () {});
-    if (puedeOrden && !casoInicial) {
+    if (!casoInicial && !origen && !!screenAccess(usuario)['nueva-visita']) {
       ordenesSinVisita().then(function (l) { setOrdenesSV(l.filter(function (o) { return o.oficio; })); }).catch(function () {});
     }
   }, []);
@@ -343,7 +347,7 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
     setManoSus(function (s) { return !s || PROC_SUSTANCIADORES.concat(PROC_SUSTANCIADORES_EVENTUALES).indexOf(s) >= 0 ? s : ''; });
   }, [equipoAud]);
   const ocupadas = useMemoAU(function () { return otroDia ? audienciasDelDiaMano(agenda, otroDia) : []; }, [agenda, otroDia]);
-  const mano = puedeMano && otroDia && !sinSenal ? audienciaAMano(otroDia, manoHora, manoSus, agenda, novedades) : null;
+  const mano = puedeMano && otroDia && !sinSenal ? audienciaAMano(otroDia, manoHora, manoSus, agenda, novedades, hoyD) : null;
   // Lo que se va a pedir: un cupo de la lista o la audiencia puesta a mano.
   const pedido = elegido || (mano && mano.cupo) || null;
   // Los cupos por día: el día una vez, cada cupo con su hora y sustanciador.
@@ -367,13 +371,11 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
     if (!aLaVista) setElegido(null);
   }
   const yaTiene = casoFinal ? audienciaVigenteDelCaso({ cupos: agenda, pendientes: enCola, filas: filas, caso: casoFinal, hoyTxt: hoyTxt, originSlotId: originSlotId })
-    || (citaSrv && mismoCasoAudiencias(citaSrv, casoFinal) ? citaSrv : null) || (!originSlotId && casoFinal.proxima) || null : null;
+    || (!originSlotId && casoFinal.proxima) || null : null;
   const oficio = !!(caso && caso.oficio);
   const ordenCaso = casoFinal && !oficio ? (normOrdenAudiencias(casoFinal.ordenPolicia) ? casoFinal.ordenPolicia : ordenDelCaso(filas, casoFinal)) : '';
-  // La casilla solo sale con un radicado completo: es a quien se le puede dar número.
-  const preguntaOrden = puedeOrden && !!casoFinal && !oficio && !ordenCaso && formaRadicadoValida(casoFinal.radicado);
-  const plan = planOrdenCita({ puedeOrden: puedeOrden, oficio: oficio, suspende: preguntaOrden && suspende && !sinSenal, ordenCaso: ordenCaso,
-    sinCita: sinCita, yaTiene: !!yaTiene, sinSenal: sinSenal, caso: !!casoFinal && !buscandoCaso, cupo: !!pedido });
+  const faltaBase = faltaPedir(modo, { caso: !!casoFinal && !buscandoCaso, oficio: oficio, ordenCaso: ordenCaso, sinSenal: sinSenal,
+    radicadoValido: !!casoFinal && formaRadicadoValida(casoFinal.radicado), yaTiene: !!yaTiene, cupo: !!pedido });
   const sinResultados = !caso && !buscandoCaso && texto.trim().length >= 3 && !resultados.length && !(casoFinal && casoFinal.reiterado);
   const conRef = function (c) { return !!(c.radicado || c.ordenPolicia); };
 
@@ -390,7 +392,7 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
   async function reservar() {
     if (falta || enviando) return;
     setEnviando(true); setError('');
-    if (plan.orden) { await pedirConOrden(); setEnviando(false); return; }
+    if (esOrden) { await pedirNumero(); setEnviando(false); return; }
     try {
       // Con expediente, el resultado va primero a Procesos (si falla, no se reserva nada).
       if (origen && R.estado === 'pendiente') {
@@ -413,21 +415,18 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
     setEnviando(false);
   }
 
-  async function pedirConOrden() {
+  // El mismo id mientras no llegue la respuesta: si el número ya se dio, el servidor devuelve ese.
+  async function pedirNumero() {
     const clave = oficio ? 'oficio' : claveRadicado(casoFinal.radicado) + (casoFinal.direccion || '');
     if (!pedidoRef.current || pedidoRef.current.clave !== clave) pedidoRef.current = { clave: clave, id: _nuevoRequestId() };
     const datos = oficio ? { oficio: true } : { radicado: casoFinal.radicado, direccion: (fijo && casoInicial.direccion) || casoFinal.direccion || '' };
     datos.requestId = pedidoRef.current.id;
-    if (plan.cita && pedido.manual) datos.cupoManual = { fecha: pedido.fecha, hora: pedido.hora, sustanciador: pedido.sustanciador };
-    else if (plan.cita) datos.idCupo = pedido.idCupo;
     try {
-      const r = await pedirOrdenYCita(datos);
+      const r = await pedirOrden(datos);
       pedidoRef.current = null;
-      setHecha({ orden: r.numero, aviso: avisoOrdenVisita(r), cupo: r.cupo || null, oficio: oficio,
+      setHecha({ orden: r.numero, aviso: avisoOrdenVisita(r), oficio: oficio,
         caso: Object.assign({}, casoFinal, { radicado: r.radicado, ordenPolicia: r.numero }) });
-      if (r.cupo) onReservada(r.cupo);
     } catch (e) {
-      const resp = e && e.respuesta;
       if (!e.definitivo) {
         // Sin respuesta: puede que el número ya esté dado. Se repite con el mismo id.
         setError('No llegó la respuesta. Toca otra vez el botón: si el número ya se dio, sale el mismo.');
@@ -435,19 +434,17 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
       }
       pedidoRef.current = null;
       setError(e.message || 'No se pudo pedir.');
-      if (resp && resp.motivo === 'yaCitado' && resp.cupo) { setCitaSrv(resp.cupo); setError(''); }
-      if (resp && resp.motivo) { setElegido(null); cargarCupos(false, true); }
     }
   }
 
   // «Continuar la visita»: app.jsx abre el formulario; ahí la orden y la cita ya salen puestas.
   // Lo que falta, en el botón: apagado y sin decir por qué no ayudaba.
   const falta = buscandoCaso ? 'Buscando el caso…'
-    : plan.falta === 'Elige la fecha de audiencia' && mano && !mano.noHabil && !(otro && otro.cupos.length)
-      ? (!manoHora ? 'Elige la hora' : String(mano.falta || plan.falta).replace(/\.$/, ''))
-    : plan.falta || faltaOrigen;
-  const boton = reprogramar ? 'Reprogramar audiencia' : origen || diaInicial || (casoInicial && casoInicial.idProceso) ? 'Programar audiencia' : palabraCita(plan.boton, usuario);
-  const resumen = !falta && plan.cita && pedido ? [
+    : faltaBase === 'Elige la fecha de audiencia' && mano && !mano.noHabil && !(otro && otro.cupos.length)
+      ? (!manoHora ? 'Elige la hora' : String(mano.falta || faltaBase).replace(/\.$/, ''))
+    : faltaBase || faltaOrigen;
+  const boton = reprogramar ? 'Reprogramar audiencia' : origen || diaInicial || (casoInicial && casoInicial.idProceso) ? 'Programar audiencia' : esOrden ? 'Pedir orden' : palabraCita('Pedir cita', usuario);
+  const resumen = !falta && !esOrden && pedido ? [
     casoFinal.expediente ? 'Exp. ' + casoFinal.expediente : casoFinal.radicado || (casoFinal.ordenPolicia ? 'Orden ' + casoFinal.ordenPolicia : ''),
     _auFechaLarga(pedido.fecha), horaBonitaAudiencias(pedido.hora), titleCaseNombre(pedido.sustanciador || '')].filter(Boolean).join(' · ') : '';
   const continuarVisita = function (det) {
@@ -463,8 +460,8 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
   }, [hecha, filas]);
 
   function otra() {
-    setHecha(null); setCaso(null); setTexto(''); setElegido(null); setSuspende(false); setSinCita(false); elegirOtroDia('');
-    cargarCupos();
+    setHecha(null); setCaso(null); setTexto(''); setElegido(null); elegirOtroDia('');
+    if (!esOrden) cargarCupos();
   }
 
   const etiquetaCaso = function (c) {
@@ -486,13 +483,13 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
             </div>
   );
   return (
-    <HojaAU titulo={reprogramar ? 'Reprogramar audiencia' : origen || (casoInicial && casoInicial.idProceso) ? 'Programar nueva audiencia' : diaInicial ? 'Programar audiencia' : palabraCita(puedeOrden && !fijo ? 'Pedir orden o cita' : 'Pedir cita', usuario)} clase="au-pedir" onCerrar={onCerrar}>
+    <HojaAU titulo={reprogramar ? 'Reprogramar audiencia' : origen || (casoInicial && casoInicial.idProceso) ? 'Programar nueva audiencia' : diaInicial ? 'Programar audiencia' : esOrden ? 'Pedir orden' : palabraCita('Pedir cita', usuario)} clase="au-pedir" onCerrar={onCerrar}>
       {hecha ? (<>
         <div className={'au-pconf ' + (hecha.encolado ? 'cola' : 'ok')}>
           {hecha.orden && (<>
             <p className="est">✓ N° de orden de policía</p>
             <p className="h ord">{hecha.orden}</p>
-            {hecha.aviso && <p className="nota">{hecha.aviso}</p>}
+            <p className="nota">{hecha.aviso || 'Escribe este número en la orden de papel.'}</p>
           </>)}
           {hecha.cupo && (<>
             <p className="est">{hecha.encolado ? '⇡ En cola · se confirma al volver la señal' : '✓ Cita confirmada'}</p>
@@ -515,7 +512,7 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
           ) : <button type="button" className="btn-principal" onClick={onCerrar}>Listo</button>}
         </div>
       </>) : (<>
-        {ordenesSV.map(function (o) {
+        {esOrden && ordenesSV.map(function (o) {
           return (
             <div className="au-orden-sv" key={o.numero}>
               <span><b>Orden {o.numero}</b> sin visita</span>
@@ -540,7 +537,17 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
               </button>
             );
           })}
-          {puedeOrden && !puedeMano && (
+          {/* El oficio con su orden pedida y sin visita todavía también se puede citar. */}
+          {!esOrden && ordenesSV.map(function (o) {
+            const on = caso && caso.ordenPolicia === o.numero;
+            return (
+              <button type="button" key={o.numero} className={'au-pcaso' + (on ? ' on' : '')} aria-pressed={on ? 'true' : 'false'}
+                onClick={function () { setCaso(on ? null : { radicado: o.radicado, ordenPolicia: o.numero, direccion: o.direccion || '' }); setTexto(''); }}>
+                <span className="t">Orden {o.numero}<small>De oficio, sin visita todavía</small></span>
+              </button>
+            );
+          })}
+          {esOrden && !puedeMano && (
             <button type="button" className={'au-pcaso' + (oficio ? ' on' : '')} aria-pressed={oficio ? 'true' : 'false'} disabled={sinSenal}
               onClick={function () { setCaso(oficio ? null : { radicado: '', ordenPolicia: '', oficio: true }); setTexto(''); }}>
               <span className="t">De oficio, caso nuevo<small>{sinSenal ? 'Necesita señal: el caso toma el N° de orden' : 'Siempre lleva N° de orden'}</small></span>
@@ -569,7 +576,7 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
           {casoFinal && casoFinal.reiterado && <p className="au-res-nota" role="status">Es un reiterado del caso {casoFinal.radicado}.</p>}
           {sinResultados && <p className="au-res-nota" role="status">{casoFinal ? 'No está en la base: revisa que esté bien escrito.' : 'Ningún caso con ese dato.'}</p>}
           {/* En el despacho casi siempre se busca un caso que ya existe: el nuevo va debajo. */}
-          {puedeOrden && puedeMano && !texto && (
+          {esOrden && puedeMano && !texto && (
             <label className="check-tap au-susp">
               <input type="checkbox" checked={oficio} disabled={sinSenal} onChange={function () { setCaso(oficio ? null : { radicado: '', ordenPolicia: '', oficio: true }); }} />
               <span>Es un caso nuevo de oficio<small>{sinSenal ? 'Necesita señal: el caso toma el N° de orden' : 'Siempre lleva N° de orden'}</small></span>
@@ -602,22 +609,9 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
             {origenNoLlega && <p className="au-res-nota">La nueva la reemplaza: ese cupo queda libre.</p>}
           </div>
         )}
-        {puedeOrden && ordenCaso && <p className="au-res-nota">Este caso ya tiene la orden N° {ordenCaso}.</p>}
-        {preguntaOrden && (
-          <label className="check-tap au-susp">
-            <input type="checkbox" checked={suspende && !sinSenal} disabled={sinSenal} onChange={function (e) { setSuspende(e.target.checked); }} />
-            <span>Se suspende la obra: pedir también N° de orden{sinSenal && <small>Necesita señal</small>}</span>
-          </label>
-        )}
-        <div className="au-pgrupo">
+        {esOrden && ordenCaso && <p className="au-aviso-linea">Este caso ya tiene la orden N° {ordenCaso}. Un caso lleva una sola.</p>}
+        {!esOrden && <div className="au-pgrupo">
           <b className="au-pleg">Fecha de audiencia</b>
-          {plan.orden && !yaTiene && (
-            <label className="check-tap au-sincita">
-              <input type="checkbox" checked={sinCita} onChange={function (e) { setSinCita(e.target.checked); setElegido(null); }} />
-              Sin citación: solo la orden
-            </label>
-          )}
-          {!(plan.orden && sinCita) && (<>
           {sinSenal && !originSlotId && <p className="au-aviso-linea">Sin señal · tus cupos apartados</p>}
           {otroDia && !yaTiene && bloqueDia}
           {yaTiene ? (
@@ -682,8 +676,7 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
               {manoHora && mano.falta && <p className="au-res-nota">{mano.falta}</p>}
             </div>
           ))}
-          </>)}
-        </div>
+        </div>}
         {error && <p className="au-perror">{error}</p>}
         {resumen && <p className="au-dec-resumen">{resumen}</p>}
         {/* La primera audiencia con menos de 3 días hábiles (2026-12-28, excepción del despacho). */}
@@ -692,7 +685,7 @@ function PedirCitaHoja({ usuario, agenda, novedades, soloCita, cuposIniciales, c
         <button type="button" className="btn-principal au-preservar"
           disabled={!!falta || enviando}
           onClick={reservar}>{enviando ? (reprogramar ? 'Reprogramando…' : boton === 'Programar audiencia' ? 'Programando…' : 'Pidiendo…') : falta || boton}</button>
-        {plan.orden && <p className="au-res-nota au-noanula">El número queda a tu nombre y no se anula.</p>}
+        {esOrden && <p className="au-res-nota au-noanula">El número queda a tu nombre y no se anula.</p>}
       </>)}
     </HojaAU>
   );
@@ -713,13 +706,13 @@ function DatosProcesoAU({ caso, sinUltima }) {
 // la hay; si no, lo da el servidor al reservar, con la fecha de la cita
 // (2026-11-04: antes esta hoja leía la agenda entera cada vez que se abría).
 // Sin señal, la hoja ofrece los cupos apartados.
-function PedirCitaGlobal({ usuario, casoInicial, origen, reprogramar, onCerrar, onReservada }) {
+function PedirCitaGlobal({ modo, usuario, casoInicial, origen, reprogramar, onCerrar, onReservada }) {
   const copia = useMemoAU(function () {
     const c = _auLeerCopia(hearingCacheKey(usuario)) || {};
     // Al reprogramar, el origen lo acaba de dar el servidor: la copia puede traer la que ya se movió.
     return { cupos: reprogramar ? [] : c.cupos || [], novedades: c.novedades || [] };
   }, []);
-  return <PedirCitaHoja usuario={usuario} agenda={copia.cupos} novedades={copia.novedades} casoInicial={casoInicial} origen={origen || null}
+  return <PedirCitaHoja modo={modo} usuario={usuario} agenda={copia.cupos} novedades={copia.novedades} casoInicial={casoInicial} origen={origen || null}
     reprogramar={!!reprogramar} originSlotId={reprogramar ? origen.idCupo : undefined}
     onCerrar={onCerrar} onReservada={onReservada || function () {}} />;
 }
@@ -794,7 +787,8 @@ function ReprogramarHoja({ cita, onCerrar, onListo }) {
   );
 }
 
-// ── Hoja «Decretar inspección al lugar» (2026-12-02) ─────────────
+// ── Hoja «Programar inspección» (2026-12-02) ─────────────
+// Decretarla y programarla es un solo paso; se llama «Programar inspección» en toda la app (usuario, 2026-12-28).
 // Decisión del usuario: la inspección se programa en la misma audiencia en
 // que se decreta, no después. Día (los de la zona del caso, con los 3 días
 // hábiles para citar, como la ficha), inspector (lo elige quien decreta; se
@@ -854,7 +848,7 @@ function useExpedienteCasoAU(cita, fila, usuario, activo) {
   return { estado: carpeta ? 'ok' : 'falta', carpeta: carpeta === 'sí' ? '' : carpeta };
 }
 
-function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloDecretar, soloProgramar }) {
+function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, onSoloDecretar, soloProgramar }) {
   // Lo que ya se decretó antes de esta regla se puede programar igual.
   const exige = !soloProgramar && !String((fila && fila['INSPECCION_DECRETADA']) || '').trim();
   const E = useExpedienteCasoAU(cita, fila, usuario, exige);
@@ -880,7 +874,8 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
     listarInspectoresActivos().then(function (l) { setActivos(l || []); }).catch(function () { setActivos([]); });
     if (veTodasLasAudiencias(usuario)) leerConfigAgenda().then(function (c) { setBloqueosAg((c && c.bloqueos) || []); setLimiteAg(Number(c && c.visitasPorInspector) || 0); }).catch(function () { /* sin reglas: sin bloqueos */ });
   }, []);
-  const delCaso = useMemoAU(function () { return visitasDelCaso(visitas, fila); }, [visitas, fila]);
+  // `suyas`: Procesos ya sabe cuáles son las visitas de ese expediente.
+  const delCaso = useMemoAU(function () { return suyas || visitasDelLugar(visitas, fila); }, [visitas, fila, suyas]);
   const plan = useMemoAU(function () { return inspeccionDelCaso(delCaso, usuario); }, [delCaso, usuario]);
   // Quién hizo la primera visita del caso, para decirlo arriba (hasta el 2026-12-17 se mostraba el de la última).
   const primera = useMemoAU(function () { return primeraVisitaDelCaso(delCaso); }, [delCaso]);
@@ -971,7 +966,7 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
     );
   }
   return (
-    <HojaAU titulo={soloProgramar ? 'Programar inspección al lugar' : 'Decretar inspección al lugar'} clase="au-pedir au-decretar" onCerrar={onCerrar}>
+    <HojaAU titulo="Programar inspección" clase="au-pedir au-decretar" onCerrar={onCerrar}>
       <FichaCasoAU caso={casoFicha}>
         {primera && <span>Primera visita: {titleCaseNombre(primera.inspector)}</span>}
       </FichaCasoAU>
@@ -983,7 +978,7 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
         </div>
       ) : E.estado === 'falta' ? (
         <div className="au-cexp">
-          <p className="au-cnota">Este caso no tiene expediente. Primero se abre, con su carpeta y N° de orden, y después se decreta la inspección.
+          <p className="au-cnota">Este caso no tiene expediente. Primero se abre, con su carpeta y N° de orden, y después se programa la inspección.
             {puedeAbrirExp ? '' : cita && parsearFecha(cita.fecha) > parsearFecha(hoyTxt) ? ' Se abre el día de la primera audiencia.' : ' Se abre en Procesos.'}</p>
           {puedeAbrirExp && <button type="button" className="btn-principal au-preservar" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
           {abrirExp && <AbrirExpedienteCitaPRC cita={citaExp} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
@@ -992,12 +987,12 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
       ) : !plan.puede ? (
         <>
           <p className="au-perror">{plan.motivo || 'Este caso no deja programar la inspección todavía.'}</p>
-          {onSoloDecretar && <p className="au-sindoc">Se puede dejar decretada: queda en «Por programar» y se programa cuando se pueda.</p>}
+          {onSoloDecretar && <p className="au-sindoc">Se puede dejar en «Por programar» y ponerle fecha cuando se pueda.</p>}
           {onSoloDecretar && <button type="button" className="btn-neutro au-preservar" disabled={enviando}
             onClick={async function () {
               setEnviando(true); setError('');
-              try { await onSoloDecretar(); } catch (e) { setError(e.message || 'No se pudo decretar.'); setEnviando(false); }
-            }}>{enviando ? 'Enviando…' : 'Solo decretar'}</button>}
+              try { await onSoloDecretar(); } catch (e) { setError(e.message || 'No se pudo guardar.'); setEnviando(false); }
+            }}>{enviando ? 'Enviando…' : 'Dejar en «Por programar»'}</button>}
           {error && <p className="au-perror">{error}</p>}
         </>
       ) : (
@@ -1062,7 +1057,7 @@ function DecretarHoja({ cita, fila, visitas, usuario, onCerrar, onListo, onSoloD
           )}
           {error && <p className="au-perror" role="alert">{error}</p>}
           <button type="button" className="btn-principal au-preservar" disabled={!completo || enviando} onClick={confirmar}>
-            {enviando ? 'Programando…' : soloProgramar ? 'Programar' : 'Decretar y programar'}
+            {enviando ? 'Programando…' : 'Programar inspección'}
           </button>
         </>
       )}
@@ -1325,6 +1320,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const Marco = comoPanel ? PanelCitaAU : HojaAU;
   const casoC = _auCasoConVisita({ radicado: c.radicado, ordenPolicia: c.ordenPolicia, direccion: c.direccion,
     expediente: c.expediente }, fila);
+  const refCita = !c.manual && c.idCupo ? { idCupo: c.idCupo } : { radicado: c.radicado || '', ordenPolicia: c.ordenPolicia || '', direccion: c.direccion || '' };
   const listaDocs = [['PQR', docs.pqr], ['Acta de visita', docs.acta], ['Informe', docs.informe], ['Orden', docs.orden]].filter(function (d) { return d[1]; });
   const prog = onDecretar && !c.sinVisita && inspeccion && inspeccion.programada;
   // Proceso y resultado en la cita (2026-12-21): el resumen del expediente y el resultado de la
@@ -1358,7 +1354,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
     {Icon.Audiencia({ size: 18 })}<span>Programar nueva audiencia</span>{Icon.ChevronRight({ size: 16 })}</button>;
   const btnDecretar = onDecretar && !c.sinVisita && !prog && (
     <button type="button" className="ct-acc" disabled={decreto === 'enviando'} onClick={decretar}>
-      {Icon.Pin({ size: 18 })}<span>{decreto === 'enviando' ? 'Abriendo…' : inspeccion && inspeccion.decretada ? 'Programar la inspección decretada' : 'Decretar inspección al lugar'}</span>{Icon.ChevronRight({ size: 16 })}
+      {Icon.Pin({ size: 18 })}<span>{decreto === 'enviando' ? 'Abriendo…' : 'Programar inspección'}</span>{Icon.ChevronRight({ size: 16 })}
     </button>);
   // El expediente se dice una vez; la carpeta de Procesos solo aparte si es otro número.
   const proc = R.vista || (matches.length === 1 ? matches[0] : null);
@@ -1463,6 +1459,11 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
       )}
       {prog && <section className="ct-bloque" aria-label="Inspección al lugar"><h3>Inspección al lugar</h3>
         <p className="ct-insp">{_auInspTxt(inspeccion.programada).replace(/^Inspección: /, '')}</p></section>}
+      {/* Citaciones y orden preventiva de esta audiencia (2026-12-28). */}
+      {!pasada && (c.radicado || c.ordenPolicia) && <section className="ct-bloque dc-cita" aria-label="Citaciones">
+        <CitacionesDC key={c.idCupo || c.idAct} refCaso={refCita} activo puedeCitar={puede('pedirCita', usuario)}
+          boton={function (abrir) { return <div className="ct-accs"><button type="button" className="ct-acc" aria-haspopup="dialog" onClick={abrir}>
+            {Icon.File({ size: 18 })}<span>Generar citación</span>{Icon.ChevronRight({ size: 16 })}</button></div>; }} /></section>}
       {/* «Programar nueva audiencia» (2026-12-21) es la única forma de dar la siguiente, en cualquier momento. */}
       {(btnNueva || btnDecretar) && <div className="ct-accs">{btnNueva}{btnDecretar}</div>}
       {decreto && decreto !== 'enviando' && <p className="au-perror" role="alert">{decreto}</p>}
@@ -1515,7 +1516,7 @@ function PanelCitaAU({ titulo, cabeza, onCerrar, children }) {
 // está hecho» cuando quiere decir «se puede pedir».
 var _AU_ESTADOS_CUPOS = {
   POR_APARTAR: { texto: 'Sin habilitar' },
-  RESERVADO:   { texto: 'Citado' },
+  RESERVADO:   { texto: 'Agendado' },
   LIBRE:       { texto: 'Libre' },
   BLOQUEADO:   { texto: 'Bloqueado' },
 };
@@ -2044,7 +2045,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
     let txt, sub = '', alClic = null, pressed;
     if (c.estado === 'RESERVADO') {
       const cit = String(c.citado || '').trim();
-      txt = cit ? titleCaseNombre(cit.split(' - ')[0]) : 'Citado';
+      txt = cit ? titleCaseNombre(cit.split(' - ')[0]) : 'Agendado';
       sub = c.expediente && c.expediente !== 'NUEVO' ? 'Exp. ' + c.expediente
         : (c.radicado || (c.ordenPolicia ? 'Orden ' + c.ordenPolicia : ''));
       alClic = function () { onAbrirCita(c); };
@@ -2094,7 +2095,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
           <span className="au-cl-filtro" role="group" aria-label="Estado">
             <span>Estado</span>
             <ChipAU on={fEstado === 'todos'} onClick={function () { setFEstado('todos'); }}>Todos</ChipAU>
-            {(porApartar.length ? [['POR_APARTAR', 'Sin habilitar']] : []).concat([['LIBRE', 'Libre'], ['RESERVADO', 'Citado'], ['BLOQUEADO', 'Bloqueado']])
+            {(porApartar.length ? [['POR_APARTAR', 'Sin habilitar']] : []).concat([['LIBRE', 'Libre'], ['RESERVADO', 'Agendado'], ['BLOQUEADO', 'Bloqueado']])
               .map(function (p) { return <ChipAU key={p[0]} on={fEstado === p[0]} onClick={function () { setFEstado(p[0]); }}>{p[1]}</ChipAU>; })}
           </span>
         </div>
@@ -2624,11 +2625,11 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     const f = fila || visitaDeCitaAudiencias(((bd && bd.datos) || []).concat((bd && bd.noCompetencia) || []), c);
     if (!f) throw new Error('No se encontró la visita ' + _casoTxtAU(c) + '.');
     const r = await decretarInspeccionAudiencias(f);
-    if (r && r.ok === false) throw new Error(r.error || 'No se pudo decretar.');
+    if (r && r.ok === false) throw new Error(r.error || 'No se pudo guardar.');
     setRecien(function (prev) {
       const o = Object.assign({}, prev);
       const k = claveCasoInspeccion(f);
-      if (k) o[k] = true;
+      if (k) o[k] = o[claveLugarInspeccion(k, _auDirFila(f))] = true;
       if (c && c.idCupo) o[c.idCupo] = true;
       return o;
     });
@@ -2647,7 +2648,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     setRecien(function (prev) {
       const o = Object.assign({}, prev);
       const k = claveCasoInspeccion(h.fila);
-      if (k) o[k] = info;
+      if (k) o[k] = o[claveLugarInspeccion(k, _auDirFila(h.fila))] = info;
       if (h.cita && h.cita.idCupo) o[h.cita.idCupo] = info;
       return o;
     });
@@ -2656,11 +2657,12 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   }
   // Lo que se sabe de la inspección del caso: programada (con su día y hora)
   // o solo decretada. Lo recién hecho en esta pantalla manda mientras se relee.
-  function inspeccionDe(rad, k) {
-    const rec = (rad && recien[rad]) || (k && recien[k]);
+  function inspeccionDe(rad, k, dir) {
+    const rec = delLugarInspeccion(recien, rad, dir) || (k && recien[k]);
     if (rec && typeof rec === 'object') return { programada: rec };
-    if (rad && programadas[rad]) return { programada: programadas[rad] };
-    if ((rad && decretadas[rad]) || rec) return { decretada: true };
+    const prog = delLugarInspeccion(programadas, rad, dir);
+    if (prog) return { programada: prog };
+    if (delLugarInspeccion(decretadas, rad, dir) || rec) return { decretada: true };
     return null;
   }
 
@@ -2680,7 +2682,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     // radicado y antes nunca decía «decretada» tras releer la BD.
     const rad = fila ? claveCasoInspeccion(fila) : claveCasoInspeccionCita(filas, cita);
     const k = cita ? cita.idCupo : 'fila-' + fila._idx;
-    const ins = inspeccionDe(rad, k);
+    const ins = inspeccionDe(rad, k, fila ? _auDirFila(fila) : cita.direccion);
     if (ins && ins.programada) return <span className="au-dec-ok">{_auInspTxt(ins.programada)}</span>;
     async function decretar(e) {
       e.stopPropagation();
@@ -2692,7 +2694,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     }
     return (
       <button type="button" className="btn-neutro btn-chico au-dec-btn" disabled={!!decretando} onClick={decretar}>
-        {decretando === k ? 'Abriendo…' : ins && ins.decretada ? 'Programar inspección' : 'Decretar inspección'}
+        {decretando === k ? 'Abriendo…' : 'Programar inspección'}
       </button>
     );
   }
@@ -2793,7 +2795,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           abriendoVisita={abriendoVisita}
           onLiberar={function () { liberarCupoDe(citaAbierta.cita); }}
           onDecretar={canInspect ? function (c) { return abrirDecreto(c); } : null}
-          inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, citaAbierta.cita), citaAbierta.cita.idCupo)}
+          inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, citaAbierta.cita), citaAbierta.cita.idCupo, citaAbierta.cita.direccion)}
           onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
           onNuevaAudiencia={canBook && modo === 'hoja' ? function (c, vista, anota, expediente) {
             if (c.manual) return abrirSobre({ t: 'pedir', origen: anota && c.idProceso && c.idAct ? c : null,
@@ -2810,7 +2812,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           onReprogramada={function () { cargar({ fresca: true }); }} />
       )}
       {canBook && hoja && hoja.t === 'pedir' && (
-        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} novedades={novedades} soloCita={!!hoja.soloCita} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
+        <PedirCitaHoja usuario={usuario} agenda={datos.cupos} novedades={novedades} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
           originSlotId={hoja.originSlotId} origen={hoja.origen || null}
           onCerrar={cerrarSobre}
           onReservada={function () { cargar({ fresca: true }); precargarCupos(); }} />
@@ -2834,7 +2836,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           decreto={decretoDe}
           onNovedades={canManageDays ? function () { setHoja({ t: 'novedades' }); } : null}
           novedades={novedades}
-          onPedirCita={canBook ? function (caso, dia) { setHoja({ t: 'pedir', caso: caso || null, dia: dia || '', soloCita: !caso }); } : null}
+          onPedirCita={canBook ? function (caso, dia) { setHoja({ t: 'pedir', caso: caso || null, dia: dia || '' }); } : null}
           onNavegar={onNavegar || function () {}} onHoja={onHoja} vuelta={vuelta && vuelta.lista} estadoRef={estadoListaRef}
           cuposEl={(canManageSlots || overview) ? (
             <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}

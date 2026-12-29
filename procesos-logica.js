@@ -198,12 +198,12 @@ var _PAGO_CON_PAGO = ['TOTAL', 'PARCIAL', 'ACUERDO DE PAGO'];
 // Regla del despacho (2026-12-16): UN número de orden por proceso, el inicial — el de la suspensión
 // (en campo o preventiva) o, si no la hubo, uno nuevo al abrir el expediente (instalación de la 1.ª
 // audiencia). Ningún acto recibe número al guardar. Copia de PROC_TIPOS_SUELTO del backend.
-var procTIPOS_SUELTO = ['Suspensión preventiva', 'Suspensión en campo'];
+var procTIPOS_SUELTO = ['Suspensión en campo'];
 var procTIPOS_SUSPENSION = ['Suspensión en campo', 'Suspensión preventiva', 'Suspensión de obra'];
 var procTIPOS_NUMERADOS = [
   'Acta de audiencia', 'Orden de policía', 'Suspensión de obra', 'Suspensión en campo', 'Suspensión preventiva', 'Decreto de pruebas',
   'Acta de ejecutoria', 'Auto de archivo', 'Caducidad', 'Abstención', 'Revocatoria',
-  'Levantamiento de sellos', 'Nulidad', 'Pérdida de fuerza ejecutoria', 'Reprogramación de visita'
+  'Levantamiento de sellos', 'Levantamiento de la suspensión', 'Nulidad', 'Pérdida de fuerza ejecutoria', 'Reprogramación de visita'
 ];
 // Datos propios de algunos «Otros actos»: [clave del borrador, etiqueta, opciones?]
 var procCAMPOS_OTRO = {
@@ -709,12 +709,15 @@ function procMotivoNoDuplicidad(v, hoy) {
 // Qué actos pueden seguir en este proceso, según lo que ya tiene: [[título, [tipos]]]
 function procOtrosQueAplican(v) {
   var rec = v.rec || [], conDec = (v.decision || []).length > 0;
-  var suspendida = rec.some(function (r) { return /suspensi/i.test(r.tipo + ' ' + r.detalle); });
+  // La preventiva se da antes de la visita y sin sellos: se levanta con su propio acto (2026-12-28).
+  var orden = rec.filter(function (r) { return procTIPOS_SUSPENSION.indexOf(r.tipo) >= 0; });
+  var sellos = rec.some(function (r) { return r.tipo !== 'Suspensión preventiva' && r.tipo !== 'Citación' && r.tipo !== 'Levantamiento de la suspensión' && /suspensi/i.test(r.tipo + ' ' + r.detalle); });
   var g = [];
   if (!conDec) g.push(['Mientras se decide', ['Orden de policía', 'Suspensión de obra', 'Decreto de pruebas', 'Reprogramación de visita']]);
   if (!conDec) g.push(['Terminar sin decidir el fondo', ['Auto de archivo', 'Caducidad', 'Abstención']]);
   var sig2 = [];
-  if (suspendida) sig2.push('Levantamiento de sellos');
+  if (orden.length) sig2.push('Levantamiento de la suspensión');
+  if (sellos) sig2.push('Levantamiento de sellos');
   if (conDec) sig2.push('Revocatoria', 'Pérdida de fuerza ejecutoria');
   sig2.push('Nulidad', 'Notificación', 'Otra');
   g.push([conDec ? 'Después de la decisión' : 'En cualquier momento', sig2]);
@@ -949,6 +952,9 @@ function procRelacion(vistas) {
     // Con varios expedientes, manda el que guarda la cita (2026-12-28).
     var exp = c.idCupo && solo.length > 1 ? _str(c.expediente).toUpperCase() : '';
     var suyo = exp ? solo.filter(function (v) { return _str(v.carpeta).toUpperCase() === exp; }) : [];
+    // Sin carpeta que decida, la dirección que guarda la cita (2026-12-28).
+    var placa = c.idCupo && suyo.length !== 1 && solo.length > 1 ? _placa(c.direccion) : '';
+    if (placa) suyo = solo.filter(function (v) { return _placa(v.dir) === placa; });
     if (suyo.length === 1) solo = suyo;
     return { views: solo.length ? solo : l, seguro: seguro };
   };
@@ -1292,7 +1298,8 @@ function avisosSustanciador(datos) {
   var programadas = _utils.inspeccionesProgramadasCaso(visitas);
   _utils.bandejaInspecciones(visitas).forEach(function (item) {
     var f = item.f, caso = _utils.claveCasoInspeccion(f);
-    if (programadas[caso] && programadas[caso].hora) return;
+    var prog = _utils.delLugarInspeccion(programadas, caso, _dirVisita(f));
+    if (prog && prog.hora) return;
     var v = buscar({ idVisita: f.ID_VISITA, radicado: f.RADICADO, ordenPolicia: _utils.ordenPoliciaDe(f) });
     if (!propio((v && v.sus) || item.quien)) return;
     agregar(caso, 'inspeccionSinProgramar', 'Programar la inspección al lugar decretada.', item.fecha, referenciaVisita(f));
@@ -2010,6 +2017,27 @@ function procPlan(v, b, hoy) {
 // ── Buscar el caso al que se le programa una audiencia (2026-12-23, pedido del usuario) ──
 // Un proceso como caso de «Pedir cita»: lo que se manda (radicado, orden, dirección) y lo que ayuda a
 // reconocerlo (expediente, presunto infractor, última audiencia).
+// La inspección al lugar del caso para su ficha (2026-12-28): la agendada; la audiencia ya hecha desde la que
+// se programa, y la visita de la que sale. `v.visitas` ya es solo de su dirección.
+// La audiencia de hoy, o una sin resultado, sirve: se programa en la misma audiencia. Una cancelada, no.
+// `fila` prefiere la de su placa: una visita sin dirección podría ser de otro predio del radicado.
+// → { programada: { fecha, hora, inspector, fila }|null, audiencia: renglón|null, fila: la última visita|null, delCaso: [visitas de ese radicado] }
+function procInspeccion(v, hoy) {
+  var filas = (v && v.visitas) || [], H = procPd(hoy), programada = null;
+  filas.forEach(function (f) {
+    var m = programada ? {} : _utils.inspeccionesProgramadasCaso([f]), k = Object.keys(m)[0];
+    if (k) programada = Object.assign({}, m[k], { fila: f });
+  });
+  var hechas = ((v && v.rec) || []).filter(function (r) {
+    var d = r.tipo === 'Audiencia' && procPd(r.fecha), res = _resultadoAudiencia(r);
+    if (res && !/^se realiz/i.test(res)) return false;
+    return !!d && !!H && d <= H;
+  }).sort(function (a, b) { return procPd(a.fecha) - procPd(b.fecha); });
+  var placa = _placa(v && v.dir), suyas = filas.filter(function (f) { return placa && _placa(_dirVisita(f)) === placa; });
+  var fila = (suyas.length ? suyas : filas).slice().sort(function (a, b) { return b._idx - a._idx; })[0] || null;
+  return { programada: programada, audiencia: hechas[hechas.length - 1] || null, fila: fila,
+    delCaso: fila ? filas.filter(function (f) { return f === fila || (_utils.claveRadicado(f.RADICADO) && _utils.claveRadicado(f.RADICADO) === _utils.claveRadicado(fila.RADICADO)); }) : [] };
+}
 function procCasoDeVista(v) {
   var aud = (v.rec || []).filter(function (r) { return r.tipo === 'Audiencia' && procPd(r.fecha); });
   var pasadas = aud.filter(function (r) { return !r.prox; });
@@ -2091,7 +2119,7 @@ function procCasoEscrito(resultados, texto) {
 }
 
 var _procFront = {
-  procCasoDeVista, procBuscarCasosCita, procCasoEscrito,
+  procCasoDeVista, procInspeccion, procBuscarCasosCita, procCasoEscrito,
   procCitaDeRenglon, procHearingRows,
   procOrderPreview: procOrderPreview, procExistingCase: procExistingCase, procVisibleCase: procVisibleCase, procSortedAlerts: procSortedAlerts,
   procRecorrido: procRecorrido, procVisitasRecorrido: procVisitasRecorrido, procCasosVisitas: procCasosVisitas, procRelacion: procRelacion,

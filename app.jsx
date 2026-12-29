@@ -498,8 +498,8 @@ function AppV6() {
   const [cambiandoPin, setCambiandoPin] = useStateApp(false); // «Cambiar mi PIN» del menú de perfil
   const [editandoPestanas, setEditandoPestanas] = useStateApp(false); // «Mis pestañas»
   const [menuPerfil, setMenuPerfil] = useStateApp(false);    // cabecera móvil: iniciales → menú
-  const [menuMas, setMenuMas] = useStateApp(false);          // «+» → Nueva visita / Pedir cita
-  const [pidiendoCita, setPidiendoCita] = useStateApp(false);
+  const [menuMas, setMenuMas] = useStateApp(false);          // «+» → Nueva visita / Pedir cita / Pedir orden
+  const [pidiendoCita, setPidiendoCita] = useStateApp('');   // 'cita' | 'orden' | ''
   useCapa(menuPerfil, () => setMenuPerfil(false));
   useCapa(menuMas, () => setMenuMas(false));
   // Admin y supervisor: «Mis visitas» solo si figuran en alguna (punto 9 de la
@@ -510,7 +510,7 @@ function AppV6() {
     const update = () => {
       setUsuario(SESSION_V6.leer());
       setMenuMas(false);
-      setPidiendoCita(false);
+      setPidiendoCita('');
     };
     window.addEventListener('cu-permisos-actualizados', update);
     const stop = watchPermissions();
@@ -1060,18 +1060,19 @@ function AppV6() {
   const enFormulario = pantalla === 'nueva-visita';
   const iniciales = titleCaseNombre(usuario.usuario).split(/\s+/).filter(Boolean)
     .slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || '?';
+  // Un botón para cada cosa (2026-12-28): la cita y el N° de orden de campo se piden aparte. El número lo pide
+  // quien diligencia visitas o gestiona procesos.
+  const puedePedirOrden = puedeNuevaVisita || puede('procesosGestionar', usuario);
   // El «+» del celular va en la cabecera: flotando tapaba «Iniciar» y «Asignar» al bajar por las listas
-  // (2026-12-28). Con las dos acciones abre su menú; con una sola, la hace directo.
-  const masConMenu = puedePedirCita && puedeNuevaVisita;
+  // (2026-12-28). Con varias acciones abre su menú; con una sola, la hace directo.
+  const accionesMas = [puedeNuevaVisita, puedePedirCita, puedePedirOrden].filter(Boolean).length;
   function abrirMas() {
-    if (masConMenu) setMenuMas(!menuMas);
-    else if (puedePedirCita) setPidiendoCita(true);
-    else irNueva();
+    if (accionesMas > 1) setMenuMas(!menuMas);
+    else if (puedePedirCita) setPidiendoCita('cita');
+    else setPidiendoCita('orden');   // «Nueva visita» nunca va sola: trae el N° de orden
   }
-  // Quien diligencia pide ahí también el N° de orden (2026-12-22).
-  const etiquetaCita = palabraCita(puedeNuevaVisita ? 'Pedir orden o cita' : 'Pedir cita', usuario);
-  const etiquetaMas = masConMenu ? 'Nueva visita, orden o cita'
-    : puedePedirCita ? etiquetaCita : 'Nueva visita';
+  const etiquetaCita = palabraCita('Pedir cita', usuario);
+  const etiquetaMas = accionesMas > 1 ? 'Nueva visita, cita u orden' : puedePedirCita ? etiquetaCita : 'Pedir orden';
 
   return (
     <div id="app-principal" style={{ display: 'block' }}>
@@ -1093,9 +1094,9 @@ function AppV6() {
             {!isDesktop && <DescargaSinSenal mapa={mapPrecache} datos={dataPrecache} corto />}
             {!isDesktop && <OfflineColaBadge usuario={usuario.usuario} cabecera />}
             {!enFormulario && !isDesktop && <ActualizarDatos ancho={false} soloIcono />}
-            {!enFormulario && !isDesktop && (puedeNuevaVisita || puedePedirCita) && (
+            {!enFormulario && !isDesktop && accionesMas > 0 && (
               <button type="button" className="cab-mas" onClick={abrirMas} title={etiquetaMas} aria-label={etiquetaMas}
-                aria-haspopup={masConMenu ? 'menu' : undefined} aria-expanded={masConMenu ? menuMas : undefined}>
+                aria-haspopup={accionesMas > 1 ? 'menu' : undefined} aria-expanded={accionesMas > 1 ? menuMas : undefined}>
                 <span><Icon.Plus size={22} /></span>
               </button>
             )}
@@ -1104,15 +1105,18 @@ function AppV6() {
               onClick={() => setMenuPerfil(!menuPerfil)}>{iniciales}</button>
           </div>
         </div>
-        {menuMas && masConMenu && !isDesktop && !enFormulario && (<>
+        {menuMas && accionesMas > 1 && !isDesktop && !enFormulario && (<>
           <div className="cab-velo" onClick={() => setMenuMas(false)}></div>
           <div className="cab-menu" role="menu">
-            <button type="button" role="menuitem" onClick={() => { setMenuMas(false); irNueva(); }}>
+            {puedeNuevaVisita && <button type="button" role="menuitem" onClick={() => { setMenuMas(false); irNueva(); }}>
               <Icon.Plus size={18} /> Nueva visita
-            </button>
-            <button type="button" role="menuitem" onClick={() => { setMenuMas(false); setPidiendoCita(true); }}>
+            </button>}
+            {puedePedirCita && <button type="button" role="menuitem" onClick={() => { setMenuMas(false); setPidiendoCita('cita'); }}>
               <Icon.Audiencia size={18} /> {etiquetaCita}
-            </button>
+            </button>}
+            {puedePedirOrden && <button type="button" role="menuitem" onClick={() => { setMenuMas(false); setPidiendoCita('orden'); }}>
+              <Icon.File size={18} /> Pedir orden
+            </button>}
           </div>
         </>)}
         {menuPerfil && !isDesktop && (<>
@@ -1169,8 +1173,13 @@ function AppV6() {
               </button>
             )}
             {!enFormulario && puedePedirCita && (
-              <button type="button" className="sidebar-btn sidebar-pedir" onClick={() => setPidiendoCita(true)}>
+              <button type="button" className="sidebar-btn sidebar-pedir" onClick={() => setPidiendoCita('cita')}>
                 <Icon.Audiencia size={18} /> {etiquetaCita}
+              </button>
+            )}
+            {!enFormulario && puedePedirOrden && (
+              <button type="button" className="sidebar-btn sidebar-pedir" onClick={() => setPidiendoCita('orden')}>
+                <Icon.File size={18} /> Pedir orden
               </button>
             )}
             {tabs.map(t => (
@@ -1240,7 +1249,7 @@ function AppV6() {
 
       </div>
 
-      {puedePedirCita && pidiendoCita && <PedirCitaGlobal usuario={usuario} onCerrar={() => setPidiendoCita(false)} />}
+      {pidiendoCita && <PedirCitaGlobal key={pidiendoCita} modo={pidiendoCita} usuario={usuario} onCerrar={() => setPidiendoCita('')} />}
 
       {editandoPestanas && <MisPestanas menu={menuPestanas(usuario, conMisVisitas)} onCerrar={() => setEditandoPestanas(false)} />}
       {cambiandoPin && (

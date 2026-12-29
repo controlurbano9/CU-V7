@@ -8,7 +8,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { avisoOrdenVisita, ordenAnteriorDelCaso, ordenSoloPorApp, ordenDelCaso, planOrdenCita, datosOficioConOrden } = require('../utils.js');
+const { avisoOrdenVisita, ordenAnteriorDelCaso, ordenSoloPorApp, ordenDelCaso, faltaPedir, datosOficioConOrden } = require('../utils.js');
 
 test('número nuevo: sin aviso', () => {
   assert.equal(avisoOrdenVisita({ ok: true, numero: '2026-09-451' }), '');
@@ -58,24 +58,19 @@ test('ordenSoloPorApp: a mano solo con fecha de visita anterior al 22/12/2026', 
   assert.equal(ordenSoloPorApp(null), true);
 });
 
-// «Pedir orden o cita» (2026-12-22).
-test('planOrdenCita: la orden solo con suspensión o de oficio; el botón dice lo que hace', () => {
-  const base = { puedeOrden: true, caso: true, cupo: true };
-  const b = x => planOrdenCita(Object.assign({}, base, x));
-  assert.deepEqual([b({}).boton, b({}).orden, b({}).falta], ['Pedir cita', false, '']);
-  assert.equal(b({ suspende: true }).boton, 'Pedir orden y cita');
-  assert.equal(b({ oficio: true }).boton, 'Pedir orden y cita');
-  assert.equal(b({ suspende: true, sinCita: true, cupo: false }).falta, '');
-  assert.equal(b({ suspende: true, sinCita: true }).boton, 'Pedir orden');
-  assert.equal(b({ suspende: true, yaTiene: true, cupo: false }).boton, 'Pedir orden');
-  assert.equal(b({ suspende: true, ordenCaso: '2026-09-100' }).orden, false);
-  assert.equal(b({ oficio: true, puedeOrden: false }).orden, false);
-  // «Sin citación» sin orden no aplica: sigue siendo una cita.
-  assert.equal(b({ sinCita: true }).cita, true);
-  assert.match(b({ cupo: false }).falta, /fecha de audiencia/);
-  assert.match(b({ yaTiene: true }).falta, /ya tiene cita/);
-  assert.match(b({ caso: false }).falta, /caso/);
-  assert.match(b({ oficio: true, sinSenal: true }).falta, /señal/);
+// Un botón para cada cosa (2026-12-28): la cita no pregunta por la orden ni la orden por la cita.
+test('faltaPedir: cada hoja solo pide lo suyo', () => {
+  const caso = { caso: true, radicadoValido: true };
+  assert.equal(faltaPedir('orden', caso), '');
+  assert.equal(faltaPedir('orden', { ...caso, yaTiene: true }), '', 'tener cita no impide la orden');
+  assert.equal(faltaPedir('orden', { caso: true, oficio: true }), '');
+  assert.match(faltaPedir('orden', { caso: true }), /radicado/);
+  assert.match(faltaPedir('orden', { ...caso, ordenCaso: '2026-09-100' }), /ya tiene orden/);
+  assert.match(faltaPedir('orden', { ...caso, sinSenal: true }), /señal/);
+  assert.match(faltaPedir('cita', caso), /fecha de audiencia/);
+  assert.equal(faltaPedir('cita', { ...caso, cupo: true, ordenCaso: '2026-09-100' }), '');
+  assert.match(faltaPedir('cita', { ...caso, cupo: true, yaTiene: true }), /ya tiene cita/);
+  for (const m of ['cita', 'orden']) assert.match(faltaPedir(m, {}), /caso/);
 });
 
 test('ordenDelCaso: la de cualquier visita del caso, la más nueva', () => {

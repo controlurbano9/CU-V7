@@ -209,6 +209,10 @@ test('audienciaAMano: un viernes sí; festivo, fin de semana, hora rara o cruce 
     { manual: true, fecha: '14/05/2027', hora: '9:30AM', sustanciador: s });
   assert.equal(audienciaAMano('2027-05-14', '14:00', s, []).cupo.hora, '2:00PM');
   assert.equal(audienciaAMano('2027-05-15', '09:00', s, []).noHabil, true);
+  const hoy14 = new Date(2027, 4, 13, 9, 30);   // hoy y ayer, no; mañana, sí
+  assert.equal(audienciaAMano('2027-05-13', '09:00', s, [], [], hoy14).falta, 'Se agenda desde mañana.');
+  assert.equal(audienciaAMano('2027-05-12', '09:00', s, [], [], hoy14).falta, 'Se agenda desde mañana.');
+  assert.ok(audienciaAMano('2027-05-14', '09:00', s, [], [], hoy14).cupo);
   assert.equal(audienciaAMano('2027-03-25', '09:00', s, []).noHabil, true);   // Jueves Santo
   assert.match(audienciaAMano('2027-05-14', '21:00', s, []).falta, /entre las 7/);
   assert.match(audienciaAMano('2027-05-14', '16:30', s, []).falta, /4:00 p. m./);
