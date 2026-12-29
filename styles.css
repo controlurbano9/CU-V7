@@ -4254,7 +4254,10 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .cab-movil { min-height: 48px; }
 .cab-titulo { color: var(--surface); }
 .cab-movil .btn-actualizar { color: var(--surface); }
-.cab-movil .desc-sin-senal.corto { color: rgba(255,255,255,.78); }
+.cab-titulo { min-width: min-content; }
+/* En dos renglones: en uno pisaba «Control Urbano» desde que el «+» está en la cabecera (2026-12-28). */
+.cab-movil .desc-sin-senal.corto { color: rgba(255,255,255,.78); width: min-content; white-space: normal; line-height: 1.2; text-align: right; }
+@media (max-width: 349px) { .cab-movil .desc-sin-senal.corto { display: none; } }
 .cab-movil .desc-sin-senal.corto.listo { color: var(--green-bg); }
 /* Sobre la barra negra el rojo de error no llega a 4,5:1: el fallo va en el tinte. */
 .cab-movil .btn-actualizar.btn-actualizar-fallo { color: var(--red-bg); }
