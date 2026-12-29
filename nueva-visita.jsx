@@ -7053,6 +7053,18 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             tieneInforme={!!d.linkDocxInforme}
             sinVerificar={!!sinVerificar && !ultimoGuardadoMs}
           />
+          {/* Celular: las fotos están al final de la página. Lo que falta no va aquí: el
+              usuario quitó la lista, «Siguiente» y el número el 2026-12-29. Lo dice el
+              aviso al generar el acta o el informe, que lleva al primero. */}
+          {filaEditando != null && d.idCarpetaFotos && (
+            <button type="button" className="nv-cel-fotos" onClick={_abrirFotos}
+              title="Fotos" aria-label={fotosInfo.subiendo ? fotosInfo.subiendo + ' Ver las fotos' : 'Seleccionar fotos. ' + (fotosInfo.subidas + fotosInfo.enCola) + ' en la visita'}>
+              <Icon.Camera size={20} />
+              {fotosInfo.subiendo
+                ? <span>{(/\d+\/\d+/.exec(fotosInfo.subiendo) || ['…'])[0]}</span>
+                : fotosInfo.subidas + fotosInfo.enCola > 0 && <span>{fotosInfo.subidas + fotosInfo.enCola}</span>}
+            </button>
+          )}
           {/* Acción principal y estado de guardado: mismo contenido que
               tenía la barra fija inferior, compactado en una columna. El
               texto del botón es corto («Guardar») porque los textos largos
@@ -7069,6 +7081,12 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             </button>
           </div>
         </div>
+        {/* Celular: la dirección completa en su renglón; arriba no cabía y se cortaba. */}
+        {d.direccion && (
+          <div className="nv-cel-dir">
+            {[d.direccion, d.barrio !== '__otro__' && d.barrio, d.comuna && 'Comuna ' + d.comuna].filter(Boolean).join(' · ')}
+          </div>
+        )}
         {/* Barra «Falta:» (arquitectura 2026-10-27, decisión 5): el formulario
             se queda todo visible — ni plegado ni por pasos —, así que lo que
             falta se nombra aquí, en la cabecera fija, y cada nombre lleva a su
@@ -7077,13 +7095,12 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             reglas). Por SECCIÓN con su número, no campo por campo (decisión
             del usuario: con 20 campos la barra era una lista que nadie lee);
             los campos van en el title y la sección los muestra. */}
-        {filaEditando != null && (evaluacion.faltan.length > 0 || d.idCarpetaFotos) && (function() {
+        {filaEditando != null && evaluacion.faltan.length > 0 && (function() {
           const grupos = evaluacion.faltan.reduce((acc, fa) => {
             const g = acc.find(x => x.seccion === fa.seccion);
             if (g) g.items.push(fa); else acc.push({ seccion: fa.seccion, items: [fa] });
             return acc;
           }, []);
-          const n = evaluacion.faltan.length;
           const boton = g => (
             <button key={g.seccion} type="button" className="nv-falta-ir"
               title={g.items.map(x => x.nombre).join(' · ')}
@@ -7091,26 +7108,14 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
               {_SECCION_CORTA[g.seccion] || g.seccion} <span className="nv-falta-n">{g.items.length}</span>
             </button>
           );
-          return (<>
-            {n > 0 && <div className="nv-falta" role="navigation" aria-label="Secciones con campos que faltan">
+          return (
+            <div className="nv-falta" role="navigation" aria-label="Secciones con campos que faltan">
               <b>Campos por llenar:</b>
               {grupos.map(boton)}
               <button type="button" className="nv-siguiente"
                 onClick={() => irAlSiguiente(evaluacion.faltan)}>Siguiente pendiente</button>
-            </div>}
-            {/* Celular: solo las fotos, que están al final de la página. Lo que falta no
-                va aquí: el usuario quitó la lista, «Siguiente» y el número el 2026-12-29.
-                Lo dice el aviso al generar el acta o el informe, que lleva al primero. */}
-            {d.idCarpetaFotos && (
-              <div className="nv-cel">
-                <button type="button" className="nv-cel-fotos" onClick={_abrirFotos}
-                  aria-label={fotosInfo.subiendo ? fotosInfo.subiendo + ' Ver las fotos' : 'Seleccionar fotos. ' + (fotosInfo.subidas + fotosInfo.enCola) + ' en la visita'}>
-                  <Icon.Camera size={18} />
-                  {(/\d+\/\d+/.exec(fotosInfo.subiendo) || [])[0] || 'Fotos' + (fotosInfo.subidas + fotosInfo.enCola ? ' ' + (fotosInfo.subidas + fotosInfo.enCola) : '')}
-                </button>
-              </div>
-            )}
-          </>);
+            </div>
+          );
         })()}
       </div>
 

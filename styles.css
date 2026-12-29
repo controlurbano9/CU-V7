@@ -4191,12 +4191,10 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
   text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px;
 }
 .nv-falta-ir + .nv-falta-ir::before { content: '· '; color: var(--ink-4); text-decoration: none; display: inline-block; margin-right: 4px; }
-/* Celular (auditoría F21): en vez de la tira que se desplazaba de lado, un
-   botón «Fotos». */
-.nv-cel { display: none; }
-.nv-siguiente, .nv-cel-fotos { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line-2);
+/* Celular: sin la tira; las fotos y la dirección completa, en la cabecera. */
+.nv-siguiente { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line-2);
   border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: 600 var(--fs-1)/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
-.nv-cel-fotos { min-height: 44px; margin-left: auto; }
+.nv-cel-fotos, .nv-cel-dir { display: none; }
 /* El campo al que llevó «Siguiente pendiente». Se quita solo al llenarlo. */
 [data-campo]:focus { outline: none; }
 .nv-pide, .nv-pide:focus { outline: 2px solid var(--amber); outline-offset: 5px; border-radius: var(--r-ctl); }
@@ -4206,7 +4204,17 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 .dir-conf-fila { flex-wrap: wrap; gap: 4px 10px; }
 @media (max-width: 899px) {
   .nv-falta { display: none; }
-  .nv-cel { display: flex; align-items: center; gap: 8px; margin-top: var(--s-2); }
+  .nv-cel-fotos { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: none; width: 44px; height: 44px; padding: 0;
+    align-self: flex-end; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .nv-cel-fotos span { font: 600 var(--fs-1)/1 var(--font-sans); }
+  .nv-header .estado-panel-top { flex-wrap: wrap; gap: 4px 6px; }
+  .nv-cel-dir { display: block; font: 500 var(--fs-1)/1.35 var(--font-sans); color: var(--ink-2); }
+  .nv-header .estado-dir { display: none; }
+  .nv-header .estado-id { flex-shrink: 1; min-width: 0; }
+  .nv-header-top { margin-bottom: 6px; }
+}
+@media (max-width: 767px) { .nv-acciones { width: 104px; } }
+@media (max-width: 340px) { .nv-acciones { width: 92px; }
 }
 /* Barrio y comuna que dio el POT: texto, no desplegable de ~120 barrios. */
 .barrio-pot { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; min-height: var(--tap); padding-top: 6px; }
