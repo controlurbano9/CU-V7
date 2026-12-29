@@ -222,7 +222,7 @@ function DescargaSinSenal({ mapa, datos, corto }) {
     return (
       <span className={'desc-sin-senal corto' + (listo ? ' listo' : '')} role="status"
         title={listo ? 'Listo para usar sin señal' : 'Descargando ' + d.que + ' para usar sin señal'}>
-        {listo ? 'Listo sin señal' : 'Descargando mapas ' + pct + ' %'}
+        {listo ? 'Listo sin\u00a0señal' : 'Descargando mapas\u00a0' + pct + '\u00a0%'}
       </span>
     );
   }
