@@ -6510,6 +6510,16 @@ function siguientePendiente(lugares, ultimo) {
   return sigue.length ? sigue[0] : l[0];
 }
 
+// Lugar del último campo al que se fue, en la página de ahora (`claves`). `recorridos`: los que había hasta ese,
+// en orden. Si ya no está (p. ej. se marcó «No se atiende»), cuenta el anterior que siga en pantalla.
+function lugarUltimoPendiente(claves, recorridos) {
+  for (var i = recorridos.length - 1; i >= 0; i--) {
+    var k = claves.indexOf(recorridos[i]);
+    if (k >= 0) return k;
+  }
+  return -1;
+}
+
 // Faltantes para el acta/informe (nombres como los muestra el formulario).
 function faltantesRequiereLicencia(o) {
   o = o || {};
@@ -10952,7 +10962,7 @@ var _cuUtilsExports = {
   oficioDesdeBuscar: oficioDesdeBuscar,
   PERMISOS_POR_ROL_FRONT: PERMISOS_POR_ROL_FRONT,
   puede: puede,
-  campoDeRegla: campoDeRegla, siguientePendiente: siguientePendiente, screenAccess: screenAccess, PESTANAS: PESTANAS, PERMISO_DE_PESTANA: PERMISO_DE_PESTANA, menuPestanas: menuPestanas,
+  campoDeRegla: campoDeRegla, siguientePendiente: siguientePendiente, lugarUltimoPendiente: lugarUltimoPendiente, screenAccess: screenAccess, PESTANAS: PESTANAS, PERMISO_DE_PESTANA: PERMISO_DE_PESTANA, menuPestanas: menuPestanas,
   pantallaInicial: pantallaInicial, repartirBarra: repartirBarra, estadoPestana: estadoPestana, alternarPestana: alternarPestana,
   quitadasParaGuardar: quitadasParaGuardar, pestanaFija: pestanaFija, nombrePestana: nombrePestana,
   mananaIso: mananaIso, isoADdmm: isoADdmm, hora24ACupo: hora24ACupo, nombreCortoAudiencias: nombreCortoAudiencias,

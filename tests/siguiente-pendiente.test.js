@@ -19,6 +19,13 @@ test('siguiente: hacia abajo desde el último; al final vuelve al primero; lo qu
   assert.equal(s([], 3), -1);
 });
 
+test('lugar del último: si ese campo desapareció, sigue desde el anterior que quede', () => {
+  const l = U.lugarUltimoPendiente;
+  assert.equal(l(['a', 'b', 'c'], ['a', 'b']), 1);
+  assert.equal(l(['quebrada', 'estadoObra', 'usos'], ['quebrada', 'atiendeNombre']), 0, 'no salta «Estado de la obra»');
+  assert.equal(l(['x'], []), -1);
+});
+
 test('contradicciones: cada una lleva a donde se corrige', () => {
   assert.equal(U.campoDeRegla('R03'), 'area');
   assert.equal(U.campoDeRegla('R10'), 'estadoObra', 'con la obra terminada la suspensión no se ve');

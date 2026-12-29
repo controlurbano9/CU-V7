@@ -1215,7 +1215,9 @@ function _irACampo(campo) {
   if (!el) return;
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   var tactil = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  var control = tactil ? null : el.querySelector('input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
+  // La casilla de texto vacía antes que los botones: en «Otro motivo» es la que falta.
+  var vacia = Array.from(el.querySelectorAll('input.input-campo:not([disabled]), textarea:not([disabled])')).find(function (x) { return !x.value; });
+  var control = tactil ? null : vacia || el.querySelector('input:not([disabled]):not([type=file]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
   (control || el).focus({ preventScroll: true });
 }
 function _irASeccion(titulo) {
@@ -3436,9 +3438,9 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   const dirFilaRef = React.useRef(null);
   const dirBotonRef = React.useRef(null);
   const [avisoDir, setAvisoDir] = React.useState(0);   // «Guardar» sin confirmar la dirección: dice por qué no guarda
-  // «Siguiente pendiente»: { campo, nombre } al que se llevó, y su lugar en la página.
+  // «Siguiente pendiente»: { campo, nombre } al que se llevó, y los campos que había hasta ese.
   const [pendienteElegido, setPendienteElegido] = React.useState(null);
-  const lugarPendienteRef = React.useRef(-1);
+  const recorridosRef = React.useRef([]);
   // ¿Corresponde pedir la confirmación? Solo mientras la carpeta de Drive no
   // exista (primer guardado): reabrir una visita guardada ya no pregunta.
   const requiereDir = !d.linkDrive && direccionRequiereConfirmar(d.direccion, d.comuna, d.barrio);
@@ -5383,7 +5385,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     ].filter(Boolean);
     const dejar = !!(p.dejar || (p.justif || '').trim());
     return (
-      <section id="nv-revision" className="rv" aria-label="Revisión del texto">
+      <section id="nv-revision" data-campo="revision" tabIndex={-1} className="rv" aria-label="Revisión del texto">
         <header className="rv-cab">
           <div>
             {/* Con informe el título de la sección ya lo dice. */}
@@ -6288,15 +6290,20 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   function irAPendiente(f) {
     const campo = _campoEnPantalla(f);
     if (!campo) { _irASeccion(f.seccion); return; }
-    lugarPendienteRef.current = Array.from(document.querySelectorAll('[data-campo]')).findIndex(x => x.dataset.campo === campo);
+    const claves = _clavesEnPantalla();
+    recorridosRef.current = claves.slice(0, claves.indexOf(campo) + 1);
     setPendienteElegido({ campo, nombre: f.nombre });
     // Ya pintado el aviso y medida la cabecera (al cerrar la lista cambia de alto).
     setTimeout(() => _irACampo(campo), 80);
   }
-  function irAlSiguiente(faltan) {
-    const claves = Array.from(document.querySelectorAll('[data-campo]')).map(x => x.dataset.campo);
+  function _clavesEnPantalla() {
+    return Array.from(document.querySelectorAll('[data-campo]')).map(x => x.dataset.campo);
+  }
+  // `desdeArriba`: el primero de la lista según la página (al tocar una sección).
+  function irAlSiguiente(faltan, desdeArriba) {
+    const claves = _clavesEnPantalla();
     const lugar = f => claves.indexOf(_campoEnPantalla(f));
-    const i = siguientePendiente(faltan.map(lugar), lugarPendienteRef.current);
+    const i = siguientePendiente(faltan.map(lugar), desdeArriba ? -1 : lugarUltimoPendiente(claves, recorridosRef.current));
     const f = faltan.find(x => lugar(x) === i) || faltan[0];
     if (f) irAPendiente(f);
   }
@@ -7073,18 +7080,18 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         {filaEditando != null && (evaluacion.faltan.length > 0 || d.idCarpetaFotos) && (function() {
           const grupos = evaluacion.faltan.reduce((acc, fa) => {
             const g = acc.find(x => x.seccion === fa.seccion);
-            if (g) g.campos.push(fa.nombre); else acc.push({ seccion: fa.seccion, campos: [fa.nombre], primero: fa });
+            if (g) g.items.push(fa); else acc.push({ seccion: fa.seccion, items: [fa] });
             return acc;
           }, []);
           const n = evaluacion.faltan.length;
           const boton = (g, cerrar) => (
             <button key={g.seccion} type="button" className="nv-falta-ir"
-              title={g.campos.join(' · ')}
+              title={g.items.map(x => x.nombre).join(' · ')}
               onClick={e => {
                 if (cerrar) { const det = e.currentTarget.closest('details'); if (det) det.open = false; }
-                irAPendiente(g.primero);
+                irAlSiguiente(g.items, true);
               }}>
-              {_SECCION_CORTA[g.seccion] || g.seccion} <span className="nv-falta-n">{g.campos.length}</span>
+              {_SECCION_CORTA[g.seccion] || g.seccion} <span className="nv-falta-n">{g.items.length}</span>
             </button>
           );
           const siguiente = (texto) => (
@@ -7253,14 +7260,15 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           ofrecerSeguimiento={_ofrecerSeguimiento} onAbrir={_abrirCasoRelacionado}
           onOcultar={() => setCasosRelacVistos(_casosRelacClave)} />
         {barrioDelPot && d.barrio === barrioDelPot && !editandoBarrio ? (
-          <div className="input-grupo full-width">
+          <_GrupoCampo campo="barrio" className="input-grupo full-width">
             <span className="input-label">Barrio y comuna</span>
             <div className="barrio-pot">
               <b>{d.barrio}</b>{d.comuna && <> · Comuna {d.comuna}</>}
               <span className="barrio-pot-nota">del POT</span>
               <button type="button" className="btn-link" onClick={() => setEditandoBarrio(true)}>Cambiar</button>
             </div>
-          </div>
+            <_FaltaCampo campo="barrio" />
+          </_GrupoCampo>
         ) : (<>
         <_Campo label="Barrio / Vereda" campo="barrio">
           <_SelectBarrio
