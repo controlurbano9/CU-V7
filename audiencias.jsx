@@ -907,11 +907,10 @@ function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, 
   // El caso arriba de la hoja, con el expediente que se está escribiendo.
   const casoFicha = Object.assign(_auCasoConVisita(cita ? { radicado: cita.radicado, ordenPolicia: cita.ordenPolicia } : null, fila),
     { expediente: expediente.trim() || E.carpeta });
-  // El expediente se abre desde el día de la audiencia, con su radicado.
+  // El expediente se abre con el radicado de la audiencia, también antes de su día (2026-12-29).
   const hoyTxt = formatearFecha(_auHoy());
   const citaExp = cita && { radicado: cita.radicado || (fila && fila['RADICADO']) || '', fecha: cita.fecha, sustanciador: cita.sustanciador, citado: cita.citado };
-  const puedeAbrirExp = !!citaExp && puede('procesosGestionar', usuario) && esRadicadoDeCaso(citaExp.radicado) &&
-    !!parsearFecha(citaExp.fecha) && parsearFecha(citaExp.fecha) <= parsearFecha(hoyTxt);
+  const puedeAbrirExp = !!citaExp && puede('procesosGestionar', usuario) && esRadicadoDeCaso(citaExp.radicado) && !!parsearFecha(citaExp.fecha);
   // Calendario de «Otro día»: misma regla que el panel de la Agenda
   // (de hoy en adelante, hábil, máximo un año; opcionFechaLibreHoja).
   const hoyD = new Date();
@@ -979,7 +978,7 @@ function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, 
       ) : E.estado === 'falta' ? (
         <div className="au-cexp">
           <p className="au-cnota">Este caso no tiene expediente. Primero se abre, con su carpeta y N° de orden, y después se programa la inspección.
-            {puedeAbrirExp ? '' : cita && parsearFecha(cita.fecha) > parsearFecha(hoyTxt) ? ' Se abre el día de la primera audiencia.' : ' Se abre en Procesos.'}</p>
+            {puedeAbrirExp ? '' : ' Se abre en Procesos.'}</p>
           {puedeAbrirExp && <button type="button" className="btn-principal au-preservar" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
           {abrirExp && <AbrirExpedienteCitaPRC cita={citaExp} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
             onHecho={function () { setAbrirExp(false); }} />}
@@ -1334,8 +1333,8 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const [resGuardando, setResGuardando] = useStateAU(false);
   const [abrirExp, setAbrirExp] = useStateAU(false);
   const [expTxt, setExpTxt] = useStateAU('');
-  // Desde el día de la audiencia (la carpeta se da al instalar la primera).
-  const puedeAbrirExp = anota && !!dC && !!dH && dC <= dH && esRadicadoDeCaso(c.radicado);
+  // También antes del día de la audiencia (2026-12-29, decisión del usuario).
+  const puedeAbrirExp = anota && !!dC && !!dH && esRadicadoDeCaso(c.radicado);
   async function guardarResultado() {
     setResGuardando(true); setResError('');
     const e = await R.guardar();
@@ -1399,14 +1398,14 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
           {casoC.radicado && casoC.direccion && <div><dt>Radicado</dt><dd>{casoC.radicado}{casoC.fechaRad && <small className="enl"> · {casoC.fechaRad}</small>}</dd></div>}
         </dl>
         {c.nota && <p className="ct-nota">{c.nota}</p>}
-        {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && (
-          <p className="ct-nota">{expediente ? 'No se encontró su proceso. ' : ''}{futura ? 'El expediente se abre el día de la primera audiencia.' : 'El resultado se anota después de abrir el expediente.'}</p>
+        {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && (expediente || !futura) && (
+          <p className="ct-nota">{[expediente && 'No se encontró su proceso.', !futura && 'El resultado se anota después de abrir el expediente.'].filter(Boolean).join(' ')}</p>
         )}
         {R.estado === 'error' && <p className="ct-nota" role="alert">No se pudo leer Procesos. <button type="button" className="ct-enl" onClick={R.recargar}>Reintentar</button></p>}
       </section>
 
       {R.estado === 'sinExpediente' && verProc && !c.manual && c.idCupo && puedeAbrirExp &&
-        <button type="button" className="btn-principal ct-lleno" aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
+        <button type="button" className={(futura ? 'btn-neutro' : 'btn-principal') + ' ct-lleno'} aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Abrir expediente</button>}
       {expTxt && <p className="ct-hecho" role="status">{expTxt}</p>}
       {abrirExp && <AbrirExpedienteCitaPRC cita={c} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
         onHecho={function (txt) { setAbrirExp(false); setExpTxt(txt); }} />}

@@ -347,7 +347,14 @@ T('acciones: abrir da el número del proceso, guardar no da números, la suspens
   assert.equal(ab.numeroNuevo, true);
   const apert = ab.actuaciones.find(a => a.TIPO === 'Apertura del proceso');
   assert.equal(apert.NUMERO_ACTO, '2026-09-450');
-  assert.match(apert.DETALLE, /instalación de la primera audiencia/);
+  assert.match(apert.DETALLE, /antes de la primera audiencia/);
+  // Abierto antes de la audiencia (2026-12-29): con la fecha de hoy y sin decir que se instaló.
+  assert.doesNotMatch(apert.DETALLE, /instalación/);
+  const armar = f => fn('_procArmarApertura')({ radicado: '20261120049', tipo: 'Proceso', carpeta: '2400', sustanciador: 'X', fechaAudiencia: f },
+    { hoy: '29/12/2026', ahora: '', quien: 'X', id: () => 'i' }).actuaciones.find(a => a.TIPO === 'Apertura del proceso');
+  assert.equal(armar('').FECHA, '29/12/2026');
+  assert.equal(armar('28/12/2026').FECHA, '28/12/2026');
+  assert.match(armar('28/12/2026').DETALLE, /instalación de la primera audiencia/);
   assert.equal(json(fn('abrirProceso')({ radicado: '20261095512', tipo: 'Proceso', carpeta: '1319', sustanciador: 'Víctor' }, AUTH)).error,
     'Ese radicado ya tiene proceso (Exp. 1318).');
   assert.equal(json(fn('abrirProceso')({ radicado: '20261095513', tipo: 'Proceso', carpeta: '1318', sustanciador: 'Víctor' }, AUTH)).error,

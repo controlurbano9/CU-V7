@@ -1412,7 +1412,9 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
   const status = !/^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/.test(r)
     ? 'El radicado debe tener 11 dígitos (o la forma AAAA-NNNNNN u OFICIO-AAAA-09-NNN).'
     : failed ? 'No se pudo consultar la base de visitas.' : visitas === null ? 'Buscando el radicado en la base de visitas…' : '';
-  const fa = fechaAud.trim(), faMal = tipo === 'Proceso' && (!procFechaOk(fa) || procPd(fa) > procPd(procDmy(hoy)));
+  // Antes del día de la audiencia (2026-12-29): no se ha instalado, así que la apertura lleva la fecha de hoy.
+  const antes = !!cita && !!procPd(formatearFecha(cita.fecha)) && procPd(formatearFecha(cita.fecha)) > procPd(procDmy(hoy));
+  const fa = antes ? '' : fechaAud.trim(), faMal = !antes && tipo === 'Proceso' && (!procFechaOk(fa) || procPd(fa) > procPd(procDmy(hoy)));
   const c = carpeta.trim().toUpperCase();
   const carpUsada = tipo === 'Proceso' && c && vistas.some(v => (v.carpeta || '').toUpperCase() === c);
   const motivo = !r ? 'Escribe el radicado.'
@@ -1484,7 +1486,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
       {tipo === 'Proceso' && <div className={'prc-campo' + (carpUsada ? ' err' : '')}><label htmlFor="prc_aCarp">Carpeta</label>
         <input id="prc_aCarp" value={carpeta} onChange={e => setCarpeta(e.target.value)} inputMode="numeric" />
         <span className="ayuda">{carpUsada ? 'La carpeta ' + c + ' ya es de otro proceso. ' : ''}Carpeta sugerida · {sigCarpeta}.</span></div>}
-      {tipo === 'Proceso' && <div className={'prc-campo' + (faMal && fa ? ' err' : '')}><label htmlFor="prc_aFa">Fecha de la primera audiencia</label>
+      {tipo === 'Proceso' && !antes && <div className={'prc-campo' + (faMal && fa ? ' err' : '')}><label htmlFor="prc_aFa">Fecha de la primera audiencia</label>
         <div className="prc-date"><input id="prc_aFa" value={fechaAud}
           onChange={e => setFechaAud(_prcMascara(e.target.value, /^insert/.test(e.nativeEvent?.inputType || '')))}
           onBlur={e => setFechaAud(_prcCompletar(e.target.value))} placeholder="dd/mm/aaaa" inputMode="numeric" />
