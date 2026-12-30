@@ -8735,3 +8735,136 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 }
 /* Con Comuna e Inspector en botones la barra mide ~290 px: fija al desplazar tapaba la cabecera y un tercio de la pantalla. */
 .tb-pantalla .tb-filtros { position: static; }
+
+/* ═══ Entrega 8: formulario de la visita (sin plegar ni resumir) ═══ */
+/* ══════════════════════════════════════════════════════════════
+   VISITA · el formulario al lenguaje «Valla de obra» (TASK-visita)
+   Se pega AL FINAL de styles.css: pisa, no edita. Todas las reglas
+   empiezan por .nv-pantalla — .form-seccion, .chip, .radio-opción…
+   también viven en otras pantallas. El formulario NO se pliega:
+   solo cambian tipografía, espacio y agrupación.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── 1 · Secciones: placa blanca, filete 1 px, sin sombra ── */
+.nv-pantalla .form-seccion {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  box-shadow: none;
+}
+/* Título de sección en tinta, condensada 700; las variantes de
+   color (titulo-azul, -cafe, -gris, -verde) ya no pintan distinto. */
+.nv-pantalla :is(.form-seccion-titulo, .titulo-azul, .titulo-cafe, .titulo-gris, .titulo-verde) {
+  font: var(--p-clave) var(--t-seccion) var(--letra-fuerte);
+  color: var(--ink);
+}
+/* Celular: sección a todo el ancho (a sangre) y 8 px entre secciones. */
+@media (max-width: 899px) {
+  .nv-pantalla .form-seccion {
+    margin: 0 calc(var(--margen) * -1) 8px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+}
+
+/* ── 2 · Rótulos y aire entre campos ── */
+.nv-pantalla .input-label {
+  font: 400 var(--t-segundo) var(--letra);
+  color: var(--ink-3);
+}
+/* 16 px entre un campo y el siguiente. */
+.nv-pantalla .input-grupo { margin-bottom: 16px; }
+/* La norma POT arma renglones etiqueta+control: sin margen extra. */
+.nv-pantalla .norma-panel .input-grupo { margin: 0; }
+
+/* ── 3 · Campos ── */
+/* Lo que se escribe va a 16 px (--t-dato): con menos, el iPhone
+   agranda la pantalla al tocar el campo. */
+.nv-pantalla .input-campo {
+  min-height: var(--tap);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-ctl);
+  font: 500 var(--t-dato) var(--letra);
+}
+/* Foco: filete de 2 px en tinta (1 del borde + 1 del anillo). */
+.nv-pantalla .input-campo:focus {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+/* ── 4 · Opciones: nada en negro lleno ── */
+/* Sin elegir: placa neutra plana, en tinta, 44 px. */
+.nv-pantalla :is(.radio-opcion, .chip, .chip-vis, .chip-inf) {
+  min-height: var(--tap);
+  border: 0;
+  background: var(--surface-2);
+  color: var(--ink);
+  border-radius: var(--r-ctl);
+  font: 500 var(--t-texto) var(--letra);
+}
+/* Elegida: placa blanca con filete interior de tinta, igual que las
+   hojas de Procesos y Administración. La elegida apagada conserva
+   el filete (no se vuelve negra); la otra queda a opacidad .45
+   (regla base). */
+.nv-pantalla :is(.radio-opcion.sel, .radio-opcion.sel:disabled,
+                 .chip.activo, .chip-inf.activo, .chip-vis.activo) {
+  background: var(--surface);
+  border-color: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* ── 5 · Botones del formulario: suaves ── */
+/* El único lleno sigue siendo «Guardar» en la cabecera fija
+   (.btn-principal de .nv-acciones): no se toca. */
+.nv-pantalla :is(.btn-neutro, .btn-accion, .btn-texto, .predio-btn, .ent-btn) {
+  min-height: var(--tap);
+  border: 0;
+  background: var(--surface-2);
+  color: var(--ink);
+  border-radius: var(--r-ctl);
+  font: 500 var(--t-texto) var(--letra);
+}
+/* «Aplicar sugerencia» (tipificación) y «Usar esta ficha» (catastro)
+   vestían de lleno (.btn-principal.secundario): suaves como los
+   demás; un solo lleno por pantalla. */
+.nv-pantalla .btn-principal.secundario {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+/* Dentro de un botón suave, el subrayado de .concl-btn sobra. */
+.nv-pantalla .concl-btn { text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
+  .nv-pantalla :is(.btn-neutro, .btn-accion, .btn-texto):not(:disabled):hover {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
+}
+
+/* ── 6 · Avisos y notas ── */
+.nv-pantalla .predio-nota {
+  font: 400 var(--t-meta) var(--letra);
+  color: var(--ink-3);
+}
+/* Lo que avisa error o lo obligatorio que falta conserva su rojo
+   (.nv-pide-txt en ámbar, .dir-conf-aviso en rojo): sin tocar. */
+
+/* ── 7 · Cajas dentro de la sección ── */
+/* Entregables sin iniciar: sin borde punteado; línea y nota. */
+.nv-pantalla .ent-aviso {
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  border-radius: 0;
+  padding: 12px 2px 2px;
+  font: 400 var(--t-meta) var(--letra);
+  color: var(--ink-3);
+}
+/* «Cargando mapa…» conserva su caja gris: es el lugar del mapa, no una caja de más. */
+/* Norma POT: la línea que la separa ya está; el subtítulo pasa a
+   condensada 700 de 16. */
+.nv-pantalla .norma-panel-titulo {
+  font: var(--p-clave) var(--t-dato) var(--letra-fuerte);
+  color: var(--ink);
+}
