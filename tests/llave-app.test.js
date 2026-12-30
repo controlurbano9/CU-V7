@@ -48,6 +48,8 @@ function montar(servidor, equipo) {
 }
 const foto = (u, h, extra) => Object.assign({ tipo: 'subirFoto', body: { accion: 'subirFoto', requestId: 'R-' + h, sesionUsuario: u, sesionHash: h }, descripcion: 'Foto' }, extra);
 const un = ms => new Promise(r => setTimeout(r, ms));
+// Espera a que algo ocurra (p. ej. que salga la petición). Con un tiempo fijo fallaba si el equipo estaba cargado.
+const hasta = async ya => { for (let i = 0; i < 600 && !ya(); i++) await un(5); assert.ok(ya(), 'no ocurrió en 3 s'); };
 
 test('al entrar se guarda la llave y nunca el PIN; con un servidor anterior, como antes', async () => {
   const m = montar(() => ({ ok: true, usuario: 'ANA', rol: 'INSPECTOR', permisos: [], llave: 'cu1.L' }));
@@ -90,7 +92,7 @@ test('un error de verdad sí cuenta; al entrar vuelven los detenidos por la sesi
 test('entrar mientras el SW espera respuesta: la llave nueva no se pierde', async () => {
   let suelta; const m = montar(() => new Promise(r => { suelta = r; }));
   await m.c.offlineEnqueue(foto('ANA', 'A1')); m.c.navigator.onLine = false;
-  const p = m.sw._swFlushCola(); await un(20);
+  const p = m.sw._swFlushCola(); await hasta(() => suelta);
   m.entra('ANA', 'A2'); await un(40); suelta({ ok: false, error: 'La visita cambió' }); await p;
   const f = m.db.filas()[0]; assert.deepEqual([f.body.sesionHash, f.intentos], ['A2', 1]);
 });
@@ -107,7 +109,7 @@ test('si rechazan la sesión al guardar, el trabajo queda en la cola a su nombre
 
 test('una llave anterior que llega tarde, un error del pedido o un bloqueo no sacan a nadie', async () => {
   let suelta; const m = montar(b => b.accion === 'misPermisos' ? new Promise(r => { suelta = r; }) : b.accion === 'x' ? { ok: false, error: 'Sin permiso' } : { ok: false, bloqueado: true, error: 'Demasiados intentos fallidos.' });
-  m.entra('ANA', 'A1'); const p = m.c.gasGet({ accion: 'misPermisos' }).catch(e => e); await un(20);
+  m.entra('ANA', 'A1'); const p = m.c.gasGet({ accion: 'misPermisos' }).catch(e => e); await hasta(() => suelta);
   m.entra('ANA', 'A2'); suelta(NO); await p;
   await m.c.gasPost({ accion: 'x' }).catch(() => {}); await m.c.gasPost({ accion: 'y' }).catch(() => {});
   await un(60); assert.equal(m.cierres.length, 0);
@@ -133,7 +135,7 @@ test('cambiar el PIN: guarda la llave nueva, también si se pierde la respuesta;
 
 test('cambio de PIN: no deja huella del PIN y no toca la sesión de quien entró después', async () => {
   let suelta; const m = montar(b => { if (b.accion === 'cambiarMiPin' && !suelta) return new Promise(r => { suelta = r; }); throw new TypeError('Failed to fetch'); });
-  m.entra('ANA', 'A1'); const p = m.c.cambiarMiPin('5062', '4826'); await un(20);
+  m.entra('ANA', 'A1'); const p = m.c.cambiarMiPin('5062', '4826'); await hasta(() => suelta);
   m.entra('LUIS', 'L1'); suelta({ ok: true, llave: 'A2' }); await p; assert.equal(m.datos.getItem('cu_hash'), 'L1');
   await assert.rejects(m.c.cambiarMiPin('7391', '5062')); assert.equal(m.c.sessionStorage.getItem('cu_pedidos_inciertos_v1'), null);
 });
@@ -149,14 +151,14 @@ test('SW: un bloqueo pide otro intento; un rechazo que llega tarde no guarda la 
   await b.c.offlineEnqueue(foto('ANA', 'A1')); await assert.rejects(b.sw._swFlushCola()); assert.equal(b.db.filas()[0].intentos, 0);
   let suelta; const m = montar(() => new Promise(r => { suelta = r; }));
   await m.c.offlineEnqueue(foto('ANA', 'A1', { intentos: 5, ultimoError: 'Elige tu PIN para continuar.' })); await m.c.offlineEnqueue(foto('ANA', 'A1')); m.c.navigator.onLine = false;
-  const p = m.sw._swFlushCola(); await un(20); m.entra('ANA', 'A2'); await un(40); suelta(NO); await p;
+  const p = m.sw._swFlushCola(); await hasta(() => suelta); m.entra('ANA', 'A2'); await un(40); suelta(NO); await p;
   assert.ok(!JSON.stringify(m.db.filas()).includes('"A1"')); assert.equal(m.db.filas()[0].intentos, 0);
 });
 
 // Ana tiene la app abierta y en otra pestaña entra Luis.
 async function dosPestanas(servidor, cambiandoPin) {
   const a = montar(servidor || (() => ({ ok: true }))); a.entra('ANA', 'A1'); assert.equal(a.c.SESSION_V6.leer().usuario, 'ANA');
-  if (cambiandoPin) { a.cambio = a.c.cambiarMiPin('5062', '4826'); await un(20); }
+  if (cambiandoPin) { a.cambio = a.c.cambiarMiPin('5062', '4826'); await hasta(() => a.enviados.some(b => b.accion === 'cambiarMiPin')); }
   const l = montar(() => ({ ok: true }), a); assert.equal(l.c.SESSION_V6.leer().usuario, 'ANA', 'una pestaña nueva abre con la sesión que hay');
   l.entra('LUIS', 'L1'); await un(40);
   return { a, l };
@@ -210,7 +212,7 @@ test('cerrar sesión en una pestaña con otra guardando: queda a su nombre; la m
 
 test('entrar otra persona en la misma pestaña espera lo que se está guardando', async () => {
   let suelta; const m = montar(b => b.accion === 'actualizar' ? new Promise(r => { suelta = r; }) : { ok: true }); m.entra('ANA', 'A1');
-  const g = m.c.guardarVisita({ valores: ['x'], fila: 3 }); await un(20);
+  const g = m.c.guardarVisita({ valores: ['x'], fila: 3 }); await hasta(() => suelta);
   let listo = false; const p = m.c.esperarEnvios().then(() => { listo = true; }); await un(60); assert.ok(!listo);
   suelta({ ok: true }); await g; await p; assert.ok(listo); assert.equal(m.enviados.find(b => b.accion === 'actualizar').sesionUsuario, 'ANA');
   // Hasta recargar, lo que siga corriendo (una foto que se estaba comprimiendo) es de Ana.
