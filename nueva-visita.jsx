@@ -1239,9 +1239,9 @@ function _MedidorActa({ texto, celda, onUsarInforme }) {
   const n = Math.abs(c.caracteres).toLocaleString('es-CO');
   const nombre = celda === 'conclusiones' ? 'las conclusiones' : 'la situación encontrada';
   return (
-    <div role="status" style={{ gridColumn: '1 / -1', fontSize: 'var(--fs-1)', marginTop: 2 }}>
+    <div role="status" style={{ gridColumn: '1 / -1', marginTop: 2 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 }}>
-        <span style={{ color: 'var(--texto-suave)' }}>Espacio en el acta</span>
+        <span className="nv-t-rotulo">Espacio en el acta</span>
         <span style={{ marginLeft: 'auto', fontWeight: 500, color: c.cabe ? 'var(--texto)' : 'var(--rojo)' }}>
           {c.renglones} de {c.max} renglones
         </span>
@@ -1254,13 +1254,13 @@ function _MedidorActa({ texto, celda, onUsarInforme }) {
           {c.caracteres > 0 ? 'Caben ≈ ' + n + ' caracteres más.' : 'Está justo en el límite.'}
         </div>
       ) : (
-        <div style={{ marginTop: 6, padding: '8px 10px', borderRadius: 'var(--r-ctl, 8px)', background: 'var(--rojo-bg)', color: 'var(--texto)' }}>
-          <div style={{ fontWeight: 500, color: 'var(--rojo)', marginBottom: 2 }}>No cabe en el acta</div>
-          <div>
+        <div style={{ marginTop: 6, padding: '8px 10px', borderRadius: 'var(--r-ctl, 8px)', background: 'var(--rojo-bg)' }}>
+          <div className="nv-t-aviso" style={{ marginBottom: 2, color: 'var(--red)' }}>No cabe en el acta</div>
+          <div className="nv-t-texto">
             El acta tiene {c.max} renglones para {nombre} y este texto ocupa {c.renglones}: lo que sobra
             (≈ {n} caracteres) no saldría en el PDF.
           </div>
-          <div style={{ marginTop: 4 }}>
+          <div className="nv-t-texto" style={{ marginTop: 4 }}>
               {/* Con el acta ya generada no se puede pasar a informe: no se ofrece. */}
               {onUsarInforme
                 ? 'Puedes acortarlo; o pulsar «Revisar» al final del formulario, que te propone una versión que ' +
@@ -1269,7 +1269,7 @@ function _MedidorActa({ texto, celda, onUsarInforme }) {
               {onUsarInforme && (
                 <div style={{ marginTop: 6 }}>
                   <button type="button" className="btn-neutro" onClick={onUsarInforme}
-                    style={{ minHeight: 'var(--tap)', fontSize: 'var(--fs-1)', padding: '6px 12px' }}>Usar informe técnico</button>
+                    style={{ minHeight: 'var(--tap)' }}>Usar informe técnico</button>
                 </div>
               )}
           </div>
@@ -1294,7 +1294,7 @@ function _DocumentoVisita({ valor, onCambiar, bloqueado }) {
       <span className="input-label" id="nv-doc-label">Esta visita se documenta en</span>
       <_Radio value={valor} onChange={onCambiar} disabled={bloqueado}
         opciones={[{ v: 'ACTA', l: 'Acta de inspección ocular' }, { v: 'INFORME', l: 'Informe técnico' }]} />
-      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 6 }}>
+      <div className="nv-t-texto" style={{ marginTop: 6 }}>
         {bloqueado
           ? 'El acta ya se generó, así que la visita se documenta con acta.'
           : valor === 'INFORME'
@@ -1743,7 +1743,7 @@ function _Campo({ label, children, hint, fullWidth, className, campo }) {
     <_GrupoCampo campo={campo} className={'input-grupo' + (fullWidth ? ' full-width' : '') + (className ? ' ' + className : '')}>
       <label className="input-label" htmlFor={inputId || undefined}>{label}</label>
       {child}
-      {hint && <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 4 }}>{hint}</div>}
+      {hint && <div className="nv-t-texto" style={{ marginTop: 4 }}>{hint}</div>}
       {campo && <_FaltaCampo campo={campo} />}
     </_GrupoCampo>
   );
@@ -1751,10 +1751,10 @@ function _Campo({ label, children, hint, fullWidth, className, campo }) {
 
 function _CheckNoAporta({ checked, onChange }) {
   return (
-    <span style={{ float: 'right', fontWeight: 400 }}>
+    <span style={{ float: 'right' }}>
       {/* 44 px de toque sin agrandar el renglón de la etiqueta: el margen
           negativo devuelve lo que suma el alto (revisión 2026-10-28). */}
-      <label className="check-tap" style={{ fontSize: 'var(--fs-1)', gap: 6, padding: '2px 0', minHeight: 44, margin: '-12px 0' }}>
+      <label className="check-tap nv-t-rotulo" style={{ gap: 6, padding: '2px 0', minHeight: 44, margin: '-12px 0' }}>
         <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
         No aporta
       </label>
@@ -1920,7 +1920,7 @@ function _ChipsContravencion({ value, onChange, ofrecerIndeterminada }) {
     <div>
       {CONTRAVENCION_GRUPOS.map(grupo => (
         <div key={grupo.literal} style={{ marginBottom: 10 }}>
-          <div style={{ fontSize: 'var(--fs-1)', fontWeight: 600, color: 'var(--texto-suave)', marginBottom: 6 }}>
+          <div className="nv-t-rotulo" style={{ marginBottom: 6 }}>
             {grupo.literal}
           </div>
           <div className="chips chips-rejilla">
@@ -2398,7 +2398,7 @@ function _MapaGPS({ lat, lon, onMove, direccion, terrenosDir, conflicto }) {
       {/* Bajo el mapa, no encima: así el mapa arranca a la altura del panel
           «Predio» de la derecha. */}
       {gmListo === true && (
-        <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 4 }}>
+        <div className="nv-t-texto" style={{ marginTop: 4 }}>
           {tieneCoords
             ? 'Toca el mapa o arrastra el pin para corregir la ubicación'
             : (terrenosDir && terrenosDir.length)
@@ -2438,21 +2438,21 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
       <button type="button" className="btn-cabecera" style={{ padding: '10px 12px' }} onClick={() => setAbierta(!abierta)}>
         <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontWeight: 500, fontSize: 'var(--fs-1)', marginBottom: 2 }}>
-              Ficha <span style={{ fontFamily: 'var(--font-mono)' }}>{r.ficha}</span>
-              <span style={{ fontWeight: 400, color: 'var(--texto-suave)', marginLeft: 8, fontSize: 'var(--fs-1)' }}>
+            <span className="nv-t-rotulo" style={{ display: 'block', marginBottom: 2 }}>
+              Ficha <span className="nv-t-meta mono">{r.ficha}</span>
+              <span style={{ marginLeft: 8 }}>
                 · {r.destinacion || 'Sin destinación'}
               </span>
             </span>
-            <span style={{ display: 'block', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)' }}>
+            <span className="nv-t-rotulo" style={{ display: 'block' }}>
               {r.direccion || 'Sin dirección'}
             </span>
-            <span style={{ display: 'block', fontSize: 'var(--fs-1)', marginTop: 2 }}>
-              <span style={{ color: 'var(--texto-suave)' }}>{r.esRazonSocial ? 'Razón social: ' : 'Titular: '}</span>
+            <span className="nv-t-rotulo" style={{ display: 'block', marginTop: 2 }}>
+              <span>{r.esRazonSocial ? 'Razón social: ' : 'Titular: '}</span>
               <span style={{ fontWeight: 500 }}>{titular}</span>
             </span>
           </span>
-          <span style={{ color: 'var(--texto-suave)', display: 'inline-flex' }}>
+          <span className="nv-t-meta" style={{ display: 'inline-flex' }}>
             {abierta ? <Icon.ChevronUp size={12} /> : <Icon.Chevron size={12} />}
           </span>
         </span>
@@ -2460,25 +2460,25 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
       {abierta && (
         <div style={{
           borderTop: '1px solid var(--borde)', padding: '10px 12px',
-          background: 'var(--gris-bg)', fontSize: 'var(--fs-1)',
+          background: 'var(--gris-bg)',
           display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', alignItems: 'baseline',
         }}>
-          <span style={{ color: 'var(--texto-suave)' }}>NPN:</span>
+          <span className="nv-t-meta">NPN:</span>
           {/* Si no cabe, parte entre el terreno (21 dígitos) y la unidad: nunca deja un dígito suelto.
               <wbr> no agrega nada al copiar el número. */}
-          <span style={{ fontFamily: 'var(--font-mono)', overflowWrap: 'anywhere', minWidth: 0 }}>
+          <span className="nv-t-meta mono" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
             {String(r.catastral).slice(0, 21)}<wbr />{String(r.catastral).slice(21)}
           </span>
-          <span style={{ color: 'var(--texto-suave)' }}>Matrícula:</span>
-          <span style={{ fontFamily: 'var(--font-mono)' }}>{r.matricula || '—'}</span>
-          <span style={{ color: 'var(--texto-suave)' }}>Avalúo:</span>
+          <span className="nv-t-meta">Matrícula:</span>
+          <span className="nv-t-meta mono">{r.matricula || '—'}</span>
+          <span className="nv-t-meta">Avalúo:</span>
           <span style={{ fontWeight: 500 }}>{formatearCOP(r.avaluo)}</span>
           {onSeleccionar && (
             <>
               <span></span>
               <button type="button" onClick={(e) => { e.stopPropagation(); onSeleccionar(); }}
                 className="btn-principal secundario"
-                style={{ margin: 0, marginTop: 6, padding: '6px 14px', fontSize: 'var(--fs-1)', justifySelf: 'start' }}>
+                style={{ margin: 0, marginTop: 6, justifySelf: 'start' }}>
                 Usar esta ficha
               </button>
             </>
@@ -2548,16 +2548,14 @@ function _ListaFichasCatastrales({ fichas, onSeleccionar, maxAlto }) {
           value={filtro}
           onChange={e => setFiltro(e.target.value)}
           placeholder={`Filtrar ${fichas.length} fichas por ficha, dirección o titular...`}
-          style={{
-            width: '100%', padding: '8px 12px', borderRadius: 'var(--r-card)',
-            border: '1px solid var(--borde)', background: 'var(--superficie)',
-            fontFamily: 'inherit', fontSize: 'var(--fs-1)', marginBottom: 8,
-          }}
+          aria-label="Filtrar fichas catastrales"
+          className="input-campo"
+          style={{ marginBottom: 8, minHeight: 44 }}
         />
       )}
       <div style={{ maxHeight: maxAlto || 420, overflowY: 'auto', paddingRight: 4 }}>
         {fichasFiltradas.length === 0 ? (
-          <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', padding: 20 }}>
+          <div className="nv-t-texto" style={{ textAlign: 'center', padding: 20 }}>
             Sin coincidencias para "{filtro}".
           </div>
         ) : (
@@ -2568,7 +2566,7 @@ function _ListaFichasCatastrales({ fichas, onSeleccionar, maxAlto }) {
         )}
       </div>
       {mostrarFiltro && filtroNorm && (
-        <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 6, textAlign: 'center' }}>
+        <div className="nv-t-meta" style={{ marginTop: 6, textAlign: 'center' }}>
           {fichasFiltradas.length} de {fichas.length} fichas
         </div>
       )}
@@ -2889,7 +2887,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
     cursor: 'pointer', fontFamily: 'inherit', fontSize: 'var(--fs-2)', fontWeight: 500,
     color: 'var(--texto)', textAlign: 'left',
   };
-  const textoAyuda = { fontSize: 'var(--fs-1)', fontWeight: 400, color: 'var(--texto-suave)', marginTop: 2, lineHeight: 1.35 };
+  const textoAyuda = { marginTop: 2 };
   const QUE_SE_BUSCO = { orden: 'esa orden de policía', oficio: 'ese radicado de oficio', direccion: 'esa dirección' };
 
   const botonOficioNuevo = (
@@ -2897,7 +2895,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
       <span style={cajaIcono('gris')}><Icon.Plus size={20} /></span>
       <div>
         <div>Abrir caso de oficio nuevo</div>
-        <div style={textoAyuda}>
+        <div className="nv-t-texto" style={textoAyuda}>
           Solo la <strong>primera</strong> visita, sin radicado. El caso toma el número
           de la orden de policía.
         </div>
@@ -2911,10 +2909,10 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
         {/* PASO 1: buscar un caso existente o abrir uno de oficio */}
         {paso === 'inicio' && (
           <>
-            <div style={{ fontSize: 'var(--fs-4)', fontWeight: 600, marginBottom: 20, textAlign: 'center' }}>
+            <div className="nv-t-titulo" style={{ marginBottom: 20, textAlign: 'center' }}>
               Nueva visita
             </div>
-            <label htmlFor="nv-buscar-caso" style={{ display: 'block', fontSize: 'var(--fs-2)', fontWeight: 500, marginBottom: 8 }}>
+            <label htmlFor="nv-buscar-caso" className="nv-t-rotulo" style={{ display: 'block', marginBottom: 8 }}>
               Buscar un caso existente
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -2928,20 +2926,20 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                 onKeyDown={e => e.key === 'Enter' && buscarCaso()}
                 autoFocus
                 autoComplete="off"
-                style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-3)', padding: 12 }}
+                style={{ flex: 1, minWidth: 0 }}
               />
               <button type="button" onClick={() => buscarCaso()} disabled={buscando || !texto.trim()}
                 className="btn-principal" aria-label="Buscar"
-                style={{ margin: 0, flex: '0 0 auto', width: 'auto', minWidth: 52, minHeight: 48, padding: '0 14px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                style={{ margin: 0, flex: '0 0 auto', width: 'auto', minWidth: 52, minHeight: 48, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 {buscando ? <><span className="spinner-btn" aria-hidden="true" /> Buscando…</> : <Icon.Search size={20} />}
               </button>
             </div>
-            <div style={{ ...textoAyuda, marginTop: 8 }}>
+            <div className="nv-t-texto" style={{ marginTop: 8 }}>
               Una PQR, o la 2ª visita en adelante de un caso de oficio
               (ej. <span className="mono">20251143210</span>, <span className="mono">2026-09-239</span> o <span className="mono">CL 50 # 32-10</span>).
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '20px 0', color: 'var(--texto-suave)', fontSize: 'var(--fs-1)' }}>
+            <div className="nv-t-meta" style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '20px 0' }}>
               <span style={{ flex: 1, height: 1, background: 'var(--borde)' }} />o
               <span style={{ flex: 1, height: 1, background: 'var(--borde)' }} />
             </div>
@@ -2952,7 +2950,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                 <span style={cajaIcono('gris')}><Icon.File size={20} /></span>
                 <div>
                   <div>Continuar la orden {o.numero}</div>
-                  <div style={textoAyuda}>De oficio, pedida{o.fecha ? ' el ' + o.fecha : ''} y sin visita guardada.</div>
+                  <div className="nv-t-texto" style={textoAyuda}>De oficio, pedida{o.fecha ? ' el ' + o.fecha : ''} y sin visita guardada.</div>
                 </div>
               </button>
             ))}
@@ -2966,10 +2964,10 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
         {/* Varios casos coinciden (orden sin año, dirección): elegir */}
         {paso === 'lista' && (
           <>
-            <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, marginBottom: 4 }}>
+            <div className="nv-t-titulo" style={{ marginBottom: 4 }}>
               {casos.length} casos coinciden
             </div>
-            <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 14 }}>
+            <div className="nv-t-texto" style={{ marginBottom: 14 }}>
               Con «{texto.trim()}». Elige el de esta visita.
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '50vh', overflowY: 'auto' }}>
@@ -2986,7 +2984,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                     </span>
                     <div style={{ minWidth: 0 }}>
                       <div className="mono" style={{ fontSize: 'var(--fs-2)' }}>{c.radicado}</div>
-                      <div style={textoAyuda}>
+                      <div className="nv-t-texto" style={textoAyuda}>
                         Visita N°{u['N° VISITA'] || u['N VISITA'] || 1} · {est || '—'}
                         {dir ? ' · ' + dir : ''}{orden ? ' · Orden ' + orden : ''}
                         {c.reiterado ? ' · reitera ' + c.reiterado : ''}
@@ -2997,7 +2995,7 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
               })}
             </div>
             {casos.length > 20 && (
-              <div style={{ ...textoAyuda, marginTop: 8 }}>Se muestran 20 de {casos.length}: escribe algo más preciso.</div>
+              <div className="nv-t-texto" style={{ marginTop: 8 }}>Se muestran 20 de {casos.length}: escribe algo más preciso.</div>
             )}
             <button type="button" onClick={volverABuscar} className="btn-neutro" style={{ width: '100%', marginTop: 14 }}>Buscar de nuevo</button>
           </>
@@ -3007,19 +3005,19 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
             dirección sin caso es, casi siempre, un oficio nuevo. */}
         {paso === 'vacio' && (
           <>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8, color: 'var(--texto-suave)' }}><Icon.Search size={36} /></div>
+            <div className="nv-t-meta" style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}><Icon.Search size={36} /></div>
             {tipoBusq === 'radicado' ? (
               <>
-                <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, textAlign: 'center', marginBottom: 6 }}>
+                <div className="nv-t-titulo" style={{ textAlign: 'center', marginBottom: 6 }}>
                   Radicado no encontrado
                 </div>
-                <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 20 }}>
+                <div className="nv-t-texto" style={{ textAlign: 'center', marginBottom: 20 }}>
                   El radicado <strong className="mono">{texto.trim()}</strong> no está en la base de datos.
                   Los datos deberán ingresarse manualmente.
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <button type="button" onClick={iniciarSinDatos}
-                    className="btn-principal" style={{ margin: 0, fontSize: 'var(--fs-2)' }}>
+                    className="btn-principal" style={{ margin: 0 }}>
                     Continuar sin datos precargados
                   </button>
                   <button type="button" onClick={volverABuscar} className="btn-neutro" style={{ width: '100%' }}>Buscar otro</button>
@@ -3027,10 +3025,10 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
               </>
             ) : (
               <>
-                <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, textAlign: 'center', marginBottom: 6 }}>
+                <div className="nv-t-titulo" style={{ textAlign: 'center', marginBottom: 6 }}>
                   No hay casos con {QUE_SE_BUSCO[tipoBusq] || 'ese dato'}
                 </div>
-                <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 20 }}>
+                <div className="nv-t-texto" style={{ textAlign: 'center', marginBottom: 20 }}>
                   «<strong>{texto.trim()}</strong>» no aparece en la base de datos.
                   Si es la primera visita de un caso de oficio, ábrelo aquí.
                 </div>
@@ -3063,18 +3061,18 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                   <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
                     {esCompletada ? <Icon.Check size={36} /> : esIniciada ? <Icon.Refresh size={36} /> : <Icon.File size={36} />}
                   </div>
-                  <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>
+                  <div className="nv-t-titulo" style={{ textAlign: 'center', marginBottom: 4 }}>
                     Radicado <span className="mono">{resultado.radicado}</span>
                   </div>
                   {resultado.reiterado && (
-                    <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 10 }}>
+                    <div className="nv-t-texto" style={{ textAlign: 'center', marginBottom: 10 }}>
                       <span className="mono">{resultado.reiterado}</span> es un radicado reiterado de este caso.
                     </div>
                   )}
                   {/* Resumen de la visita existente */}
                   <div style={{
                     background: 'var(--gris-bg)', borderRadius: 'var(--r-md)',
-                    padding: 14, marginBottom: 16, fontSize: 'var(--fs-1)',
+                    padding: 14, marginBottom: 16,
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                       <span style={{ fontWeight: 500 }}>Visita N°{nVis}</span>
@@ -3083,8 +3081,8 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                         {(_ESTADO_PANEL_MV[est] || {}).label || est}
                       </span>
                     </div>
-                    {dir && <div style={{ color: 'var(--texto-suave)' }} title={dir}>{direccionVisible(dir)}</div>}
-                    {fecha && <div style={{ color: 'var(--texto-suave)', marginTop: 2 }}>Fecha: {_normalizarFechaCelda(fecha)}</div>}
+                    {dir && <div className="nv-t-texto" title={dir}>{direccionVisible(dir)}</div>}
+                    {fecha && <div className="nv-t-meta" style={{ marginTop: 2 }}>Fecha: {_normalizarFechaCelda(fecha)}</div>}
                   </div>
 
                   {/* Acciones según estado */}
@@ -3094,19 +3092,19 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                         que no hay caso que seguir. Una visita nueva va como
                         caso nuevo (mismo criterio que Buscar). */}
                     {esCompletada && resultado.sinRadicado && (
-                      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 4 }}>
+                      <div className="nv-t-texto" style={{ textAlign: 'center', marginBottom: 4 }}>
                         La visita N°{nVis} ya fue completada. Es una fila migrada de V2 sin
                         número de radicado: una visita nueva en este predio se abre como caso nuevo.
                       </div>
                     )}
                     {esCompletada && !resultado.sinRadicado && (
                       <>
-                        <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', textAlign: 'center', marginBottom: 4 }}>
+                        <div className="nv-t-texto" style={{ textAlign: 'center', marginBottom: 4 }}>
                           La visita N°{nVis} ya fue completada. Puede abrir una visita de
                           seguimiento y asignarla a un inspector.
                         </div>
                         <button type="button" onClick={() => crearNuevaVisitaRadicado(u)}
-                          className="btn-principal" style={{ margin: 0, fontSize: 'var(--fs-2)' }}>
+                          className="btn-principal" style={{ margin: 0 }}>
                           Iniciar visita N°{resultado.nVisitaSig} (seguimiento)
                         </button>
                       </>
@@ -3127,14 +3125,14 @@ function ModalInicioVisita({ onResult, onCancelar, busquedaInicial }) {
                                 se podía abrir una N°2 con la N°1 a medias y
                                 quedaban dos filas abiertas del mismo radicado. */}
                             <button type="button" onClick={() => iniciarConDatos(u, nVis)}
-                              className="btn-principal" style={{ margin: 0, fontSize: 'var(--fs-2)' }}>
+                              className="btn-principal" style={{ margin: 0 }}>
                               Continuar visita N°{nVis}
                             </button>
                           </>
                         )}
                         {!esCompletada && !esIniciada && (
                           <button type="button" onClick={() => iniciarConDatos(u, nVis)}
-                            className="btn-principal" style={{ margin: 0, fontSize: 'var(--fs-2)' }}>
+                            className="btn-principal" style={{ margin: 0 }}>
                             Iniciar visita
                           </button>
                         )}
@@ -3163,15 +3161,15 @@ function _AvisoCasosRelacionados({ casos, motivo, ofrecerSeguimiento, onAbrir, o
   return (
     <div className="full-width" role="status" style={{
       border: '1px solid var(--amarillo)', background: 'var(--amarillo-bg)',
-      borderRadius: 'var(--r-md)', padding: '12px 14px', fontSize: 'var(--fs-1)', color: 'var(--texto)',
+      borderRadius: 'var(--r-md)', padding: '12px 14px',
       display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, color: 'var(--cafe)' }}>
+      <div className="nv-t-aviso" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Icon.Alert size={18} />
         {ofrecerSeguimiento ? '¿Es un seguimiento?' : (casos.length === 1 ? 'Hay otro caso ' + donde : 'Hay ' + casos.length + ' casos ' + donde)}
       </div>
       {ofrecerSeguimiento && (
-        <div>
+        <div className="nv-t-texto">
           Ya {casos.length === 1 ? 'existe un caso' : 'existen casos'} {donde}. Si esta visita es la
           continuación, ábrela desde ese caso para que quede como su visita siguiente.
         </div>
@@ -3182,7 +3180,7 @@ function _AvisoCasosRelacionados({ casos, motivo, ofrecerSeguimiento, onAbrir, o
           <div key={c.clave || c.radicado} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 200px', minWidth: 0 }}>
               <span className="mono" style={{ fontWeight: 500 }}>{c.radicado}</span>
-              <span style={{ color: 'var(--texto-suave)' }}>
+              <span className="nv-t-meta">
                 {' · Visita N°' + (u['N° VISITA'] || u['N VISITA'] || 1) + ' · ' + (normalizarEstado(u['ESTADO VISITA']) || '—')}
               </span>
             </div>
@@ -3196,10 +3194,10 @@ function _AvisoCasosRelacionados({ casos, motivo, ofrecerSeguimiento, onAbrir, o
         );
       })}
       {!ofrecerSeguimiento && (
-        <div style={{ color: 'var(--texto-suave)' }}>Esta visita queda como un caso aparte.</div>
+        <div className="nv-t-texto">Esta visita queda como un caso aparte.</div>
       )}
       <div>
-        <button type="button" className="btn-texto" style={{ minHeight: 44, padding: '0 4px' }} onClick={onOcultar}>
+        <button type="button" className="btn-texto" style={{ minHeight: 44 }} onClick={onOcultar}>
           {ofrecerSeguimiento ? 'Es otro caso, seguir aquí' : 'Entendido'}
         </button>
       </div>
@@ -4358,7 +4356,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           })}
         </div>
         {lic.otros.length > 0 && (
-          <div style={{ marginTop: 8, fontSize: 'var(--fs-1)', color: 'var(--texto-3)' }}>
+          <div className="nv-t-meta" style={{ marginTop: 8 }}>
             Valor anterior: {lic.otros.join(', ')}
           </div>
         )}
@@ -4576,9 +4574,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   const _campoOrdenPolicia = () => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', alignItems: 'center', flex: '1 1 140px', minWidth: 0 }}>
-        <span style={{
-          fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-2)', fontWeight: 500,
-          color: 'var(--texto-suave)', whiteSpace: 'nowrap',
+        <span className="nv-t-meta mono" style={{
+          whiteSpace: 'nowrap',
           padding: '10px 8px', background: 'var(--slate-100)', borderRadius: 'var(--r-ctl) 0 0 var(--r-ctl)',
           border: '1px solid var(--borde-med)', borderRight: 'none',
         }}>{_ordenPrefijo(ordenAnio)}</span>
@@ -4600,9 +4597,9 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         </button>
       )}
       {_ordenManoNoVale ? (
-        <div style={{ flex: '1 0 100%', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)' }}>Desde el 22/12/2026 el número lo da la app: pídelo aquí o corrige la fecha de visita.</div>
+        <div className="nv-t-texto" style={{ flex: '1 0 100%' }}>Desde el 22/12/2026 el número lo da la app: pídelo aquí o corrige la fecha de visita.</div>
       ) : (!d.fechaVisita && !ordenConsecutivo && (
-        <div style={{ flex: '1 0 100%', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)' }}>Para escribir un número ya dado, pon primero la fecha de visita (anterior al 22/12/2026).</div>
+        <div className="nv-t-texto" style={{ flex: '1 0 100%' }}>Para escribir un número ya dado, pon primero la fecha de visita (anterior al 22/12/2026).</div>
       ))}
     </div>
   );
@@ -5148,7 +5145,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     return (
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
         {dictando && (
-          <span style={{ fontSize: 'var(--fs-1)', color: 'var(--rojo)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <span className="nv-t-texto" style={{ color: 'var(--rojo)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--rojo)',
               display: 'inline-block', animation: 'pulsar 1s infinite' }} />
             Grabando…
@@ -5192,13 +5189,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       }}>
         <div style={{ flex: '1 1 260px', minWidth: 0 }}>
           {/* Con informe el título de la sección ya lo dice. */}
-          {esActa && <div style={{ fontWeight: 500, fontSize: 'var(--fs-2)' }}>Revisión del texto</div>}
-          <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 2 }}>
+          {esActa && <div className="nv-t-aviso">Revisión del texto</div>}
+          <div className="nv-t-texto" style={{ marginTop: 2 }}>
             {esActa
               ? 'Revisa la situación encontrada y las conclusiones con todo lo diligenciado. Te propone una versión de cada una —y la conclusión, si no escribiste— y tú eliges.'
               : 'Revisa la situación encontrada con todo lo diligenciado. Te propone una versión y tú eliges. Las conclusiones se escriben en el informe.'}
           </div>
-          <div role="status" style={{ fontSize: 'var(--fs-1)', marginTop: 6, color: estado.tono, fontWeight: vigente ? 500 : 400 }}>
+          <div role="status" className="nv-t-texto" style={{ marginTop: 6, color: estado.tono, fontWeight: vigente ? 500 : 400 }}>
             {estado.t}
           </div>
         </div>
@@ -7024,6 +7021,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           siempre qué visita está diligenciando, salir sin subir y guardar
           sin ir al fondo del scroll (antes Guardar vivía en una barra
           fija inferior que se comía ~92 px de pantalla). */}
+      <h1 className="sr-only">Visita</h1>
       <div className="nv-header" ref={nvHeaderRef}>
         <div className="nv-header-top">
           {onSalir && (
@@ -7076,7 +7074,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
               {indicador.texto}
             </div>
             <button onClick={guardar} disabled={guardando} aria-busy={guardando} className="btn-principal"
-              style={{ margin: 0, padding: '10px 12px', fontSize: 'var(--fs-2)' }}>
+              style={{ margin: 0 }}>
               Guardar
             </button>
           </div>
@@ -7153,10 +7151,13 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                     style={{
                       display: 'inline-flex', alignItems: 'center', gap: 6,
                       minHeight: 'var(--tap)', padding: '10px 12px', borderRadius: 'var(--r-ctl)',
-                      background: 'var(--surface-2)', color: 'var(--ink)',
+                      background: 'var(--surface-2)',
+                      /* color queda inline: sin reset global de <a>, quitándolo el
+                         navegador lo pintaría en su azul de enlace. */
+                      color: 'var(--ink)',
                       border: '1px solid transparent',
-                      fontSize: 'var(--fs-1)', fontWeight: 500, textDecoration: 'none',
-                      whiteSpace: 'nowrap', fontFamily: 'inherit', cursor: 'pointer',
+                      textDecoration: 'none',
+                      whiteSpace: 'nowrap', cursor: 'pointer',
                     }}>
                     <Icon.File size={14} /> Ver PQR
                   </a>
@@ -7292,13 +7293,14 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                 var bg = gpsAccuracy <= 8 ? 'var(--verde-bg)'   : gpsAccuracy <= 20 ? 'var(--amarillo-bg)' : 'var(--rojo-bg)';
                 var label = gpsAccuracy <= 8 ? 'Excelente' : gpsAccuracy <= 20 ? 'Buena' : gpsAccuracy <= 50 ? 'Regular' : 'Baja';
                 return React.createElement('span', {
-                  style: { marginLeft: 8, fontSize: 'var(--fs-1)', fontWeight: 500, color: fg,
+                  className: 'nv-t-texto',
+                  style: { marginLeft: 8, color: fg,
                     padding: '1px 7px', borderRadius: 'var(--r-card)', background: bg }
                 }, '±' + gpsAccuracy + 'm · ' + label);
               })()}
             </div>
             {busyGeo && gpsAccuracy != null && React.createElement('div', {
-              style: { fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 2 }
+              className: 'nv-t-texto', style: { marginTop: 2 }
             }, 'Refinando señal GPS… Puedes aceptar la ubicación actual o esperar mayor precisión.')}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
@@ -7639,15 +7641,14 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
             <div style={{
               padding: '12px 14px', borderRadius: 'var(--r-md)', marginBottom: 12,
               background: 'var(--amarillo-bg)', border: '1.5px solid var(--amarillo)',
-              color: 'var(--cafe)', fontSize: 'var(--fs-1)',
             }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                 <span style={{ flexShrink: 0 }}><Icon.Alert size={20} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                  <div className="nv-t-aviso" style={{ marginBottom: 6 }}>
                     Tipificación sugerida
                   </div>
-                  <div style={{ marginBottom: 8 }}>
+                  <div className="nv-t-texto" style={{ marginBottom: 8 }}>
                     Según la consulta POT/catastro:
                     <ul style={{ margin: '4px 0 0 0', paddingLeft: 20 }}>
                       {_sugerenciasA.map(s => (
@@ -7658,9 +7659,9 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                     </ul>
                   </div>
                   {_chipsAActuales.length > 0 && _chipsAActuales.some(v => !_vSugeridos.includes(v)) && (
-                    <div style={{
+                    <div className="nv-t-texto" style={{
                       padding: '6px 10px', borderRadius: 'var(--r-ctl)', marginBottom: 8,
-                      background: 'var(--rojo-bg)', color: 'var(--brand-ink)', fontSize: 'var(--fs-1)',
+                      background: 'var(--rojo-bg)',
                       border: '1px solid var(--rojo)',
                     }}>
                       Actualmente marcaste: {_chipsAActuales.join(', ')}.
@@ -7670,11 +7671,11 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button type="button" onClick={_aplicarSugerenciasTipif}
                       className="btn-principal secundario"
-                      style={{ margin: 0, padding: '8px 14px', fontSize: 'var(--fs-1)' }}>
+                      style={{ margin: 0 }}>
                       <Icon.Check size={14} /> Aplicar sugerencia
                     </button>
                     <button type="button" onClick={() => setAdvertTipifIgnorada(true)}
-                      className="btn-neutro" style={{ fontSize: 'var(--fs-1)', padding: '9px 14px' }}>
+                      className="btn-neutro">
                       No aplicar
                     </button>
                   </div>

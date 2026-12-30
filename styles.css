@@ -8909,3 +8909,14 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .prc-hoja .prc-dos > :last-child { flex: 3 1 11rem; min-width: 0; }
   .prc-hoja .prc-pie .prc-btn { flex: 1 1 8rem; overflow-wrap: anywhere; }
 }
+
+/* ═══ Estilos sueltos de nueva-visita.jsx pasados al sistema (2026-12-30) ═══ */
+/* Tipografía suelta de nueva-visita.jsx: letra y color de texto que antes
+   iba inline en style={{…}} y contradecía el sistema (DESIGN.md).
+   Solo la usa ese archivo; sin prefijo de pantalla. */
+.nv-t-titulo { font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); color: var(--ink); }
+.nv-t-rotulo { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.nv-t-texto  { font: 400 var(--t-segundo) var(--letra); color: var(--ink-2); }
+.nv-t-meta   { font: 400 var(--t-meta) var(--letra); color: var(--ink-3); }
+.nv-t-meta.mono { font-family: var(--font-mono); }
+.nv-t-aviso  { font: 500 var(--t-texto) var(--letra); color: var(--ink); }
