@@ -111,7 +111,7 @@ Todo sale de `--t-*` (tamaño/línea en rem) o de `--fs-0`…`--fs-5` (sin líne
 
 | Variable | Valor | Para qué |
 |---|---|---|
-| `--ink` | #15140F | Tinta principal; botón lleno; lo elegido; «Hoy» |
+| `--ink` | #15140F | Tinta principal; botón lleno; filete de lo elegido; «Hoy» |
 | `--ink-2` | #2B2923 | Texto de fila; botón suave (`--brand-ink` es su hover) |
 | `--ink-3` | #4A4740 | Texto secundario, rótulos, botón de texto |
 | `--ink-4` | #6B675E | Texto terciario, placeholder, anillo pendiente |
@@ -156,12 +156,13 @@ Los alias legacy (`--texto`, `--verde`, `--azul`, `--slate-*`…) apuntan a esto
 ## 6. Filtros, selector de vista y respuestas del formulario
 
 - Filtro (`.bq-est`, `.bq-op`, `.prc-f`, `.person-filter button`): texto plano, sin caja ni borde, 14 o 15, radio de control. Al señalarlo se subraya o se aclara el fondo.
-- Lo elegido en un filtro: `--surface-2` y 500. Lo elegido como respuesta de un formulario o de un diálogo (`.radio-opcion`, `.chip`, `.au-chip`): `--ink` con texto `--surface`. Nunca amarillo.
+- Lo elegido en un filtro: `--surface-2` y 500. Lo elegido como respuesta de un formulario o de un diálogo (`.radio-opcion`, `.chip`, `.au-chip`): blanco `--surface` con filete interior de 2 px en `--ink` y texto en tinta (2026-12-30). En negro lleno competía con el único botón lleno de la pantalla. Nunca amarillo.
 - El panel de filtros del celular abre opciones en renglones de 48 con casilla de 20 y la marcada en 500.
 - Selector de vista (`.ag-seg`, `.adm-segm`, `.tb-seg`, `.ruta-seg`): riel `--surface-2` de 2 px, radio 8; el activo es una placa blanca en 500, sin sombra.
-- Opción única del formulario (`.radio-opcion`): `--surface-2`, 14 · 500, mínimo 44; la marcada en `--ink` con texto `--surface`. Sin edición, la marcada se sigue leyendo y la otra se apaga.
+- Opción única del formulario (`.radio-opcion`): `--surface-2`, 14 · 500, mínimo 44; la marcada en blanco con filete de 2 px. Apagada sin elegir: texto `--ink-4`, sin opacidad. Sin edición, la marcada se sigue leyendo y la otra se apaga.
 - Respuesta del formulario de audiencia (`.au-res-op`): renglones de 44 separados por `--line`, sin caja; la elegida en `--surface-2` y 500. Casilla con `accent-color: var(--ink)`.
 - Casilla (`.check-tap`): la caja mide 18; el `label` mide 36. En el celular, los chips del formulario suben a 44; los de filtro se quedan en 36.
+- Las personas se eligen con botones; las listas largas que no son personas (comunas, barrios), con lista desplegable. En el celular van en el panel «Filtros», y el botón dice lo que se está viendo.
 
 ## 7. Campos y foco
 

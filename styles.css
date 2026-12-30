@@ -1043,7 +1043,7 @@ textarea.input-campo { resize: vertical; min-height: 80px; line-height: 1.5; }
 .cn-cand-txt { flex: 1; min-width: 0; }
 .cn-cand-dir {
   display: block; font-size: var(--fs-1); font-weight: 500;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* entera: dos predios pueden diferir solo en el final (apto, interior) */
 }
 .cn-cand-meta { display: block; font-size: var(--fs-1); color: var(--texto-suave); font-family: var(--font-mono); }
 /* Icon.Chevron apunta hacia abajo (desplegar); aquí el renglón lleva al
