@@ -65,27 +65,27 @@ test('SW con la app cerrada: la sesión vencida no gasta intentos ni se repite; 
   await m.c.offlineEnqueue(foto('ANA', 'vieja'));
   for (let i = 0; i < 7; i++) await m.sw._swFlushCola();
   assert.equal(m.enviados.length, 1); assert.equal(m.db.filas()[0].intentos, 0); assert.equal(m.db.filas()[0].ultimoError, '');
-  m.entra('Ana ', 'nueva'); await un(60);
+  m.entra('Ana ', 'nueva'); await hasta(() => !m.db.filas().length);
   assert.equal(m.db.filas().length, 0); assert.deepEqual([m.enviados.at(-1).sesionHash, m.enviados.at(-1).requestId], ['nueva', 'R-vieja']);
 });
 
 test('pestaña: lo propio sale con la sesión abierta; lo de otra persona espera sin usar la llave ajena', async () => {
   const m = montar(b => ({ LUIS: 'L2', ANA: 'A2' })[b.sesionUsuario] === b.sesionHash ? { ok: true } : NO);
   await m.c.offlineEnqueue(foto('ANA', 'A1')); await m.c.offlineEnqueue(foto('LUIS', 'L1'));
-  m.entra('LUIS', 'L2'); await un(60); for (let i = 0; i < 6; i++) await m.c.offlineFlush();
+  m.entra('LUIS', 'L2'); await hasta(() => m.db.filas().length === 1); for (let i = 0; i < 6; i++) await m.c.offlineFlush();
   assert.deepEqual(m.db.filas().map(f => [f.body.sesionUsuario, f.body.sesionHash, f.intentos]), [['ANA', 'A1', 0]]);
   assert.ok(m.enviados.every(b => b.sesionUsuario !== 'ANA' || b.sesionHash === 'A1')); assert.equal(m.enviados.filter(b => b.sesionUsuario === 'ANA').length, 1);
   assert.equal(m.cierres.length, 0, 'el rechazo a Ana no saca a Luis');
-  m.entra('ANA', 'A2'); await un(60); assert.equal(m.db.filas().length, 0);
+  m.entra('ANA', 'A2'); await hasta(() => !m.db.filas().length);
 });
 
 test('un error de verdad sí cuenta; al entrar vuelven los detenidos por la sesión, no los demás', async () => {
   const m = montar(() => ({ ok: false, error: 'Otra persona guardó cambios' }));
-  await m.c.offlineEnqueue(foto('ANA', 'A1')); m.entra('ANA', 'A2'); await un(60);
+  await m.c.offlineEnqueue(foto('ANA', 'A1')); m.entra('ANA', 'A2'); await hasta(() => m.db.filas()[0].intentos === 1);
   for (let i = 0; i < 6; i++) await m.c.offlineFlush();
   assert.equal(m.db.filas()[0].intentos, 5);
   await m.c.offlineEnqueue(foto('ANA', 'A1', { intentos: 5, ultimoError: NO.error }));
-  m.c.navigator.onLine = false; m.entra('ANA', 'A3'); await un(60);
+  m.c.navigator.onLine = false; m.entra('ANA', 'A3'); await hasta(() => m.db.filas()[1].intentos === 0);
   assert.deepEqual(m.db.filas().map(f => [f.intentos, f.ultimoError]), [[5, 'Otra persona guardó cambios'], [0, '']]);
 });
 
@@ -93,7 +93,7 @@ test('entrar mientras el SW espera respuesta: la llave nueva no se pierde', asyn
   let suelta; const m = montar(() => new Promise(r => { suelta = r; }));
   await m.c.offlineEnqueue(foto('ANA', 'A1')); m.c.navigator.onLine = false;
   const p = m.sw._swFlushCola(); await hasta(() => suelta);
-  m.entra('ANA', 'A2'); await un(40); suelta({ ok: false, error: 'La visita cambió' }); await p;
+  m.entra('ANA', 'A2'); await hasta(() => m.db.filas()[0].body.sesionHash === 'A2'); suelta({ ok: false, error: 'La visita cambió' }); await p;
   const f = m.db.filas()[0]; assert.deepEqual([f.body.sesionHash, f.intentos], ['A2', 1]);
 });
 
@@ -151,7 +151,7 @@ test('SW: un bloqueo pide otro intento; un rechazo que llega tarde no guarda la 
   await b.c.offlineEnqueue(foto('ANA', 'A1')); await assert.rejects(b.sw._swFlushCola()); assert.equal(b.db.filas()[0].intentos, 0);
   let suelta; const m = montar(() => new Promise(r => { suelta = r; }));
   await m.c.offlineEnqueue(foto('ANA', 'A1', { intentos: 5, ultimoError: 'Elige tu PIN para continuar.' })); await m.c.offlineEnqueue(foto('ANA', 'A1')); m.c.navigator.onLine = false;
-  const p = m.sw._swFlushCola(); await hasta(() => suelta); m.entra('ANA', 'A2'); await un(40); suelta(NO); await p;
+  const p = m.sw._swFlushCola(); await hasta(() => suelta); m.entra('ANA', 'A2'); await hasta(() => !JSON.stringify(m.db.filas()).includes('"A1"')); suelta(NO); await p;
   assert.ok(!JSON.stringify(m.db.filas()).includes('"A1"')); assert.equal(m.db.filas()[0].intentos, 0);
 });
 
@@ -175,7 +175,7 @@ test('dos pestañas: lo de Ana no sale con la sesión de Luis; queda en la cola 
   await l.c.gasPost({ accion: 'asignarRadicado', fila: 3 }); assert.deepEqual([l.enviados.at(-1).sesionUsuario, l.enviados.at(-1).sesionHash], ['LUIS', 'L1']);
   const e = montar(() => ({ ok: true })); await e.c.offlineEnqueue(foto('ANA', '')); await e.c.offlineFlush(); assert.equal(e.enviados.length, 0, 'en la entrada tampoco: contaría como PIN fallido');
   await un(60); assert.equal(l.c.SESSION_V6.leer().usuario, 'LUIS'); assert.equal(a.cierres.length, 0);
-  a.entra('ANA', 'A2'); await un(80); assert.equal(a.db.filas().length, 0); assert.ok(a.enviados.slice(antes).every(b => b.sesionUsuario === 'ANA' && b.sesionHash === 'A2'));
+  a.entra('ANA', 'A2'); await hasta(() => !a.db.filas().length); assert.ok(a.enviados.slice(antes).every(b => b.sesionUsuario === 'ANA' && b.sesionHash === 'A2'));
 });
 
 test('dos pestañas: la de Ana, al salir o cambiar el PIN, no toca la sesión, los borradores ni las citas de Luis', async () => {
