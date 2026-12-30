@@ -235,11 +235,12 @@ function AdminScreen({ usuario, onNavegar }) {
     ['equipo', 'Equipo'], ['evidencias', 'Evidencias'], ['actividad', 'Actividad'],
   ].filter(p => p[0] === 'equipo' ? esAdmin : canManage);
   return (
-    <div className={'pantalla activa pad-bottom adm' + (conPanel && tab === 'equipo' ? ' adm-fija' : '')}>
-      <div className="titulo-fijo adm-cab">
-        <h1 className="page-title">Administración</h1>
+    <div className={'pantalla activa pad-bottom adm ds' + (conPanel && tab === 'equipo' ? ' adm-fija' : '')}>
+      {/* Misma cabecera que Procesos y Audiencias: título grande y las pestañas al lado. */}
+      <header className="ds-cab">
+        <h1>Administración</h1>
         {pestanas.length > 1 && <SegmentoAdm tabs etiqueta="Secciones de administración" clase="tabs" opciones={pestanas} valor={tab} onElegir={irA} />}
-      </div>
+      </header>
 
       {fallida && <ErrorCarga titulo={ADM_FUENTES[fallida].error} detalle={fuentes[fallida]} onReintentar={() => cargarFuente(fallida)} />}
       {!fallida && esperando.length > 0 && (
@@ -865,7 +866,8 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, quitadas, obtiene, p
       <div className="adm-f-cab"><h2 ref={tit} tabIndex={-1}>Acceso de {nombrePropio(u.nombre)}</h2></div>
       <div className="adm-f-cuerpo">
         <div className="adm-ed"><h3>Rol</h3>
-          <SegmentoAdm etiqueta="Rol" clase="dos" opciones={Object.entries(_ROL_ADM)} valor={edita.rol} disabled={busy} onElegir={soloRol} /></div>
+          <div className="au-chips-per" role="group" aria-label="Rol">{Object.entries(_ROL_ADM).map(([k, t]) =>
+            <ChipAU key={k} on={edita.rol === k} onClick={() => { if (!busy && edita.rol !== k) soloRol(k); }}>{t}</ChipAU>)}</div></div>
         {quitadas && (
           <div className="adm-ed" role="group" aria-label="Pestañas">
             <h3>Pestañas</h3>
@@ -892,8 +894,8 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, quitadas, obtiene, p
           <div key={g} className="adm-ed" role={g === 'Procesos' ? undefined : 'group'} aria-label={g === 'Procesos' ? undefined : g}>
             <h3>{g}</h3>
             {g === 'Procesos'
-              ? <SegmentoAdm etiqueta="Procesos" clase="dos" opciones={_NIVELES_PROC} valor={nivel} disabled={busy}
-                  onElegir={k => marcar(despues.filter(c => !_NIVELES_PROC.some(n => n[0] === c)).concat(k ? [k] : []))} />
+              ? <div className="au-chips-per" role="group" aria-label="Procesos">{_NIVELES_PROC.map(n =>
+                  <ChipAU key={n[1]} on={nivel === n[0]} onClick={() => { if (!busy && nivel !== n[0]) marcar(despues.filter(c => !_NIVELES_PROC.some(x => x[0] === c)).concat(n[0] ? [n[0]] : [])); }}>{n[1]}</ChipAU>)}</div>
               : <div className="adm-ops">{catalogo.filter(p => p.grupo === g).map(casilla)}</div>}
           </div>
         ))}
@@ -975,8 +977,8 @@ function AudienciasPersona({ u, v, setV, pieSalir, onListo }) {
       <div className="adm-f-cab"><h2 ref={tit} tabIndex={-1}>Audiencias de {nombrePropio(u.nombre)}</h2></div>
       <div className="adm-f-cuerpo">
         <div className="adm-ed"><h3>Hace audiencias</h3>
-          <div><SegmentoAdm etiqueta="Hace audiencias" opciones={[['', 'No'], ['SI', 'Sí'], ['EVENTUAL', 'Eventual']]} valor={v.hace} disabled={busy}
-            onElegir={hace => poner({ hace, horario: hace === 'SI' && !v.horario.length ? [{ hora: '9:00AM', dias: [1, 2, 3, 4] }] : v.horario })} />
+          <div><div className="au-chips-per" role="group" aria-label="Hace audiencias">{[['', 'No'], ['SI', 'Sí'], ['EVENTUAL', 'Eventual']].map(o =>
+            <ChipAU key={o[1]} on={v.hace === o[0]} onClick={() => { if (!busy && v.hace !== o[0]) poner({ hace: o[0], horario: o[0] === 'SI' && !v.horario.length ? [{ hora: '9:00AM', dias: [1, 2, 3, 4] }] : v.horario }); }}>{o[1]}</ChipAU>)}</div>
             {v.hace === 'EVENTUAL' && <small className="adm-nota">Se puede elegir a mano; no tiene cupos ni sale en los filtros.</small>}</div></div>
         {v.hace && !u.nombreAudiencias && (
           <div className="adm-ed"><h3>Nombre en la agenda</h3>
@@ -1058,7 +1060,8 @@ function NuevoUsuario({ v, onCambiar, pieSalir, onCancelar, onAgregado }) {
         <label className="adm-campo">Cargo, como sale en las actas
           <input className="input-campo" value={v.cargo} maxLength={80} autoComplete="off" disabled={busy} onChange={e => poner({ cargo: e.target.value })} /></label>
         <div className="adm-campo">Rol
-          <SegmentoAdm etiqueta="Rol" clase="dos" opciones={Object.entries(_ROL_ADM)} valor={v.rol} disabled={busy} onElegir={rol => poner({ rol })} /></div>
+          <div className="au-chips-per" role="group" aria-label="Rol">{Object.entries(_ROL_ADM).map(([k, t]) =>
+            <ChipAU key={k} on={v.rol === k} onClick={() => { if (!busy && v.rol !== k) poner({ rol: k }); }}>{t}</ChipAU>)}</div></div>
         <label className="adm-ck"><input type="checkbox" checked={v.conPin} disabled={busy} onChange={e => poner({ conPin: e.target.checked })} />
           <span>Entra a la app con un PIN temporal</span></label>
       </div>
@@ -1165,13 +1168,14 @@ function TabActividad({ person, setPerson, log, total }) {
   return (
     <div className="adm-hoja">
       <div className="adm-barra">
-        <select className="tb-select" aria-label="Persona" value={quien} onChange={e => cambiar(setPerson)(e.target.value)}>
-          <option value="">Todo el equipo</option>
-          {personas.map(p => <option key={p} value={p}>{titleCaseNombre(p)}</option>)}
-        </select>
+        {/* La persona se elige con chips; tocar la que ya está elegida no cambia nada. */}
+        <div className="au-chips-per" role="group" aria-label="Persona">
+          <ChipAU on={!quien} onClick={() => { if (quien) cambiar(setPerson)(''); }}>Todo el equipo</ChipAU>
+          {personas.map(p => <ChipAU key={p} on={quien === p} onClick={() => { if (quien !== p) cambiar(setPerson)(p); }}>{titleCaseNombre(p)}</ChipAU>)}
+        </div>
         <SegmentoAdm etiqueta="Tipo de actividad" clase="corre" opciones={_CAT_ACT.filter(c => !c[0] || hay.has(c[0]))} valor={filtro} onElegir={cambiar(setFiltro)} />
-        <input className="input-campo" type="search" value={q} placeholder="Buscar radicado o acción" aria-label="Buscar en la actividad"
-          onChange={e => cambiar(setQ)(e.target.value)} />
+        <label className="ds-buscar"><Icon.Search size={18} />
+          <input type="search" value={q} placeholder="Buscar radicado o acción" aria-label="Buscar en la actividad" onChange={e => cambiar(setQ)(e.target.value)} /></label>
       </div>
       {!visibles.length && <p className="adm-vacio">Sin actividad con ese filtro.</p>}
       {dias.map(g => (

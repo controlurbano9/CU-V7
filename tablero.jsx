@@ -318,8 +318,8 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   }
   if (carga !== 'listo') {
     return (
-      <div className="pantalla activa pad-bottom tb-pantalla" aria-busy={carga === 'cargando'}>
-        <div className="tb-cab"><div><div className="tb-titulo">Tablero</div></div></div>
+      <div className="pantalla activa pad-bottom tb-pantalla ds" aria-busy={carga === 'cargando'}>
+        <header className="ds-cab"><h1>Tablero</h1></header>
         {carga === 'error'
           ? <ErrorCarga titulo="No se pudieron cargar los datos del tablero." onReintentar={() => setVuelta(v => v + 1)} />
           : <><AvisoEspera escalon={escalonTB} que="los datos del tablero" /><Esqueleto tipo="bloque" n={5} /></>}
@@ -328,18 +328,18 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   }
 
   return (
-    <div className="pantalla activa pad-bottom tb-pantalla">
+    <div className="pantalla activa pad-bottom tb-pantalla ds">
       {/* ── Cabecera ── */}
-      <div className="tb-cab">
-        <div>
-          <div className="tb-titulo">Tablero</div>
-          <div className="tb-sub">{_n0TB(base.length)} de {_n0TB(filas.length)} casos en la vista</div>
+      <header className="ds-cab">
+        <div className="tb-cab-t">
+          <h1>Tablero</h1>
+          <span className="tb-sub">{_n0TB(base.length)} de {_n0TB(filas.length)} casos en la vista</span>
         </div>
         <div className="tb-cab-der">
-          {hayFiltros && <button type="button" className="tb-btn" onClick={limpiar}>Limpiar filtros</button>}
-          <button type="button" className="tb-btn" onClick={copiarEnlace}>Copiar enlace de esta vista</button>
+          {hayFiltros && <button type="button" className="ds-btn suave" onClick={limpiar}>Limpiar filtros</button>}
+          <button type="button" className="ds-btn suave" onClick={copiarEnlace}>Copiar enlace de esta vista</button>
         </div>
-      </div>
+      </header>
 
       <div className="tb-mobile-actions">
         <button type="button" className="tb-btn" ref={filterToggle} aria-expanded={filtersOpen}
@@ -369,22 +369,24 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
           </div>
         </div>
         <div className="tb-grupo"><span className="tb-lbl">Comuna</span>
-          <select className="tb-select" value={S.com} aria-label="Comuna"
-            onChange={e => parchar({ com: e.target.value, bar: null })}>
-            <option value="">Todas</option>
+          <div className="au-chips-per" role="group" aria-label="Comuna">
+            <ChipAU on={!S.com} onClick={() => { if (S.com) parchar({ com: '', bar: null }); }}>Todas</ChipAU>
             {TB_COMUNAS.map(c => (
-              <option key={c} value={c}>{_comTB(c)} ({_n0TB(conteoCom.get(c) || 0)})</option>
+              <ChipAU key={c} on={S.com === c} onClick={() => { if (S.com !== c) parchar({ com: c, bar: null }); }}>
+                {_comTB(c)} ({_n0TB(conteoCom.get(c) || 0)})
+              </ChipAU>
             ))}
-          </select>
+          </div>
         </div>
         <div className="tb-grupo"><span className="tb-lbl">Inspector</span>
-          <select className="tb-select" value={S.ins} aria-label="Inspector"
-            onChange={e => parchar({ ins: e.target.value })}>
-            <option value="">Todos</option>
+          <div className="au-chips-per" role="group" aria-label="Inspector">
+            <ChipAU on={!S.ins} onClick={() => { if (S.ins) parchar({ ins: '' }); }}>Todos</ChipAU>
             {[...conteoIns.keys()].sort((a, b) => conteoIns.get(b) - conteoIns.get(a)).map(k => (
-              <option key={k} value={k}>{nombreIns.get(k) || k} ({_n0TB(conteoIns.get(k))})</option>
+              <ChipAU key={k} on={S.ins === k} onClick={() => { if (S.ins !== k) parchar({ ins: k }); }}>
+                {nombreIns.get(k) || k} ({_n0TB(conteoIns.get(k))})
+              </ChipAU>
             ))}
-          </select>
+          </div>
         </div>
         <div className="tb-grupo">
           {TB_EST_KEYS.map(k => (

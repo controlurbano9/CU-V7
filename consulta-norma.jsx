@@ -769,23 +769,12 @@ function ConsultaNormaScreen() {
   }, [hojaImp]);
 
   return (
-    <div className="pantalla activa pad-bottom cn-pantalla">
-      {/* Dos columnas ≥1440 (ver .cn-pantalla en styles.css): búsqueda y
-          mapa a la izquierda, resultados (alerta municipal, catastro y
-          norma POT) a la derecha. Solo JSX movido, la lógica no cambia. */}
-      <h1 className="page-title" style={{ marginBottom: 6 }}>Consultar norma POT</h1>
-      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 14 }}>
-        Busca por dirección, coordenadas, ficha, matrícula o código catastral; captura tu ubicación GPS o toca el mapa.
-      </div>
-
-      <div className="cn-col">
-
-      {/* Campo unificado: dirección, coordenadas o dato catastral */}
-      <div className="card" style={{ marginBottom: 12 }}>
-        <label htmlFor="cn-direccion-coordenadas" style={{ display: 'block', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 4 }}>
-          Dirección, coordenadas o dato catastral
-        </label>
-        <div style={{ display: 'flex', gap: 8 }}>
+    <div className="pantalla activa pad-bottom cn-pantalla ds cn">
+      {/* Lenguaje de Procesos y Audiencias: cabecera con el buscador; dos
+          columnas ≥1440 (ver .cn-pantalla en styles.css), mapa a la
+          izquierda y resultados a la derecha. Estilos en norma.css. */}
+      <header className="ds-cab"><h1>Consultar norma POT</h1>
+        <label className="ds-buscar"><Icon.Search size={18} />
           <input
             id="cn-direccion-coordenadas"
             value={consulta}
@@ -793,43 +782,38 @@ function ConsultaNormaScreen() {
             onKeyDown={e => { if (e.key === 'Enter') buscar(); }}
             placeholder="CL 50 32-10, ficha o matrícula"
             aria-describedby="cn-busqueda-ayuda"
-            style={{
-              flex: 1, padding: '10px 12px', borderRadius: 'var(--r-card)',
-              border: '1px solid var(--borde)', background: 'var(--superficie)',
-              fontFamily: 'inherit', fontSize: 'var(--fs-2)',
-            }}
           />
-          <button onClick={buscar} disabled={busyGeo} className="btn-principal"
-            style={{ padding: '0 18px', fontSize: 'var(--fs-1)', width: 'auto' }}>
-            {busyGeo ? 'Buscando…' : 'Buscar'}
-          </button>
-        </div>
-        <div id="cn-busqueda-ayuda" style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 4 }}>
-          Catastro: ficha, matrícula (con o sin 01N-) o código de 30 dígitos. Coordenadas: decimales, DMS, DMM o link de Google Maps.
-        </div>
-        <button type="button" onClick={capturarGPS} disabled={busyGPS} className="btn-accion"
-          style={{ marginTop: 8, width: '100%', cursor: busyGPS ? 'wait' : 'pointer' }}>
+        </label>
+        <button onClick={buscar} disabled={busyGeo} className="btn-principal cn-buscar-btn">
+          {busyGeo ? 'Buscando…' : 'Buscar'}
+        </button>
+      </header>
+      {/* El rótulo del campo se conserva para el lector de pantalla. */}
+      <label className="cn-oculto" htmlFor="cn-direccion-coordenadas">Dirección, coordenadas o dato catastral</label>
+      <p className="cn-sub">Busca por dirección, coordenadas, ficha, matrícula o código catastral; captura tu ubicación GPS o toca el mapa.</p>
+      <div className="cn-acciones">
+        <button type="button" onClick={capturarGPS} disabled={busyGPS} className="ds-btn suave cn-gps">
           {busyGPS
             ? <><Icon.Clock size={16} /> Capturando ubicación…</>
             : <><Icon.Pin size={16} /> Capturar mis coordenadas</>}
         </button>
         {/* Precisión solo se muestra tras una captura exitosa */}
-        {!busyGPS && gpsAccCN != null && React.createElement('div', {
-          style: { textAlign: 'center', marginTop: 4, fontSize: 'var(--fs-1)', fontWeight: 500,
-            color: gpsAccCN <= 10 ? 'var(--verde-dark)' : gpsAccCN <= 25 ? 'var(--cafe)' : 'var(--rojo)' }
-        }, 'Precisión: ±' + gpsAccCN + 'm')}
+        {!busyGPS && gpsAccCN != null && (
+          <span className={'cn-gps-prec ' + (gpsAccCN <= 10 ? 'ok' : gpsAccCN <= 25 ? 'media' : 'alta')}>Precisión: ±{gpsAccCN}m</span>
+        )}
       </div>
+      <p id="cn-busqueda-ayuda" className="cn-ayuda">
+        Catastro: ficha, matrícula (con o sin 01N-) o código de 30 dígitos. Coordenadas: decimales, DMS, DMM o link de Google Maps.
+      </p>
+
+      <div className="cn-col">
 
       {/* El dato catastral está en varios predios: se elige uno. La lista se
           queda a la vista para poder pasar de uno a otro sin volver a buscar. */}
       {candidatos && (
-        <div className="card" style={{ marginBottom: 12, padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '12px 16px 10px' }}>
-            <div className="card-titulo" style={{ margin: 0 }}>{candidatos.titulo}</div>
-            <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginTop: 2 }}>
-              Elige el predio que buscas.
-            </div>
-          </div>
+        <section className="cn-grupo">
+          <h2 className="cn-grupo-t">{candidatos.titulo}</h2>
+          <p className="cn-grupo-sub">Elige el predio que buscas.</p>
           <div className="cn-cand-lista">
             {candidatos.predios.map(p => {
               var f = p.fichas.filter(r => p.halladas.indexOf(r.catastral) >= 0)[0] || p.fichas[0];
@@ -850,85 +834,57 @@ function ConsultaNormaScreen() {
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Mapa Google Maps */}
-      <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 12 }}>
+      {/* Mapa Google Maps: el contenedor y su alto (.mapa-norma) se conservan */}
+      <section className="cn-mapa">
         <div ref={mapDivRef} className="mapa-norma"></div>
         {punto && leyendaPOT.length > 0 && (
-          <div className="mapa-leyenda" aria-hidden="true" style={{ padding: '6px 12px 0', marginTop: 0 }}>
+          <div className="mapa-leyenda cn-mapa-leyenda" aria-hidden="true">
             <_LeyendaPOT items={leyendaPOT} />
           </div>
         )}
         {punto && (
-          <div style={{
-            padding: '8px 12px', borderTop: '1px solid var(--borde)',
-            fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-1)', color: 'var(--texto-suave)',
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
-          }}>
-            <span>{punto.lat.toFixed(6)}, {punto.lon.toFixed(6)}</span>
-            <a href={`https://maps.google.com/?q=${punto.lat},${punto.lon}`} target="_blank"
-              rel="noopener noreferrer"
-              style={{ color: 'var(--brand-accent)', textDecoration: 'none', fontSize: 'var(--fs-1)' }}>
-              Abrir en Google Maps ↗
-            </a>
+          <div className="cn-mapa-pie">
+            <span className="cn-mapa-coord">{punto.lat.toFixed(6)}, {punto.lon.toFixed(6)}</span>
+            <a className="cn-enl" href={`https://maps.google.com/?q=${punto.lat},${punto.lon}`} target="_blank"
+              rel="noopener noreferrer">Abrir en Google Maps ↗</a>
           </div>
         )}
-      </div>
+      </section>
 
       {aviso && !error && (
-        <div className="card" style={{
-          color: 'var(--cafe)', background: 'var(--amarillo-bg)',
-          marginBottom: 12, fontSize: 'var(--fs-1)',
-        }}>
-          {aviso}
-        </div>
+        <div className="cn-aviso">{aviso}</div>
       )}
       {error && (
-        <div className="card" style={{
-          color: 'var(--rojo)', background: 'var(--rojo-bg)',
-          borderColor: 'transparent', marginBottom: 12, fontSize: 'var(--fs-1)',
-        }}>
-          {error}
-        </div>
+        <div className="cn-aviso cn-aviso-error">{error}</div>
       )}
       </div>{/* .cn-col */}
 
       {/* Alerta predio municipal: fuera del panel de catastro, justo después del mapa */}
-      <div className="cn-col cn-col-der" ref={resultadosRef} style={{ scrollMarginTop: 12 }}>
+      <div className="cn-col cn-col-der" ref={resultadosRef}>
       {!busyCat && catastro && catastro.length > 0 && (
-        <AvisoMunicipal style={{ marginBottom: 12 }}
+        <AvisoMunicipal
           aviso={avisoMunicipalPredio(situacionMunicipalPredio(catastro), hallado ? hallado.catastrales : [])} />
       )}
 
       {/* Consulta Catastro — acordeón, encima del panel POT */}
       {(busyCat || catastro || falloCat) && (
-        <div className="card" style={{ marginBottom: 12, padding: 0, overflow: 'hidden' }}>
-          <button type="button" className="btn-cabecera"
+        <section className="cn-grupo">
+          <button type="button" className="cn-acordeon"
             onClick={() => setCatastroOpen(!catastroOpen)}
-            aria-expanded={catastroOpen}
-            style={{
-              padding: '14px 16px',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              borderBottom: catastroOpen ? '1px solid var(--borde)' : 'none',
-              userSelect: 'none',
-            }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="card-titulo" style={{ margin: 0 }}>Consulta Catastro</span>
-              {catastro && catastro.length > 0 && (
-                <span style={{
-                  fontSize: 'var(--fs-1)', fontWeight: 400, padding: '2px 8px', borderRadius: 'var(--r-card)',
-                  background: 'var(--surface-2)', color: 'var(--ink-2)',
-                }}>{catastro.length} {catastro.length === 1 ? 'ficha' : 'fichas'}</span>
-              )}
-            </span>
-            <span style={{ color: 'var(--texto-suave)', display: 'inline-flex' }}>
+            aria-expanded={catastroOpen}>
+            <span className="cn-grupo-t">Consulta Catastro</span>
+            {catastro && catastro.length > 0 && (
+              <span className="cn-conteo">{catastro.length} {catastro.length === 1 ? 'ficha' : 'fichas'}</span>
+            )}
+            <span className="cn-acordeon-ic">
               {catastroOpen ? <Icon.ChevronUp size={14} /> : <Icon.Chevron size={14} />}
             </span>
           </button>
           {catastroOpen && (
-            <div style={{ padding: '12px 16px' }}>
+            <div className="cn-acordeon-cuerpo">
               {busyCat && (
                 <EsperaCN que="Consultando catastro…" />
               )}
@@ -937,9 +893,7 @@ function ConsultaNormaScreen() {
                   onReintentar={() => reintentarCN('cat')} />
               )}
               {!busyCat && catastro && catastro.length === 0 && (
-                <div style={{ color: 'var(--texto-suave)', fontSize: 'var(--fs-1)', textAlign: 'center', padding: '14px 0' }}>
-                  El punto no cae dentro de ningún predio del catastro 2026.
-                </div>
+                <div className="cn-vacio">El punto no cae dentro de ningún predio del catastro 2026.</div>
               )}
               {!busyCat && catastro && catastro.length > 0 && (() => {
                 // Búsqueda por ficha o matrícula en una PH: la que calzó va
@@ -960,7 +914,7 @@ function ConsultaNormaScreen() {
                     ))}
                     {resto.length > 0 && (
                       <>
-                        <div className="cn-cat-rotulo" style={{ marginTop: 12 }}>
+                        <div className="cn-cat-rotulo">
                           {resto.length === 1 ? 'Otra ficha del mismo predio' : 'Otras ' + resto.length + ' fichas del mismo predio'}
                         </div>
                         <_ListaFichasCatastrales key={hallado.tcod} fichas={resto} maxAlto={320} />
@@ -971,12 +925,12 @@ function ConsultaNormaScreen() {
               })()}
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {/* Resultado POT — siempre visible */}
-      <div className="card">
-        <div className="card-titulo" style={{ marginBottom: 12 }}>Norma POT</div>
+      <section className="cn-grupo">
+        <h2 className="cn-grupo-t">Norma POT</h2>
         {!resultado && !busyPOT && !falloPOT && (
           catastro && catastro.length > 0 && !punto
             ? <div className="cn-vacio">Sin punto en el mapa — toca el mapa sobre el predio para ver su norma.</div>
@@ -996,7 +950,7 @@ function ConsultaNormaScreen() {
           <EsperaCN que="Consultando la norma del POT…" />
         )}
         {!busyPOT && (falloPOT || textoFallasPOT(resultado)) && (
-          <div style={{ marginBottom: resultado ? 12 : 0 }}>
+          <div className="cn-falla">
             <ErrorCarga compacto titulo={falloPOT ? 'No se pudo consultar el POT.' : textoFallasPOT(resultado)}
               onReintentar={() => reintentarCN('pot')} />
           </div>
@@ -1009,7 +963,7 @@ function ConsultaNormaScreen() {
           // vereda homónima).
           var comunaLabel = _comunaLabelCN(resultado);
           return (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 'var(--fs-1)' }}>
+          <dl className="cn-renglones">
             <CampoResultado label="Clasificación del suelo" valor={valorCapaPOT(resultado, 'clasificacion', resultado.clasificacion, '—')} />
             <CampoResultado label="Polígono uso suelo" valor={valorCapaPOT(resultado, 'poligono', resultado.poligono, '—')} />
             <CampoResultado label="Tratamiento urbanístico" valor={valorCapaPOT(resultado, 'tratamiento', resultado.tratamiento, '—')} />
@@ -1039,45 +993,35 @@ function ConsultaNormaScreen() {
                 span={2}
               />
             )}
-          </div>
+          </dl>
           );
         })()}
 
         {(consulta || punto || resultado || catastro) && (
-          <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <div className="cn-pie">
             {punto && resultado && !busyPOT && (
               <button type="button" onClick={imprimir} disabled={preparandoImp}
-                className="btn-neutro cn-limpiar cn-imprimir">
+                className="ds-btn suave cn-imprimir">
                 <Icon.Printer size={16} />{preparandoImp ? 'Preparando…' : 'Imprimir'}
               </button>
             )}
-            <button type="button" onClick={limpiar} className="btn-neutro cn-limpiar">Limpiar</button>
+            <button type="button" onClick={limpiar} className="ds-btn suave">Limpiar</button>
           </div>
         )}
         {hojaImp && <_HojaImpresionNorma d={hojaImp} />}
-      </div>
+      </section>
       </div>{/* .cn-col-der */}
     </div>
   );
 }
 
+// Renglón rótulo–dato de la norma: rótulo gris 14, dato 15/500, sin caja.
 function CampoResultado({ label, valor, span }) {
   var positivo = valor === 'SI';
-  var negativo = valor === 'NO';
   return (
-    <div style={{
-      padding: '10px 12px', borderRadius: 'var(--r-card)', background: 'var(--gris-bg)',
-      border: '1px solid var(--borde)', gridColumn: span === 2 ? 'span 2' : undefined,
-    }}>
-      <div style={{ fontSize: 'var(--fs-1)', color: 'var(--texto-suave)', marginBottom: 4 }}>
-        {label}
-      </div>
-      <div style={{
-        fontSize: 'var(--fs-2)', fontWeight: 500,
-        color: positivo ? 'var(--rojo)' : negativo ? 'var(--verde)' : 'var(--texto)',
-      }}>
-        {valor}
-      </div>
+    <div className={'cn-renglon' + (span === 2 ? ' cn-renglon-ancho' : '')}>
+      <dt className="cn-rotulo">{label}</dt>
+      <dd className={'cn-dato' + (positivo ? ' cn-dato-si' : valor === 'NO' ? ' cn-dato-no' : '')}>{valor}</dd>
     </div>
   );
 }

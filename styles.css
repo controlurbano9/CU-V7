@@ -4548,11 +4548,7 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 
 /* ── Norma: casilla como la de Buscar (48 px, radio de control,
    foco en tinta). Los resultados ya son .card → placa blanca. */
-#cn-direccion-coordenadas {
-  height: 48px !important; padding: 0 14px !important;
-  border-radius: var(--r-ctl) !important; border: 1px solid var(--line-2) !important;
-  background: var(--surface) !important; font-size: var(--fs-2) !important;
-}
+/* Entrega 6: la casilla ya es .ds-buscar; las !important de aquí le quitaban el espacio de la lupa. */
 #cn-direccion-coordenadas:focus { outline: none; border-color: var(--ink) !important; }
 
 /* ── Login como valla (2026-10-29, crítica impeccable) ──────────
@@ -8489,3 +8485,253 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .prc-hoja .prc-pie .motivo { flex: 1 0 100%; }
   .prc-hoja .prc-pie .prc-btn { flex: 1 1 0; min-width: 0; height: auto; min-height: 44px; padding: 6px 10px; white-space: normal; /* el texto parte renglón con la letra grande */ }
 }
+
+/* ═══ Entrega 6: Administración ═══ */
+/* ═══════════════════════════════════════════════════════════════
+   ADMINISTRACIÓN (admin.jsx): el mismo lenguaje que Procesos y Audiencias.
+   Todo cuelga de .adm y pisa lo viejo de styles.css: cargar después.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Cabecera: título grande y las pestañas al lado ── */
+.adm.ds .ds-cab { margin-bottom: 12px; }
+.adm.ds .ds-cab h1 { margin-right: 8px; }
+.adm .adm-segm button { min-height: 40px; font: 500 var(--t-texto) var(--letra); color: var(--ink-3); }
+.adm .adm-segm button:is([aria-selected="true"], [aria-checked="true"]) { color: var(--ink); font-weight: 500; }
+.adm .adm-segm small { margin-left: 6px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+
+/* ── Botones, enlaces y notas ── */
+.adm .vc-btn { font: 500 var(--t-texto) var(--letra); }
+.adm .adm-enlace { display: inline-flex; align-items: center; min-height: 44px; font: 500 var(--t-texto) var(--letra); }
+.adm .adm-nota { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .adm-vacio { font: 400 var(--t-dato) var(--letra); color: var(--ink-3); }
+.adm .adm-nuevo-check { font: 400 var(--t-texto) var(--letra); }
+.adm .adm-nuevo-error { font: 400 var(--t-texto) var(--letra); }
+.adm .ges-txt { font: 400 var(--t-texto) var(--letra); color: var(--ink-2); }
+
+/* ── Chips (opciones y personas): lo elegido en tinta ── */
+.adm .au-chips-per { display: flex; flex-wrap: wrap; gap: 6px; }
+.adm .au-chip { font: 500 var(--t-segundo) var(--letra); color: var(--ink-2); }
+/* El elegido, como en Procesos: blanco con filete de tinta (con fondo negro el texto quedaba ilegible). */
+.adm .au-chip.on { background: var(--surface); border-color: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* ── Campos: rótulo gris de 14 arriba, caja de 44 ── */
+.adm .input-label, .adm .adm-campo { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .input-campo { font: 400 var(--t-dato) var(--letra); color: var(--ink); }
+.adm .adm-campo .input-campo { margin-top: 6px; font: 400 var(--t-dato) var(--letra); color: var(--ink); }
+.adm .adm-campo .au-chips-per { margin-top: 6px; }
+.adm .adm-ck { font: 400 var(--t-texto) var(--letra); }
+.adm .adm-ck i { font: 400 var(--t-segundo) var(--letra); }
+
+/* ── Equipo: el nombre es lo único que resalta ── */
+.adm .adm-gente-g { padding: 16px 10px 2px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .adm-per { font: 400 var(--t-texto) var(--letra); }
+.adm .adm-per b { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.adm .adm-per-l { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .adm-per-at { font-weight: 400; }
+
+/* ── Ficha: rótulo gris de 14, valor en 15/500 ── */
+.adm .adm-volver { font: 500 var(--t-texto) var(--letra); }
+.adm .adm-f-cab h2 { font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); }
+.adm .adm-f-cab p { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .adm-cif b { font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); }
+.adm .adm-cif span { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm :is(.adm-ren, .adm-ed) h3 { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .adm-ren > div { font: 500 var(--t-texto) var(--letra); }
+.adm .adm-ren small { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .adm-ed { font: 400 var(--t-texto) var(--letra); }
+.adm .adm-hor b { font: 500 var(--t-texto) var(--letra); }
+.adm .adm-pin-tmp strong { font: var(--p-clave) var(--t-pantalla) var(--letra-fuerte); }
+.adm .adm-pin-tmp p { font: 400 var(--t-texto) var(--letra); }
+.adm .adm-pin-acc .adm-pin-texto { font: 400 var(--t-segundo) var(--letra); }
+/* Pie: lo que cambia y los dos botones. */
+.adm .adm-pie p { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .adm-pie p b { font-weight: 500; }
+
+/* ── Bandeja y Actividad: renglones planos, sin caja ── */
+.adm .adm-caja { margin-bottom: 24px; padding: 0; border: 0; border-radius: 0; background: none; }
+.adm .adm-caja h2 { padding: 0 0 4px; font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); }
+.adm .adm-caja h2 small { margin-left: 8px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm .adm-it { min-height: 56px; padding: 12px 0; }
+.adm .adm-it b { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
+.adm .adm-it small { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.adm :is(.adm-x, .adm-x-inf) { font: 400 var(--t-texto) var(--letra); }
+.adm .adm-x-inf { color: var(--ink-3); }
+.adm .adm-x-inf b { font: 500 var(--t-texto) var(--letra); color: var(--ink); }
+.adm .adm-bandeja .ges:not(.ges-alerta) { padding: 0; }
+
+/* Actividad: arriba las personas, abajo el tipo y el buscador. */
+.adm .adm-barra { gap: 8px 12px; margin-bottom: 16px; }
+.adm .adm-barra .au-chips-per { flex: 1 1 100%; }
+.adm .adm-barra .ds-buscar { flex: 1 1 240px; max-width: 420px; }
+.adm .adm-lg { font: 500 var(--t-texto) var(--letra); }
+.adm .adm-lg time { font: 400 var(--t-meta) var(--letra); color: var(--ink-3); }
+.adm .adm-lg small, .adm .adm-lg code { font: 500 var(--t-meta) var(--letra); color: var(--ink-3); }
+
+/* ── Celular ── */
+@media (max-width: 899px) {
+  .adm.ds .ds-cab::after { content: none; }
+  .adm.ds .ds-cab .adm-segm.tabs { width: 100%; }
+  .adm.ds .ds-cab .adm-segm.tabs button { flex: 1; padding: 0 4px; }
+  .adm.ds .ds-cab .adm-segm.tabs small { margin-left: 4px; }
+  /* Todo lo que se toca mide 44. */
+  .adm :is(.adm-segm button, .au-chip, .adm-ck, .adm-lg) { min-height: 44px; }
+  /* Pie: el texto arriba y los dos botones a la mitad cada uno. */
+  .adm .adm-pie { flex-wrap: wrap; }
+  .adm .adm-pie > p { flex: 1 1 100%; order: -1; }
+  .adm .adm-pie > .vc-btn { flex: 1 1 0; min-width: 0; }
+  /* Actividad: la acción en 500 y la persona debajo en gris. */
+  .adm .adm-lg { grid-template-columns: 44px minmax(0, 1fr); gap: 0 12px; padding: 10px 0; }
+  .adm .adm-lg > time { grid-column: 1; grid-row: 1; }
+  .adm .adm-lg-a { grid-column: 2; grid-row: 1; font: 500 var(--t-texto) var(--letra); color: var(--ink); }
+  .adm .adm-lg-q { grid-column: 2; grid-row: 2; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+  .adm .adm-lg code { grid-column: 2; grid-row: 3; }
+  /* Bandeja: la acción pasa abajo, a todo el ancho. */
+  .adm .adm-it { grid-template-columns: minmax(0, 1fr); }
+  .adm .adm-it-acc { justify-content: flex-start; }
+}
+
+/* ═══ Entrega 6: Norma ═══ */
+/* ═══════════════════════════════════════════════════════════════
+   Consultar norma POT (consulta-norma.jsx) — mismo lenguaje que
+   Procesos y Audiencias: cabecera con el buscador, mapa a la izquierda
+   y grupos planos (línea + título condensado) a la derecha.
+   En el celular (< 900 px): una columna, sin cajas, mapa a todo el ancho.
+   Todo empieza por .cn. La hoja impresa (.cnp-*) vive en styles.css.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Cabecera: título, buscador y «Buscar» (único lleno) ── */
+.cn .ds-cab { margin-bottom: 4px; }
+.cn .cn-buscar-btn { width: auto; height: 44px; margin: 0; padding: 0 18px; }
+/* Rótulo del campo, solo para el lector de pantalla. */
+.cn .cn-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.cn .cn-sub { margin: 0 0 8px; max-width: 72ch; font: 400 var(--t-texto) var(--letra); color: var(--ink-3); }
+.cn .cn-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 44px; margin-bottom: 8px; }
+.cn .cn-gps:disabled { cursor: wait; }
+.cn .cn-gps-prec { font: 500 var(--t-segundo) var(--letra); color: var(--ink); }
+.cn .cn-gps-prec.media { color: var(--amber); }
+.cn .cn-gps-prec.alta { color: var(--red); }
+.cn .cn-ayuda { margin: 0 0 12px; max-width: 72ch; font: 400 var(--t-meta) var(--letra); color: var(--ink-3); }
+
+/* En el celular el buscador baja a su propio renglón (.ds-cab en styles.css);
+   «Buscar» lo acompaña. */
+@media (max-width: 899px) {
+  .cn .cn-buscar-btn { order: 5; }
+  .cn .cn-sub { margin-bottom: 4px; }
+}
+
+/* ── Columnas: en computador, mapa a la izquierda y norma a la derecha ── */
+.cn .cn-col { display: flex; flex-direction: column; gap: 12px; }
+.cn .cn-col-der { scroll-margin-top: 12px; }
+
+/* ── Mapa: placa en computador, a todo el ancho en el celular ── */
+.cn .cn-mapa { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); }
+.cn .cn-mapa-leyenda { margin-top: 0; padding: 6px 12px 0; }
+.cn .cn-mapa-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; padding: 0 12px; border-top: 1px solid var(--line); font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.cn .cn-mapa-coord { display: inline-flex; align-items: center; min-height: 44px; }
+.cn .cn-enl { display: inline-flex; align-items: center; min-height: 44px; font: 500 var(--t-texto) var(--letra); color: var(--ink); text-decoration: none; }
+.cn .cn-enl:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── Avisos: sin caja, con una barra de color a la izquierda ── */
+.cn .cn-aviso { padding: 2px 0 2px 12px; border-left: 3px solid var(--amber); font: 400 var(--t-texto) var(--letra); color: var(--ink); }
+.cn .cn-aviso-error { border-left-color: var(--red); color: var(--red); }
+
+/* ── Grupos (candidatos, catastro, norma): placa en computador ── */
+.cn .cn-grupo { padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); }
+.cn .cn-grupo-t { margin: 0; font: var(--p-clave) var(--t-dato) var(--letra-fuerte); color: var(--ink); }
+.cn .cn-grupo-sub { margin: 2px 0 8px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+
+/* Candidatos: la dirección es lo que identifica el predio. */
+.cn .cn-cand-lista { margin-top: 4px; border-top-color: var(--line); }
+.cn .cn-cand { width: calc(100% + 24px); margin: 0 -12px; padding: 8px 12px; border-bottom-color: var(--line); font: 400 var(--t-texto) var(--letra); color: var(--ink); }
+.cn .cn-cand:hover { background: var(--paper); }
+.cn .cn-cand-dir { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); color: var(--ink); }
+.cn .cn-cand-meta { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.cn .cn-cand-ir { color: var(--ink-3); }
+
+/* Catastro: acordeón de 44 px y subtítulos de grupo. */
+.cn .cn-acordeon { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; user-select: none; }
+.cn .cn-acordeon-ic { display: inline-flex; margin-left: auto; color: var(--ink-3); }
+.cn .cn-conteo { padding: 2px 8px; border-radius: var(--r-ctl); background: var(--surface-2); font: 400 var(--t-meta) var(--letra); color: var(--ink-2); }
+.cn .cn-acordeon-cuerpo { padding-top: 4px; }
+.cn .cn-cat-rotulo { margin: 12px 0 4px; padding-top: 12px; border-top: 1px solid var(--line); font: var(--p-clave) var(--t-dato) var(--letra-fuerte); color: var(--ink); }
+.cn .cn-cat-rotulo:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Espera, error de carga y estado vacío: planos. */
+.cn .cn-espera { justify-content: flex-start; padding: 12px 0; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.cn .cn-falla { margin-top: 8px; }
+.cn .error-carga.compacto { margin: 0; padding: 8px 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.cn .error-carga.compacto .error-carga-txt { font: 400 var(--t-segundo) var(--letra); }
+.cn .error-carga-txt b { font-weight: 500; }
+.cn .ds-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cn .cn-vacio { padding: 12px 0 4px; text-align: left; font: 400 var(--t-dato) var(--letra); color: var(--ink-3); }
+.cn .cn-ejemplos { justify-content: flex-start; margin-top: 8px; }
+.cn .cn-ejemplo { min-height: 44px; font: 500 var(--t-texto) var(--letra); color: var(--ink); }
+.cn .cn-ejemplo-tipo { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+
+/* ── Norma POT: renglones rótulo–dato, sin cajas ── */
+.cn .cn-renglones { display: grid; grid-template-columns: minmax(0, 1fr); margin: 4px 0 0; }
+.cn .cn-renglon { display: grid; grid-template-columns: minmax(140px, 42%) minmax(0, 1fr); gap: 0 12px; align-items: baseline; padding: 9px 0; }
+.cn .cn-renglon + .cn-renglon { border-top: 1px solid var(--line); }
+.cn .cn-rotulo { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.cn .cn-dato { margin: 0; font: 500 var(--t-texto) var(--letra); color: var(--ink); overflow-wrap: anywhere; }
+.cn .cn-dato-si { color: var(--red); }
+.cn .cn-dato-no { color: var(--green-ink); } /* «NO» en verde, como antes */
+
+/* Pie de acciones: «Imprimir» y «Limpiar», suaves. */
+.cn .cn-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* ── Computador ancho (≥ 1440): dos columnas, como hoy ── */
+@media (min-width: 1440px) {
+  /* Cabecera, subtítulo y avisos ocupan todo el ancho del grid. */
+  .cn > :not(.cn-col) { grid-column: 1 / -1; }
+  /* El mapa estira su placa hasta el pie de la columna derecha. */
+  .cn .cn-col:not(.cn-col-der) .cn-mapa { flex: 1; display: flex; flex-direction: column; }
+}
+
+/* ── Celular (< 900 px): una columna, sin cajas, mapa a todo el ancho ── */
+@media (max-width: 899px) {
+  .cn .cn-mapa { margin-inline: calc(-1 * var(--margen)); border: 0; border-radius: 0; }
+  .cn .cn-grupo { padding: 12px 0 0; background: none; border: 0; border-top: 1px solid var(--line-2); border-radius: 0; }
+  .cn .cn-renglon { grid-template-columns: minmax(120px, 40%) minmax(0, 1fr); }
+}
+
+/* ═══ Entrega 6: Tablero ═══ */
+/* ═══════════════════════════════════════════════════════════════
+   v6/tablero.css — El Tablero entra al lenguaje de Audiencias y
+   Procesos (`.ds`): cabecera `ds-cab`, Comuna e Inspector en chips
+   (ChipAU), tarjetas de cifras con el resto liviano. Aquí solo se
+   añade y se corrige; lo general sigue en styles.css y toda regla
+   cuelga de `.tb-pantalla` para no tocar al resto de la app.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Cabecera: título de pantalla, conteo en gris, botones suaves ── */
+.tb-pantalla .ds-cab { margin: 0 0 12px; }
+.tb-pantalla .ds-cab .tb-cab-t { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.tb-pantalla .ds-cab .tb-sub { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+
+/* ── Comuna e Inspector: chips de filtro como los de estado de al lado
+      (DESIGN §6: el elegido, --surface-2 y 500; nunca tinta) ── */
+.tb-pantalla .tb-filtros .au-chips-per { display: flex; flex-wrap: wrap; gap: 6px; }
+.tb-pantalla .tb-filtros .au-chip { min-height: 36px; padding: 0 12px; border: 1px solid transparent;
+  border-radius: var(--r-ctl); background: transparent; color: var(--ink-3); font: 400 var(--t-segundo) var(--letra); cursor: pointer; }
+.tb-pantalla .tb-filtros .au-chip:hover { background: var(--surface-2); color: var(--ink); }
+.tb-pantalla .tb-filtros .au-chip.on { background: var(--surface-2); border-color: transparent; color: var(--ink); font-weight: 500; }
+
+/* ── Tarjetas de cifras: la cifra sigue en condensada 700 (styles.css);
+      rótulo y línea de contexto, livianos y grises ── */
+.tb-pantalla .tb-kpi-t { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.tb-pantalla .tb-kpi-c { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
+.tb-pantalla .tb-kpi-c b { font-weight: 500; color: var(--ink-2); }
+
+/* ── Celular: dos columnas iguales; la última impar ocupa las dos ── */
+@media (max-width: 899px) {
+  .tb-pantalla .tb-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tb-pantalla .tb-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* Toques de 44 px en celular y en pantallas táctiles (§8). */
+@media (max-width: 899px), (pointer: coarse) {
+  .tb-pantalla .tb-filtros .au-chip { min-height: 44px; }
+}
+/* Con Comuna e Inspector en botones la barra mide ~290 px: fija al desplazar tapaba la cabecera y un tercio de la pantalla. */
+.tb-pantalla .tb-filtros { position: static; }
