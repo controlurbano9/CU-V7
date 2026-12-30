@@ -866,8 +866,8 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, quitadas, obtiene, p
       <div className="adm-f-cab"><h2 ref={tit} tabIndex={-1}>Acceso de {nombrePropio(u.nombre)}</h2></div>
       <div className="adm-f-cuerpo">
         <div className="adm-ed"><h3>Rol</h3>
-          <div className="au-chips-per" role="group" aria-label="Rol">{Object.entries(_ROL_ADM).map(([k, t]) =>
-            <ChipAU key={k} on={edita.rol === k} onClick={() => { if (!busy && edita.rol !== k) soloRol(k); }}>{t}</ChipAU>)}</div></div>
+          {/* Radiogroup con flechas; tocar el rol ya elegido no restablece nada (para eso está el botón explícito). */}
+          <SegmentoAdm etiqueta="Rol" clase="dos chips" opciones={Object.entries(_ROL_ADM)} valor={edita.rol} disabled={busy} onElegir={k => { if (k !== edita.rol) soloRol(k); }} /></div>
         {quitadas && (
           <div className="adm-ed" role="group" aria-label="Pestañas">
             <h3>Pestañas</h3>
@@ -894,8 +894,8 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, quitadas, obtiene, p
           <div key={g} className="adm-ed" role={g === 'Procesos' ? undefined : 'group'} aria-label={g === 'Procesos' ? undefined : g}>
             <h3>{g}</h3>
             {g === 'Procesos'
-              ? <div className="au-chips-per" role="group" aria-label="Procesos">{_NIVELES_PROC.map(n =>
-                  <ChipAU key={n[1]} on={nivel === n[0]} onClick={() => { if (!busy && nivel !== n[0]) marcar(despues.filter(c => !_NIVELES_PROC.some(x => x[0] === c)).concat(n[0] ? [n[0]] : [])); }}>{n[1]}</ChipAU>)}</div>
+              ? <SegmentoAdm etiqueta="Procesos" clase="dos chips" opciones={_NIVELES_PROC} valor={nivel} disabled={busy}
+                  onElegir={k => marcar(despues.filter(c => !_NIVELES_PROC.some(n => n[0] === c)).concat(k ? [k] : []))} />
               : <div className="adm-ops">{catalogo.filter(p => p.grupo === g).map(casilla)}</div>}
           </div>
         ))}
@@ -977,8 +977,8 @@ function AudienciasPersona({ u, v, setV, pieSalir, onListo }) {
       <div className="adm-f-cab"><h2 ref={tit} tabIndex={-1}>Audiencias de {nombrePropio(u.nombre)}</h2></div>
       <div className="adm-f-cuerpo">
         <div className="adm-ed"><h3>Hace audiencias</h3>
-          <div><div className="au-chips-per" role="group" aria-label="Hace audiencias">{[['', 'No'], ['SI', 'Sí'], ['EVENTUAL', 'Eventual']].map(o =>
-            <ChipAU key={o[1]} on={v.hace === o[0]} onClick={() => { if (!busy && v.hace !== o[0]) poner({ hace: o[0], horario: o[0] === 'SI' && !v.horario.length ? [{ hora: '9:00AM', dias: [1, 2, 3, 4] }] : v.horario }); }}>{o[1]}</ChipAU>)}</div>
+          <div><SegmentoAdm etiqueta="Hace audiencias" clase="chips" opciones={[['', 'No'], ['SI', 'Sí'], ['EVENTUAL', 'Eventual']]} valor={v.hace} disabled={busy}
+            onElegir={hace => poner({ hace, horario: hace === 'SI' && !v.horario.length ? [{ hora: '9:00AM', dias: [1, 2, 3, 4] }] : v.horario })} />
             {v.hace === 'EVENTUAL' && <small className="adm-nota">Se puede elegir a mano; no tiene cupos ni sale en los filtros.</small>}</div></div>
         {v.hace && !u.nombreAudiencias && (
           <div className="adm-ed"><h3>Nombre en la agenda</h3>
@@ -1060,8 +1060,7 @@ function NuevoUsuario({ v, onCambiar, pieSalir, onCancelar, onAgregado }) {
         <label className="adm-campo">Cargo, como sale en las actas
           <input className="input-campo" value={v.cargo} maxLength={80} autoComplete="off" disabled={busy} onChange={e => poner({ cargo: e.target.value })} /></label>
         <div className="adm-campo">Rol
-          <div className="au-chips-per" role="group" aria-label="Rol">{Object.entries(_ROL_ADM).map(([k, t]) =>
-            <ChipAU key={k} on={v.rol === k} onClick={() => { if (!busy && v.rol !== k) poner({ rol: k }); }}>{t}</ChipAU>)}</div></div>
+          <SegmentoAdm etiqueta="Rol" clase="dos chips" opciones={Object.entries(_ROL_ADM)} valor={v.rol} disabled={busy} onElegir={rol => poner({ rol })} /></div>
         <label className="adm-ck"><input type="checkbox" checked={v.conPin} disabled={busy} onChange={e => poner({ conPin: e.target.checked })} />
           <span>Entra a la app con un PIN temporal</span></label>
       </div>

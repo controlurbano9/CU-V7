@@ -104,7 +104,7 @@ function InformeIframeUI({ params, onCerrar }) {
         borderRadius: 'var(--r-panel) var(--r-panel) 0 0', borderBottom: '1px solid var(--line)',
       }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 'var(--fs-3)', fontWeight: 600, color: 'var(--ink)' }}>Informe técnico</div>
+          <h1 style={{ margin: 0, fontSize: 'var(--fs-3)', fontWeight: 600, color: 'var(--ink)' }}>Informe técnico</h1>
           <div style={{
             fontSize: 'var(--fs-1)', color: 'var(--ink-3)',
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',

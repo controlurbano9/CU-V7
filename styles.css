@@ -4549,7 +4549,7 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
 /* ── Norma: casilla como la de Buscar (48 px, radio de control,
    foco en tinta). Los resultados ya son .card → placa blanca. */
 /* Entrega 6: la casilla ya es .ds-buscar; las !important de aquí le quitaban el espacio de la lupa. */
-#cn-direccion-coordenadas:focus { outline: none; border-color: var(--ink) !important; }
+#cn-direccion-coordenadas:focus { border-color: var(--ink) !important; } /* el contorno de foco común se conserva */
 
 /* ── Login como valla (2026-10-29, crítica impeccable) ──────────
    Fondo de tinta; la marca animada «hasta donde dice la licencia»; una placa
@@ -6548,7 +6548,9 @@ button.au-ped-r { cursor: pointer; }
 @container (max-width: 860px) {
   .prc-et > h3 > button { grid-template-columns: 12px 100px minmax(0, 1fr) 12px; gap: 10px; }
   /* Angosta: dónde está la carpeta ya se lee en «Carpeta física» y el expediente cabe en menos renglones. */
-  .prc-top { gap: 14px; } .prc-num + .t { padding-left: 14px; } .prc-acc .prc-btn ~ .prc-lugar { display: none; }
+  .prc-top { gap: 14px; } .prc-num + .t { padding-left: 14px; }
+  /* La ubicación de la carpeta no se oculta (2026-12-30): baja a su propio renglón dentro de las acciones. */
+  .prc-acc { flex-wrap: wrap; justify-content: flex-end; } .prc-acc .prc-btn ~ .prc-lugar { flex-basis: 100%; order: -1; margin: 0; text-align: right; }
   .prc-acc .prc-btn { padding: 0 12px; }
   .prc-et-c { padding-left: 14px; }
   .prc-frow { grid-template-columns: minmax(0, 1fr); }
@@ -8384,7 +8386,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .prc-in > .prc-top { display: contents; }
   .prc-id { position: sticky; top: 0; z-index: 2; padding: 10px 16px; background: var(--surface); }
   .prc-in > .prc-top > .prc-acc { margin: 0; padding: 0 16px 12px; }
-  .prc-in :is(section, [data-k]) { scroll-margin-top: 5.5rem; /* en rem: crece con la letra, como la cabecera fija */ }
+  .prc-in :is(section, [data-k]) { scroll-margin-top: calc(var(--prc-id-h, 5.5rem) + 8px); /* alto medido de la cabecera fija */ }
   .prc-guardar { position: sticky; bottom: 0; z-index: 2; }
 }
 @container (max-width: 39.9rem) {
@@ -8495,7 +8497,8 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 /* ── Cabecera: título grande y las pestañas al lado ── */
 .adm.ds .ds-cab { margin-bottom: 12px; }
 .adm.ds .ds-cab h1 { margin-right: 8px; }
-.adm .adm-segm button { min-height: 40px; font: 500 var(--t-texto) var(--letra); color: var(--ink-3); }
+.adm .adm-segm button { min-height: 40px; /* 44 en tableta y táctil, abajo */ font: 500 var(--t-texto) var(--letra); color: var(--ink-3); }
+@media (max-width: 1199px), (pointer: coarse) { .adm .adm-segm button, .adm .au-chip { min-height: var(--tap); } }
 .adm .adm-segm button:is([aria-selected="true"], [aria-checked="true"]) { color: var(--ink); font-weight: 500; }
 .adm .adm-segm small { margin-left: 6px; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
 
@@ -8546,6 +8549,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 /* Pie: lo que cambia y los dos botones. */
 .adm .adm-pie p { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
 .adm .adm-pie p b { font-weight: 500; }
+.adm .adm-pie p.adm-rojo { color: var(--red); }
 
 /* ── Bandeja y Actividad: renglones planos, sin caja ── */
 .adm .adm-caja { margin-bottom: 24px; padding: 0; border: 0; border-radius: 0; background: none; }
@@ -8613,7 +8617,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .cn .cn-gps-prec { font: 500 var(--t-segundo) var(--letra); color: var(--ink); }
 .cn .cn-gps-prec.media { color: var(--amber); }
 .cn .cn-gps-prec.alta { color: var(--red); }
-.cn .cn-ayuda { margin: 0 0 12px; max-width: 72ch; font: 400 var(--t-meta) var(--letra); color: var(--ink-3); }
+.cn .cn-ayuda { margin: 0 0 12px; max-width: 72ch; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
 
 /* En el celular el buscador baja a su propio renglón (.ds-cab en styles.css);
    «Buscar» lo acompaña. */
@@ -8645,8 +8649,8 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 
 /* Candidatos: la dirección es lo que identifica el predio. */
 .cn .cn-cand-lista { margin-top: 4px; border-top-color: var(--line); }
-.cn .cn-cand { width: calc(100% + 24px); margin: 0 -12px; padding: 8px 12px; border-bottom-color: var(--line); font: 400 var(--t-texto) var(--letra); color: var(--ink); }
-.cn .cn-cand:hover { background: var(--paper); }
+.cn .cn-cand { width: 100%; margin: 0; padding: 8px 12px; /* sin salir de la lista desplazable: no corta el borde de selección */ border-bottom-color: var(--line); font: 400 var(--t-texto) var(--letra); color: var(--ink); }
+.cn .cn-cand:hover:not([aria-pressed="true"]) { background: var(--paper); }
 .cn .cn-cand-dir { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); color: var(--ink); }
 .cn .cn-cand-meta { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
 .cn .cn-cand-ir { color: var(--ink-3); }
@@ -8788,7 +8792,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   min-height: var(--tap);
   border: 1px solid var(--line-2);
   border-radius: var(--r-ctl);
-  font: 500 var(--t-dato) var(--letra);
+  font: 400 var(--t-dato) var(--letra);
 }
 /* Foco: filete de 2 px en tinta (1 del borde + 1 del anillo). */
 .nv-pantalla .input-campo:focus {
@@ -8847,7 +8851,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 
 /* ── 6 · Avisos y notas ── */
 .nv-pantalla .predio-nota {
-  font: 400 var(--t-meta) var(--letra);
+  font: 400 var(--t-segundo) var(--letra); /* aviso operativo: 14, no 13 */
   color: var(--ink-3);
 }
 /* Lo que avisa error o lo obligatorio que falta conserva su rojo
@@ -8861,7 +8865,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   background: none;
   border-radius: 0;
   padding: 12px 2px 2px;
-  font: 400 var(--t-meta) var(--letra);
+  font: 400 var(--t-segundo) var(--letra); /* aviso operativo: 14, no 13 */
   color: var(--ink-3);
 }
 /* «Cargando mapa…» conserva su caja gris: es el lugar del mapa, no una caja de más. */
@@ -8870,4 +8874,38 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .nv-pantalla .norma-panel-titulo {
   font: var(--p-clave) var(--t-dato) var(--letra-fuerte);
   color: var(--ink);
+}
+
+/* ═══ Revisión de las entregas 5 a 8 (GPT + laboratorio, 2026-12-30) ═══ */
+/* Formulario: «Aplicar revisión» suave; Guardar sigue siendo el único lleno. */
+.nv-pantalla .rv-aplicar { background: var(--surface-2); color: var(--ink); }
+.nv-pantalla .rv-aplicar:hover:not(:disabled) { background: var(--surface-3); }
+/* Opción apagada sin elegir: color de texto en vez de opacidad (con .45 quedaba en 2,8:1). */
+.nv-pantalla :is(.radio-opcion, .chip):disabled:not(.sel):not(.activo) { opacity: 1; color: var(--ink-4); }
+/* Con colores forzados del sistema la sombra interior no se pinta: el contorno sí. */
+.nv-pantalla :is(.radio-opcion.sel, .chip.activo, .chip-vis.activo), :is(.adm, .tb-pantalla, .prc, .prc-hoja) .au-chip.on { outline: 2px solid transparent; outline-offset: -2px; }
+/* Textos de la revisión a 16 px (iPhone) y «Ir»/«Dejar» a 44 en celular y táctil. */
+.nv-pantalla :is(.rv-txt, .rv-justif-txt) { font-size: var(--fs-3); } /* 16 px */
+/* Foco visible en el texto editable de la revisión (la tarjeta elegida le quita el contorno). */
+.rv-op .rv-txt:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+/* «Otro día» de Pedir cita y campos de las hojas de Procesos a 16 px. */
+.au-otro-dia input { font: 400 var(--fs-3) var(--letra); }
+.prc-hoja .prc-campo input:not([type=radio]):not([type=checkbox]), .prc-hoja .prc-campo select, .prc-hoja .prc-campo textarea { font: 400 var(--t-dato) var(--letra); }
+/* Tablero: los botones de periodo son acciones, no metadatos. */
+.tb-pantalla .tb-seg button { font: 500 var(--t-segundo) var(--letra); }
+@media (max-width: 899px), (pointer: coarse) { .nv-pantalla .rv-ir { min-height: var(--tap); } }
+/* Pestañas de Administración a 320 px: parten renglón en vez de salirse de su caja. */
+@media (max-width: 359px) { .adm.ds .ds-cab .adm-segm.tabs { flex-wrap: wrap; } .adm.ds .ds-cab .adm-segm.tabs button { flex: 1 1 auto; } }
+/* Administración: Rol, Procesos y Hace audiencias son radiogroup (flechas, una parada de Tab) con aspecto de chips. */
+.adm .adm-segm.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; background: none; border-radius: 0; }
+.adm .adm-segm.chips button { min-height: var(--tap); padding: 0 14px; background: var(--surface-2); color: var(--ink-2); font: 500 var(--t-segundo) var(--letra); white-space: normal; }
+.adm .adm-segm.chips button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); outline: 2px solid transparent; outline-offset: -2px; }
+.adm .adm-segm.chips button:disabled { opacity: 1; color: var(--ink-4); }
+/* Hojas de Procesos en celular: la pareja de campos y los botones del pie pasan a renglones aparte
+   cuando no caben (bases en rem: también al agrandar la letra). */
+@media (max-width: 899px) {
+  .prc-hoja .prc-dos { display: flex; flex-wrap: wrap; align-items: flex-end; }
+  .prc-hoja .prc-dos > :first-child { flex: 2 1 7rem; min-width: 0; }
+  .prc-hoja .prc-dos > :last-child { flex: 3 1 11rem; min-width: 0; }
+  .prc-hoja .prc-pie .prc-btn { flex: 1 1 8rem; overflow-wrap: anywhere; }
 }

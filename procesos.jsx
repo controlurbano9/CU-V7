@@ -796,6 +796,14 @@ function ResultadoAudPRC({ c, r }) {
 function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspeccion, inspNueva, verAgenda, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, citasError, onMover, pendientes, manage, onRevisar, base, onBase }) {
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
+  // Alto real de la cabecera fija del celular: el bloque que se abre queda debajo de ella (crece con la letra y la dirección).
+  useEffectPRC(() => {
+    const el = scrollRef.current, id = el && el.querySelector('.prc-id');
+    if (!id || !window.ResizeObserver) return undefined;
+    const ro = new ResizeObserver(() => el.style.setProperty('--prc-id-h', id.offsetHeight + 'px'));
+    ro.observe(id);
+    return () => ro.disconnect();
+  }, [v.id]);
   const [editing, setEditing] = useStatePRC({});
   const [abiertas, setAbiertas] = useSitio('prc_etapas_' + v.id, etapaInicial ? { [etapaInicial]: true } : {});
   const [verAvisos, setVerAvisos] = useStatePRC(false);
@@ -1149,7 +1157,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
           <DataBlockPRC id="complaint" title="Queja" open={!!editing.complaint} toggle={manage && (() => toggle('complaint'))} summary={<>
             {hechos ? <p className="prc-hechos">{hechos}</p> : edit && <button type="button" className="prc-enl" onClick={() => edit('dc_hechos')}>Escribir los hechos</button>}
             <ReadFieldsPRC items={complaint} onEdit={edit} />
-            {(radAdRec.length > 0 || bv('radAd')) && <p className="prc-lugar">También: {radAdRec.map(_prcDetalleRec).concat(bv('radAd') || []).filter(Boolean).join(' · ')}</p>}
+            {(radAdRec.length > 0 || bv('radAd')) && <p className="prc-lugar">También: {procDeNuevoAViejo(radAdRec).map(_prcDetalleRec).concat(bv('radAd') || []).filter(Boolean).join(' · ')}</p>}
           </>}>
           <FrowPRC nombre=""><RejPRC>
             <div className="prc-campo"><span className="lbl">Radicado</span><div className="prc-solo">{v.rad || '—'}</div></div>
@@ -1232,11 +1240,19 @@ function HojaPRC({ onCerrar: alCerrar, children }) {
         el => !el.disabled && el.offsetParent !== null);
       if (!foco.length) return;
       const primero = foco[0], ultimo = foco[foco.length - 1];
+      // Foco fuera de esta hoja (p. ej. mientras carga y solo está Cerrar): vuelve adentro,
+      // salvo que haya otra ventana encima, que maneja su propio foco.
+      const arriba = [...document.querySelectorAll('[aria-modal="true"]')].pop();
+      if (!ref.current.contains(document.activeElement)) {
+        if (arriba === ref.current) { e.preventDefault(); (e.shiftKey ? ultimo : primero).focus(); }
+        return;
+      }
       if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
       else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
     };
     document.addEventListener('keydown', k);
-    const f = ref.current && (ref.current.querySelector('select, input:not([type=checkbox]):not([type=radio]), textarea') || ref.current.querySelector('.au-chip, .prc-btn.lleno:not([disabled])'));
+    // Si todavía no hay campos (cargando), el foco va a Cerrar: no se queda en la pantalla de atrás.
+    const f = ref.current && (ref.current.querySelector('select, input:not([type=checkbox]):not([type=radio]), textarea') || ref.current.querySelector('.au-chip, .prc-btn.lleno:not([disabled])') || ref.current.querySelector('button'));
     if (f) f.focus();
     return () => {
       document.removeEventListener('keydown', k);

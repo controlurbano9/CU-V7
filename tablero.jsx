@@ -211,8 +211,10 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   const conteoIns = useMemoTB(() => {
     const m = new Map();
     sinIns.forEach(f => { if (f.ins) m.set(f.ins, (m.get(f.ins) || 0) + 1); });
+    // El elegido sigue a la vista aunque los otros filtros lo dejen en 0: si no, nada sale marcado.
+    if (S.ins && !m.has(S.ins)) m.set(S.ins, 0);
     return m;
-  }, [sinIns]);
+  }, [sinIns, S.ins]);
   const conteoEst = useMemoTB(() => {
     const m = new Map();
     sinEst.forEach(f => m.set(f.est, (m.get(f.est) || 0) + 1));

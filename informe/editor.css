@@ -34,7 +34,7 @@ body.modo-doc .shell { display: none; }
   border-bottom: 1px solid var(--line); }
 body.embebido .ed-top { display: none; }
 .ed-tit { min-width: 0; }
-.ed-tit b { display: block; font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); }
+.ed-tit :is(b, h1) { margin: 0; display: block; font: var(--p-clave) var(--t-seccion) var(--letra-fuerte); }
 .ed-tit span { display: block; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-top-acc { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 /* Un solo «Generar Word» a la vista (revisión 2026-10-28): ≥1200 está en el
@@ -52,6 +52,7 @@ body.embebido .ed-top { display: none; }
 .ed-btn-tinte:not(:disabled):hover, .ed-btn-neutro:not(:disabled):hover { background: var(--surface-3); }
 .ed-btn:disabled { opacity: .45; cursor: not-allowed; }
 .ed-btn-chico { min-height: 36px; padding: 0 12px; }
+@media (max-width: 899px), (pointer: coarse) { .ed-btn-chico, .ed-bloqueo-ir { min-height: 44px; } .ed-ico { width: 44px; height: 44px; } }
 .ed-ico { width: 32px; height: 32px; border: 0; border-radius: var(--r-sm); background: transparent;
   color: var(--texto-3); font-size: var(--fs-2); cursor: pointer; }
 .ed-ico:hover { background: var(--neutro); color: var(--texto); }
@@ -60,7 +61,7 @@ body.embebido .ed-top { display: none; }
 /* ── Disposición: documento | estado ── */
 .ed-shell { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px;
   max-width: 1180px; margin: 0 auto; padding: 24px 24px 120px; }
-@media (max-width: 1199px) { .ed-shell { grid-template-columns: 1fr; max-width: 860px; padding: 16px 12px 120px; } .ed-rail { display: none; } }
+@media (max-width: 1199px) { .ed-shell { grid-template-columns: 1fr; max-width: 860px; padding: 16px 16px calc(var(--ed-barra-h, 120px) + 24px); } .ed-rail { display: none; } }
 
 /* ── La hoja: se ve como el Word ── */
 .ed-hoja { background: #fff; color: #111; border-radius: var(--r-md); box-shadow: var(--sombra);
@@ -81,7 +82,7 @@ body.embebido .ed-top { display: none; }
 .ed-ui { font: 400 var(--t-segundo) var(--letra); color: var(--ink-3);
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
 .ed-ui select, .ed-ui input[type="date"] { border: 1px solid var(--borde-med); background: var(--surface);
-  border-radius: var(--r-ctl); padding: 6px 10px; font: 500 var(--t-texto) var(--letra);
+  border-radius: var(--r-ctl); padding: 6px 10px; font: 400 var(--t-dato) var(--letra);
   min-height: 44px; box-sizing: border-box; }
 .ed-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-ctl);
   font: 500 var(--t-segundo) var(--letra); }
@@ -246,7 +247,7 @@ body.embebido .ed-rail { top: 24px; }
 .ed-bloqueo-ir { display: inline-flex; align-items: center; min-height: 32px; margin-top: 4px; padding: 0 10px;
   border: 0; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--ink);
   font: 500 var(--t-segundo) var(--letra); cursor: pointer; }
-@media (pointer: coarse) { .ed-bloqueo-ir { min-height: 44px; } }
+@media (max-width: 899px), (pointer: coarse) { .ed-bloqueo-ir { min-height: 44px; } }
 /* En el documento: borde rojo en el bloque, la frase resaltada y el aviso debajo. */
 .ed-ed.ed-bloquea:not(:focus) { outline: 2px solid var(--rojo); outline-offset: 3px; }
 ::highlight(ed-bloqueo) { background-color: #f6c9c3; }
@@ -275,6 +276,7 @@ a.ed-btn-abrir[hidden] { display: none; }
 .ed-sug-estado { font-size: var(--fs-1); color: var(--texto-3); display: flex; align-items: center; gap: 8px;
   flex-wrap: wrap; }
 .ed-sug-estado .ed-btn { min-height: 32px; }
+@media (max-width: 899px), (pointer: coarse) { .ed-sug-estado .ed-btn { min-height: 44px; } }
 
 /* ── Banner de error de «Generar Word» (el modal de emisión no sirve: su
    «Reintentar» llama a la IA y pisaría el documento editado) ── */
@@ -340,16 +342,17 @@ body.modo-doc #save-ind { display: none !important; }
   outline: 1px solid var(--borde); }
 .ed-op.elegida { background: var(--superficie); outline: 2px solid var(--texto); }
 /* La no elegida sigue a la vista para comparar, atenuada. */
-.ed-op.descartada { opacity: .6; }
+.ed-op.descartada { background: var(--surface-2); outline-color: transparent; } /* sin opacidad: texto y «Usar este» conservan contraste */
 .ed-op-quita { font-style: italic; color: var(--texto-3); }
 .ed-op-cab { display: flex; align-items: center; min-height: 48px; padding: 0 8px 0 12px; gap: 8px; }
 .ed-op-cab b { font: 500 var(--t-texto) var(--letra); }
 .ed-op-cab .ed-btn, .ed-op-cab .ed-op-ok { margin-left: auto; }
 .ed-op-ok { font: 500 var(--t-segundo) var(--letra); }
 .ed-op-txt { display: block; width: 100%; box-sizing: border-box; border: 0; background: transparent;
-  padding: 0 12px 12px; font: inherit; font-size: var(--fs-2); line-height: 1.55; white-space: pre-wrap;
+  padding: 0 12px 12px; font: inherit; font-size: var(--fs-3); line-height: 1.55; /* 16 px: sin zoom en iPhone */ white-space: pre-wrap;
   resize: none; color: var(--texto-2); }
 textarea.ed-op-txt { min-height: 140px; color: var(--texto); outline: 0; field-sizing: content; }
+textarea.ed-op-txt:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .ed-op-txt del { color: var(--ink-3); }
 .ed-op-nota { font: 400 var(--t-meta) var(--letra); color: var(--ink-3); padding: 0 12px 10px; }
 /* Táctil: «Usar…» es la acción principal de cada tarjeta (QA 2026-10-17: 36 px). */
@@ -383,7 +386,7 @@ textarea.ed-op-txt { min-height: 140px; color: var(--texto); outline: 0; field-s
 .ed-barra-aviso { display: block; margin-top: 4px; color: var(--ink); font: 500 var(--t-segundo) var(--letra);
   background: var(--amarillo-bg); border-radius: var(--r-ctl); padding: 4px 8px; }
 .ed-barra-aviso .ed-bloqueo-ir { margin: 0 0 0 6px; }
-@media (max-width: 1199px) { .ed-barra { display: flex; } }
+@media (max-width: 1199px) { .ed-barra { display: flex; } html { scroll-padding-bottom: calc(var(--ed-barra-h, 120px) + 16px); } }
 /* Justificado en una columna de teléfono abre huecos entre palabras; el Word
    conserva su formato, esto es solo la pantalla. */
 @media (max-width: 599px) { .ed-hoja .ed-ed { text-align: left; } }
@@ -391,3 +394,7 @@ textarea.ed-op-txt { min-height: 140px; color: var(--texto); outline: 0; field-s
 #ed-deshacer { position: fixed; left: 50%; transform: translateX(-50%); z-index: 30; max-width: calc(100vw - 24px); }
 #ed-deshacer:not(:empty) { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px;
   background: var(--texto); color: var(--superficie); border-radius: var(--r-sm); font-size: var(--fs-1); }
+
+/* Campo de archivo de QGIS: fuera de la vista, dentro del recorrido de Tab; el foco se ve en su botón. */
+.ed-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#ed-mapa-acc .btn:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }

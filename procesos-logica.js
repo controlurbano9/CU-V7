@@ -552,10 +552,8 @@ function procRecorrido(rec, visitas) {
     c.fecha = fecha; if (nota) c.detalle = [r.detalle, nota].filter(Boolean).join(' · ');
     return c;
   }).filter(function (r) { return repetidas.indexOf(r) < 0 && !r.prox && !r.pend; });
-  return out.map(function (r, i) { return { r: r, i: i, f: procPd(r.fecha) }; }).sort(function (a, b) {
-    if (!a.f || !b.f) return (!a.f && !b.f) ? b.i - a.i : (a.f ? -1 : 1);
-    return (b.f - a.f) || (b.i - a.i);
-  }).map(function (x) { return x.r; });
+  // Mismo orden que las demás listas: de la más nueva a la más vieja; el mismo día, por hora.
+  return procDeNuevoAViejo(out);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1774,3 +1774,9 @@ test('procDeNuevoAViejo: la programada, luego lo último; mismo día por hora; s
   assert.deepEqual(L.procDeNuevoAViejo([r('22/12/2026', '3:00PM'), r('22/12/2026', ''), r('22/12/2026', '9:00AM')].reverse()).map(x => x.hora), ['3:00PM', '9:00AM', ''], 'la que no tiene hora no desordena el día');
   assert.deepEqual(L.procDeNuevoAViejo([r('22/12/2026', '12:00AM'), r('22/12/2026', '')]).map(x => x.hora), ['12:00AM', ''], 'medianoche no es «sin hora»');
 });
+
+test('procRecorrido: el mismo día ordena por hora, como la Agenda', () => {
+  const rec = [{ tipo: 'Audiencia', fecha: '22/12/2026', hora: '4:00PM' }, { tipo: 'Audiencia', fecha: '22/12/2026', hora: '9:00AM' }];
+  assert.deepEqual(L.procRecorrido(rec, []).map(x => x.hora), ['4:00PM', '9:00AM']);
+  assert.deepEqual(L.procRecorrido(rec.slice().reverse(), []).map(x => x.hora), ['4:00PM', '9:00AM'], 'no depende del orden guardado');
+});

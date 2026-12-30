@@ -826,7 +826,7 @@ var root = document.createElement('div');
 root.id = 'ed-root';
 root.innerHTML =
   '<header class="ed-top">' +
-    '<div class="ed-tit"><b>Informe técnico</b><span id="ed-sub"></span></div>' +
+    '<div class="ed-tit"><h1>Informe técnico</h1><span id="ed-sub"></span></div>' +
     '<div class="ed-top-acc">' +
       '<a class="ed-btn ed-btn-neutro ed-btn-abrir" id="ed-abrir-top" target="_blank" rel="noopener" hidden>Abrir Word</a>' +
       '<button type="button" class="ed-btn ed-btn-lleno" id="ed-gen" disabled>Generar Word</button>' +
@@ -1000,7 +1000,18 @@ _pintarMapa();
   if (!acc || !input) return;
   var lab = input.closest('label');
   if (lab) { lab.textContent = 'Reemplazar por captura QGIS'; lab.appendChild(input); acc.appendChild(lab); }
+  // Oculto a la vista pero no al teclado (con display:none el Tab no llegaba).
+  input.removeAttribute('style'); input.className = 'ed-sr';
   if (restaurar) acc.appendChild(restaurar);
+})();
+
+// La reserva de abajo mide lo que mide la barra del celular (cambia con el aviso, «Abrir Word» y la letra).
+(function () {
+  var b = document.querySelector('.ed-barra');
+  if (!b || !window.ResizeObserver) return;
+  new ResizeObserver(function () {
+    document.documentElement.style.setProperty('--ed-barra-h', (b.offsetHeight || 0) + 'px');
+  }).observe(b);
 })();
 
 // ── Licencia y POT: lo de la visita en solo lectura ──────────────────
@@ -2843,14 +2854,15 @@ function _generarConRevision() {
   if (!pend.total) return _generarWord();
   // Sin señal: el chequeo automático ya pasó; se genera como «Revisado sin conexión».
   if (navigator.onLine === false) { _sellarRevision('LOCAL'); return _generarWord(); }
-  _revPanel = {};
+  // Marca de esta revisión: una respuesta de una revisión cancelada no sella ni genera la siguiente.
+  var esta = _revPanel = {};
   _modalRevision(_cabModal('Antes de generar el Word') +
     '<div class="ed-modal-cuerpo"><p class="ed-rev-estado">Revisando el informe…</p></div>' +
     '<div class="ed-modal-pie"><button type="button" class="ed-btn ed-btn-neutro" data-ed-rev-cerrar>Cancelar</button></div>');
   var informe = _informeActual();
   var opts = _revResp.length ? { respuestasPrevias: _revResp } : {};
   pedirJsonIA(armarMensajeRevision(informe, recolectarDatosWizard().d, pend, opts)).then(function (ia) {
-    if (!_revPanel) return; // cerró mientras llegaba: no se genera
+    if (_revPanel !== esta) return; // cerró, o ya es otra revisión: no se genera
     if (!ia.ok) {
       // Sin señal a mitad de camino: mismo trato que sin señal.
       if (navigator.onLine === false) {
