@@ -8564,6 +8564,9 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .adm .adm-barra .au-chips-per { flex: 1 1 100%; }
 .adm .adm-barra .ds-buscar { flex: 1 1 240px; max-width: 420px; }
 .adm .adm-lg { font: 500 var(--t-texto) var(--letra); }
+/* Hora y persona en rem: crecen con la letra elegida; el nombre parte renglón en vez de cortarse con «…». */
+.adm .adm-lg { grid-template-columns: 3rem 11.25rem minmax(0, 1fr); }
+.adm .adm-lg-q { white-space: normal; overflow-wrap: anywhere; }
 .adm .adm-lg time { font: 400 var(--t-meta) var(--letra); color: var(--ink-3); }
 .adm .adm-lg small, .adm .adm-lg code { font: 500 var(--t-meta) var(--letra); color: var(--ink-3); }
 
@@ -8580,7 +8583,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .adm .adm-pie > p { flex: 1 1 100%; order: -1; }
   .adm .adm-pie > .vc-btn { flex: 1 1 0; min-width: 0; }
   /* Actividad: la acción en 500 y la persona debajo en gris. */
-  .adm .adm-lg { grid-template-columns: 44px minmax(0, 1fr); gap: 0 12px; padding: 10px 0; }
+  .adm .adm-lg { grid-template-columns: 2.75rem minmax(0, 1fr); gap: 0 12px; padding: 10px 0; }
   .adm .adm-lg > time { grid-column: 1; grid-row: 1; }
   .adm .adm-lg-a { grid-column: 2; grid-row: 1; font: 500 var(--t-texto) var(--letra); color: var(--ink); }
   .adm .adm-lg-q { grid-column: 2; grid-row: 2; font: 400 var(--t-segundo) var(--letra); color: var(--ink-3); }
