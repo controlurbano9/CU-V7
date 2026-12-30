@@ -287,7 +287,8 @@ function MenuMasLA({ opciones, icono }) {
     if (primero) primero.focus();
     function fuera(e) { if (ref.current && !ref.current.contains(e.target)) setAbierto(false); }
     function tecla(e) {
-      if (e.key === 'Escape') { setAbierto(false); const b = ref.current && ref.current.querySelector('button'); if (b) b.focus(); return; }
+      // preventDefault: que el Esc global no cierre también la capa de atrás.
+      if (e.key === 'Escape') { e.preventDefault(); setAbierto(false); const b = ref.current && ref.current.querySelector('button'); if (b) b.focus(); return; }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
       const l = [].slice.call(ref.current.querySelectorAll('[role="menuitem"]'));
@@ -303,7 +304,10 @@ function MenuMasLA({ opciones, icono }) {
       <button type="button" className={icono ? 'ds-btn icono' : 'btn-neutro'} aria-label={icono ? 'Más opciones' : undefined} title={icono ? 'Más opciones' : undefined}
         aria-haspopup="menu" aria-expanded={abierto} onClick={function () { setAbierto(!abierto); }}>{icono ? <Icon.Dots size={20} /> : 'Más opciones'}</button>
       {abierto && <div role="menu">{opciones.map(function (o) {
-        return <button key={o.texto} type="button" role="menuitem" onClick={function () { setAbierto(false); o.on(); }}>{o.texto}</button>;
+        return <button key={o.texto} type="button" role="menuitem" onClick={function () {
+          // El foco vuelve al botón antes de abrir la hoja: el renglón del menú desaparece y la hoja devuelve el foco a quien lo tenía.
+          const b = ref.current && ref.current.querySelector('button'); if (b) b.focus();
+          setAbierto(false); o.on(); }}>{o.texto}</button>;
       })}</div>}
     </div>
   );

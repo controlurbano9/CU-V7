@@ -1569,7 +1569,10 @@ var _ACTOS_SIN_ETAPA = ['Radicado', 'Radicado adicional', 'Concesión del térmi
 // Para leer: lo más nuevo arriba, como en Recorrido (usuario, 2026-12-29: la programada salía de primera y lo
 // demás de lo más viejo a lo más nuevo). Mismo día, por hora y lo que no la tiene, debajo; sin fecha, al final.
 function procDeNuevoAViejo(recs) {
-  return (recs || []).map(function (r, i) { return { r: r, i: i, f: procPd(r.fecha), h: procMinutosHora(r.hora) || 0 }; }).sort(function (a, b) {
+  return (recs || []).map(function (r, i) {
+    var h = procMinutosHora(r.hora); // 0 = medianoche; sin hora va debajo
+    return { r: r, i: i, f: procPd(r.fecha), h: h === null ? -1 : h };
+  }).sort(function (a, b) {
     if (!a.f || !b.f) return (!a.f && !b.f) ? b.i - a.i : (a.f ? -1 : 1);
     return (b.f - a.f) || (b.h - a.h) || (b.i - a.i);
   }).map(function (x) { return x.r; });

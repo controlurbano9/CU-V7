@@ -610,9 +610,10 @@ function ResumenActaAudPRC({ v, r }) {
     acta={!r.deAgenda && (r.resultado || r.vieja) ? { id: r.id, proceso: v.id, enlace: r.enlace, fecha: r.fecha } : null} />;
 }
 
+// Toda lista de actuaciones, de la más nueva a la más vieja (v.rec sigue de vieja a nueva para la lógica).
 function ListaRecPRC({ openSlot, rs, sinNombre, v }) {
   if (!rs.length) return null;
-  return <ul className="prc-fl">{rs.map(r => {
+  return <ul className="prc-fl">{procDeNuevoAViejo(rs).map(r => {
     const minutes = r.tipo === 'Acta de ejecutoria' || r.tipo === 'Acta de audiencia';
     return (
     <li key={r.id || (r.fecha + r.tipo)}>
@@ -1067,7 +1068,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
     </>,
     otros: () => <>
         <FrowPRC nombre="Actos" ancho>
-          <ListaRecPRC rs={procDeNuevoAViejo(procActosEtapa(v, 'otros'))} />
+          <ListaRecPRC rs={procActosEtapa(v, 'otros')} />
           {(b.otros || []).map((o, i) => (
             <div key={i} className="prc-otro-fila">
               <div className="prc-campo"><span className="lbl">Acto</span><div className="prc-otro-tipo" tabIndex={-1} data-k={'otros.' + i + '.tipo'}>{o.tipo}</div></div>
@@ -1103,7 +1104,7 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
     <li key={i}><span className="r-f">{m.fecha}</span><span className="r-c">{m.detalle}{m.por && <span className="r-q">{_prcByline(m.por)}</span>}</span></li>))}</ul>;
   // Sin permiso de gestionar: lo registrado, sin campos.
   const lectura = id => {
-    const rs = procDeNuevoAViejo(procActosEtapa(v, id));
+    const rs = procActosEtapa(v, id);
     if (id === 'agenda') return <CitacionesDC refCaso={{ procesoId: v.id }} activo={conPapeles} puedeCitar={false}>{(_, papeles) => <>
       {inspAgendada}{rs.length ? <ListaRecPRC openSlot={openSlot} rs={rs} v={v} /> : !insp.programada && <p className="prc-no-ap">Sin registros.</p>}
       {papeles && <div className="dc-proc">{papeles}</div>}</>}</CitacionesDC>;
@@ -1226,7 +1227,9 @@ function HojaPRC({ onCerrar: alCerrar, children }) {
       if (e.key !== 'Tab' || !ref.current) return;
       // Trampa de Tab: sin esto sale al formulario de atrás, que sigue en el
       // DOM bajo el velo.
-      const foco = ref.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      // Sin los apagados ni los ocultos: no reciben foco y la trampa se saltaría.
+      const foco = [].filter.call(ref.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+        el => !el.disabled && el.offsetParent !== null);
       if (!foco.length) return;
       const primero = foco[0], ultimo = foco[foco.length - 1];
       if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
@@ -1541,7 +1544,8 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
         <ChipAU key={d} on={dep === d} onClick={() => setDep(d)}>{d}</ChipAU>)}</div></div>}
     <div className="prc-campo"><span className="lbl" id="prc_lSus">Sustanciador</span>
       <div id="prc_aSus" className="au-chips-per" role="group" aria-labelledby="prc_lSus">{sustanciadores.map(s =>
-        <ChipAU key={s} on={sus === s} onClick={() => setSus(s)}>{s}</ChipAU>)}</div></div>
+        // Fuera de Proceso es opcional: tocar el elegido lo quita (antes era «Elige…»).
+        <ChipAU key={s} on={sus === s} onClick={() => setSus(sus === s && tipo !== 'Proceso' ? '' : s)}>{s}</ChipAU>)}</div></div>
     {error && <p className="prc-err" role="alert">{error}</p>}
     <div className="prc-pie"><span className="motivo">{motivo}</span>
       <button type="button" className="prc-btn" onClick={onCerrar}>Cancelar</button>

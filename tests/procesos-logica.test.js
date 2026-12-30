@@ -1772,4 +1772,5 @@ test('procDeNuevoAViejo: la programada, luego lo último; mismo día por hora; s
     ['29/03/2027 2:00PM', '22/12/2026 2:00PM', '22/12/2026 11:00AM', '09/12/2026 3:30PM', '18/11/2026 ', '16/11/2026 ', ' 9:00AM']);
   assert.equal(l[0].fecha, '16/11/2026', 'no cambia la lista original');
   assert.deepEqual(L.procDeNuevoAViejo([r('22/12/2026', '3:00PM'), r('22/12/2026', ''), r('22/12/2026', '9:00AM')].reverse()).map(x => x.hora), ['3:00PM', '9:00AM', ''], 'la que no tiene hora no desordena el día');
+  assert.deepEqual(L.procDeNuevoAViejo([r('22/12/2026', '12:00AM'), r('22/12/2026', '')]).map(x => x.hora), ['12:00AM', ''], 'medianoche no es «sin hora»');
 });
