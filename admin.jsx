@@ -1133,6 +1133,7 @@ function TabActividad({ person, setPerson, log, total }) {
   const [q, setQ] = useSitio('adm_q', '');
   const [limite, setLimite] = useSitio('adm_limite', 200);
   const [abierto, setAbierto] = useStateA(null);
+  const [verFiltros, setVerFiltros] = useStateA(false);
 
   // Cada fila, dicha en palabras una sola vez; la más nueva primero.
   const filas = useMemoA(() => (log || []).slice(1).reverse().map((f, i) => {
@@ -1163,19 +1164,35 @@ function TabActividad({ person, setPerson, log, total }) {
     g.items.push(f);
   });
   const cambiar = (fn) => (x) => { fn(x); setLimite(200); setAbierto(null); };
+  const tipos = _CAT_ACT.filter(c => !c[0] || hay.has(c[0]));
+  // Lo que se está viendo, dicho en el botón «Filtros» del celular.
+  const textoFiltros = [quien && titleCaseNombre(quien), filtro && (_CAT_ACT.find(c => c[0] === filtro) || [])[1]].filter(Boolean).join(' · ');
+  // La persona se elige con botones; tocar la que ya está elegida no cambia nada.
+  const botonesPersona = <>
+    <ChipAU on={!quien} onClick={() => { if (quien) cambiar(setPerson)(''); }}>Todo el equipo</ChipAU>
+    {personas.map(p => <ChipAU key={p} on={quien === p} onClick={() => { if (quien !== p) cambiar(setPerson)(p); }}>{titleCaseNombre(p)}</ChipAU>)}</>;
 
   return (
     <div className="adm-hoja">
       <div className="adm-barra">
-        {/* La persona se elige con chips; tocar la que ya está elegida no cambia nada. */}
-        <div className="au-chips-per" role="group" aria-label="Persona">
-          <ChipAU on={!quien} onClick={() => { if (quien) cambiar(setPerson)(''); }}>Todo el equipo</ChipAU>
-          {personas.map(p => <ChipAU key={p} on={quien === p} onClick={() => { if (quien !== p) cambiar(setPerson)(p); }}>{titleCaseNombre(p)}</ChipAU>)}
-        </div>
-        <SegmentoAdm etiqueta="Tipo de actividad" clase="corre" opciones={_CAT_ACT.filter(c => !c[0] || hay.has(c[0]))} valor={filtro} onElegir={cambiar(setFiltro)} />
+        <div className="au-chips-per ds-pc" role="group" aria-label="Persona">{botonesPersona}</div>
+        <SegmentoAdm etiqueta="Tipo de actividad" clase="corre ds-pc" opciones={tipos} valor={filtro} onElegir={cambiar(setFiltro)} />
         <label className="ds-buscar"><Icon.Search size={18} />
           <input type="search" value={q} placeholder="Buscar radicado o acción" aria-label="Buscar en la actividad" onChange={e => cambiar(setQ)(e.target.value)} /></label>
+        <button type="button" className={'ds-btn suave ds-cel ds-filtros-b' + (textoFiltros ? ' on' : '')} aria-haspopup="dialog"
+          aria-label={'Filtros' + (textoFiltros ? ': ' + textoFiltros : '')} onClick={() => setVerFiltros(true)}>
+          <Icon.Filter size={18} /><span>{textoFiltros || 'Filtros'}</span></button>
       </div>
+      {/* Celular: persona y tipo en un panel, como en Procesos (usuario, 2026-12-30). */}
+      {verFiltros && <HojaAU titulo="Filtros" clase="ds ds-filtros" onCerrar={() => setVerFiltros(false)}>
+        <fieldset><legend>Persona</legend><div className="au-chips-per">{botonesPersona}</div></fieldset>
+        <fieldset><legend>Tipo de actividad</legend>
+          {tipos.map(c => <label key={c[0]} className="ds-op"><input type="radio" name="adm-f-tipo" checked={filtro === c[0]} onChange={() => cambiar(setFiltro)(c[0])} />{c[1]}</label>)}</fieldset>
+        <div className="ds-pie">
+          <button type="button" className="ds-btn suave" disabled={!textoFiltros} onClick={() => { cambiar(setPerson)(''); setFiltro(''); }}>Quitar filtros</button>
+          <button type="button" className="btn-principal" onClick={() => setVerFiltros(false)}>Ver {filtradas.length}</button>
+        </div>
+      </HojaAU>}
       {!visibles.length && <p className="adm-vacio">Sin actividad con ese filtro.</p>}
       {dias.map(g => (
         <section key={g.k} className="adm-caja">

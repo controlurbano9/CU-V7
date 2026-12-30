@@ -4204,7 +4204,7 @@ body.sv-arrastrando { -webkit-user-select: none; user-select: none; }
   .nv-medio .input-campo { padding-left: 10px; padding-right: 8px; min-width: 0; }
   /* Marcado por «Siguiente pendiente»: el aviso ocupa un renglón y la casilla vecina guarda el mismo espacio. */
   .nv-medio.nv-pide { outline-offset: 2px; }
-  .nv-medio .nv-pide-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nv-medio .nv-pide-txt { overflow-wrap: anywhere; } /* se lee entero: parte renglón, no se corta con «…» */
   .nv-medio:not(.nv-pide):has(+ .nv-medio.nv-pide), .nv-medio.nv-pide + .nv-medio { padding-bottom: calc(6px + 1.35 * var(--fs-1)); }
 }
 .nv-falta-n {
@@ -8920,3 +8920,11 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
 .nv-t-meta   { font: 400 var(--t-meta) var(--letra); color: var(--ink-3); }
 .nv-t-meta.mono { font-family: var(--font-mono); }
 .nv-t-aviso  { font: 500 var(--t-texto) var(--letra); color: var(--ink); }
+
+/* Actividad en celular: buscador y «Filtros» en un renglón; persona y tipo van en el panel. */
+@media (max-width: 899px) {
+  .adm.ds .adm-barra { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .adm.ds .adm-barra .ds-pc { display: none; }
+  .adm.ds .adm-barra .ds-buscar { flex: 1 1 0; min-width: 0; max-width: none; margin: 0; }
+  .adm.ds .adm-barra .ds-filtros-b { flex: 0 1 auto; }
+}

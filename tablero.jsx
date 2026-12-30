@@ -371,14 +371,14 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
           </div>
         </div>
         <div className="tb-grupo"><span className="tb-lbl">Comuna</span>
-          <div className="au-chips-per" role="group" aria-label="Comuna">
-            <ChipAU on={!S.com} onClick={() => { if (S.com) parchar({ com: '', bar: null }); }}>Todas</ChipAU>
+          {/* Lista y no botones: trece comunas ocupaban dos renglones (usuario, 2026-12-30). Las personas sí van con botones. */}
+          <select className="tb-select" value={S.com} aria-label="Comuna"
+            onChange={e => parchar({ com: e.target.value, bar: null })}>
+            <option value="">Todas</option>
             {TB_COMUNAS.map(c => (
-              <ChipAU key={c} on={S.com === c} onClick={() => { if (S.com !== c) parchar({ com: c, bar: null }); }}>
-                {_comTB(c)} ({_n0TB(conteoCom.get(c) || 0)})
-              </ChipAU>
+              <option key={c} value={c}>{_comTB(c)} ({_n0TB(conteoCom.get(c) || 0)})</option>
             ))}
-          </div>
+          </select>
         </div>
         <div className="tb-grupo"><span className="tb-lbl">Inspector</span>
           <div className="au-chips-per" role="group" aria-label="Inspector">
