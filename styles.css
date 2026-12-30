@@ -8928,3 +8928,13 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .adm.ds .adm-barra .ds-buscar { flex: 1 1 0; min-width: 0; max-width: none; margin: 0; }
   .adm.ds .adm-barra .ds-filtros-b { flex: 0 1 auto; }
 }
+
+/* ═══ Accesibilidad de las ventanas de fotos (2026-12-30) ═══ */
+/* Mover la foto elegida sin arrastrar: junto a los controles de zoom, al otro lado. */
+.rfm-zoom.rfm-orden { right: auto; left: 12px; }
+.rfm-zoom.rfm-orden span { min-width: 0; }
+.rfm-zoom button:disabled { opacity: .4; cursor: default; }
+.rfm-zoom button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+@media (max-width: 899px), (pointer: coarse) { .rfm-zoom.rfm-orden button { width: 44px; height: 44px; } }
+/* El foco de una miniatura, en línea discontinua: la elegida es continua. */
+.rfm-mini:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }

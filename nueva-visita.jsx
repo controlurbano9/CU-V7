@@ -11,7 +11,7 @@
 //   - filaInicial num   →  continuar visita existente (Buscar / Gestión)
 //   - datosIniciales obj → prefill desde una fila PENDIENTE (radicado ya existe en BD)
 // ═══════════════════════════════════════════════════════════════
-const { useEffect: useEffectNV, useMemo: useMemoNV } = React;
+const { useEffect: useEffectNV, useMemo: useMemoNV, useRef: useRefNV, useId: useIdNV, useState: useStateNV } = React;
 
 // ── Helpers de fecha ───────────────────────────────────────────
 function _hoyDDMMYYYY_nv() {
@@ -230,7 +230,7 @@ function _rfmThumb(id, w) { return 'https://drive.google.com/thumbnail?id=' + id
 // Foto en grande con zoom (rueda, pellizco, doble toque, +/−) y paso a la
 // anterior o la siguiente (flechas, teclado, deslizar). La comparten el modal
 // del registro fotográfico y el visor de fotos.
-function VisorFotoRF({ foto, idx, n, onElegir }) {
+function VisorFotoRF({ foto, idx, n, onElegir, children }) {
   const [grande, setGrande] = React.useState(null);     // { id, w, h } de la versión grande ya cargada
   const [fallo, setFallo] = React.useState('');         // id de la foto que no cargó
   const visorRef = React.useRef(null);
@@ -389,6 +389,7 @@ function VisorFotoRF({ foto, idx, n, onElegir }) {
           <span className="rfm-espejo"><Icon.ArrowLeft size={20} /></span>
         </button>
       )}
+      {children}
       <div className="rfm-zoom">
         <button type="button" aria-label="Alejar" onClick={function() { zoomCentro(1 / 1.6); }}>−</button>
         <span ref={pctRef}>100 %</span>
@@ -398,7 +399,46 @@ function VisorFotoRF({ foto, idx, n, onElegir }) {
   );
 }
 
-function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCancelar, onElegir, onGenerar, puedeGenerar, etiquetaGenerar }) {
+// ── Trampa de foco de las ventanas de fotos (M20) ───────────────
+// Al abrir, foco al primer control; Tab y Mayús+Tab no salen de la
+// ventana; al cerrar, el foco vuelve al botón que la abrió. Esc lo
+// maneja useCapa (modal.jsx): aquí no se agrega otro. Copia de
+// useHojaTecladoAU (audiencias.jsx) sin su useCapa — estas ventanas
+// ya tienen el suyo — y enfocando el primer control, no solo la ×.
+// `activa`: para la ventana «Ver foto grande», que se monta y
+// desmonta dentro de «Elegir fotos» sin cambiar de componente.
+var _NV_ENFOCABLES = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function useTrampaFotosNV(ref, activa, openerRef) {
+  useEffectNV(function () {
+    if (!activa) return undefined;
+    const previo = (openerRef && openerRef.current) || document.activeElement;
+    const hoja = ref.current;
+    if (!hoja) return;
+    function controls() {
+      return Array.from(hoja.querySelectorAll(_NV_ENFOCABLES)).filter(el =>
+        el.tabIndex >= 0 && el.getClientRects().length && el.closest('[role="dialog"]') === hoja);
+    }
+    const first = controls()[0];
+    if (first) first.focus();
+    const onKey = function (e) {
+      if (e.key !== 'Tab' || e.defaultPrevented || hoja.querySelector('[role="dialog"]')) return;
+      const act = document.activeElement;
+      if (act && act !== document.body && !hoja.contains(act)) return;
+      const foco = controls();
+      if (!foco.length) return;
+      const primero = foco[0], ultimo = foco[foco.length - 1];
+      if (e.shiftKey && (act === primero || !foco.includes(act))) { e.preventDefault(); ultimo.focus(); }
+      else if (!e.shiftKey && (act === ultimo || !foco.includes(act))) { e.preventDefault(); primero.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return function () {
+      window.removeEventListener('keydown', onKey);
+      if (previo && previo.focus && document.contains(previo)) previo.focus({ preventScroll: true });
+    };
+  }, [activa, ref, openerRef]);
+}
+
+function ModalRegistroFotos({ openerRef, fotos, onCambiar, onDescribir, onCancelar: alCancelar, onElegir, onGenerar, puedeGenerar, etiquetaGenerar }) {
   // Orden, fotos quitadas y pies escritos: salir pregunta si algo cambió.
   const ordenInicial = React.useRef(fotos.map(function(f) { return f.id; }).join());
   const onCancelar = useCapa(true, alCancelar, { sucia: function() {
@@ -413,6 +453,9 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
   const miniGestoRef = React.useRef(null);  // reordenar en la tira
   const sinClicRef = React.useRef(false);
   const toastRef = React.useRef(null);
+  const [anuncio, setAnuncio] = useStateNV('');  // A2: «Foto N ahora en la posición M»
+  const hojaRef = useRefNV(null);                // M20: trampa de foco de esta ventana
+  useTrampaFotosNV(hojaRef, true, openerRef);
 
   const n = fotos.length;
   const idx = Math.min(sel, Math.max(0, n - 1));
@@ -453,6 +496,29 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
   React.useEffect(function() { return function() { clearTimeout(toastRef.current); }; }, []);
 
   // ── Reordenar en la tira: con el mouse al mover; con el dedo, mantener presionado ──
+  // El arreglo de orden, compartido por el arrastre y los botones (A2):
+  // mueve la foto de `desde` a `hasta` y la deja elegida.
+  function moverFoto(desde, hasta) {
+    if (hasta == null || hasta === desde || hasta < 0 || hasta >= n) return;
+    onCambiar(function(prev) {
+      if (!prev) return prev;
+      const next = prev.slice();
+      const it = next.splice(desde, 1)[0];
+      next.splice(hasta, 0, it);
+      return next;
+    });
+    setSel(hasta);
+  }
+  // Reordenar sin arrastrar (A2): mueve la foto elegida; el lector anuncia su nueva posición.
+  function moverBoton(e, delta) {
+    const hasta = idx + delta;
+    if (hasta < 0 || hasta >= n) return;
+    moverFoto(idx, hasta);
+    setAnuncio('Foto ' + (idx + 1) + ' ahora en la posición ' + (hasta + 1));
+    // En el extremo este botón se apaga y perdería el foco: pasa al otro.
+    const otro = e.currentTarget.parentElement.querySelectorAll('button')[delta < 0 ? 1 : 0];
+    if (hasta === 0 || hasta === n - 1) setTimeout(function() { otro.focus(); }, 0);
+  }
   function _soltarMini() {
     const g = miniGestoRef.current;
     miniGestoRef.current = null;
@@ -468,16 +534,7 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
       setTimeout(function() { sinClicRef.current = false; }, 0);
       const desde = g.desde, hasta = g.hasta;
       setArrastre(null);
-      if (hasta != null && hasta !== desde) {
-        onCambiar(function(prev) {
-          if (!prev) return prev;
-          const next = prev.slice();
-          const it = next.splice(desde, 1)[0];
-          next.splice(hasta, 0, it);
-          return next;
-        });
-        setSel(hasta);
-      }
+      moverFoto(desde, hasta);
     }
   }
   function _moverMini(e) {
@@ -545,7 +602,7 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
   const minMini = (typeof window !== 'undefined' && window.innerWidth < 900) ? RFM_MINI_MIN_MOVIL : RFM_MINI_MIN;
 
   return (
-    <div className="rfm" role="dialog" aria-modal="true" aria-labelledby="rfm-titulo">
+    <div ref={hojaRef} className="rfm" role="dialog" aria-modal="true" aria-labelledby="rfm-titulo">
       <header className="rfm-top">
         {/* Sin cierre al tocar afuera; la ×, Esc y «atrás» preguntan si algo cambió. */}
         <button type="button" className="btn-icono" onClick={onCancelar} aria-label="Cerrar sin generar">
@@ -572,7 +629,17 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
       </header>
 
       <div className="rfm-foto">
-        <VisorFotoRF foto={foto} idx={idx} n={n} onElegir={setSel} />
+        <VisorFotoRF foto={foto} idx={idx} n={n} onElegir={setSel}>
+          {foto && n > 1 && (
+            <div className="rfm-zoom rfm-orden" role="group" aria-label="Orden de esta foto">
+              <button type="button" disabled={idx === 0} title="Mover antes" aria-label={'Mover antes la foto ' + (idx + 1)}
+                onClick={function(e) { moverBoton(e, -1); }}><Icon.ArrowLeft size={18} /></button>
+              <span aria-hidden="true">Mover</span>
+              <button type="button" disabled={idx === n - 1} title="Mover después" aria-label={'Mover después la foto ' + (idx + 1)}
+                onClick={function(e) { moverBoton(e, 1); }}><span className="rfm-espejo"><Icon.ArrowLeft size={18} /></span></button>
+            </div>
+          )}
+        </VisorFotoRF>
 
         {foto && (
           <div className="rfm-pie">
@@ -629,6 +696,7 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
             );
           })}
         </div>
+        <span className="sr-only" role="status">{anuncio}</span>
       </nav>
 
       {quitada && (
@@ -647,11 +715,15 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
 // arrastrar marca varias y Shift + clic un tramo; con el dedo, deslizar de lado
 // marca varias (de arriba abajo sigue siendo recorrer) y mantener presionada
 // abre la foto grande. Lógica de selección en utils.js (rf*).
-function ElegirFotosRF({ fotos, elegidas, onCambiar, onContinuar, onCancelar: alCancelar }) {
+function ElegirFotosRF({ openerRef, fotos, elegidas, onCambiar, onContinuar, onCancelar: alCancelar }) {
   const [verIdx, setVerIdx] = React.useState(null);
   const elegidasInicio = React.useRef(elegidas.join());
   const onCancelar = useCapa(true, alCancelar, { sucia: function() { return elegidas.join() !== elegidasInicio.current; } }).cerrar;
   useCapa(verIdx != null, function() { setVerIdx(null); });
+  const pickerRef = useRefNV(null);
+  const previewRef = useRefNV(null);
+  useTrampaFotosNV(pickerRef, true, openerRef);
+  useTrampaFotosNV(previewRef, verIdx != null);
   const gestoRef = React.useRef(null);
   const sinClicRef = React.useRef(false);
   const anclaRef = React.useRef(null);
@@ -770,7 +842,7 @@ function ElegirFotosRF({ fotos, elegidas, onCambiar, onContinuar, onCancelar: al
   const verElegida = fotoVer ? !!pos[fotoVer.id] : false;
 
   return (
-    <div className="rfm rfe" role="dialog" aria-modal="true" aria-labelledby="rfe-titulo">
+    <div ref={pickerRef} className="rfm rfe" role="dialog" aria-modal="true" aria-labelledby="rfe-titulo">
       <header className="rfm-top">
         <button type="button" className="btn-icono" onClick={onCancelar} aria-label="Cerrar sin generar">
           <Icon.Close size={20} />
@@ -828,7 +900,7 @@ function ElegirFotosRF({ fotos, elegidas, onCambiar, onContinuar, onCancelar: al
       </div>
 
       {fotoVer && (
-        <div className="rfm rfm-ver rfe-ver" role="dialog" aria-modal="true" aria-labelledby="rfe-ver-titulo">
+        <div ref={previewRef} className="rfm rfm-ver rfe-ver" role="dialog" aria-modal="true" aria-labelledby="rfe-ver-titulo">
           <header className="rfm-top">
             <button type="button" className="btn-icono" onClick={function() { setVerIdx(null); }} aria-label="Volver a las fotos">
               <Icon.ArrowLeft size={20} />
@@ -860,7 +932,8 @@ function ElegirFotosRF({ fotos, elegidas, onCambiar, onContinuar, onCancelar: al
 // atraparía el position: fixed.
 function VisorFotos({ fotos, inicio, onCerrar }) {
   const [sel, setSel] = React.useState(inicio);
-  const cerrarRef = React.useRef(null);
+  const viewerRef = useRefNV(null);
+  useTrampaFotosNV(viewerRef, true);
   const cerrandoRef = React.useRef(false);
   const onCerrarRef = React.useRef(onCerrar);
   onCerrarRef.current = onCerrar;
@@ -878,8 +951,6 @@ function VisorFotos({ fotos, inicio, onCerrar }) {
     history.back();
   }
   React.useEffect(function() {
-    const previo = document.activeElement;
-    if (cerrarRef.current) cerrarRef.current.focus();
     history.pushState(history.state, '');
     window._cuVisorFotos = true;
     function alVolver() { onCerrarRef.current(); }
@@ -890,14 +961,13 @@ function VisorFotos({ fotos, inicio, onCerrar }) {
       window._cuVisorFotos = false;
       window.removeEventListener('popstate', alVolver);
       window.removeEventListener('keydown', tecla);
-      if (previo && previo.focus && document.contains(previo)) previo.focus();
     };
   }, []);
 
   return ReactDOM.createPortal(
-    <div className="rfm rfm-ver" role="dialog" aria-modal="true" aria-labelledby="rfm-ver-titulo">
+    <div ref={viewerRef} className="rfm rfm-ver" role="dialog" aria-modal="true" aria-labelledby="rfm-ver-titulo">
       <header className="rfm-top">
-        <button ref={cerrarRef} type="button" className="btn-icono" onClick={cerrar} aria-label="Cerrar">
+        <button type="button" className="btn-icono" onClick={cerrar} aria-label="Cerrar">
           <Icon.Close size={20} />
         </button>
         <h2 id="rfm-ver-titulo" className="rfm-titulo">{'Foto ' + (idx + 1) + ' de ' + n}</h2>
@@ -1292,7 +1362,7 @@ function _DocumentoVisita({ valor, onCambiar, bloqueado }) {
   return (
     <div className="input-grupo full-width" role="group" aria-labelledby="nv-doc-label">
       <span className="input-label" id="nv-doc-label">Esta visita se documenta en</span>
-      <_Radio value={valor} onChange={onCambiar} disabled={bloqueado}
+      <_Radio labelId="nv-doc-label" value={valor} onChange={onCambiar} disabled={bloqueado}
         opciones={[{ v: 'ACTA', l: 'Acta de inspección ocular' }, { v: 'INFORME', l: 'Informe técnico' }]} />
       <div className="nv-t-texto" style={{ marginTop: 6 }}>
         {bloqueado
@@ -1736,12 +1806,15 @@ function _Campo({ label, children, hint, fullWidth, className, campo }) {
   const autoId = React.useId();
   const esUnicoElemento = React.Children.count(children) === 1 && React.isValidElement(children);
   const inputId = esUnicoElemento ? (children.props.id || autoId) : null;
-  const child = esUnicoElemento && !children.props.id
-    ? React.cloneElement(children, { id: autoId })
-    : children;
+  const labelId = autoId + '-label';
+  const isRadio = child => React.isValidElement(child) && child.type === _Radio;
+  const hasRadio = React.Children.toArray(children).some(isRadio);
+  const child = hasRadio
+    ? React.Children.map(children, item => isRadio(item) ? React.cloneElement(item, { labelId }) : item)
+    : esUnicoElemento && !children.props.id ? React.cloneElement(children, { id: autoId }) : children;
   return (
     <_GrupoCampo campo={campo} className={'input-grupo' + (fullWidth ? ' full-width' : '') + (className ? ' ' + className : '')}>
-      <label className="input-label" htmlFor={inputId || undefined}>{label}</label>
+      <label className="input-label" id={labelId} htmlFor={hasRadio ? undefined : inputId || undefined}>{label}</label>
       {child}
       {hint && <div className="nv-t-texto" style={{ marginTop: 4 }}>{hint}</div>}
       {campo && <_FaltaCampo campo={campo} />}
@@ -1783,8 +1856,20 @@ function TextAreaNV({ value, onChange, placeholder, rows, autoAlto, ...rest }) {
   React.useLayoutEffect(() => {
     const el = ref.current;
     if (!autoAlto || !el) return;
-    el.style.height = 'auto';
-    el.style.height = (el.scrollHeight + el.offsetHeight - el.clientHeight) + 'px';
+    function resize() {
+      el.style.height = 'auto';
+      el.style.height = (el.scrollHeight + el.offsetHeight - el.clientHeight) + 'px';
+    }
+    resize();
+    if (typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      resize();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [value, autoAlto]);
   return (
     <textarea
@@ -1802,17 +1887,35 @@ function TextAreaNV({ value, onChange, placeholder, rows, autoAlto, ...rest }) {
 // Grupo de opciones excluyentes. Antes cada opción era un <div onClick>:
 // sin foco, sin teclado y sin estado anunciado — en un control de captura de
 // datos primario. Ahora son <button role="radio"> dentro de un radiogroup.
-function _Radio({ value, onChange, opciones, disabled }) {
+function _Radio({ value, onChange, opciones, disabled, labelId }) {
+  const values = opciones.map(o => typeof o === 'string' ? o : o.v);
+  const enabled = values.map((_, i) => i).filter(i => !disabled && !opciones[i].disabled);
+  const selected = values.indexOf(value);
+  const tabStop = enabled.includes(selected) ? selected : enabled[0];
+
+  function move(event, index) {
+    const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
+      : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : 0;
+    if (!step || disabled || !enabled.includes(index)) return;
+    event.preventDefault();
+    if (enabled.length < 2) return;
+    const next = enabled[(enabled.indexOf(index) + step + enabled.length) % enabled.length];
+    event.currentTarget.parentElement.querySelectorAll('[role="radio"]')[next].focus();
+    onChange(values[next]);
+  }
+
   return (
-    <div className="radio-grupo" role="radiogroup" aria-disabled={disabled || undefined}>
-      {opciones.map(o => {
-        const v = typeof o === 'string' ? o : o.v;
+    <div className="radio-grupo" role="radiogroup" aria-labelledby={labelId} aria-disabled={disabled || undefined}>
+      {opciones.map((o, i) => {
+        const v = values[i];
         // SI / NO se guardan así en BD; en pantalla «Sí» / «No» (auditoría F44).
         const l = typeof o === 'string' ? (o === 'SI' ? 'Sí' : o === 'NO' ? 'No' : o) : o.l;
         return (
           <button key={v} type="button" role="radio" aria-checked={value === v}
             className={'radio-opcion' + (value === v ? ' sel' : '')}
-            disabled={disabled}
+            disabled={disabled || o.disabled}
+            tabIndex={i === tabStop ? 0 : -1}
+            onKeyDown={event => move(event, i)}
             onClick={() => onChange(v)}>
             {l}
           </button>
@@ -2424,6 +2527,7 @@ function _MapaGPS({ lat, lon, onMove, direccion, terrenosDir, conflicto }) {
 function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
   // eslint-disable-next-line react-hooks/rules-of-hooks -- falso positivo: función `_TarjetaFichaCatastral`, convención guion bajo del archivo
   const [abierta, setAbierta] = React.useState(!!expandida);
+  const detailId = useIdNV();
   const titular = r.propietario || '—';
   return (
     <div style={{
@@ -2435,7 +2539,8 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
       flexShrink: 0,           // evita que se aplaste dentro de flex-column con scroll
       marginBottom: 4,
     }}>
-      <button type="button" className="btn-cabecera" style={{ padding: '10px 12px' }} onClick={() => setAbierta(!abierta)}>
+      <button type="button" className="btn-cabecera" style={{ padding: '10px 12px' }}
+        aria-expanded={abierta} aria-controls={detailId} onClick={() => setAbierta(!abierta)}>
         <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="nv-t-rotulo" style={{ display: 'block', marginBottom: 2 }}>
@@ -2457,34 +2562,36 @@ function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
           </span>
         </span>
       </button>
-      {abierta && (
-        <div style={{
-          borderTop: '1px solid var(--borde)', padding: '10px 12px',
-          background: 'var(--gris-bg)',
-          display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', alignItems: 'baseline',
-        }}>
-          <span className="nv-t-meta">NPN:</span>
-          {/* Si no cabe, parte entre el terreno (21 dígitos) y la unidad: nunca deja un dígito suelto.
-              <wbr> no agrega nada al copiar el número. */}
-          <span className="nv-t-meta mono" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
-            {String(r.catastral).slice(0, 21)}<wbr />{String(r.catastral).slice(21)}
-          </span>
-          <span className="nv-t-meta">Matrícula:</span>
-          <span className="nv-t-meta mono">{r.matricula || '—'}</span>
-          <span className="nv-t-meta">Avalúo:</span>
-          <span style={{ fontWeight: 500 }}>{formatearCOP(r.avaluo)}</span>
-          {onSeleccionar && (
-            <>
-              <span></span>
-              <button type="button" onClick={(e) => { e.stopPropagation(); onSeleccionar(); }}
-                className="btn-principal secundario"
-                style={{ margin: 0, marginTop: 6, justifySelf: 'start' }}>
-                Usar esta ficha
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      <div id={detailId}>
+        {abierta && (
+          <div style={{
+            borderTop: '1px solid var(--borde)', padding: '10px 12px',
+            background: 'var(--gris-bg)',
+            display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', alignItems: 'baseline',
+          }}>
+            <span className="nv-t-meta">NPN:</span>
+            {/* Si no cabe, parte entre el terreno (21 dígitos) y la unidad: nunca deja un dígito suelto.
+                <wbr> no agrega nada al copiar el número. */}
+            <span className="nv-t-meta mono" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+              {String(r.catastral).slice(0, 21)}<wbr />{String(r.catastral).slice(21)}
+            </span>
+            <span className="nv-t-meta">Matrícula:</span>
+            <span className="nv-t-meta mono">{r.matricula || '—'}</span>
+            <span className="nv-t-meta">Avalúo:</span>
+            <span style={{ fontWeight: 500 }}>{formatearCOP(r.avaluo)}</span>
+            {onSeleccionar && (
+              <>
+                <span></span>
+                <button type="button" onClick={(e) => { e.stopPropagation(); onSeleccionar(); }}
+                  className="btn-principal secundario"
+                  style={{ margin: 0, marginTop: 6, justifySelf: 'start' }}>
+                  Usar esta ficha
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -2553,6 +2660,7 @@ function _ListaFichasCatastrales({ fichas, onSeleccionar, maxAlto }) {
           style={{ marginBottom: 8, minHeight: 44 }}
         />
       )}
+      {mostrarFiltro && <span className="sr-only" role="status">{fichasFiltradas.length} fichas</span>}
       <div style={{ maxHeight: maxAlto || 420, overflowY: 'auto', paddingRight: 4 }}>
         {fichasFiltradas.length === 0 ? (
           <div className="nv-t-texto" style={{ textAlign: 'center', padding: 20 }}>
@@ -3377,6 +3485,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   // ids elegidos mientras la rejilla está abierta (null = cerrada).
   const [fotosCarpeta, setFotosCarpeta] = React.useState(null);
   const [elegirFotos, setElegirFotos] = React.useState(null);
+  const photoOpenerRef = useRefNV(null);
   const [cargandoFotos, setCargandoFotos] = React.useState(false);
   const [busyGeo, setBusyGeo]   = React.useState(false);
   const [gpsAccuracy, setGpsAccuracy] = React.useState(null); // precisión en metros
@@ -7853,7 +7962,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
               }
               return (
                 <button key={v.val} type="button"
-                  className={'chip-vis' + (activo ? ' activo' : '')}
+                  aria-pressed={activo} className={'chip-vis' + (activo ? ' activo' : '')}
                   data-val={v.val}
                   onClick={toggle}>
                   {v.l}
@@ -8161,7 +8270,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                   accesible. El link del RF no viaja por BD, así que el estado
                   «generado» solo vive en esta sesión; al reabrir la visita
                   vuelve a «Generar» (regenerar es idempotente en el backend). */}
-              <button type="button" onClick={abrirModalFotos} disabled={generacionBloqueada || cargandoFotos}
+              <button type="button" ref={photoOpenerRef} onClick={abrirModalFotos} disabled={generacionBloqueada || cargandoFotos}
                 className="btn-icono" aria-label="Regenerar el registro fotográfico"
                 aria-busy={generandoRF || cargandoFotos} title="Regenerar registro fotográfico">
                 {(generandoRF || cargandoFotos)
@@ -8174,7 +8283,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
                  cuentan — el modal lista lo que ya está en la carpeta. Antes
                  solo se deshabilitaba si ADEMÁS faltaba la carpeta, así que con
                  carpeta y cero fotos quedaba activo. */
-              <button onClick={abrirModalFotos}
+              <button ref={photoOpenerRef} onClick={abrirModalFotos}
                 disabled={generacionBloqueada || cargandoFotos}
                 aria-busy={generandoRF || cargandoFotos} className="btn-accion ent-btn">
                 {(generandoRF || cargandoFotos) && <span className="spinner-btn" aria-hidden="true" />}
@@ -8188,7 +8297,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
 
       {/* Elegir fotos antes del registro (más de 30 en la carpeta, o desde el registro) */}
       {elegirFotos && fotosCarpeta && (
-        <ElegirFotosRF
+        <ElegirFotosRF openerRef={photoOpenerRef}
           fotos={fotosCarpeta}
           elegidas={elegirFotos}
           onCambiar={setElegirFotos}
@@ -8201,7 +8310,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         const faltan = _fotosSinDescripcion(modalFotos);
         const describiendo = modalFotos.some(function(f) { return f.descBusy; });
         return (
-          <ModalRegistroFotos
+          <ModalRegistroFotos openerRef={photoOpenerRef}
             fotos={modalFotos}
             onCambiar={setModalFotos}
             onDescribir={describirFotosModal}
