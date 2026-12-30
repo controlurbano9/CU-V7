@@ -847,7 +847,7 @@ root.innerHTML =
       '<div id="ed-fecha-linea"></div>' +
       '<div class="ed-dep">SECRETARÍA DE SEGURIDAD Y CONVIVENCIA CIUDADANA<br>SUBSECRETARÍA DE GOBERNABILIDAD<br>INSPECCIÓN N.° 9 DE CONVIVENCIA CON FUNCIONES DE CONTROL URBANO</div>' +
 
-      '<div class="ed-h">Antecedentes.</div>' +
+      '<div class="ed-h" id="ed-antecedentes-titulo">Antecedentes.</div>' +
       '<div class="ed-ui">' +
         '<label for="ed-origen">Origen</label>' +
         '<select id="ed-origen">' +
@@ -857,16 +857,16 @@ root.innerHTML =
         '</select>' +
         '<span class="ed-ui-nota">Armado con los datos de la visita; edítalo en su lugar.</span>' +
       '</div>' +
-      '<div class="ed-ed" contenteditable="true" id="ed-antecedentes"></div>' +
+      '<div class="ed-ed" contenteditable="true" id="ed-antecedentes" role="textbox" aria-multiline="true" aria-labelledby="ed-antecedentes-titulo"></div>' +
 
       '<div class="ed-h">Localización.</div>' +
       '<div class="ed-mapa" id="ed-mapa">Generando mapa…</div>' +
       '<div class="ed-pie" id="ed-mapa-pie"></div>' +
       '<div class="ed-ui" id="ed-mapa-acc"></div>' +
 
-      '<div class="ed-h">Observaciones de campo.</div>' +
+      '<div class="ed-h" id="ed-obs-titulo">Observaciones de campo.</div>' +
       '<div class="ed-ui"><span class="ed-ui-nota">Sin límite de largo. Lo que cambies aquí se revisa al final.</span></div>' +
-      '<div class="ed-ed" contenteditable="true" id="ed-obs"></div>' +
+      '<div class="ed-ed" contenteditable="true" id="ed-obs" role="textbox" aria-multiline="true" aria-labelledby="ed-obs-titulo"></div>' +
 
       '<div class="ed-h">Resumen de lo aprobado por curaduría.</div>' +
       '<div class="ed-ui"><span class="ed-chip ed-chip-neutro">Solo lectura · se corrige en la visita</span></div>' +
@@ -875,18 +875,18 @@ root.innerHTML =
       '<div class="ed-h">Verificación de obligaciones — art. 135, literales C y D.</div>' +
       '<div id="ed-art135"></div>' +
 
-      '<div class="ed-h">Registro fotográfico.</div>' +
+      '<div class="ed-h" id="ed-fotos-titulo">Registro fotográfico.</div>' +
       '<div class="ed-ui"><span class="ed-chip ed-chip-neutro" id="ed-fotos-n"></span><span class="ed-ui-nota">Arrastra una foto para cambiar el orden (en el celular, mantenla presionada). Los pies son los del registro: edítalos o quita la foto.</span></div>' +
       '<div class="ed-fotos" id="ed-fotos"></div>' +
 
-      '<div class="ed-h">Conclusiones.</div>' +
+      '<div class="ed-h" id="ed-concl-titulo">Conclusiones.</div>' +
       '<div id="ed-concl-cab"></div>' +
       '<div class="ed-ui"><span class="ed-chip ed-chip-ok">Tus conclusiones de la visita</span></div>' +
       '<ol class="ed-lista" id="ed-concl"></ol>' +
       '<button type="button" class="ed-agregar" data-ed-agregar="ed-concl">+ Agregar otra</button>' +
       '<div class="ed-sug" id="ed-sug-concl"></div>' +
 
-      '<div class="ed-h">Recomendaciones.</div>' +
+      '<div class="ed-h" id="ed-rec-titulo">Recomendaciones.</div>' +
       '<ol class="ed-lista" id="ed-rec"></ol>' +
       '<button type="button" class="ed-agregar" data-ed-agregar="ed-rec">+ Agregar otra</button>' +
       '<div class="ed-sug" id="ed-sug-rec"></div>' +
@@ -905,16 +905,16 @@ root.innerHTML =
         '<div class="ed-guardado" id="ed-guardado" aria-live="polite"></div>' +
         '<ul class="ed-est" id="ed-est"></ul>' +
         // Sin «Revisar informe» (2026-11-05): «Generar Word» revisa antes lo que falte.
-        '<button type="button" class="ed-btn ed-btn-lleno" id="ed-gen-rail" disabled>Generar Word</button>' +
+        '<button type="button" class="ed-btn ed-btn-lleno" id="ed-gen-rail" aria-describedby="ed-gen-nota" disabled>Generar Word</button>' +
         '<div class="ed-nota" id="ed-gen-nota" aria-live="polite"></div>' +
         '<a class="ed-btn ed-btn-neutro ed-btn-abrir" id="ed-abrir" target="_blank" rel="noopener" hidden>Abrir el Word generado</a>' +
       '</div>' +
     '</aside>' +
   '</main>' +
   '<div class="ed-barra" id="ed-barra">' +
-    '<div class="ed-barra-txt" id="ed-barra-txt"></div>' +
+    '<div class="ed-barra-txt" id="ed-barra-txt" aria-live="polite"></div>' +
     // <1200 la cabecera oculta sus botones: sin este, en el celular no había cómo generar.
-    '<button type="button" class="ed-btn ed-btn-lleno" id="ed-gen-movil" disabled>Generar Word</button>' +
+    '<button type="button" class="ed-btn ed-btn-lleno" id="ed-gen-movil" aria-describedby="ed-barra-txt" disabled>Generar Word</button>' +
     '<a class="ed-btn ed-btn-neutro ed-btn-abrir" id="ed-abrir-movil" target="_blank" rel="noopener" hidden>Abrir Word</a>' +
   '</div>' +
   '<div class="ed-modal" id="ed-modal" hidden></div>';
@@ -1207,7 +1207,7 @@ function _pintarFotos() {
     }
     var pie = document.createElement('div');
     pie.className = 'ed-ed ed-foto-pie' + (_piesEnCurso[_fidDe(div.id)] ? ' ed-describiendo' : '');
-    pie.setAttribute('contenteditable', 'true');
+    _campoEditable(pie, 'ed-fotos');
     pie.textContent = desc ? ('Fotografía ' + n + '. ' + desc) : '';
     pie.addEventListener('input', function () {
       if (!descEl) return;
@@ -1469,12 +1469,19 @@ function _moverPunteroFoto(e) {
 })();
 
 // ── Listas editables (conclusiones y recomendaciones) ────────────────
-function _item(texto, esNuevo) {
+function _campoEditable(div, seccion) {
+  div.setAttribute('contenteditable', 'true');
+  div.setAttribute('role', 'textbox');
+  div.setAttribute('aria-multiline', 'true');
+  div.setAttribute('aria-labelledby', seccion + '-titulo');
+}
+
+function _item(texto, esNuevo, idLista) {
   var li = document.createElement('li');
   li.className = 'ed-item' + (esNuevo ? ' ed-nuevo' : '');
   var div = document.createElement('div');
   div.className = 'ed-ed';
-  div.setAttribute('contenteditable', 'true');
+  _campoEditable(div, idLista);
   div.textContent = texto || '';
   var acc = document.createElement('div');
   acc.className = 'ed-item-acc';
@@ -1511,7 +1518,7 @@ function _refrescarLista(id, textos) {
   });
   var fijo = ol.querySelector('.ed-item-fijo');
   // quitarNumeracion también aquí: los borradores guardados antes traen «1. …».
-  textos.forEach(function (t) { ol.insertBefore(_item(quitarNumeracion(t)), fijo || null); });
+  textos.forEach(function (t) { ol.insertBefore(_item(quitarNumeracion(t), false, id), fijo || null); });
   _pintarVacio(id);
 }
 
@@ -1782,11 +1789,12 @@ function _pintarEstado() {
   }).join('');
   ['ed-gen', 'ed-gen-rail', 'ed-gen-movil'].forEach(function (id) { var b = _el(id); if (b) b.disabled = !cond.ok; });
   _pintarNotaGenerar(cond, hubo);
-  var barra = cond.ok ? 'listo para generar'
+  var barra = cond.ok ? (_linkWord ? 'Todo listo. Generarlo otra vez reemplaza el Word anterior.' : 'listo para generar')
     : (cond.tipo === 'revision' ? _esc(cond.motivo) : '');
   var nAvisos = (cond.avisos || []).length;
   var txtAvisos = nAvisos ? nAvisos + (nAvisos === 1 ? ' aviso' : ' avisos') + ' de redacción' : '';
-  _el('ed-barra-txt').innerHTML = '<b>' + nc + (nc === 1 ? ' conclusión · ' : ' conclusiones · ') +
+  var estado = _el('ed-barra-txt');
+  var htmlBarra = '<b>' + nc + (nc === 1 ? ' conclusión · ' : ' conclusiones · ') +
     nr + (nr === 1 ? ' recomendación' : ' recomendaciones') + '</b> ' +
     total + (total === 1 ? ' foto' : ' fotos') + (barra ? ' · ' + barra : '') +
     (_guardadoTxt ? ' · ' + _esc(_guardadoTxt) : '') +
@@ -1807,6 +1815,11 @@ function _pintarEstado() {
           (_avisos[0] && _avisos[0].loc ? ' <button type="button" class="ed-bloqueo-ir" data-ed-ir-aviso="0">Ver dónde</button>' : '') +
           '</span>'
         : ''));
+  // Compara el original: el navegador normaliza las entidades de innerHTML.
+  if (estado._htmlBarra !== htmlBarra) {
+    estado.innerHTML = htmlBarra;
+    estado._htmlBarra = htmlBarra;
+  }
 }
 
 // La nota bajo «Generar Word» dice qué falta. Un problema del texto es un
@@ -2674,7 +2687,7 @@ root.addEventListener('click', function (e) {
   }
   if (b.hasAttribute('data-ed-agregar')) {
     var ol = _el(b.getAttribute('data-ed-agregar'));
-    var li = _item('', true);
+    var li = _item('', true, ol.id);
     ol.insertBefore(li, ol.querySelector('.ed-item-fijo') || null);
     _pintarVacio(ol.id);
     li.querySelector('.ed-ed').focus();
@@ -2718,7 +2731,7 @@ root.addEventListener('click', function (e) {
     var s = (caja._sugs || [])[parseInt(b.getAttribute('data-ed-i'), 10)];
     if (!s) return;
     var olA = _el(idLista);
-    var liA = _item(s.texto, true);
+    var liA = _item(s.texto, true, idLista);
     olA.insertBefore(liA, olA.querySelector('.ed-item-fijo') || null);
     _pintarVacio(idLista);
     _pintarSugerencias();
@@ -2727,7 +2740,7 @@ root.addEventListener('click', function (e) {
   } else if (b.hasAttribute('data-ed-repropuesta')) {
     _cargarPropuesta(true);
   } else if (b.id === 'ed-gen' || b.id === 'ed-gen-rail' || b.id === 'ed-gen-movil') {
-    _generarConRevision(); // revisa antes lo que la IA no ha visto
+    _generarConRevision(b); // revisa antes lo que la IA no ha visto
   } else if (b.hasAttribute('data-ed-gen-sin-fotos')) {
     _generarWord(true);
   } else if (b.hasAttribute('data-ed-gen-reintentar')) {
@@ -2791,11 +2804,29 @@ function _cabModal(titulo, extra) {
     '<button type="button" class="ed-ico" data-ed-rev-cerrar aria-label="Cerrar sin generar">✕</button></div>';
 }
 
-function _modalRevision(html, ancha) {
+var _origenRevision = null;
+var _fondoRevision = [];
+
+function _modalRevision(html, ancha, origen) {
   var m = _el('ed-modal');
+  if (m.hidden) {
+    _origenRevision = origen || document.activeElement;
+    document.documentElement.classList.add('ed-revision-abierta');
+    // Aísla los hermanos del diálogo y los del editor sin alterar inert previo.
+    if ('inert' in m) {
+      [root, document.body].forEach(function (padre) {
+        Array.prototype.forEach.call(padre.children, function (el) {
+          if (el === root || el === m || el.inert) return;
+          el.inert = true;
+          _fondoRevision.push(el);
+        });
+      });
+    }
+  }
   m.hidden = false;
   m.innerHTML = '<div class="ed-modal-caja' + (ancha ? ' ed-modal-ancha' : '') +
     '" role="dialog" aria-modal="true" aria-labelledby="ed-modal-titulo">' + html + '</div>';
+  m.querySelector('button').focus();
 }
 
 function _revisionNoDisponible() {
@@ -2811,11 +2842,26 @@ function _cerrarPanelRevision() {
   var m = _el('ed-modal');
   m.hidden = true;
   m.innerHTML = '';
+  document.documentElement.classList.remove('ed-revision-abierta');
+  _fondoRevision.forEach(function (el) { el.inert = false; });
+  _fondoRevision = [];
+  if (_origenRevision && document.contains(_origenRevision)) _origenRevision.focus();
+  _origenRevision = null;
 }
 
 // Escape cierra la ventana sin generar (como el ✕).
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape' && _revPanel && !_el('ed-modal').hidden) _cerrarPanelRevision();
+  if (!_revPanel) return;
+  var m = _el('ed-modal');
+  if (m.hidden) return;
+  if (e.key === 'Escape') return _cerrarPanelRevision();
+  if (e.key !== 'Tab') return;
+  var controles = m.querySelectorAll('button:enabled, textarea:enabled');
+  var primero = controles[0], ultimo = controles[controles.length - 1];
+  if (!m.contains(document.activeElement) || document.activeElement === (e.shiftKey ? primero : ultimo)) {
+    e.preventDefault();
+    (e.shiftKey ? ultimo : primero).focus();
+  }
 });
 
 // Sello: las unidades del informe tal como quedó revisado. `huella`,
@@ -2846,7 +2892,7 @@ function _unidadesPorRevisar() {
   return unidadesPendientes(_revSello, _informeActual(), _frasesAprobadas());
 }
 
-function _generarConRevision() {
+function _generarConRevision(origen) {
   if (_revPanel) return;
   _guardarEditor(); // #obs al día antes de leer el informe
   if (!_condicionWord().ok) return; // lo que bloquea ya está a la vista, con «Ver dónde»
@@ -2858,7 +2904,7 @@ function _generarConRevision() {
   var esta = _revPanel = {};
   _modalRevision(_cabModal('Antes de generar el Word') +
     '<div class="ed-modal-cuerpo"><p class="ed-rev-estado">Revisando el informe…</p></div>' +
-    '<div class="ed-modal-pie"><button type="button" class="ed-btn ed-btn-neutro" data-ed-rev-cerrar>Cancelar</button></div>');
+    '<div class="ed-modal-pie"><button type="button" class="ed-btn ed-btn-neutro" data-ed-rev-cerrar>Cancelar</button></div>', false, origen);
   var informe = _informeActual();
   var opts = _revResp.length ? { respuestasPrevias: _revResp } : {};
   pedirJsonIA(armarMensajeRevision(informe, recolectarDatosWizard().d, pend, opts)).then(function (ia) {
@@ -2976,8 +3022,6 @@ function _pintarCambios(cambios) {
     '<div class="ed-modal-cuerpo">' +
     cambios.map(function (c, i) { return _htmlCambioRevision(i, c); }).join('') +
     '</div><div class="ed-modal-pie">' + _piePaso2() + '</div>', true);
-  var primero = document.querySelector('#ed-modal [data-ed-usar]');
-  if (primero) primero.focus();
 }
 
 // Elegir: repinta SOLO ese bloque y el pie (repintar el modal entero
@@ -2997,6 +3041,10 @@ function _usarTextoRevision(i, cual, sinFoco) {
   if (t) {
     t.focus();
     t.setSelectionRange(t.value.length, t.value.length);
+  } else if (bloque) {
+    // Al quitar un punto no hay área de texto y desaparece el botón pulsado.
+    var opcion = _el('ed-modal').querySelector('[data-ed-usar="' + i + '"]');
+    if (opcion) opcion.focus();
   }
 }
 
