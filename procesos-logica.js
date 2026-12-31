@@ -943,7 +943,8 @@ function procVisitasDelLugar(filas, dir, ajenas) {
 // reiterado y, con menos certeza, el N° de orden y la carpeta. Un proceso va antes que «Sin infracción» o
 // «Remitido». Con varios procesos en el radicado (varias direcciones), una visita va al de su dirección, y una
 // cita va al expediente que tiene guardado; si no es ninguno de ellos, se elige: la visita que guarda la cita
-// es la última del radicado, no la de esa dirección.
+// es la última del radicado, no la de esa dirección. Un expediente que es de la dirección de otra visita no es
+// el de esta cita, aunque sea el único (2026-12-30), salvo que la cita guarde su carpeta o ya esté anotada en él.
 // El servidor usa la misma (_procIndiceCitas): si cambia aquí, se cambia allá.
 // → funcion(c) → { views: [..], seguro } (seguro = no salió del N° de orden ni de la carpeta).
 function procRelacion(vistas) {
@@ -963,13 +964,20 @@ function procRelacion(vistas) {
   });
   return function (c) {
     var rad = _utils.esRadicadoDeCaso(c.radicado) ? _utils.claveRadicado(c.radicado) : '', id = _str(c.idVisita);
-    var delRad = radicados.get(rad) || [];
-    var varios = delRad.filter(function (v) { return v.tipo === 'Proceso'; }).length > 1;
-    var l = (c.idCupo && anotados.get(c.idCupo)) || (!(c.idCupo && varios) && id && visitas.get(id)) || (delRad.length && delRad) || (id && reits.get('v:' + id)) ||
-      reits.get(rad) || (c.idCupo && agenda.get(c.idCupo));
+    var delRad = radicados.get(rad) || reits.get(rad) || [];   // el radicado de la cita o el caso del que es reiterado
+    var esProc = function (v) { return v.tipo === 'Proceso'; }, n = delRad.filter(esProc).length;
+    // Lo de su visita. De una cita: solo si el radicado no tiene varios procesos, ni uno que un remitido taparía.
+    var deId = id && visitas.get(id);
+    if (deId && c.idCupo && (n > 1 || (n && !deId.some(esProc)))) deId = null;
+    var anotada = c.idCupo && anotados.get(c.idCupo);
+    var l = anotada || deId || (delRad.length && delRad) || (id && reits.get('v:' + id)) ||
+      (c.idCupo && agenda.get(c.idCupo));
     var seguro = !!l;
     if (!l) l = ordenes.get(_utils.normOrdenAudiencias(c.ordenPolicia)) || expedientes.get(_str(c.expediente).toUpperCase()) || [];
     if (!c.idCupo && id && lugares.get(id)) l = _delLugar(l, lugares.get(id), id);
+    if (c.idCupo && !anotada && _placa(c.direccion)) l = l.filter(function (v) {
+      return _str(v.carpeta).toUpperCase() === (_str(c.expediente).toUpperCase() || '-') || !_deOtraVisita(v, _placa(c.direccion));
+    });
     var solo = l.filter(function (v) { return v.tipo === 'Proceso'; });
     // Con varios expedientes, manda el que guarda la cita (2026-12-28).
     var exp = c.idCupo && solo.length > 1 ? _str(c.expediente).toUpperCase() : '';
@@ -986,10 +994,13 @@ function procRelacion(vistas) {
 function _delLugar(l, placa, id) {
   var mismos = l.filter(function (v) { return _placa(v.dir) === placa; });
   if (mismos.length) return mismos;
-  return l.filter(function (v) {
-    var p = _placa(v.dir);
-    return v.idVisita === id || !p || !(v.delRadicado || []).some(function (f) { return _placa(_dirVisita(f)) === p; });
-  });
+  return l.filter(function (v) { return v.idVisita === id || !_deOtraVisita(v, placa); });
+}
+// ¿El proceso es de una dirección distinta de `placa`, y esa dirección es la de otra visita del radicado? Si
+// ninguna visita la tiene, no se sabe: pudo corregirse después de abrirlo.
+function _deOtraVisita(v, placa) {
+  var p = _placa(v.dir);
+  return !!p && p !== placa && (v.delRadicado || []).some(function (f) { return _placa(_dirVisita(f)) === p; });
 }
 // Para lo que necesita uno solo (avisos, sustanciador de una cita): el último de los suyos.
 function _indiceProcesos(vistas) {
@@ -1042,14 +1053,14 @@ function _actuacionDeCita(v, c) {
   });
 }
 
-// La audiencia tiene citado (cupo con nombre) o la visita del caso trae fecha de citación.
+// La audiencia tiene citado (cupo con nombre) o en la visita del caso se dejó citación (no «No se deja citación»).
 function _citadoConocido(aud, v, visitas) {
   if (_str(aud.citado) || /(^|·\s*)citado\s/i.test(_str(aud.detalle))) return true;
   var rads = [v.rad].concat(v.radAd || []).filter(_utils.esRadicadoDeCaso).map(_utils.claveRadicado);
   return (visitas || []).some(function (f) {
     var mismo = (v.idVisita && _str(f.ID_VISITA) === _str(v.idVisita)) ||
       (_utils.esRadicadoDeCaso(f.RADICADO) && rads.indexOf(_utils.claveRadicado(f.RADICADO)) >= 0);
-    return mismo && !!_str(f['FECHA CITACION']);
+    return mismo && /\d/.test(_str(f['FECHA CITACION']));
   });
 }
 

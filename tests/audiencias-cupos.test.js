@@ -37,7 +37,7 @@ function cargarBackend(stubs = {}) {
     '_visitaEstaCompletada',
     // TASK 3b: cita pedida en campo por radicado u orden, fila del Excel.
     '_normOrdenPolicia', '_cupoDelCaso', '_cuposDelCaso', '_direccionDeCupo', '_procPlaca', '_procOtroLugar', '_reservaVigenteDelCaso',
-    '_direccionConBarrio', '_filaExcelCitacion', '_citadoDeCita', '_mismaPersonaCita', '_variasDirecciones', '_lugarDeCita', '_visitaDeCupo', '_documentoDelCitado',
+    '_direccionConBarrio', '_filaExcelCitacion', '_citadoDeCita', '_dejoCitacion', '_mismaPersonaCita', '_variasDirecciones', '_lugarDeCita', '_visitaDeCupo', '_documentoDelCitado',
     // TASK 3a: estado del cupo para la pestaña «Audiencias».
     '_estadoCupoAgenda',
     // «Cupos como lista» (2026-11-03): id del Office Script, plan de agregar,
@@ -45,7 +45,7 @@ function cargarBackend(stubs = {}) {
     '_idCupoAS', '_idCupoUnico', '_claveCupoAS', '_planAgregarCupos', '_decisionEliminarCupo',
     // 2026-11-04: liberar y reprogramar.
     '_decisionLiberarCupo', '_decisionReprogramarCupo',
-    '_hasHearingResult', '_checkHearingOrigin', '_veAudienciasTodas', '_casoParaCitar', '_citasVigentesDelCaso', '_textoYaCitado', '_ponerCitacionEnCaso', '_textoCitacionCupo', '_fechaTextoCupo', '_procFecha', '_procEsDate', '_procClaveDia', '_procAudienciaVieja',
+    '_hasHearingResult', '_checkHearingOrigin', '_veAudienciasTodas', '_casoParaCitar', '_citasVigentesDelCaso', '_textoYaCitado', '_citacionLiberada', '_minutosCita', '_anotarLiberada', '_textoCitacionCupo', '_fechaTextoCupo', '_procFecha', '_procEsDate', '_procClaveDia', '_procAudienciaVieja',
     '_procResultadoAudiencia', '_procTextoDe', '_procTipoDe', '_tienePermiso', '_sinAnticipacionAudiencia', 'reservarCupo', 'listarCupos',
     // 2026-12-21: emparejar por el cupo guardado y por la hora en cualquier forma.
     '_procStr', '_procMinutosHoraAud', '_procesosDeCita'
@@ -496,7 +496,7 @@ test('backend: _filaExcelCitacion — 10 columnas en el orden del Excel, citado 
   const B = cargarBackend();
   const c = cupo({ estado: 'RESERVADO', radicado: '20261011111', reservadoPor: 'ALEJANDRO GIRALDO' });
   const visita = { radicado: '20261011111', fechaRadicado: '02/03/2026', quejoso: 'JUAN PÉREZ',
-    atiende: 'MARÍA GÓMEZ', citado: '', direccion: 'CL 50 # 32-10', barrio: 'NIQUÍA', expediente: '' };
+    atiende: 'MARÍA GÓMEZ', citado: '', citacion: '05/04/2027 · 9:00 AM', direccion: 'CL 50 # 32-10', barrio: 'NIQUÍA', expediente: '' };
   const f = B._filaExcelCitacion(c, visita);
   assert.equal(f.length, 10);
   assert.equal(f[9], ''); // OBSERVACIONES vacía
@@ -513,6 +513,7 @@ test('backend: _filaExcelCitacion — 10 columnas en el orden del Excel, citado 
   // Se cita a quien atendió: su cédula sale de ID PERSONA ATIENDE, sin puntos.
   assert.equal(B._filaExcelCitacion(c, Object.assign({}, visita, { idAtiende: '43.123.456' }))[3],
     'MARÍA GÓMEZ - C.C. 43123456');
+  assert.equal(B._filaExcelCitacion(c, Object.assign({}, visita, { citacion: 'No se deja citación' }))[3], '', 'no se le dejó citación');
   assert.equal(B._visitaEstaCompletada({ estado: 'COMPLETADA' }), true);
   assert.equal(B._visitaEstaCompletada(null), false);
 });

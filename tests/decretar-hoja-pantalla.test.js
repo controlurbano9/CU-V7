@@ -75,6 +75,7 @@ function montar(props, equipo, bloqueos, expediente) {
     useStateAU: pintor.React.useState, useMemoAU: pintor.React.useMemo, useEffectAU: pintor.React.useEffect,
     HojaAU, ChipAU, FichaCasoAU, AbrirExpedienteCitaPRC,
     // Expediente del caso (2026-12-22): lo simula la prueba; de fábrica, el caso ya lo tiene.
+    _auExpedienteDe: (cita, fila) => (cita && cita.expediente !== 'NUEVO' && cita.expediente) || ui.expedienteDe(fila) || '',
     useExpedienteCasoAU: (cita, fila, usuario, activo) => { pedidos.push(activo); return (activo && expediente) || { estado: 'ok', carpeta: '' }; },
     puede: () => true, _auHoy: () => new FechaFija(),
     _MESES_CORTOS_HOJA: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],

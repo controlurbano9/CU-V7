@@ -4391,7 +4391,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   // Audiencias (TASK 3b): la cita se pide en campo por radicado o N° de orden.
   // Si hay una reserva, la fecha y la hora de citación salen de ella (fijas).
   const [citaReservada, setCitaReservada] = React.useState(null);
-  // «Pedir cita» desde la sección Citación; al cerrarla se vuelve a buscar la
+  // «Pedir cita» desde la sección Citación; al reservar (no al cerrarla) se vuelve a buscar la
   // reserva del caso (citaVuelta) para fijar la fecha y la hora del cupo.
   const [pidiendoCitaNV, setPidiendoCitaNV] = React.useState(false);
   const [citaVuelta, setCitaVuelta] = React.useState(0);
@@ -4416,8 +4416,12 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         if (!vivo) return;
         const c = (r && r.propias && r.propias[0]) || null;
         if (!c && pend) return;
-        setCitaReservada(c ? Object.assign({}, c, { estadoCita: 'ok' }) : null);
-        if (!c) return;
+        // Lo que la visita ya registró no se cambia por la agenda (2026-12-30): «No se deja citación», la fecha
+        // que se dejó, o cualquier dato de una completada. Salvo que la cita se acabe de pedir aquí mismo.
+        const ya = _dRef.current, registrada = !citaVuelta && (ya.noCitacion || estadoVisita === 'COMPLETADO' ||
+          (estadoVisita === 'INICIADO' && !!filaEditando && !!ya.citacionFecha));
+        setCitaReservada(c ? Object.assign({}, c, { estadoCita: 'ok', soloAgenda: registrada }) : null);
+        if (!c || registrada) return;
         const min = horaAudienciasMin(c.hora);
         const hh = String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
         const iso = _fechaAIso(c.fecha);
@@ -4438,7 +4442,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   }, [fase, !!_citaEscrita]);
   const _otraCita = _citaEscrita && visitasCitaBD ? otraCitacionDelCaso(visitasCitaBD,
     { radicado: d.radicado, ordenPolicia: normOrdenAudiencias(d.orden) ? d.orden : '', direccion: d.direccion },
-    filaEditando, _isoAFecha(_citaEscrita), _isoAFecha(_hoyISO())) : null;
+    filaEditando, _isoAFecha(_citaEscrita), _isoAFecha(_hoyISO()), d.citacionHora) : null;
   const _errOtraCita = _otraCita ? 'Este caso ya tiene audiencia: ' + textoAudienciaVigente(_otraCita) + '. No se puede dejar otra' : '';
   // Acta ↔ informe cambia qué se revisa (con informe no hay conclusiones): una
   // revisión abierta deja de valer y se cierra. Antes, pasar a informe sin
@@ -7245,7 +7249,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
       {puede('pedirCita', usuario) && pidiendoCitaNV && (
         <PedirCitaGlobal usuario={usuario}
           casoInicial={{ radicado: d.radicado || '', ordenPolicia: normOrdenAudiencias(d.orden) ? d.orden : '', direccion: d.direccion || '' }}
-          onCerrar={() => { setPidiendoCitaNV(false); setCitaVuelta(n => n + 1); }} />
+          onReservada={() => setCitaVuelta(n => n + 1)} onCerrar={() => setPidiendoCitaNV(false)} />
       )}
 
       {/* 1. IDENTIFICACIÓN ───────────────────────────────── */}
@@ -7874,7 +7878,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           </>
         )}
 
-        {citaReservada && citaReservada.estadoCita !== 'fallo' ? (
+        {citaReservada && citaReservada.estadoCita !== 'fallo' && !citaReservada.soloAgenda ? (
           <_Campo label="Citación" fullWidth campo="citacion">
             <div className={'cita-reservada ' + (citaReservada.estadoCita === 'cola' ? 'cola' : 'ok')}>
               <span className="est">{citaReservada.estadoCita === 'cola'
@@ -7932,7 +7936,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           </select>
         </_Campo>
         </>)}
-        {(citaReservada || (!d.noCitacion && d.citacionFecha)) && (<>
+        {((citaReservada && !citaReservada.soloAgenda) || (!d.noCitacion && d.citacionFecha)) && (<>
           {!d.noAtiende && (
             <_Campo label="Citado" fullWidth>
               <label className="check-tap">

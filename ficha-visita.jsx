@@ -470,8 +470,10 @@ function FichaVisita({ f, searchDetails, usuario, verPrioridad, onContinuar, onC
   const anterior = visitaAnteriorFicha(f, visitas);
 
   const ordenCita = ordenPoliciaDe(f);
-  // La audiencia ya va arriba: no se repite en «Decisión».
-  const bloques = bloquesFicha(f, usuario).map(b => (citaTxt ? { ...b, campos: b.campos.filter(c => c.l !== 'Fecha citación') } : b)).filter(b => b.campos.length > 0);
+  // La audiencia ya va arriba: la citación de la visita sale en «Decisión» solo si dice otra cosa.
+  const dejada = parsearFecha(String(f['FECHA CITACION'] || '').split(' · ')[0]);
+  const mismaCita = !!dejada && +dejada === +(parsearFecha(citaPartes[0]) || 0);
+  const bloques = bloquesFicha(f, usuario).map(b => (mismaCita ? { ...b, campos: b.campos.filter(c => c.l !== 'Citación dejada en la visita') } : b)).filter(b => b.campos.length > 0);
   const accion = accionAudienciaFicha({ usuario, cita: vigente, consultando: audiencia.consultando, anotada: !!citaVisitaTexto(f),
     hoyTxt: formatearFecha(_auHoy()),
     puede: !!(viva && usuario && puede('pedirCita', usuario) && (rad || normOrdenAudiencias(ordenCita))) });

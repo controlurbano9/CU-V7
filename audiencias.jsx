@@ -816,8 +816,10 @@ function _auDiaMes(fechaTxt) {
 // Primero el expediente, después la inspección (decisión del usuario, 2026-12-22). El expediente sale de
 // la visita, de la cita o de Procesos. `activo` = hace falta comprobarlo.
 // → { estado: 'ok' | 'cargando' | 'falta' | 'error', carpeta, reintentar }
+// La carpeta escrita: manda la de la cita, como en la agenda y en Procesos (2026-12-30).
+function _auExpedienteDe(cita, fila) { return (cita && cita.expediente !== 'NUEVO' && cita.expediente) || expedienteDe(fila) || ''; }
 function useExpedienteCasoAU(cita, fila, usuario, activo) {
-  const escrito = expedienteDe(fila) || (cita && cita.expediente !== 'NUEVO' ? cita.expediente || '' : '');
+  const escrito = _auExpedienteDe(cita, fila);
   const busca = activo && !escrito && puede('procesosVer', usuario);
   const [datos, setDatos] = useStateAU(null);
   const [vuelta, setVuelta] = useStateAU(0);
@@ -838,7 +840,8 @@ function useExpedienteCasoAU(cita, fila, usuario, activo) {
     if (!datos || datos.error) return '';
     const f = fila || {};
     return procExpedienteDelCaso(procViews(datos, _auHoy()), { idCupo: cita && cita.idCupo, idVisita: f['ID_VISITA'] || (cita && cita.idVisita),
-      radicado: f['RADICADO'] || (cita && cita.radicado), ordenPolicia: ordenPoliciaDe(f) || (cita && cita.ordenPolicia) });
+      radicado: f['RADICADO'] || (cita && cita.radicado), ordenPolicia: ordenPoliciaDe(f) || (cita && cita.ordenPolicia),
+      direccion: f['DIRECCION INFRACCION'] || f['DIRECCION'] || (cita && cita.direccion) });
   }, [datos, cita, fila]);
   if (!activo || escrito) return { estado: 'ok', carpeta: escrito };
   if (!busca) return { estado: 'falta', carpeta: '' };
@@ -861,7 +864,7 @@ function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, 
   const [otroErr, setOtroErr] = useStateAU('');
   const [inspector, setInspector] = useStateAU('');
   const [hora, setHora] = useStateAU('');
-  const [expediente, setExpediente] = useStateAU(expedienteDe(fila) || (cita && cita.expediente !== 'NUEVO' ? cita.expediente || '' : ''));
+  const [expediente, setExpediente] = useStateAU(_auExpedienteDe(cita, fila));
   const [enviando, setEnviando] = useStateAU(false);
   const [error, setError] = useStateAU('');
   const [hecho, setHecho] = useStateAU(null);
@@ -1312,7 +1315,9 @@ function EditarPersonasAU({ cita, inicial, onCerrar, onGuardado }) {
       <form onSubmit={guardar}>
         <fieldset className="au-pgrupo" disabled={enviando}><legend>Accionado</legend>
           {campo('accionado', 'Nombre')}
-          {campo('documento', 'Cédula (opcional)', { inputMode: 'numeric' })}</fieldset>
+          {campo('documento', 'Cédula (opcional)', { inputMode: 'numeric' })}
+          {cita.atendio && !cita.citado && !f.accionado.trim() && <button type="button" className="btn-neutro"
+            onClick={() => { setError(''); setF({ ...f, accionado: nombrePropio(cita.atendio), documento: cita.documentoAtendio || '' }); }}>Es quien atendió: {nombrePropio(cita.atendio)}</button>}</fieldset>
         {inicial.accionante !== null && <fieldset className="au-pgrupo" disabled={enviando}><legend>Accionante</legend>
           {campo('accionante', 'Nombre', { id: 'au-ed-accionante' })}</fieldset>}
         <p className="au-res-nota">{cita.sinVisita ? '' : 'También cambia en la visita. '}El acta y las citaciones ya hechas quedan como están.</p>
@@ -1411,6 +1416,8 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   // Sin haber leído Procesos no se sabe si ya tiene accionante: por ahora solo se edita el accionado.
   if (personas && c.sinVisita && ['cargando', 'error'].indexOf(R.estado) >= 0) personas.accionante = null;
   const infractor = R.vista && R.vista.infractor !== '—' ? nombrePropio(R.vista.infractor) : '';
+  // Atendió la visita, pero no se le dejó citación: no es el accionado hasta que alguien lo confirme (2026-12-30).
+  const atendio = !c.citado && !infractor ? nombrePropio(c.atendio || '') : '';
   // El resumen y el acta de esta audiencia. El acta, desde que tiene resultado anotado en Procesos (la vieja no lo necesita).
   const idResumen = idObservacionHoja({ tipo: 'cita', cupo: c.manual ? null : c, idAct: c.idAct, caso: c, fecha: c.fecha, fila }, fila);
   const acta = c.idAct ? { id: c.idAct, proceso: c.idProceso, enlace: c.enlace, fecha: c.fecha }
@@ -1430,13 +1437,13 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
           {!c.sinVisita && <button type="button" className="ct-enl" disabled={!!abriendoVisita} onClick={onVerVisita}>{abriendoVisita ? 'Abriendo…' : 'Ver visita'}</button>}
         </div>
         <dl className="ct-datos">
-          {(c.citado || infractor || editable) && <div className="per"><dt>Accionado</dt><dd>{c.citado || infractor || 'Sin registrar'}{doc && <small>{_auDocTxt(c)}</small>}</dd>
+          {(c.citado || infractor || atendio || editable) && <div className="per"><dt>{atendio ? 'Atendió' : 'Accionado'}</dt><dd>{c.citado || infractor || atendio || 'Sin registrar'}{doc && <small>{_auDocTxt(c)}</small>}{atendio && <small>Accionado por confirmar</small>}</dd>
             {editable && <button type="button" className="ct-enl" aria-haspopup="dialog" aria-label="Editar accionado y accionante"
               onClick={() => setEditaPer(personas)}>Editar</button>}</div>}
           {acc ? <div className="per"><dt>Accionante</dt><dd>{acc}</dd></div>
             : personas && personas.accionante !== null && <div className="per"><dt>Accionante</dt><dd>Sin registrar</dd>
               <button type="button" className="ct-enl" aria-haspopup="dialog" aria-label="Registrar el accionante" onClick={() => setEditaPer({ ...personas, enfoca: 'accionante' })}>Registrar</button></div>}
-          <div className={c.citado || infractor || acc ? 'sep' : ''}><dt>Expediente</dt><dd>{expediente || 'Sin expediente'}</dd>
+          <div className={c.citado || infractor || atendio || acc ? 'sep' : ''}><dt>Expediente</dt><dd>{expediente || 'Sin expediente'}</dd>
             {irProc && matches.length === 1 && <button type="button" className="ct-enl" onClick={() => onNavegar('procesos', matches[0].id)}>Ver proceso</button>}</div>
           {carpeta && carpeta !== expediente && <div><dt>Carpeta</dt><dd>{carpeta}</dd></div>}
           {irProc && matches.length > 1 && <div><dt>Proceso</dt><dd><select className="ct-sel" aria-label="Ver proceso" value="" onChange={e => onNavegar('procesos', e.target.value)}>
@@ -2101,7 +2108,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
     let txt, sub = '', alClic = null, pressed;
     if (c.estado === 'RESERVADO') {
       const cit = String(c.citado || '').trim();
-      txt = cit ? titleCaseNombre(cit.split(' - ')[0]) : 'Agendado';
+      txt = cit ? titleCaseNombre(cit.split(' - ')[0]) : c.atendio ? titleCaseNombre(c.atendio) + ' (por confirmar)' : 'Agendado';
       sub = c.expediente && c.expediente !== 'NUEVO' ? 'Exp. ' + c.expediente
         : (c.radicado || (c.ordenPolicia ? 'Orden ' + c.ordenPolicia : ''));
       alClic = function () { onAbrirCita(c); };
@@ -2328,7 +2335,7 @@ function ListaCitaciones({ proximas, pasadas, pasadasAbiertas, onVerPasadas, bus
     const exp = c.expediente && c.expediente !== 'NUEVO' ? c.expediente : '';
     const ref = c.radicado ? 'Rad. ' + c.radicado : c.ordenPolicia ? 'Orden ' + c.ordenPolicia : '';
     const lugar = direccionYBarrio(direccionVisible(c.direccion || ''), nombrePropio(c.barrio || ''));
-    const citado = nombrePropio(c.citado || '') || 'Sin registrar';
+    const citado = nombrePropio(c.citado || c.atendio || '') || 'Sin registrar';
     // Lo guardado no se anuncia; solo lo que aún no llega o no se pudo.
     const falta = c.pending || c.statusLabel === 'No se pudo' || c.statusLabel === 'En cola' ? c.statusLabel : '';
     return (
@@ -2340,7 +2347,7 @@ function ListaCitaciones({ proximas, pasadas, pasadasAbiertas, onVerPasadas, bus
           {abre ? <button type="button" className="la-tit" onClick={abre}
             aria-label={'Abrir la cita del ' + c.fecha + ', ' + horaBonitaAudiencias(c.hora) + (c.citado ? ', ' + c.citado : '')}>{citado}</button>
             : <span className="la-tit">{citado}</span>}
-          {c.citado ? <small> {_auDocTxt(c)}</small> : null}
+          {c.citado ? <small> {_auDocTxt(c)}</small> : c.atendio ? <small> Atendió, por confirmar</small> : null}
           {falta && <span className={'cit-falta' + (falta === 'No se pudo' ? ' cit-mal' : '')}>{falta}</span>}
         </div>
         <div className="cit-dir">{lugar.dir}{lugar.barrio && <small> {lugar.barrio}</small>}</div>
