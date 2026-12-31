@@ -398,7 +398,7 @@ function CorrectionPanel({ f, busy, onSave, onCancel }) {
           {error && <span role="alert" className="rr-ayuda rr-err rr-ancho">{error}</span>}
           <div className="rr-botones rr-ancho">
             <button type="button" className="vc-btn" onClick={onCancel}>Cancelar</button>
-            <button type="submit" className="vc-btn vc-btn-cta" disabled={busy || looking || !Object.keys(changes).length}>
+            <button type="submit" className="vc-btn vc-btn-cta" disabled={busy || looking || !Object.keys(changes).length} aria-busy={busy || undefined}>
               {busy ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>
@@ -434,7 +434,7 @@ function PanelAnularRadicado({ f, busy, onAnular, onCancelar }) {
       <p className="anu-nota">Sale de la app con todas sus visitas; la fila queda en el Sheet.</p>
       <div className="anu-botones">
         <button type="button" className="vc-btn" disabled={busy} onClick={onCancelar}>Cancelar</button>
-        <button type="button" className="vc-btn anu-btn" disabled={busy}
+        <button type="button" className="vc-btn anu-btn" disabled={busy} aria-busy={busy || undefined}
           onClick={() => { setIntentado(true); if (!falta) onAnular(motivo); }}>
           {busy ? 'Anulando…' : 'Anular radicado'}
         </button>

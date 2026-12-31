@@ -76,7 +76,7 @@ function montar(props, equipo, bloqueos, expediente) {
     HojaAU, ChipAU, FichaCasoAU, AbrirExpedienteCitaPRC,
     // Expediente del caso (2026-12-22): lo simula la prueba; de fábrica, el caso ya lo tiene.
     useExpedienteCasoAU: (cita, fila, usuario, activo) => { pedidos.push(activo); return (activo && expediente) || { estado: 'ok', carpeta: '' }; },
-    puede: () => true, _auHoy: () => new FechaFija(),
+    useRetenerCapa() {}, puede: () => true, _auHoy: () => new FechaFija(),
     _MESES_CORTOS_HOJA: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
     casoDeVisitaAudiencias: f => ({ radicado: f.RADICADO || '', ordenPolicia: '', direccion: 'CL 1 # 1-1',
       barrio: f['BARRIO/VEREDA'] || '', expediente: '' }),

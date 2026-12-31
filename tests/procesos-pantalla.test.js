@@ -22,7 +22,7 @@ function screen(overrides = {}) {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } })
   };
   const context = {
-    useSitio: (k, i) => React.useState(typeof i === 'function' ? i() : i), useSitioRef: (k, i) => ({ current: i }), useCapa: (a, cerrar) => ({ cerrar }), AppNav: { volver() {} },
+    useSitio: (k, i) => React.useState(typeof i === 'function' ? i() : i), useSitioRef: (k, i) => ({ current: i }), useCapa: (a, cerrar) => ({ cerrar }), useRetenerCapa() {}, AppNav: { volver() {} },
     ...logic, estadoBuscarDe, claveRadicado, normNombreAudiencias, direccionVisible, React, window: { matchMedia: () => ({ matches: false }) }, Icon: { Search: 'i', Filter: 'i', Plus: 'i', Refresh: 'i', File: () => '', Pin: () => '', Audiencia: () => '' },
     MenuMasLA: ({ opciones }) => opciones.map(o => React.createElement('button', { onClick: o.on }, o.texto)), HojaAU: ({ children }) => children, ChipAU: ({ on, onClick, children }) => React.createElement('button', { 'aria-pressed': on, onClick }, children),
     Esqueleto: 'i', AvisoEspera: 'i', CitacionesDC: p => { const f = [].concat(p.children)[0]; return typeof f === 'function' ? f(p.activo && p.puedeCitar ? p.boton(() => {}, !!p.bloqueo) : null, null) : ''; }, PreventivaHoja: 'i', DecretarHoja: 'i', useEscalera: () => 'nada', useEquipoAudiencias: () => 0, puede: () => true, screenAccess: () => ({}), structuredClone, requestAnimationFrame: () => {}, ...overrides

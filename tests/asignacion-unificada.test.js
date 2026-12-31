@@ -145,7 +145,7 @@ test('Agenda borra el cambio local y fuerza la lectura en conflictos de guardado
   for (const deshacer of [false, true]) {
     let marca = { estado: 'ok' }, aviso;
     const recargas = [];
-    const ctx = vm.createContext({ ...ui, retener() {}, encolar: (_, tarea) => tarea(),
+    const ctx = vm.createContext({ ...ui, retener() {}, textoHaciendo: () => 'Moviendo…', encolar: (_, tarea) => tarea(),
       ponerOv: (_, valor) => { marca = valor; }, setAviso: valor => { aviso = valor; },
       gasPost: async () => ({ ok: false, conflicto: true }), invalidarCache() {},
       cargar: forzar => recargas.push(forzar) });
@@ -214,7 +214,7 @@ test('Agenda y Semana vuelven a leer y muestran el motivo exacto del tope del se
   const response = { ok: false, tope: true, error: 'Ana ya tiene 3 de 3 visitas el 08/04/2027.' };
   for (const screen of ['semana', 'agenda']) {
     const events = [];
-    const ctx = vm.createContext({ ...ui, datosEf: [], rules: {}, setAjustes() {}, ponerOv() {}, retener() {},
+    const ctx = vm.createContext({ ...ui, datosEf: [], rules: {}, setAjustes() {}, ponerOv() {}, retener() {}, textoHaciendo: () => 'Moviendo…',
       encolar: (_, task) => task(), gasPost: async () => response, invalidarCache() {},
       setAviso: value => { if (value) events.push(value.texto); }, appAlert: message => events.push(message),
       cargar: force => events.push(force), onRecargar: () => events.push(true) });
@@ -237,4 +237,43 @@ test('la hoja de inspecciones recibe el motivo de tope y actualiza las visitas s
   }, { accion: 'programarInspecciones' }), error => error.message === response.error &&
     error.respuesta.tope && error.refreshStarted);
   assert.deepEqual(events, ['programar', 'visitas', true]);
+});
+
+test('el orden del día: el aviso cubre el envío, y si falla vuelve el orden de antes aunque sea la ruta sugerida', async () => {
+  for (const sugerida of [false, true]) {
+    let ajustes = { [fila._idx]: { orden: '06/04/2027#1' } }, visto = '';
+    const ctx = vm.createContext({ ...ui, colaOrdenRef: { current: {} }, setAjustes: f => { ajustes = f(ajustes); },
+      invalidarCache() {}, appAlert() { assert.equal(ui.avisosHaciendo.actual(), ''); }, textoFallo: t => t,
+      gasPost: async () => { visto = ui.avisosHaciendo.actual(); throw new Error('sin red'); } });
+    Object.defineProperty(ctx, 'ajustes', { get: () => ajustes });
+    vm.runInContext(funciones('semana-visitas.jsx', ['guardarOrden']), ctx);
+    await ctx.guardarOrden(new Date(2027, 3, 6), [fila], sugerida);
+    assert.match(visto, sugerida ? /ruta sugerida…$/ : /^Guardando el orden…$/);
+    assert.equal(ajustes[fila._idx].orden, '06/04/2027#1');
+  }
+  assert.equal(ui.avisosHaciendo.actual(), '');
+});
+
+test('dos órdenes seguidos del mismo día: van uno tras otro y al fallar vuelve el último confirmado, sin tocar la fecha', async () => {
+  for (const [resultados, queda] of [[['mal', 'mal'], 'A'], [['ok', 'mal'], '06/04/2027#1'], [['mal', 'ok'], '']]) {
+    let ajustes = { [fila._idx]: { orden: 'A' } }, enCurso = 0;
+    const pendientes = resultados.slice();
+    const ctx = vm.createContext({ ...ui, colaOrdenRef: { current: {} }, setAjustes: f => { ajustes = f(ajustes); },
+      invalidarCache() {}, appAlert() {}, textoFallo: t => t,
+      gasPost: async () => {
+        assert.equal(++enCurso, 1);
+        await new Promise(r => setTimeout(r, 2));
+        enCurso--;
+        if (pendientes.shift() === 'mal') throw new Error('sin red');
+        return {};
+      } });
+    Object.defineProperty(ctx, 'ajustes', { get: () => ajustes });
+    vm.runInContext(funciones('semana-visitas.jsx', ['guardarOrden']), ctx);
+    const uno = ctx.guardarOrden(new Date(2027, 3, 6), [fila]);
+    const dos = ctx.guardarOrden(new Date(2027, 3, 6), [fila], true);
+    ajustes = { ...ajustes, [fila._idx]: { ...ajustes[fila._idx], fecha: '08/04/2027' } };
+    await Promise.all([uno, dos]);
+    assert.deepEqual({ ...ajustes[fila._idx] }, { orden: queda, fecha: '08/04/2027' });
+    assert.deepEqual(Object.keys(ctx.colaOrdenRef.current), []);
+  }
 });

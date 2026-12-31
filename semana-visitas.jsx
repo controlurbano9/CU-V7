@@ -327,6 +327,7 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
   const [arrastre, setArrastre] = useStateSV(null);   // _idx de la tarjeta en vuelo
   const [aviso, setAviso] = useStateSV(null);         // {texto, deshacer}
   const avisoRef = React.useRef(null);
+  const colaOrdenRef = React.useRef({});   // por día: envíos en curso, uno tras otro, y el último orden confirmado
   const gridRef = React.useRef(null);
   const listaRef = React.useRef(null);
   const [movil, setMovil] = useStateSV(() => {
@@ -416,18 +417,33 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
       !esInspeccionLugar(f);
   }
 
-  async function guardarOrden(dia, lista) {
+  // `sugerida`: quita el orden puesto a mano y vuelve a la ruta sugerida.
+  async function guardarOrden(dia, lista, sugerida) {
     const fecha = formatearFecha(dia);
-    const previos = {};
+    const cola = colaOrdenRef.current[fecha] || (colaOrdenRef.current[fecha] = { faltan: 0, sigue: Promise.resolve(), confirmado: {} });
     const nuevos = {};
     lista.forEach((f, k) => {
-      previos[f._idx] = ajustes[f._idx];
-      nuevos[f._idx] = Object.assign({}, ajustes[f._idx], { orden: fecha + '#' + (k + 1) });
+      if (!cola.faltan) cola.confirmado[f._idx] = (ajustes[f._idx] || {}).orden;
+      nuevos[f._idx] = sugerida ? '' : fecha + '#' + (k + 1);
     });
-    setAjustes((a) => Object.assign({}, a, nuevos));
+    // Solo el orden: la misma visita puede tener otro cambio (de día) en camino.
+    const pintar = (orden) => setAjustes((a) => {
+      const n = Object.assign({}, a);
+      Object.keys(orden).forEach((idx) => { n[idx] = Object.assign({}, n[idx], { orden: orden[idx] }); });
+      return n;
+    });
+    pintar(nuevos);
+    cola.faltan++;
+    const antes = cola.sigue;
+    let listo;
+    cola.sigue = new Promise((ok) => { listo = ok; });
+    const fin = avisosHaciendo.poner(sugerida ? 'Volviendo a la ruta sugerida…' : 'Guardando el orden…');
     try {
+      await antes;
       const r = await gasPost({ accion: 'guardarOrdenDia', fecha, visitas: lista.map((f, k) => ({
-        fila: f._idx, radicadoConocido: f['RADICADO'] || '', idVisita: f['ID_VISITA'] || '', orden: k + 1 })) });
+        fila: f._idx, radicadoConocido: f['RADICADO'] || '', idVisita: f['ID_VISITA'] || '', orden: sugerida ? 0 : k + 1 })) });
+      fin();
+      Object.assign(cola.confirmado, nuevos);
       invalidarCache('visitas');
       // El backend responde ok aunque omita alguna (ajena o fila corrida):
       // antes el orden se veía guardado y volvía al recargar, sin aviso.
@@ -437,21 +453,14 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
           ' (no es tuya o la fila cambió). Recarga para ver el orden guardado.', { tono: 'aviso' });
       }
     } catch (e) {
-      setAjustes((a) => Object.assign({}, a, previos));
-      appAlert(textoFallo('No se pudo guardar el orden', e), { tono: 'error' });
+      fin();
+      // Vuelve al último orden confirmado, salvo que ya haya otro en camino.
+      if (cola.faltan === 1) pintar(cola.confirmado);
+      appAlert(textoFallo(sugerida ? 'No se pudo volver a la ruta sugerida' : 'No se pudo guardar el orden', e), { tono: 'error' });
+    } finally {
+      if (!--cola.faltan) delete colaOrdenRef.current[fecha];
+      listo();
     }
-  }
-
-  async function optimizarDia(dia, lista) {
-    const fecha = formatearFecha(dia);
-    const nuevos = {};
-    lista.forEach((f) => { nuevos[f._idx] = Object.assign({}, ajustes[f._idx], { orden: '' }); });
-    setAjustes((a) => Object.assign({}, a, nuevos));
-    try {
-      await gasPost({ accion: 'guardarOrdenDia', fecha, visitas: lista.map((f) => ({
-        fila: f._idx, radicadoConocido: f['RADICADO'] || '', idVisita: f['ID_VISITA'] || '', orden: 0 })) });
-      invalidarCache('visitas');
-    } catch (e) { appAlert(textoFallo('No se pudo volver a la ruta sugerida', e), { tono: 'error' }); }
   }
 
   async function moverDeDia(f, dia) {
@@ -466,10 +475,13 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
     if (slot.reason) { await appAlert(slot.reason, { tono: 'aviso' }); return; }
     setAviso(null);
     setAjustes((a) => Object.assign({}, a, { [fila]: { fecha: pedido.fechaAsignacion } }));
+    const fin = avisosHaciendo.poner('Moviendo la visita al ' + pedido.fechaAsignacion + '…');
     try {
       await enviarAsignacionVisita(pedido);
+      fin();
       if (deshacer) mostrarAviso('Movida al ' + pedido.fechaAsignacion, () => aplicarMovimiento(deshacer));
     } catch (e) {
+      fin();
       setAjustes((a) => { const b = Object.assign({}, a); delete b[fila]; return b; });
       await avisarErrorAsignacion(e, onRecargar);
     }
@@ -493,7 +505,7 @@ function useSemanaVisitas({ datos, esAdmin, puedeGestionar, miNombre, inspectore
   }
 
   const pieOrden = (dia, lista) => lista.some((f) => ordenDiaDe(f, formatearFecha(dia)) != null) && (
-    <button type="button" className="sv-optimizar" onClick={() => optimizarDia(dia, lista)}>
+    <button type="button" className="sv-optimizar" onClick={() => guardarOrden(dia, lista, true)}>
       Volver a la ruta sugerida
     </button>
   );

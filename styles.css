@@ -2803,7 +2803,7 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 .adm { max-width: none; font-size: var(--fs-2); }
 .adm .vc-btn { min-height: 40px; padding: 0 14px; border-color: transparent; background: var(--surface-2); color: var(--ink); font-size: var(--fs-2); }
 .adm .vc-btn-cta { background: var(--ink); color: var(--surface); }
-.adm .vc-btn:disabled { opacity: 1; background: var(--surface-2); color: var(--ink-4); }
+.adm .vc-btn:disabled:not([aria-busy="true"]) { opacity: 1; background: var(--surface-2); color: var(--ink-4); }
 @media (hover: hover) and (pointer: fine) {
   .adm .vc-btn:not(:disabled):hover { background: var(--surface-3); }
   .adm .vc-btn-cta:not(:disabled):hover { background: var(--brand-ink); filter: none; }
@@ -3050,7 +3050,7 @@ button.ev-item:disabled { cursor: default; color: var(--ink-4); }
    pantalla es la semana del equipo (bloque AGENDA, al final). */
 .ag-bar-btn { width: 100%; height: 46px; padding: 0 22px; border: 0; border-radius: var(--r-ctl); background: var(--brand); color: var(--surface);
   font: 500 var(--fs-2) var(--font-sans); cursor: pointer; white-space: nowrap; }
-.ag-bar-btn:disabled { background: var(--surface-2); color: var(--ink-4); cursor: default; }
+.ag-bar-btn:disabled:not([aria-busy="true"]) { background: var(--surface-2); color: var(--ink-4); cursor: default; }
 @media (hover: hover) and (pointer: fine) {
   .ag-bar-btn:not(:disabled):hover { background: var(--brand-ink); }
 }
@@ -3627,7 +3627,7 @@ html:has(.bq-filtros[open]) { overflow: hidden; }
 .rv-aplicar { min-height: 44px; padding: 0 22px; border: 0; border-radius: var(--r-ctl); background: var(--brand); color: var(--surface);
   font-size: var(--fs-2); font-weight: 500; cursor: pointer; }
 .rv-aplicar:hover:not(:disabled) { background: var(--brand-ink); }
-.rv-aplicar:disabled { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; }
+.rv-aplicar:disabled:not([aria-busy="true"]) { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; }
 .rv button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 760px) {
   .rv-cab, .rv-bloque { padding-left: 16px; padding-right: 16px; }
@@ -4674,7 +4674,7 @@ select.login-input {
 .btn-login:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .btn-login:active { transform: scale(.98); }
 /* Deshabilitado en neutro: el amarillo apagado sobre blanco se veía sucio. */
-.btn-login:disabled { background: var(--surface-3); color: var(--ink-3); cursor: default; transform: none; }
+.btn-login:disabled:not([aria-busy="true"]) { background: var(--surface-3); color: var(--ink-3); cursor: default; transform: none; }
 .btn-login-alt { margin-top: 8px; background: var(--surface-2); border: 0; color: var(--ink); }
 .login-espera { margin: 10px 0 0; font: 500 var(--fs-1)/1.35 var(--font-sans); color: var(--ink-2); text-align: center; }
 .login-error { margin: 10px 0 0; font: 500 var(--fs-1)/1.35 var(--font-sans); color: var(--red); text-align: center; }
@@ -7352,6 +7352,22 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   background: var(--ink); color: var(--surface); border-radius: var(--r-card); font: 500 var(--fs-1) var(--font-sans);
 }
 
+/* Solo informa: nunca tapa ni recibe un toque. Con otra barra abajo, sube encima. */
+/* Con un diálogo (casi siempre un error) no se le pone encima. */
+body:has(.dlg-overlay) .aviso-comprobando.haciendo { display: none; }
+.aviso-comprobando { pointer-events: none; width: max-content; box-sizing: border-box; }
+body:has(.au-cl-barra, .ph-aviso.on, .sv-aviso) .aviso-comprobando { bottom: calc(168px + env(safe-area-inset-bottom)); }
+/* Botón ocupado: trabaja, no está apagado. Conserva su color y gira; el que ya trae giro o ícono no lo repite. */
+button[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
+button[aria-busy="true"]:disabled:not(:has(.spinner-btn, svg)):not(.nv-acciones > *)::before {
+  content: ""; display: inline-block; width: 13px; height: 13px; box-sizing: border-box; flex: none; margin-right: 8px; vertical-align: -2px;
+  border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: girar .65s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { button[aria-busy="true"]:disabled::before { animation: girar 1.4s linear infinite !important; } }
+.adm-ck-espera { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--ink-3); font-size: var(--fs-1); }
+/* Mientras se envía, la hoja no se cierra (useRetenerCapa, modal.jsx). */
+:is(.au-hoj-ovl.enviando > .au-hoj > .au-hoj-cab, .ph-panel.enviando > .au-hoj-cab) > .au-x, .prc-velo.enviando > .prc-hoja > .prc-x, .ph-mov.enviando > .ph-mov-x { opacity: .35; pointer-events: none; }
+
 /* ── Pestañas por persona y «Hace audiencias» (2026-12-23) ── */
 .mp-nota { margin: 0 0 8px; font-size: var(--fs-1); color: var(--ink-2); }
 .mas-lista button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 4px; border: 0; border-top: 1px solid var(--line);
@@ -8191,7 +8207,7 @@ button.la-tit { border: 0; background: none; padding: 0; text-align: left; curso
   .ds .cit-pantalla .ph-cab-agendar, .ds.cit-pantalla .ds-cab .ph-cab-agendar { display: inline-flex; order: 0; }
 }
 @media (max-width: 599px) {
-  .au-hoj:is(.au-pedir, .au-decretar) > .btn-principal:not(:disabled) { position: sticky; bottom: 0; z-index: 1; margin-bottom: 0; box-shadow: 0 0 0 10px var(--surface), 0 24px 0 10px var(--surface); }
+  .au-hoj:is(.au-pedir, .au-decretar) > .btn-principal:is(:not(:disabled), [aria-busy="true"]) { position: sticky; bottom: 0; z-index: 1; margin-bottom: 0; box-shadow: 0 0 0 10px var(--surface), 0 24px 0 10px var(--surface); }
 }
 .au-hoj .au-form.on { margin-top: 8px; padding: 0; border: 0; background: none; }
 .ph-cupos .au-cl-barra .au-cl-texto { text-decoration: none; font: 500 var(--t-texto) var(--letra); }

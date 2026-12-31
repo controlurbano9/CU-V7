@@ -76,7 +76,19 @@ function _leerBase64DC(f) {
 // Un papel: para quién, de cuándo, y sus dos botones.
 function DocumentoDC({ doc, puedeCopia }) {
   const [subiendo, setSubiendo] = useStateDC(false);
+  const [actualizando, setActualizando] = useStateDC(false);
   const inputRef = useRefDC(null);
+  const docViejo = useRefDC(null);   // tras guardar bien: el doc nuevo que traiga la lista cierra la espera
+  const reloj = useRefDC(null);       // seguro: si la lista no responde, a los 45 s se suelta el botón
+  // La lista se vuelve a leer sola: cuando entregue otro objeto, la copia ya está a la vista.
+  useEffectDC(() => {
+    if (!actualizando) return;
+    if (doc.copia !== docViejo.current.copia) {
+      clearTimeout(reloj.current);
+      setActualizando(false); setSubiendo(false);
+    }
+  }, [doc, actualizando]);
+  useEffectDC(() => () => clearTimeout(reloj.current), []);
   async function elegido(e) {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -85,9 +97,15 @@ function DocumentoDC({ doc, puedeCopia }) {
     if (f.size > DC_COPIA_MAX_MB * 1048576) return appAlert('La copia pesa más de ' + DC_COPIA_MAX_MB + ' MB.', { tono: 'aviso' });
     if (doc.copia && !(await appConfirm('«' + f.name + '» reemplaza la copia que ya está guardada.', { titulo: '¿Cambiar la copia?', btnOk: 'Cambiar' }))) return;
     setSubiendo(true);
-    try { await guardarCopiaDocumento(doc.id, doc.copia, await _leerBase64DC(f)); }
-    catch (err) { await appAlert(textoFallo('No se guardó la copia', err), { tono: 'error' }); }
-    setSubiendo(false);
+    try {
+      await guardarCopiaDocumento(doc.id, doc.copia, await _leerBase64DC(f));
+      docViejo.current = doc;
+      setActualizando(true);
+      reloj.current = setTimeout(() => { setActualizando(false); setSubiendo(false); }, 45000);
+    } catch (err) {
+      setSubiendo(false);
+      await appAlert(textoFallo('No se guardó la copia', err), { tono: 'error' });
+    }
   }
   const orden = doc.tipo === 'preventiva';
   return (
@@ -98,8 +116,8 @@ function DocumentoDC({ doc, puedeCopia }) {
       <span className="b">
         <BotonAbrirDC id={doc.id} />
         {doc.copia && <BotonAbrirDC id={doc.id} copia texto="Ver copia" />}
-        {puedeCopia && <button type="button" className="btn-neutro" disabled={subiendo} onClick={() => inputRef.current.click()}>
-          {subiendo ? 'Subiendo…' : doc.copia ? 'Cambiar copia' : 'Escanear copia'}</button>}
+        {puedeCopia && <button type="button" className="btn-neutro" disabled={subiendo} aria-busy={subiendo || undefined} onClick={() => inputRef.current.click()}>
+          {subiendo ? (actualizando ? 'Actualizando…' : 'Subiendo…') : doc.copia ? 'Cambiar copia' : 'Escanear copia'}</button>}
         {puedeCopia && <input ref={inputRef} type="file" hidden accept="application/pdf,image/jpeg,image/png" onChange={elegido} />}
       </span>
     </li>
@@ -165,6 +183,7 @@ function useGenerarDC(refCaso, inicial) {
   const [caso, setCaso] = useStateDC(null);
   const [per, setPer] = useStateDC({});       // rol → persona escrita
   const [enviando, setEnviando] = useStateDC(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStateDC('');
   const pedido = useRefDC(null);              // {clave, id}: el mismo id si no llegó la respuesta
   useEffectDC(() => {
@@ -238,7 +257,7 @@ function CitacionHoja({ refCaso, onCerrar }) {
           {roles.map(r => <PersonaDC key={r} p={per[r]} caso={caso} campos={_CAMPOS_DC_HOJA} conTitulo onCambio={p => G.setPer(Object.assign({}, per, { [r]: p }))} />)}
           <p className="au-res-nota"><FirmaDC a={caso.audiencia} /></p>
           {G.error && <p className="au-perror" role="alert">{G.error}</p>}
-          <button type="button" className="btn-principal au-preservar" disabled={!!falta || G.enviando}
+          <button type="button" className="btn-principal au-preservar" disabled={!!falta || G.enviando} aria-busy={G.enviando || undefined}
             onClick={() => G.generar(generarCitacion, { destinatarios: roles.map(r => personaParaServidor(per[r], caso)) }, roles)}>
             {G.enviando ? 'Generando…' : falta || boton}</button>
         </>}
@@ -275,7 +294,7 @@ function PreventivaHoja({ refCaso, onCerrar }) {
             onCambio={x => G.setPer({ [ROL_INFRACTOR]: x })} />
           <p className="au-res-nota"><FirmaDC a={caso.audiencia} /></p>
           {G.error && <p className="au-perror" role="alert">{G.error}</p>}
-          <button type="button" className="btn-principal au-preservar" disabled={!!falta || G.enviando}
+          <button type="button" className="btn-principal au-preservar" disabled={!!falta || G.enviando} aria-busy={G.enviando || undefined}
             onClick={() => G.generar(generarOrdenPreventiva, Object.assign({ responsable: personaParaServidor(p, caso) }, caso.barrio ? {} : { barrio: barrio.trim() }), [ROL_INFRACTOR])}>
             {G.enviando ? 'Generando…' : falta || 'Generar orden'}</button>
         </>}

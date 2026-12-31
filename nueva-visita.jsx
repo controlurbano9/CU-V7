@@ -415,6 +415,8 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
   const toastRef = React.useRef(null);
 
   const n = fotos.length;
+  // La etiqueta del «Generar» la elige quien llama; el gerundo («Describiendo…») va con fotos escribiendo su pie.
+  const describiendo = fotos.some(function(f) { return f.descBusy; });
   const idx = Math.min(sel, Math.max(0, n - 1));
   const foto = fotos[idx] || null;
   const fotoId = foto ? foto.id : '';
@@ -566,7 +568,7 @@ function ModalRegistroFotos({ fotos, onCambiar, onDescribir, onCancelar: alCance
             Ir a la foto sin pie
           </button>
         )}
-        <button type="button" className="btn-principal rfm-generar" onClick={onGenerar} disabled={!puedeGenerar}>
+        <button type="button" className="btn-principal rfm-generar" onClick={onGenerar} disabled={!puedeGenerar} aria-busy={describiendo || undefined}>
           {etiquetaGenerar}
         </button>
       </header>
@@ -4595,7 +4597,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         />
       </div>
       {(!ordenConsecutivo || _ordenManoNoVale) && !_oficioSeguimiento(d) && (
-        <button type="button" className="btn-accion" style={{ flex: 'none' }} onClick={pedirOrdenDesdeVisita} disabled={pidiendoOrden}>
+        <button type="button" className="btn-accion" style={{ flex: 'none' }} onClick={pedirOrdenDesdeVisita} disabled={pidiendoOrden} aria-busy={pidiendoOrden || undefined}>
           {pidiendoOrden ? 'Pidiendo…' : 'Pedir número'}
         </button>
       )}

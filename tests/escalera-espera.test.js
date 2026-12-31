@@ -11,7 +11,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { escalonEspera, ESPERA_PELDANOS } = require('../utils.js');
+const { escalonEspera, ESPERA_PELDANOS, crearAvisosHaciendo } = require('../utils.js');
 
 test('los peldaños son 0,4 s, 3 s y 10 s', () => {
   assert.deepEqual(ESPERA_PELDANOS, { forma: 400, dice: 3000, lenta: 10000 });
@@ -35,4 +35,18 @@ test('un valor raro cuenta como cero', () => {
   assert.equal(escalonEspera(undefined), 'nada');
   assert.equal(escalonEspera('x'), 'nada');
   assert.equal(escalonEspera(-5), 'nada');
+});
+
+// ── Avisos de lo que se está haciendo (2026-12-30) ──
+test('avisos: se ve el último en curso aunque terminen en otro orden, y quitar dos veces no quita otro', () => {
+  const a = crearAvisosHaciendo();
+  let n = 0; const fuera = a.suscribir(() => n++);
+  assert.equal(a.actual(), '');
+  const finA = a.poner('Agendando…'), finB = a.poner('Moviendo…');
+  assert.equal(a.actual(), 'Moviendo…');
+  finA(); assert.equal(a.actual(), 'Moviendo…');
+  finA(); assert.equal(a.actual(), 'Moviendo…');
+  finB(); assert.equal(a.actual(), '');
+  assert.equal(n, 4);
+  fuera(); a.poner('x'); assert.equal(n, 4);
 });

@@ -79,7 +79,7 @@ function GestorAcceso({ soloAviso }) {
           {error && <div className="adm-nuevo-error" role="alert">{error}</div>}
           <div className="adm-nuevo-acc">
             <button type="button" className="vc-btn" disabled={busy} onClick={() => { setClave(''); setAbierto(false); }}>Cancelar</button>
-            <button type="submit" className="vc-btn vc-btn-cta" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
+            <button type="submit" className="vc-btn vc-btn-cta" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Guardando…' : 'Guardar'}</button>
           </div>
         </form>
       )}
@@ -271,7 +271,7 @@ function AdminScreen({ usuario, onNavegar }) {
 // ═══════════════════════════════════════════════════════════════
 function TabBandeja({ esAdmin, canComplete, vig, logDesc, estadoLog, onReintentarLog, recargarVisitas, pend, pendError, onReintentarPend, onQuitarHallazgo }) {
   const [busyFila, setBusyFila] = useStateA(null);
-  const [busyHall, setBusyHall] = useStateA(null);   // _filaHoja del hallazgo que se marca
+  const [busyHall, setBusyHall] = useStateA(null);   // { fila, estado } del hallazgo que se marca: «Guardando…» solo en el botón tocado
   const [abiertos, setAbiertos] = useStateA({});     // textos desplegados, por clave
 
   const bloqueadas = useMemoA(() => {
@@ -325,7 +325,7 @@ function TabBandeja({ esAdmin, canComplete, vig, logDesc, estadoLog, onReintenta
 
   async function marcar(h, estado) {
     if (busyHall != null) return;
-    setBusyHall(h._filaHoja);
+    setBusyHall({ fila: h._filaHoja, estado });
     try {
       await marcarHallazgoRevisado(h._filaHoja, h.RADICADO, estado);
       onQuitarHallazgo(h._filaHoja);
@@ -371,7 +371,7 @@ function TabBandeja({ esAdmin, canComplete, vig, logDesc, estadoLog, onReintenta
       <div className="adm-it-acc">
         {boton}
         {canComplete && conRegenerar && (
-          <button type="button" className="adm-enlace" onClick={() => generar(f)} disabled={busyFila != null}>{busyFila === f._idx ? 'Generando…' : 'Generar otra vez'}</button>
+          <button type="button" className="adm-enlace" onClick={() => generar(f)} disabled={busyFila != null} aria-busy={busyFila === f._idx || undefined}>{busyFila === f._idx ? 'Generando…' : 'Generar otra vez'}</button>
         )}
       </div>
     </div>
@@ -419,7 +419,7 @@ function TabBandeja({ esAdmin, canComplete, vig, logDesc, estadoLog, onReintenta
         {vig.porGenerar.length + vig.faltaOrden.length > 0 && (
           <section className="adm-caja"><h2>Oficios de vigilancia</h2>
             {vig.porGenerar.map(f => oficio(f, canComplete && (
-              <button type="button" className="vc-btn" onClick={() => generar(f)} disabled={busyFila != null}>{busyFila === f._idx ? 'Generando…' : 'Generar oficio'}</button>), '', false))}
+              <button type="button" className="vc-btn" onClick={() => generar(f)} disabled={busyFila != null} aria-busy={busyFila === f._idx || undefined}>{busyFila === f._idx ? 'Generando…' : 'Generar oficio'}</button>), '', false))}
             {vig.faltaOrden.map(f => oficio(f,
               <a className="vc-btn" href={f['LINK_SOLICITUD_VIGILANCIA']} target="_blank" rel="noopener noreferrer">Abrir oficio</a>, 'oficio hecho, falta escanear la orden', true))}
           </section>
@@ -431,8 +431,8 @@ function TabBandeja({ esAdmin, canComplete, vig, logDesc, estadoLog, onReintenta
                 <div><small>Radicado {h.RADICADO || '—'} · {titleCaseNombre(h.INSPECTOR) || '—'} · {h.FECHA}</small>
                   {plegables('h' + h._filaHoja, h.OBSERVACIONES || '', [['Conclusiones', h.CONCLUSIONES_GENERADAS, true], ['Recomendaciones', h.RECOMENDACIONES_GENERADAS, true]])}</div>
                 <div className="adm-it-acc">
-                  <button type="button" className="vc-btn" disabled={busyHall != null} onClick={() => marcar(h, 'DESCARTADO')}>No hace falta</button>
-                  <button type="button" className="vc-btn" disabled={busyHall != null} onClick={() => marcar(h, 'REVISADO')}>{busyHall === h._filaHoja ? 'Guardando…' : 'Ya lo agregué'}</button>
+                  <button type="button" className="vc-btn" disabled={busyHall != null} onClick={() => marcar(h, 'DESCARTADO')} aria-busy={(busyHall && busyHall.fila === h._filaHoja && busyHall.estado === 'DESCARTADO') || undefined}>{busyHall && busyHall.fila === h._filaHoja && busyHall.estado === 'DESCARTADO' ? 'Guardando…' : 'No hace falta'}</button>
+                  <button type="button" className="vc-btn" disabled={busyHall != null} onClick={() => marcar(h, 'REVISADO')} aria-busy={(busyHall && busyHall.fila === h._filaHoja && busyHall.estado === 'REVISADO') || undefined}>{busyHall && busyHall.fila === h._filaHoja && busyHall.estado === 'REVISADO' ? 'Guardando…' : 'Ya lo agregué'}</button>
                 </div>
               </div>
             ))}
@@ -726,7 +726,7 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
   const casilla = (campo, texto) => (
     <label className="adm-ck">
       <input type="checkbox" checked={trabajo[campo]} disabled={!!busy} onChange={() => cambiarTrabajo(campo)} />
-      <span>{texto}</span>
+      <span>{texto}{busy === campo && <span className="adm-ck-espera" role="status"><span className="spinner-btn" aria-hidden="true" />Guardando…</span>}</span>
     </label>
   );
 
@@ -787,13 +787,13 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
         <div className="adm-ren">
           <h3>PIN</h3>
           <div className={pin.tono || ''}>{pin.texto}{pin.detalle && <small>{pin.detalle}</small>}</div>
-          {u.activo && !esYo && <button type="button" className="vc-btn" disabled={!!busy} onClick={generarPin}>{busy === 'pin' ? 'Generando…' : 'Generar PIN temporal'}</button>}
+          {u.activo && !esYo && <button type="button" className="vc-btn" disabled={!!busy} aria-busy={busy === 'pin' || undefined} onClick={generarPin}>{busy === 'pin' ? 'Generando…' : 'Generar PIN temporal'}</button>}
         </div>
         {u.activo && !esYo && u.conPin && (
           <div className="adm-ren">
             <h3>Sesiones</h3>
             <div>Sacar de todos sus equipos<small>Si perdió el celular. Su PIN no cambia.</small></div>
-            <button type="button" className="vc-btn" disabled={!!busy} onClick={sacarDeEquipos}>{busy === 'sesiones' ? 'Cerrando…' : 'Cerrar sesiones'}</button>
+            <button type="button" className="vc-btn" disabled={!!busy} aria-busy={busy === 'sesiones' || undefined} onClick={sacarDeEquipos}>{busy === 'sesiones' ? 'Cerrando…' : 'Cerrar sesiones'}</button>
           </div>
         )}
         {!esYo && (
@@ -802,8 +802,8 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
             <div>{u.activo ? 'Activa' : 'Inactiva'}
               {u.activo && abiertas > 0 && <small>Si la desactivas, {abiertas === 1 ? 'su visita abierta queda' : 'sus ' + abiertas + ' visitas abiertas quedan'} por reasignar.</small>}</div>
             {u.activo
-              ? <button type="button" className="adm-enlace adm-rojo" disabled={!!busy} onClick={cambiarCuenta}>{busy === 'cuenta' ? 'Desactivando…' : 'Desactivar usuario'}</button>
-              : <button type="button" className="vc-btn" disabled={!!busy} onClick={cambiarCuenta}>{busy === 'cuenta' ? 'Activando…' : 'Activar usuario'}</button>}
+              ? <button type="button" className="adm-enlace adm-rojo" disabled={!!busy} aria-busy={busy === 'cuenta' || undefined} onClick={cambiarCuenta}>{busy === 'cuenta' ? 'Desactivando…' : 'Desactivar usuario'}</button>
+              : <button type="button" className="vc-btn" disabled={!!busy} aria-busy={busy === 'cuenta' || undefined} onClick={cambiarCuenta}>{busy === 'cuenta' ? 'Activando…' : 'Activar usuario'}</button>}
           </div>
         )}
       </div>
@@ -912,7 +912,7 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, quitadas, obtiene, p
             {cambio && !(obtiene.length + pierde.length + sinVer.length + vuelveVer.length) && 'Cambia el rol; puede hacer lo mismo.'}
           </p>
           <button type="button" className="vc-btn" disabled={busy} onClick={() => onListo(false)}>Cancelar</button>
-          <button type="button" className="vc-btn vc-btn-cta" disabled={busy || !cambio} onClick={guardar}>{busy ? 'Guardando…' : 'Guardar acceso'}</button>
+          <button type="button" className="vc-btn vc-btn-cta" disabled={busy || !cambio} aria-busy={busy || undefined} onClick={guardar}>{busy ? 'Guardando…' : 'Guardar acceso'}</button>
         </div>
       )}
     </>
@@ -1023,7 +1023,7 @@ function AudienciasPersona({ u, v, setV, pieSalir, onListo }) {
         <div className="adm-pie">
           <p aria-live="polite">{falta || (cambio ? '' : 'Sin cambios')}</p>
           <button type="button" className="vc-btn" disabled={busy} onClick={() => onListo(false)}>Cancelar</button>
-          <button type="button" className="vc-btn vc-btn-cta" disabled={busy || !cambio || !!falta || !cuenta || !!c.error} onClick={guardar}>{busy ? 'Guardando…' : 'Guardar'}</button>
+          <button type="button" className="vc-btn vc-btn-cta" disabled={busy || !cambio || !!falta || !cuenta || !!c.error} aria-busy={busy || undefined} onClick={guardar}>{busy ? 'Guardando…' : 'Guardar'}</button>
         </div>
       )}
     </>
@@ -1066,7 +1066,7 @@ function NuevoUsuario({ v, onCambiar, pieSalir, onCancelar, onAgregado }) {
         <div className="adm-pie">
           <p role={error ? 'alert' : undefined} className={error ? 'adm-rojo' : ''}>{error}</p>
           <button type="button" className="vc-btn" onClick={onCancelar} disabled={busy}>Cancelar</button>
-          <button type="submit" className="vc-btn vc-btn-cta" disabled={busy}>{busy ? 'Agregando…' : 'Agregar usuario'}</button>
+          <button type="submit" className="vc-btn vc-btn-cta" disabled={busy} aria-busy={busy || undefined}>{busy ? 'Agregando…' : 'Agregar usuario'}</button>
         </div>
       )}
     </form>

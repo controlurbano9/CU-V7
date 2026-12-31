@@ -799,7 +799,7 @@ function ConsultaNormaScreen() {
               fontFamily: 'inherit', fontSize: 'var(--fs-2)',
             }}
           />
-          <button onClick={buscar} disabled={busyGeo} className="btn-principal"
+          <button onClick={buscar} disabled={busyGeo} aria-busy={busyGeo || undefined} className="btn-principal"
             style={{ padding: '0 18px', fontSize: 'var(--fs-1)', width: 'auto' }}>
             {busyGeo ? 'Buscando…' : 'Buscar'}
           </button>
@@ -1046,7 +1046,7 @@ function ConsultaNormaScreen() {
         {(consulta || punto || resultado || catastro) && (
           <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             {punto && resultado && !busyPOT && (
-              <button type="button" onClick={imprimir} disabled={preparandoImp}
+              <button type="button" onClick={imprimir} disabled={preparandoImp} aria-busy={preparandoImp || undefined}
                 className="btn-neutro cn-limpiar cn-imprimir">
                 <Icon.Printer size={16} />{preparandoImp ? 'Preparando…' : 'Imprimir'}
               </button>

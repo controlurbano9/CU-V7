@@ -390,14 +390,18 @@ function OfflineColaBadge({ usuario, cabecera }) {
 }
 
 // Se perdió la respuesta de un cambio y la app le está preguntando al servidor si quedó (gasPost, api.js).
+// También lo que se está haciendo y ya no se ve donde se tocó (avisosHaciendo, utils.js). Manda «Comprobando».
 function AvisoComprobando() {
+  const haciendo = React.useSyncExternalStore(avisosHaciendo.suscribir, avisosHaciendo.actual);
+  const lenta = useEscalera(!!haciendo) === 'lenta';
   const [n, setN] = useStateApp(0);
   useEffectApp(() => {
     const f = e => setN(x => Math.max(0, x + e.detail));
     window.addEventListener('cu-comprobando', f);
     return () => window.removeEventListener('cu-comprobando', f);
   }, []);
-  return <div role="status">{n > 0 && <div className="aviso-comprobando"><span className="spinner-btn" aria-hidden="true" />No llegó la respuesta. Comprobando si quedó…</div>}</div>;
+  return <div role="status">{(n > 0 || haciendo) && <div className={'aviso-comprobando' + (n > 0 ? '' : ' haciendo')}><span className="spinner-btn" aria-hidden="true" />
+    <span>{n > 0 ? 'No llegó la respuesta. Comprobando si quedó…' : haciendo + (lenta && /…$/.test(haciendo) ? ' Está tardando más de lo normal.' : '')}</span></div>}</div>;
 }
 
 // ── Banner offline: detecta pérdida/recuperación de conexión ──

@@ -233,11 +233,12 @@ function ReiteradosVD({ f, abrir }) {
               ? <a className="fv-lnk" href={links[r]} target="_blank" rel="noopener noreferrer"
                   title="Abrir el PDF de la PQR reiterada">Ver PQR</a>
               : <span className="fv-nota">
-                  {quitando === r ? 'Quitando…' : buscandoPdf ? 'Buscando el PDF…' : falloPdf ? '' : 'PDF aún sin descargar'}
+                  {buscandoPdf ? 'Buscando el PDF…' : falloPdf ? '' : 'PDF aún sin descargar'}
                 </span>}
             {canRepeat && (
               <button type="button" className="fv-lnk" onClick={() => quitar(r)} disabled={ocupado}
-                aria-label={'Quitar el reiterado ' + r}>Quitar</button>
+                aria-busy={quitando === r || undefined}
+                aria-label={'Quitar el reiterado ' + r}>{quitando === r ? 'Quitando…' : 'Quitar'}</button>
             )}
           </div>
         ))}
@@ -270,7 +271,7 @@ function ReiteradosVD({ f, abrir }) {
                 onChange={e => setFecha(e.target.value)}
                 style={{ width: '100%', minHeight: 44, fontSize: 'var(--fs-3)', padding: 10 }} />
             </div>
-            <button type="button" className="fv-btn" onClick={agregar} disabled={!puedeAgregar}>
+            <button type="button" className="fv-btn" onClick={agregar} disabled={!puedeAgregar} aria-busy={(ocupado && !quitando) || undefined}>
               {ocupado && !quitando ? 'Agregando…' : 'Agregar'}
             </button>
             <div style={{ flexBasis: '100%', fontSize: 'var(--fs-1)', color: 'var(--ink-3)', lineHeight: 1.4 }}>

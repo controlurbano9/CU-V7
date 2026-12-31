@@ -262,7 +262,7 @@ function LoginScreen({ onLogin }) {
             {errPin && <p id="login-e-pin" role="alert" className="login-error-campo">{error.msg}</p>}
           </div>
 
-          <button type="submit" className="btn-login" disabled={verificando || cargandoLista || fallóLista}>
+          <button type="submit" className="btn-login" disabled={verificando || cargandoLista || fallóLista} aria-busy={verificando || undefined}>
             {verificando ? 'Verificando…' : cargandoLista ? 'Cargando inspectores…' : 'Ingresar'}
           </button>
 
@@ -343,7 +343,7 @@ function CambiarPinScreen({ modo, nombre, onListo, onCancelar }) {
         <form className="login-form" onSubmit={guardar}>
           {campo('pin-nuevo', 'Nuevo PIN', pin, setPin, 'new-password', true)}
           {campo('pin-repite', 'Repite el PIN', pin2, setPin2, 'new-password')}
-          <button type="submit" className="btn-login" disabled={enviando}>
+          <button type="submit" className="btn-login" disabled={enviando} aria-busy={enviando || undefined}>
             {enviando ? 'Guardando…' : 'Guardar mi PIN'}
           </button>
           {error && <div role="alert" className="pin-error-oscuro">{error}</div>}
@@ -366,7 +366,7 @@ function CambiarPinScreen({ modo, nombre, onListo, onCancelar }) {
         {error && <div role="alert" className="pin-error">{error}</div>}
         <div className="dlg-acciones">
           <button type="button" className="dlg-btn dlg-btn-cancel" onClick={onCancelar}>Cancelar</button>
-          <button type="submit" className="dlg-btn dlg-btn-ok" disabled={enviando}>
+          <button type="submit" className="dlg-btn dlg-btn-ok" disabled={enviando} aria-busy={enviando || undefined}>
             {enviando ? 'Guardando…' : 'Cambiar PIN'}
           </button>
         </div>
