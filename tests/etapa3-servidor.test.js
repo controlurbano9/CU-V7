@@ -512,14 +512,15 @@ test('con N° de orden manda la orden', opts, () => {
   assert.match(c.agenda().direccion, /^CR 65 66-37/);
   assert.equal(c.ficha('CR 65 66-37'), 1);
 });
-test('liberar la cita borra su fecha de todas las direcciones y no toca otra cita ni una cancelada', opts, () => {
+test('liberar la cita no cambia ninguna visita y su fecha deja de contar en todas las direcciones', opts, () => {
   const f = 'FECHA CITACION', suya = '20/01/2027 · 9:00 AM', v = VS().map(x => ({ ...x, 'ESTADO VISITA': 'COMPLETADO', [f]: suya }));
   v.push(V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CR 65 66-37', 'ESTADO VISITA': 'COMPLETADO', [f]: '20/01/2027 · 2:00 PM' }));
   v.splice(1, 0, V({ RADICADO: R(1), 'DIRECCION INFRACCION': 'CL 83A 66B-01', 'ESTADO VISITA': 'CANCELADO', [f]: '10/01/2025' }));
   const c = conCita({ visitas: v });
   const r = c.s.ctx.liberarCupo(c.ss, { idCupo: 'c' }, { ok: true, usuario: { nombre: 'DANIEL', rol: 'ADMIN', permisos: ['cupos'] } });
   assert.equal(r.ok, true, r.error);
-  assert.deepEqual(c.s.bd.slice(1).map(x => x[HV.indexOf(f)]), ['', '10/01/2025', '', '20/01/2027 · 2:00 PM']);
+  assert.deepEqual(c.s.bd.slice(1).map(x => x[HV.indexOf(f)]), [suya, '10/01/2025', suya, '20/01/2027 · 2:00 PM']);
+  assert.deepEqual(c.s.col(c.s.leer(), 'CITA_LIBERADA'), ['SI', 'SI', '']);
 });
 test('las citas pasadas no obligan a leer Procesos', opts, () => {
   const mas = [1, 2, 3].map(n => RES({ ID_CUPO: 'p' + n, FECHA: '0' + n + '/12/2026', RADICADO: R(1), EXPEDIENTE: '1982' }));
@@ -558,9 +559,11 @@ test('el citado de la cita no se cambia por quien atendió; con la visita guarda
   const otra = cit('Un Vecino Cualquiera', { CITADO: 'YUBERLEY GIRALDO' });
   assert.equal(otra.citado, 'YUBERLEY GIRALDO'); assert.equal(otra.documentoCitado, '', 'no lleva la cédula del vecino');
   assert.equal(cit('Yuberley Giraldo', { CITADO: 'YUBERLEY GIRALDO' }).citado, 'Yuberley Giraldo');
-  assert.equal(cit('Un Vecino', { CITADO: '' }).citado, 'Un Vecino');
+  const sin = cit('Un Vecino', { CITADO: '' }); assert.deepEqual([sin.citado, sin.atendio], ['', 'Un Vecino'], 'sin citación dejada, por confirmar');
+  assert.equal(cit('Un Vecino', { CITADO: '' }, { 'FECHA CITACION': '20/01/2027 · 9:00 AM' }).citado, 'Un Vecino');
   assert.equal(cit('Un Vecino', { CITADO: 'YUBERLEY GIRALDO' }, { CITADO: 'Marta Solis' }).citado, 'Marta Solis', 'el CITADO escrito en la visita');
-  assert.equal(cit('Un Vecino', { CITADO: 'YUBERLEY GIRALDO', ID_VISITA: 'v1' }).citado, 'Un Vecino');
+  assert.equal(cit('Un Vecino', { CITADO: 'YUBERLEY GIRALDO', ID_VISITA: 'v1' }, { 'FECHA CITACION': '20/01/2027 · 9:00 AM' }).citado, 'Un Vecino');
+  assert.equal(cit('Un Vecino', { CITADO: 'YUBERLEY GIRALDO', ID_VISITA: 'v1' }).citado, 'YUBERLEY GIRALDO', 'al vecino no se le dejó citación');
 });
 test('la misma persona escrita de otra manera, y dos distintas', opts, () => {
   const m = conCita().s.ctx._mismaPersonaCita;
@@ -578,7 +581,7 @@ test('la lista de visitas pone la audiencia en la visita de la persona citada', 
   assert.deepEqual(conExp(v, ['CALLE 83A # 66B-01'], { CITADO: 'OTRA PERSONA' }), [true, false], 'sin persona conocida, el expediente');
 });
 test('la fila para el Excel lleva al citado de la cita, sin la cédula de quien atendió', opts, () => {
-  const f = conCita().s.ctx._filaExcelCitacion, v = { atiende: 'Un Vecino', citado: '', idAtiende: '43123456', direccion: 'CL 1 # 2-3' };
+  const f = conCita().s.ctx._filaExcelCitacion, v = { atiende: 'Un Vecino', citado: '', citacion: '20/01/2027 · 9:00 AM', idAtiende: '43123456', direccion: 'CL 1 # 2-3' };
   const c = { citado: 'YUBERLEY GIRALDO', idVisita: '', radicado: R(1), fechaTexto: '20/01/2027', hora: '9:00 AM' };
   assert.equal(f(c, v, {})[3], 'YUBERLEY GIRALDO');
   assert.equal(f({ ...c, idVisita: 'v1' }, v, {})[3], 'Un Vecino - C.C. 43123456');

@@ -138,7 +138,7 @@ function PersonaDC({ p, caso, campos, onCambio, conTitulo }) {
               // Volver a tocar la elegida no repone los datos: borraría lo corregido.
               return <ChipAU key={i} on={on}
                 onClick={() => !on && onCambio(x ? Object.assign(personaDocVacia(p.rol), x) : personaDocInicial({ direccion: caso.direccion, barrio: caso.barrio }, p.rol, !campos.some(c => c[0] === 'direccion')))}>
-                {x ? x.nombre : 'Otra persona'}</ChipAU>;
+                {x ? x.nombre + (x.porConfirmar ? ' · atendió, por confirmar' : '') : 'Otra persona'}</ChipAU>;
             })}
           </div>
         </div>)}

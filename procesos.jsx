@@ -1343,7 +1343,12 @@ function _prcDatosVisita(filas) {
   // El teléfono y el correo son de quien atendió: solo sirven si es la misma persona citada.
   const mismo = !!atiende && normNombreAudiencias(atiende) === normNombreAudiencias(citado);
   if (mismo && !doc) doc = dato('ID PERSONA ATIENDE');
+  const persona = citado ? Object.assign({ NOMBRE: citado, DOCUMENTO: doc },
+    mismo ? { TELEFONO: dato('TELEFONO PERSONA ATIENDE'), CORREO: dato('CORREO ELECTRONICO') } : {}) : null;
+  // Sin citación dejada en la visita, quien atendió no es el accionado hasta que alguien lo confirme (2026-12-30).
+  const firme = !!String(f['CITADO'] || '').trim() || /\d/.test(String(f['FECHA CITACION'] || ''));
   return {
+    atendio: firme ? null : persona,
     idVisita: String(f['ID_VISITA'] || '').trim(),
     fechaRadicado: fmt(primera['FECHA RADICADO']),
     fechaVisita: fmt(f['FECHA DE VISITA']),
@@ -1352,8 +1357,7 @@ function _prcDatosVisita(filas) {
     comuna: String(f['COMUNA'] || '').trim(),
     hechos: '',
     quejosos: den ? [{ NOMBRE: den }] : [],
-    infractores: citado ? [Object.assign({ NOMBRE: citado, DOCUMENTO: doc },
-      mismo ? { TELEFONO: dato('TELEFONO PERSONA ATIENDE'), CORREO: dato('CORREO ELECTRONICO') } : {})] : [],
+    infractores: firme && persona ? [persona] : [],
     numerales: procNumeralesDeVisita(f['TIPO DE INFRACCION']),
     // N° de orden de la visita (la suspensión en campo dada antes): el de la primera visita que lo tenga.
     ordenPolicia: filas.slice().sort((a, b) => nv(a) - nv(b)).map(x => (typeof ordenPoliciaDe === 'function' ? ordenPoliciaDe(x) : '').trim())
@@ -1421,12 +1425,14 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
   // Lo que se propone de la visita y quien abre puede quitar.
   const [sinNum, setSinNum] = useStatePRC(false);
   const [sinTel, setSinTel] = useStatePRC(false);
+  const [esAccionado, setEsAccionado] = useStatePRC(false);   // quien atendió, confirmado aquí
   // Un radicado puede denunciar varias direcciones y cada una lleva su expediente (2026-12-22): con visitas en
   // varias se elige; y se puede abrir por una que no está en la base. '' = sin elegir · 'otra' = se escribe.
   const lugares = useMemoPRC(() => procLugares(filas), [filas]);
   const [lugar, setLugar] = useStatePRC('');
   const [otraDir, setOtraDir] = useStatePRC('');
   useEffectPRC(() => { setLugar(''); setOtraDir(''); }, [r]);
+  useEffectPRC(() => { setEsAccionado(false); }, [r, lugar]);
   const otra = lugar === 'otra', elegido = lugares.find(x => x.placa === lugar);
   // Una cita cuyo radicado no está en la base (2026-12-29): la dirección se escribe si la cita no la trae.
   // Solo desde la cita; en Procesos el radicado se digita y la base detecta el equivocado.
@@ -1440,8 +1446,9 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
     const x = _prcDatosVisita(elegido ? procVisitasDelLugar(filas, elegido.direccion) : filas);
     // De otra dirección solo sirve la queja: la visita, el citado y la orden son de la primera.
     return x && otra ? Object.assign({}, x, { direccion: normalizarDireccion(otraDir), barrio: '', comuna: '', idVisita: '', fechaVisita: '',
-      ordenPolicia: '', numerales: '', infractores: [], _visita: null }) : x;
-  }, [filas, lugar, otraDir, sinBase, dirObra, fr]);
+      ordenPolicia: '', numerales: '', infractores: [], atendio: null, _visita: null })
+      : x && x.atendio && esAccionado ? Object.assign({}, x, { infractores: [x.atendio] }) : x;
+  }, [filas, lugar, otraDir, sinBase, dirObra, fr, esAccionado]);
   const faltaLugar = sinBase ? (dv.direccion ? '' : 'Escribe la dirección de la obra.') : otra ? (otraDir.trim() ? '' : 'Escribe la otra dirección.') : lugares.length && !elegido ? 'Elige la dirección.' : '';
   const ya = faltaLugar ? null : procExistingCase(vistas, r, tipo, dv && dv.direccion, otra);
   const status = !/^(\d{11}|\d{4}-\d{6}|OFICIO-\d{4}-\d{2}-\d{3})$/.test(r)
@@ -1467,7 +1474,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
   async function abrir() {
     if (motivo || enviando) return;
     setEnviando(true); setError('');
-    const datosVisita = Object.assign({}, dv); delete datosVisita._visita;
+    const datosVisita = Object.assign({}, dv); delete datosVisita._visita; delete datosVisita.atendio;
     if (sinNum || tipo !== 'Proceso') datosVisita.numerales = '';
     if (sinTel) datosVisita.infractores = datosVisita.infractores.map(x => Object.assign({}, x, { TELEFONO: '', CORREO: '' }));
     try {
@@ -1513,9 +1520,11 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
         <div className={'prc-campo' + (frMal ? ' err' : '')}><label htmlFor="prc_aFr">Fecha del radicado (opcional)</label>
           <input id="prc_aFr" value={fechaRad} onChange={e => setFechaRad(_prcMascara(e.target.value, /^insert/.test(e.nativeEvent?.inputType || '')))}
             onBlur={e => setFechaRad(_prcCompletar(e.target.value))} placeholder="dd/mm/aaaa" inputMode="numeric" /></div></div></>}
-    {tipo === 'Proceso' && !motivoCaso && dv && (dv.numerales || contacto) && <fieldset className="prc-traer"><legend>Se trae de la visita{dv.fechaVisita ? ' del ' + dv.fechaVisita : ''}</legend>
+    {tipo === 'Proceso' && !motivoCaso && dv && (dv.numerales || dv.atendio || contacto) && <fieldset className="prc-traer"><legend>Se trae de la visita{dv.fechaVisita ? ' del ' + dv.fechaVisita : ''}</legend>
       {dv.numerales && <label><input type="checkbox" checked={!sinNum} onChange={e => setSinNum(!e.target.checked)} />
         <span>Numerales {dv.numerales}</span></label>}
+      {dv.atendio && <label><input type="checkbox" checked={esAccionado} onChange={e => setEsAccionado(e.target.checked)} />
+        <span>{_prcProp(dv.atendio.NOMBRE)} atendió la visita y no se le dejó citación. Marca si es el accionado.</span></label>}
       {contacto && <label><input type="checkbox" checked={!sinTel} onChange={e => setSinTel(!e.target.checked)} />
         <span>Contacto de {_prcProp(dv.infractores[0].NOMBRE)}: {contacto}</span></label>}</fieldset>}
     {tipo === 'Proceso' && <div className="prc-order" role="status"><b>N° de orden</b>

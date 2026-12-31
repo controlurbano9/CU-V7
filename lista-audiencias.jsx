@@ -87,7 +87,9 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
   const dirVisible = direccionVisible(r.direccion || '');
   const lugar = separaBarrio ? direccionYBarrio(dirVisible, barrio) : { dir: dirVisible, barrio: barrio };
   const quien = insp ? r.inspector : r.sustanciador;
-  const titulo = accionado || (insp ? 'Inspección al lugar' : 'Sin registrar');
+  // Atendió la visita, pero no se le dejó citación: se muestra sin darlo por accionado (2026-12-30).
+  const atendio = !insp && !accionado ? nombrePropio((r.cupo && r.cupo.atendio) || '') : '';
+  const titulo = accionado || atendio || (insp ? 'Inspección al lugar' : 'Sin registrar');
   const res = r.resultado || hecho || (estado && estado.estado === 'anotado' ? estado.rec.resultado : '');
   const texto = String((obs && obs.texto) || '');
   const ref = caso.radicado ? 'Rad. ' + caso.radicado : caso.arriba;
@@ -97,9 +99,10 @@ function FilaLA({ r, fila, estado, hecho, acta, onAbrir, obs, onObs, onAnotar, o
       onClick={onAbrir ? function (e) { if (!e.target.closest('button, input, select, textarea, label, .la-form')) onAbrir(); } : undefined}>
       <div className="la-hora">{hora ? <>{hora[1]} <small>{hora[2]}</small></> : r.hora || '—'}</div>
       <div className="la-quien">
-        <span className="la-per">{(!insp || accionado) && <small>Accionado</small>}
+        <span className="la-per">{(!insp || accionado) && <small>{atendio ? 'Atendió' : 'Accionado'}</small>}
           {onAbrir ? <button type="button" className="la-tit" onClick={onAbrir}>{titulo}</button> : <span className="la-tit">{titulo}</span>}
-          {insp && accionado && <span className="la-tipo">Inspección al lugar</span>}</span>
+          {insp && accionado && <span className="la-tipo">Inspección al lugar</span>}
+          {atendio && <span className="la-tipo">Accionado por confirmar</span>}</span>
         {(r.accionante || !insp && (estado || r.proceso)) && <span className="la-per"><small>Accionante</small>
           {r.accionante ? <span className="la-tit">{r.accionante}</span> : <span>Sin registrar</span>}</span>}
       </div>

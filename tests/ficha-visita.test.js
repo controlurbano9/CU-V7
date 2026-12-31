@@ -95,7 +95,7 @@ test('seccionesFicha — visita completa: sección 7 aplica área y fecha de cit
   const s7 = seccionesFicha(FILA_COMPLETA, 'ADMIN').find(s => s.n === 7);
   assert.deepEqual(etiquetas(s7), [
     'Tipo de contravención', 'Área contravención (m²)', 'Suspensión de obra',
-    'Cumple retiro quebrada', 'Fecha citación',
+    'Cumple retiro quebrada', 'Citación dejada en la visita',
   ]);
   assert.equal(s7.campos.find(c => c.l === 'Tipo de contravención').ancho, true);
 });
@@ -143,9 +143,9 @@ test('seccionesFicha — un campo que aplica y está vacío va a sinDato, no a c
   assert.ok(s1.sinDato.includes('N° orden policía'));
   assert.ok(s1.sinDato.includes('Fecha radicado'));
   const s7 = ss.find(s => s.n === 7);
-  assert.ok(s7.sinDato.includes('Fecha citación'),
+  assert.ok(s7.sinDato.includes('Citación dejada en la visita'),
     'con suspensión SI y sin fecha, la citación falta y aplica');
-  assert.ok(!etiquetas(s7).includes('Fecha citación'));
+  assert.ok(!etiquetas(s7).includes('Citación dejada en la visita'));
   assert.ok(etiquetas(s7).includes('Suspensión de obra'));
 });
 
@@ -168,7 +168,7 @@ test('seccionesFicha — sección 7: sin contravención no hay área; sin suspen
   const s7 = ss.find(s => s.n === 7);
   const ls = etiquetas(s7);
   assert.ok(!ls.includes('Área contravención (m²)') && !s7.sinDato.includes('Área contravención (m²)'));
-  assert.ok(!ls.includes('Fecha citación') && !s7.sinDato.includes('Fecha citación'));
+  assert.ok(!ls.includes('Citación dejada en la visita') && !s7.sinDato.includes('Citación dejada en la visita'));
 });
 
 test('seccionesFicha — sección 9: solo campos con dato; vacía por completo, la sección no se menciona', () => {
@@ -256,7 +256,7 @@ test('bloquesFicha — iniciada: los tres bloques con lo de sus secciones', () =
   assert.deepEqual(bs.map(b => b.clave), ['encontrado', 'licencia', 'decision']);
   assert.deepEqual(bs.map(b => b.titulo), ['Lo encontrado', 'Licencia y norma', 'Decisión']);
   const labels = b => b.campos.map(c => c.l);
-  assert.ok(labels(bs[0]).includes('Nombre'), 'persona (3) en Lo encontrado');
+  assert.ok(labels(bs[0]).includes('Quien atendió'), 'persona (3) en Lo encontrado');
   assert.ok(labels(bs[0]).includes('Estado de la obra'), 'edificación (4) en Lo encontrado');
   assert.equal(bs[0].campos.find(c => c.largo).v, 'Se constató obra sin licencia.', 'descripción (6)');
   assert.ok(labels(bs[1]).includes('Se aportó licencia'), 'licencia (5) en Licencia y norma');
@@ -273,7 +273,7 @@ test('bloquesFicha — iniciada: los tres bloques con lo de sus secciones', () =
 test('bloquesFicha — iniciada con vacíos: «Sin dato» al pie de cada bloque', () => {
   const bs = bloquesFicha({ 'ESTADO VISITA': 'INICIADO', 'FECHA DE VISITA': '11/09/2026' }, 'ADMIN');
   assert.ok(bs.length === 3);
-  assert.ok(bs[0].sinDato.includes('Nombre'));
+  assert.ok(bs[0].sinDato.includes('Quien atendió'));
   assert.ok(bs[1].sinDato.includes('Se aportó licencia'));
   assert.ok(bs[2].sinDato.includes('Suspensión de obra'));
 });

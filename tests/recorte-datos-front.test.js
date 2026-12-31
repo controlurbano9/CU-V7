@@ -105,21 +105,21 @@ test('seccionesFicha: radicador con verTodo — contacto vacío en sinDato, nunc
   const ss = U.seccionesFicha(RECORTE_RAD, RAD);
   const s3 = ss.find(s => s.n === 3), s1 = ss.find(s => s.n === 1);
   assert.deepEqual(s3.campos.map(c => c.l), ['Relación con el evento']);
-  assert.deepEqual(s3.sinDato, ['Nombre', 'Identificación', 'Teléfono', 'Dirección notificación', 'Correo electrónico']);
+  assert.deepEqual(s3.sinDato, ['Quien atendió', 'Identificación', 'Teléfono', 'Dirección notificación', 'Correo electrónico']);
   // El denunciante sí le llega al radicador.
   assert.equal(s1.campos.find(c => c.l === 'Denunciante').v, 'Ana Ruiz');
   assert.ok(!textos(s3).some(t => FALSOS.test(t)));
   // Iniciada ajena: los faltantes van en sinDato (la ficha solo pinta campos).
   const ini = Object.assign({}, RECORTE_RAD, { 'ESTADO VISITA': 'INICIADO' });
   const b = U.bloquesFicha(ini, RAD).find(x => x.clave === 'encontrado');
-  assert.ok(b.sinDato.includes('Nombre'));
+  assert.ok(b.sinDato.includes('Quien atendió'));
   assert.ok(!b.campos.some(c => /^(Nombre|Identificación|Teléfono|Dirección notificación|Correo electrónico)$/.test(c.l)));
   assert.ok(textos(b).every(t => !FALSOS.test(t)));
 });
 
 test('seccionesFicha: la fila con datos sigue mostrando persona y denunciante', () => {
   const s3 = U.seccionesFicha(LLENA, INSP).find(s => s.n === 3);
-  assert.ok(s3.campos.some(c => c.l === 'Nombre' && c.v === 'Luis Gómez'));
+  assert.ok(s3.campos.some(c => c.l === 'Quien atendió' && c.v === 'Luis Gómez'));
   assert.ok(s3.campos.some(c => c.l === 'Dirección notificación' && c.v === 'CL 1 # 1-1'));
   assert.ok(U.seccionesFicha(LLENA, INSP).find(s => s.n === 1).campos.some(c => c.l === 'Denunciante' && c.v === 'Ana Ruiz'));
 });

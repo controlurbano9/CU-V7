@@ -405,8 +405,9 @@ function personaDocVacia(rol) {
 }
 // Con qué abre cada papel: la primera persona guardada de ese rol. La obra es la dirección del infractor
 // mientras no se sepa otra.
+// Quien atendió la visita sin que se le dejara citación (`porConfirmar`) se ofrece, pero no se pone solo (2026-12-30).
 function personaDocInicial(caso, rol, sinObra) {
-  const p = ((caso && caso.personas) || []).filter(function (x) { return x.rol === rol; })[0];
+  const p = ((caso && caso.personas) || []).filter(function (x) { return x.rol === rol && !x.porConfirmar; })[0];
   const x = Object.assign(personaDocVacia(rol), p || {});
   if (rol === ROL_INFRACTOR && !x.direccion && caso && !sinObra) x.direccion = obraDelCaso(caso);
   return x;
@@ -3228,11 +3229,12 @@ function completadasMesesVisita(hechas, hoy) {
 var DIAS_ALERTA_AUDIENCIA = 3;
 // La cita de una visita (2026-12-28), «DD/MM/YYYY · 9:00 AM»: la vigente que manda el servidor
 // (CITA_VIGENTE, un campo de lectura: no se guarda ni va al formulario ni al acta) y, si no hay, la
-// escrita en la visita, que se queda atrás cuando la audiencia se pide o se mueve en Audiencias.
+// escrita en la visita, que es la citación que se dejó ese día y no cambia cuando la audiencia se mueve.
+// CITA_LIBERADA = 'SI': esa audiencia se movió o se liberó, ya no es una audiencia (2026-12-30).
 // `sinVerificar`: el servidor no pudo leer la agenda, que no es lo mismo que no tener audiencia.
 function citaDeVisita(f) {
   var vigente = String((f && f['CITA_VIGENTE']) || '').trim();
-  var escrita = String((f && f['FECHA CITACION']) || '').trim();
+  var escrita = f && f['CITA_LIBERADA'] === 'SI' ? '' : String((f && f['FECHA CITACION']) || '').trim();
   return parsearFecha(vigente.split(' · ')[0]) ? { texto: vigente, sinVerificar: false }
     : { texto: escrita, sinVerificar: vigente === 'SIN VERIFICAR' };
 }
@@ -4837,7 +4839,7 @@ function seccionesFicha(f, usuario) {
 
   const showContact = canViewContact(f, usuario);
   var s3 = seccion(3, 'persona', 'Persona que atiende');
-  campo(s3, 'Nombre', _gFicha(f, 'NOMBRE PERSONA ATIENDE', 7));
+  campo(s3, 'Quien atendió', _gFicha(f, 'NOMBRE PERSONA ATIENDE', 7));
   if (showContact) campo(s3, 'Identificación', f['ID PERSONA ATIENDE']);
   if (showContact) campo(s3, 'Teléfono', f['TELEFONO PERSONA ATIENDE']);
   campo(s3, 'Relación con el evento', _gFicha(f, 'RELACION CON EL EVENTO', 10));
@@ -4894,9 +4896,10 @@ function seccionesFicha(f, usuario) {
   var suspRaw = String(_gFicha(f, 'SUSPENSION DE LA OBRA', 43)).toUpperCase().trim();
   campo(s7, 'Suspensión de obra', _siNoFicha(suspRaw));
   campo(s7, 'Cumple retiro quebrada', _siNoFicha(_gFicha(f, 'CUMPLE RETIRO QUEBRADA', 25)));
-  var fechaCit = citaDeVisita(f).texto || String(_gFicha(f, 'FECHA CITACION', 45));
+  // Lo que quedó en la visita, no la audiencia de hoy: esa va arriba en la ficha.
+  var fechaCit = String(_gFicha(f, 'FECHA CITACION', 45)).trim();
   if (suspRaw === 'SI' || suspRaw === 'SÍ' || fechaCit !== '') {
-    campo(s7, 'Fecha citación', formatearFecha(fechaCit));
+    campo(s7, 'Citación dejada en la visita', /^no se dej/i.test(fechaCit) ? 'No se dejó citación' : formatearFecha(fechaCit));
   }
 
   // 8. Funcionarios — visitador(es) va en la cabecera (inspector).
@@ -7054,7 +7057,7 @@ function fechaBuscadaAudiencias(q) {
 function hearingSearchFields(r) {
   var c = r.caso || {}, cupo = r.cupo || {};
   return [r.citado, r.accionado, r.accionante, c.radicado, c.ordenPolicia, c.expediente ? 'exp ' + c.expediente : '',
-    cupo.documentoCitado, r.direccion, r.barrio || c.barrio, r.nota, r.sustanciador, r.inspector,
+    cupo.documentoCitado, cupo.atendio, r.direccion, r.barrio || c.barrio, r.nota, r.sustanciador, r.inspector,
     r.fuente === 'inspeccion' || r.tipo === 'inspeccion' ? 'inspeccion al lugar' : ''];
 }
 function coincideRenglonAudiencias(r, q) {
@@ -7131,7 +7134,7 @@ function filtrarListaAudiencias(cupos, opts) {
     if (!opts.incluirPasadas && hoyT && parsearFecha(c.fecha) && parsearFecha(c.fecha) < parsearFecha(hoyT)) return false;
     if (opts.deQuien && normNombreAudiencias(c.reservadoPor) !== opts.deQuien) return false;
     if (opts.sustanciador && normNombreAudiencias(c.sustanciador) !== opts.sustanciador) return false;
-    return coincideDireccionAudiencias(c.direccion, opts.q) || coincideRadicadoAudiencias(c.radicado, opts.q) || coincideTextoAudiencias([c.citado, c.radicado, c.ordenPolicia, c.expediente, c.documentoCitado,
+    return coincideDireccionAudiencias(c.direccion, opts.q) || coincideRadicadoAudiencias(c.radicado, opts.q) || coincideTextoAudiencias([c.citado, c.radicado, c.ordenPolicia, c.expediente, c.documentoCitado, c.atendio,
       c.sustanciador, c.reservadoPor, c.direccion], opts.q);
   }).sort(function (a, b) {
     var da = parsearFecha(a.fecha), db = parsearFecha(b.fecha);
@@ -7361,10 +7364,15 @@ function audienciaVigenteDelCaso(o) {
   return v ? { fecha: v.fechaTxt, hora: v.hora, sustanciador: '', anotada: true, _idx: v.fila._idx } : null;
 }
 // La fecha de citación que se escribe en la visita `fila` choca con la de otra visita del caso → esa otra, o null.
-function otraCitacionDelCaso(filas, caso, fila, fechaTxt, hoyTxt) {
+function otraCitacionDelCaso(filas, caso, fila, fechaTxt, hoyTxt, horaTxt) {
   var d = parsearFecha(fechaTxt), h = parsearFecha(hoyTxt);
   if (!d || (h && d < h)) return null;
-  var otras = (filas || []).filter(function (f) { return !fila || String(f._idx) !== String(fila); });
+  var propia = (filas || []).filter(function (f) { return fila && String(f._idx) === String(fila); })[0];
+  // La fecha que ya tenía, de una audiencia que se movió o se liberó: es historia, no se está dejando otra.
+  var suHora = propia && String(propia['FECHA CITACION'] || '').split(' · ')[1];
+  if (propia && propia['CITA_LIBERADA'] === 'SI' && +parsearFecha(propia['FECHA CITACION'] || '') === +d &&
+    (!suHora || !horaTxt || horaAudienciasMin(suHora.replace(/[\s.]/g, '')) === horaAudienciasMin(horaTxt))) return null;
+  var otras = (filas || []).filter(function (f) { return f !== propia; });
   var c = audienciaVigenteDelCaso({ filas: otras, caso: caso, hoyTxt: hoyTxt });
   return c && +parsearFecha(c.fecha) !== +d ? c : null;
 }
@@ -7692,7 +7700,10 @@ function visitaDeCitaAudiencias(filas, cita) {
   var idv = String(cita.idVisita || '').trim();
   if (idv) {
     var porId = (filas || []).filter(function (f) { return String(f['ID_VISITA'] || '').trim() === idv; });
-    if (porId.length) return porId[0];
+    // Si guarda la visita de otra dirección y hay una de la suya, es esa (2026-12-30; como _visitaDeCupo del servidor).
+    if (porId.length && !(otroLugar(cita.direccion, _direccionDeFila(porId[0])) && (filas || []).some(function (f) {
+      return claveRadicado(f['RADICADO']) === claveRadicado(cita.radicado) && claveDireccionCatastro(_direccionDeFila(f)) && !otroLugar(cita.direccion, _direccionDeFila(f));
+    }))) return porId[0];
   }
   var caso = { radicado: cita.radicado, ordenPolicia: cita.ordenPolicia, direccion: cita.direccion };
   var delCaso = (filas || []).filter(function (f) { return mismoCasoAudiencias(casoDeVisitaAudiencias(f), caso); });
@@ -7822,12 +7833,16 @@ function _cuposBloqueFiltrados(cupos, opts) {
 // ¿El cupo `c` y la fila `f` son la misma visita? Por ID_VISITA o porque
 // son el mismo caso (radicado u orden, como mismoCasoAudiencias).
 function _mismaCitaBloqueVisita(c, f) {
-  var idv = String((f && f['ID_VISITA']) || '').trim();
-  if (idv && String(c.idVisita || '').trim() === idv) return true;
+  var idv = String((f && f['ID_VISITA']) || '').trim(), suId = !!idv && String(c.idVisita || '').trim() === idv;
+  // La cita puede guardar la visita de otra dirección: entonces es la misma solo si coinciden el día y la hora.
+  if (suId && !otroLugar(c.direccion, casoDeVisitaAudiencias(f).direccion)) return true;
+  // «QUEJA VERBAL» no identifica un caso, y dos órdenes distintas son dos casos.
+  var ra = claveRadicado(c.radicado), oa = normOrdenAudiencias(c.ordenPolicia), ob = normOrdenAudiencias(casoDeVisitaAudiencias(f).ordenPolicia);
+  if (!suId && !(oa && oa === ob) && ((ra && !esRadicadoDeCaso(ra)) || (oa && ob && otroLugar(c.direccion, casoDeVisitaAudiencias(f).direccion)))) return false;
   // La misma cita anotada en la visita de otra dirección (antes la fecha se ponía por radicado): no se repite.
   var t = String((f && f['FECHA CITACION']) || ''), fc = parsearFecha(t), fb = parsearFecha(c.fecha), i = t.indexOf(' · ');
-  if (fc && fb && +fc === +fb && i > 0 && horaAudienciasMin(t.slice(i + 3)) === horaAudienciasMin(c.hora) &&
-      claveRadicado(c.radicado) && claveRadicado(c.radicado) === claveRadicado(f['RADICADO'])) return true;
+  if (fc && fb && +fc === +fb && i > 0 && horaAudienciasMin(t.slice(i + 3).replace(/[\s.]/g, '')) === horaAudienciasMin(c.hora) &&
+      (suId || (ra && ra === claveRadicado(f['RADICADO'])))) return true;
   return mismoCasoAudiencias(c, casoDeVisitaAudiencias(f));
 }
 
@@ -7843,6 +7858,7 @@ function _citasVisitaViejas(filas, opts) {
     var e = _normEstadoVisitaBD(f['ESTADO VISITA'] || '');
     if (e !== 'INICIADO' && e !== 'COMPLETADO') return false;
     if (nombre && !_esVisitaDe(f, nombre)) return false;
+    if (f['CITA_LIBERADA'] === 'SI') return false;   // se movió o se liberó: solo dice qué se dejó en la visita
     return !!parsearFecha(f['FECHA CITACION'] || '');
   }).map(function (f) {
     var t = String(f['FECHA CITACION'] || '');
@@ -7860,6 +7876,38 @@ function _citasVisitaViejas(filas, opts) {
       fuente: 'visita',
       fila: f
     };
+  });
+}
+
+// Las citas escritas en las visitas, sin las copias viejas (2026-12-30): si el caso tiene un cupo vigente, la
+// audiencia es la del cupo y una fecha futura distinta en la visita es de antes de moverla. La misma regla de
+// _citasVigentesDelCaso (servidor). El visitador solo recibe sus cupos: el de otro se sabe por CITA_VIGENTE, que
+// viene en la fila. Lo pasado no se quita: es historia.
+// `filas`: BD VISITAS, para no tomar por reiterado un radicado con visitas propias. `delDia`: los cupos que ya se
+// muestran ese día; si el del caso es uno de ellos, la hora escrita en la visita no sale aparte.
+function _sinCopiasViejas(citas, cupos, filas, delDia) {
+  if (!citas.length) return citas;
+  var propios = {}, reits = {};   // reits: los que anotó cualquier visita del radicado
+  (filas || []).forEach(function (f) {
+    var k = claveRadicado(f['RADICADO']);
+    if (_normEstadoVisitaBD(f['ESTADO VISITA'] || '') !== 'REITERADO') propios[k] = 1;
+    if (esRadicadoDeCaso(k)) reits[k] = (reits[k] || []).concat(radicadosReiterados(f));
+  });
+  var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  var vivos = (cupos || []).filter(function (c) { return c.estado === 'RESERVADO' && parsearFecha(c.fecha) >= hoy; });
+  return citas.filter(function (v) {
+    if (parsearFecha(v.fechaTxt) < hoy) return true;
+    var vigente = citaDeVisita(v.fila).texto.split(' · ');
+    if (formatearFecha(parsearFecha(vigente[0])) !== v.fechaTxt) return false;
+    if (vigente[1]) v.hora = vigente[1].replace(/[\s.]/g, '');   // movida a otra hora del mismo día
+    var idv = String(v.fila['ID_VISITA'] || '').trim(), reit = reits[claveRadicado(v.fila['RADICADO'])] || radicadosReiterados(v.fila);
+    return !vivos.some(function (c) {
+      if (formatearFecha(c.fecha) === v.fechaTxt && (delDia || []).indexOf(c) < 0) return false;
+      var r = claveRadicado(c.radicado), oa = normOrdenAudiencias(c.ordenPolicia);
+      if (oa && oa === normOrdenAudiencias(v.caso.ordenPolicia)) return true;
+      return !otroLugar(c.direccion, v.caso.direccion) && ((esRadicadoDeCaso(r) && r === claveRadicado(v.caso.radicado)) ||
+        (!!idv && String(c.idVisita || '').trim() === idv) || (!propios[r] && reit.indexOf(r) >= 0));
+    });
   });
 }
 
@@ -7882,11 +7930,11 @@ function audienciasDelDia(filas, cupos, fechaTxt, opts) {
   var delBloque = _cuposBloqueFiltrados(cupos, opts).filter(function (c) {
     return c.fecha === fechaTxt;
   });
-  var viejas = _citasVisitaViejas(filas, opts).filter(function (v) {
+  var viejas = _sinCopiasViejas(_citasVisitaViejas(filas, opts).filter(function (v) {
     return v.fechaTxt === fechaTxt &&
       // Una visita que también tiene cupo ese día sale una sola vez: la del bloque.
       !delBloque.some(function (c) { return _mismaCitaBloqueVisita(c, v.fila); });
-  });
+  }), cupos, filas, delBloque);
   // Dos filas del mismo caso con la misma cita (p. ej. la visita 1 y la 2 con
   // la misma FECHA CITACION) son una sola audiencia: queda la fila más nueva
   // (_idx mayor; sin _idx, la última). Antes salía repetida en la Agenda.
@@ -7921,7 +7969,7 @@ function diasConAudiencias(filas, cupos, desdeTxt, opts) {
     var f = String(c.fecha || '').trim();
     if (f) fechas[formatearFecha(f)] = 1;
   });
-  _citasVisitaViejas(filas, opts).forEach(function (v) { fechas[v.fechaTxt] = 1; });
+  _sinCopiasViejas(_citasVisitaViejas(filas, opts), cupos, filas).forEach(function (v) { fechas[v.fechaTxt] = 1; });
   return Object.keys(fechas).filter(function (f) {
     var d = parsearFecha(f);
     return !!d && (!desde || d >= desde);
