@@ -438,17 +438,22 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
   // ── Casos y filtrado ──
   // Un caso preparado por fila (E5b), con su clave de grupo. `hoy` fijo por
   // sesión: los días no cambian a mitad de lista.
-  const casos = useMemoB(() => {
+  const casosHoja = useMemoB(() => {
     const l = datos.map(f => prepararCasoBuscar(f, idxBarrios, hoy));
     l.forEach(c => { c.clave = _claveGrupoBQ(c); });
     return l;
   }, [datos, idxBarrios, hoy]);
+  // «Danel» y «Daniel» cuentan para la misma persona del equipo.
+  const casos = useMemoB(() => reunirVisitadoresBuscar(casosHoja, inspectores.map(u => u.nombre)), [casosHoja, inspectores]);
 
   // El inspector ve lo suyo, las pendientes y las completadas (regla de
   // siempre); admin y supervisor, todo.
   const universo = useMemoB(
     () => universoBuscar(casos, usuario, usuario.usuario),
     [casos, usuario]);
+  // Solo quien tiene casos: el resto del equipo salía en cero.
+  const visitadores = useMemoB(() => inspectores.map(u => String(u.nombre || '').toUpperCase().trim()).concat('OTROS')
+    .filter(v => v && universo.some(c => visitaDeBuscar(c, v))), [inspectores, universo]);
 
   // Filas que pasan → grupos → representante. La lista es de casos, no de
   // visitas: un radicado con varias visitas ocupa una fila.
@@ -673,11 +678,11 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
       out.push({ g: 'Barrio del POT', titulo: b, sub: 'Comuna ' + _comunaDeBarrioBuscar(b), n: _nGruposBQ(universo, c => c.barrio === b && enLugar(c)), aplicar: () => parcharS({ barrios: S.barrios.indexOf(b) === -1 ? S.barrios.concat([b]) : S.barrios }) }));
     veredasU.filter(v => _normBQ(v).indexOf(n) !== -1).slice(0, 3).forEach(v =>
       out.push({ g: 'Vereda', titulo: 'Vda. ' + v, n: _nGruposBQ(universo, c => c.vereda === v && enLugar(c)), aplicar: () => parcharS({ veredas: S.veredas.indexOf(v) === -1 ? S.veredas.concat([v]) : S.veredas }) }));
-    if (veTodo) inspectores.map(u => String(u.nombre || '').toUpperCase())
+    if (veTodo) visitadores
       .filter(v => _normBQ(v).split(' ').some(p => p.startsWith(n)))
       .forEach(v => out.push({
         g: 'Visitador', titulo: titleCaseNombre(v),
-        n: _nGruposBQ(universo, c => c.vis.indexOf(v) !== -1 && pasaBuscar(c, S, ['visitador', 'q'])),
+        n: _nGruposBQ(universo, c => visitaDeBuscar(c, v) && pasaBuscar(c, S, ['visitador', 'q'])),
         aplicar: () => parcharS({ visitador: S.visitador.indexOf(v) === -1 ? S.visitador.concat([v]) : S.visitador }),
       }));
     if (/\d{4,}/.test(n)) {
@@ -1025,9 +1030,8 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
                 <>
                   <div className="bq-lbl">Visitador</div>
                   <div className="bq-opts">
-                    {inspectores.map(u => {
-                      const v = String(u.nombre || '').toUpperCase();
-                      const n = conteoGrupo(v, 'visitador', (c, x) => c.vis.indexOf(x) !== -1);
+                    {visitadores.map(v => {
+                      const n = conteoGrupo(v, 'visitador', visitaDeBuscar);
                       return (
                         <button key={v} type="button" className={'bq-op' + (S.visitador.includes(v) ? ' on' : '') + (n === 0 && !S.visitador.includes(v) ? ' cero' : '')}
                           aria-pressed={S.visitador.includes(v)}
@@ -1045,7 +1049,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
                   <div className="bq-opts">
                     <button type="button" className={'bq-op' + (S.mias ? ' on' : '')} aria-pressed={S.mias}
                       onClick={() => parcharS({ mias: !S.mias })}>
-                      <span>Visitas que me llevan</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'mias') && c.vis.indexOf(S.yo) !== -1))}</i>
+                      <span>Visitas que me llevan</span><i>{_n0BQ(faceta(c => pasaBuscar(c, S, 'mias') && visitaDeBuscar(c, S.yo)))}</i>
                     </button>
                   </div>
                 </>
@@ -1308,7 +1312,7 @@ function detailsBQ(c) {
 }
 
 function cardOptionsBQ(c, q, visitors, mine, self, overview) {
-  const owner = visitors.find(v => c.vis.includes(v)) || (mine ? self : '');
+  const owner = visitors.find(v => v !== 'OTROS' && visitaDeBuscar(c, v)) || (mine ? self : '');
   return {
     location: c.location, owner, self: owner || overview ? '' : self,
     reference: q && coincideBuscar(c, q) === 'rad' ? c.rad : ''
