@@ -792,7 +792,7 @@ function ConsultaNormaScreen() {
       <label className="cn-oculto" htmlFor="cn-direccion-coordenadas">Dirección, coordenadas o dato catastral</label>
       <p className="cn-sub">Busca por dirección, coordenadas, ficha, matrícula o código catastral; captura tu ubicación GPS o toca el mapa.</p>
       <div className="cn-acciones">
-        <button type="button" onClick={capturarGPS} disabled={busyGPS} className="ds-btn suave cn-gps">
+        <button type="button" onClick={capturarGPS} disabled={busyGPS} aria-busy={busyGPS || undefined} className="ds-btn suave cn-gps">
           {busyGPS
             ? <><Icon.Clock size={16} /> Capturando ubicación…</>
             : <><Icon.Pin size={16} /> Capturar mis coordenadas</>}
