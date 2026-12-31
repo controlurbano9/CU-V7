@@ -2618,7 +2618,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     if (ocupado) return;
     const ok = await appConfirm(
       '¿Liberar la cita del ' + c.fecha + ' a las ' + horaBonitaAudiencias(c.hora) + '?\n\n' +
-      'El cupo vuelve a estar libre y la visita queda sin fecha de citación.',
+      'El cupo vuelve a estar libre. La citación escrita en la visita no cambia.',
       { titulo: 'Liberar cita', btnOk: 'Sí, liberar', btnCancel: 'Cancelar', peligro: true });
     if (!ok) return;
     await escribir(async function () {
