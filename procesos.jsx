@@ -1242,6 +1242,8 @@ function HojaPRC({ onCerrar: alCerrar, children }) {
       const primero = foco[0], ultimo = foco[foco.length - 1];
       // Foco fuera de esta hoja (p. ej. mientras carga y solo está Cerrar): vuelve adentro,
       // salvo que haya otra ventana encima, que maneja su propio foco.
+      // La confirmación (.dlg) vive antes en el DOM que esta hoja aunque se vea encima.
+      if (document.activeElement.closest('.dlg')) return;
       const arriba = [...document.querySelectorAll('[aria-modal="true"]')].pop();
       if (!ref.current.contains(document.activeElement)) {
         if (arriba === ref.current) { e.preventDefault(); (e.shiftKey ? ultimo : primero).focus(); }

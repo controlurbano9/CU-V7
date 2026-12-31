@@ -466,17 +466,20 @@ function _actividadRelativa(d, hoy) {
 // RADICADOR (2026-12-03): solo busca casos y registra PQR (esRadicador, utils.js).
 const _ROL_ADM = { INSPECTOR: 'Inspector', SUPERVISOR: 'Supervisor', ADMIN: 'Administrador', RADICADOR: 'Radicador' };
 
-// Una opción entre varias (rol, nivel de Procesos, pestañas). Las flechas del
-// teclado pasan de una a otra, como en cualquier grupo de opciones.
+// Una opción entre varias (rol, nivel de Procesos, pestañas). En las pestañas la
+// flecha cambia de una vez; en las opciones solo mueve el foco y elige Espacio,
+// Enter o el toque: pasar por un rol borraba los permisos marcados a mano
+// (revisión 2026-12-30). Tocar la ya elegida no hace nada.
 function SegmentoAdm({ opciones, valor, onElegir, etiqueta, disabled, clase, tabs }) {
   const ref = useRefA(null);
   function tecla(e) {
     const paso = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!paso || disabled) return;
     e.preventDefault();
-    const i = (opciones.findIndex(o => o[0] === valor) + paso + opciones.length) % opciones.length;
-    onElegir(opciones[i][0]);
-    const b = ref.current && ref.current.children[i];
+    const botones = Array.from(ref.current.children);
+    const i = (botones.indexOf(document.activeElement) + paso + opciones.length) % opciones.length;
+    if (tabs) onElegir(opciones[i][0]);
+    const b = botones[i];
     if (b) b.focus();
   }
   return (
@@ -485,7 +488,7 @@ function SegmentoAdm({ opciones, valor, onElegir, etiqueta, disabled, clase, tab
         const on = o[0] === valor;
         return (
           <button key={o[0]} type="button" role={tabs ? 'tab' : 'radio'} tabIndex={on ? 0 : -1} disabled={disabled}
-            {...(tabs ? { 'aria-selected': on } : { 'aria-checked': on })} onClick={() => onElegir(o[0])}>{o[1]}</button>
+            {...(tabs ? { 'aria-selected': on } : { 'aria-checked': on })} onClick={() => { if (!on) onElegir(o[0]); }}>{o[1]}</button>
         );
       })}
     </div>
@@ -866,8 +869,7 @@ function AccesoPersona({ u, edita, setEdita, plan, despues, quitadas, obtiene, p
       <div className="adm-f-cab"><h2 ref={tit} tabIndex={-1}>Acceso de {nombrePropio(u.nombre)}</h2></div>
       <div className="adm-f-cuerpo">
         <div className="adm-ed"><h3>Rol</h3>
-          {/* Radiogroup con flechas; tocar el rol ya elegido no restablece nada (para eso está el botón explícito). */}
-          <SegmentoAdm etiqueta="Rol" clase="dos chips" opciones={Object.entries(_ROL_ADM)} valor={edita.rol} disabled={busy} onElegir={k => { if (k !== edita.rol) soloRol(k); }} /></div>
+          <SegmentoAdm etiqueta="Rol" clase="dos chips" opciones={Object.entries(_ROL_ADM)} valor={edita.rol} disabled={busy} onElegir={soloRol} /></div>
         {quitadas && (
           <div className="adm-ed" role="group" aria-label="Pestañas">
             <h3>Pestañas</h3>

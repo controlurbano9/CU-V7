@@ -170,6 +170,7 @@ Los alias legacy (`--texto`, `--verde`, `--azul`, `--slate-*`…) apuntan a esto
 - Al foco: borde `--ink` y anillo interior de 1 px `--ink`. Sin halo de color.
 - Rótulo (`.input-label`): 14 · 400 · `--ink-3`, 6 px encima del campo.
 - Foco de teclado: `outline: 2px solid var(--brand)`, desfase 2 px, en toda la app.
+- Grupos de opciones: la flecha solo mueve el foco; elige Espacio, Enter o el toque. Pasar por una opción nunca cambia datos. El filete de la elegida va con `box-shadow`, sin tocar su `outline` (es el foco).
 - Texto seleccionado: `--valla` con `--valla-ink`.
 
 ## 8. Etiquetas de estado

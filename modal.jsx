@@ -229,32 +229,31 @@ function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, btnAlt, peligro, ton
   // Esc y «atrás» cancelan (confirm) o cierran (alert).
   useCapa(true, () => onResolver(!esConfirm));
 
-  // Teclado: Enter acepta; Tab
+  // Teclado: Enter acepta (salvo en un confirm destructivo: ahí solo con el foco en su botón); Tab
   // queda atrapado dentro del diálogo. Solo el modal superior escucha:
   // antes cada modal apilado registraba su propio listener y un Esc los
   // resolvía todos de golpe.
   useEffectM(function() {
     if (esUltimo === false) return;
     function onKey(e) {
-      if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); onResolver(true); return; }
+      if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (!(esConfirm && peligro)) onResolver(true); return; }
       if (e.key !== 'Tab') return;
       // Focus trap: sin esto, Tab saca el foco al formulario de atrás, que
       // sigue en el DOM y es operable con teclado bajo el overlay.
       const foco = cardRef.current && cardRef.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
       if (!foco || !foco.length) return;
       const primero = foco[0], ultimo = foco[foco.length - 1];
-      if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
+      if (e.shiftKey && (document.activeElement === primero || document.activeElement === cardRef.current)) { e.preventDefault(); ultimo.focus(); }
       else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
     }
     window.addEventListener('keydown', onKey);
     return function() { window.removeEventListener('keydown', onKey); };
-  }, [onResolver, esConfirm, esUltimo]);
+  }, [onResolver, esConfirm, peligro, esUltimo]);
 
   // Foco al abrir y devolución al cerrar.
   // NO se autoenfoca el botón de acción en un confirm destructivo: un Enter
   // reflejo (muy común tras teclear en el formulario) confirmaba el borrado.
-  // En ese caso el foco arranca en la tarjeta, y Enter sigue funcionando
-  // por el handler de teclado solo si el foco no está en un botón.
+  // En ese caso el foco arranca en la tarjeta, donde Enter no hace nada.
   useEffectM(function() {
     if (esUltimo === false) return;
     previoRef.current = document.activeElement;

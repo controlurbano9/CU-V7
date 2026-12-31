@@ -2845,7 +2845,10 @@ function _cerrarPanelRevision() {
   document.documentElement.classList.remove('ed-revision-abierta');
   _fondoRevision.forEach(function (el) { el.inert = false; });
   _fondoRevision = [];
-  if (_origenRevision && document.contains(_origenRevision)) _origenRevision.focus();
+  // Si al cambiar el ancho ese «Generar Word» quedó oculto, el foco va al que esté a la vista.
+  var destino = [_origenRevision, _el('ed-gen'), _el('ed-gen-rail'), _el('ed-gen-movil')]
+    .filter(function (b) { return b && b.getClientRects().length; })[0];
+  if (destino) destino.focus();
   _origenRevision = null;
 }
 

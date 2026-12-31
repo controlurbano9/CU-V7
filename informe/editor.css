@@ -52,11 +52,10 @@ body.embebido .ed-top { display: none; }
 .ed-btn-tinte:not(:disabled):hover, .ed-btn-neutro:not(:disabled):hover { background: var(--surface-3); }
 .ed-btn:disabled { opacity: .45; cursor: not-allowed; }
 .ed-btn-chico { min-height: 36px; padding: 0 12px; }
-@media (max-width: 899px), (pointer: coarse) { .ed-btn-chico, .ed-bloqueo-ir { min-height: 44px; } .ed-ico { width: 44px; height: 44px; } }
 .ed-ico { width: 32px; height: 32px; border: 0; border-radius: var(--r-sm); background: transparent;
   color: var(--texto-3); font-size: var(--fs-2); cursor: pointer; }
 .ed-ico:hover { background: var(--neutro); color: var(--texto); }
-@media (hover: none) { .ed-ico { width: 44px; height: 44px; } }
+@media (max-width: 899px), (pointer: coarse), (hover: none) { .ed-btn-chico, .ed-bloqueo-ir { min-height: 44px; } .ed-ico { width: 44px; height: 44px; } }
 
 /* ── Disposición: documento | estado ── */
 .ed-shell { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px;

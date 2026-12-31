@@ -500,10 +500,13 @@ function ModalRegistroFotos({ openerRef, fotos, onCambiar, onDescribir, onCancel
   // mueve la foto de `desde` a `hasta` y la deja elegida.
   function moverFoto(desde, hasta) {
     if (hasta == null || hasta === desde || hasta < 0 || hasta >= n) return;
+    // Por id: si la foto se quitó a mitad del arrastre, su posición ya es de otra (o de ninguna).
+    const id = fotos[desde] && fotos[desde].id;
     onCambiar(function(prev) {
-      if (!prev) return prev;
+      const de = prev ? prev.findIndex(function(f) { return f.id === id; }) : -1;
+      if (de < 0) return prev;
       const next = prev.slice();
-      const it = next.splice(desde, 1)[0];
+      const it = next.splice(de, 1)[0];
       next.splice(hasta, 0, it);
       return next;
     });
@@ -1801,20 +1804,24 @@ function _GrupoCampo({ campo, className, children, ...rest }) {
   return <div {...rest} data-campo={campo} tabIndex={campo ? -1 : undefined}
     className={(className || '') + (campo && p && p.campo === campo ? ' nv-pide' : '')}>{children}</div>;
 }
-function _Campo({ label, children, hint, fullWidth, className, campo }) {
+// `para`: id del control cuando el campo tiene varios hijos.
+function _Campo({ label, children, hint, fullWidth, className, campo, para }) {
   // eslint-disable-next-line react-hooks/rules-of-hooks -- falso positivo: el linter espera mayúscula inicial, `_Campo` es la convención de este archivo (CLAUDE.md)
   const autoId = React.useId();
   const esUnicoElemento = React.Children.count(children) === 1 && React.isValidElement(children);
   const inputId = esUnicoElemento ? (children.props.id || autoId) : null;
   const labelId = autoId + '-label';
-  const isRadio = child => React.isValidElement(child) && child.type === _Radio;
-  const hasRadio = React.Children.toArray(children).some(isRadio);
-  const child = hasRadio
-    ? React.Children.map(children, item => isRadio(item) ? React.cloneElement(item, { labelId }) : item)
+  // Un grupo de opciones no es un control: el rótulo lo nombra con aria-labelledby, no con htmlFor.
+  const esGrupo = child => React.isValidElement(child) && (child.type === _Radio || child.type === _ChipsMulti);
+  const conGrupo = React.Children.toArray(children).some(esGrupo);
+  const esCaja = esUnicoElemento && children.type === 'div';
+  const child = conGrupo
+    ? React.Children.map(children, item => esGrupo(item) ? React.cloneElement(item, { labelId }) : item)
+    : esCaja ? React.cloneElement(children, { role: 'group', 'aria-labelledby': labelId })
     : esUnicoElemento && !children.props.id ? React.cloneElement(children, { id: autoId }) : children;
   return (
     <_GrupoCampo campo={campo} className={'input-grupo' + (fullWidth ? ' full-width' : '') + (className ? ' ' + className : '')}>
-      <label className="input-label" id={labelId} htmlFor={hasRadio ? undefined : inputId || undefined}>{label}</label>
+      <label className="input-label" id={labelId} htmlFor={conGrupo || esCaja ? undefined : para || inputId || undefined}>{label}</label>
       {child}
       {hint && <div className="nv-t-texto" style={{ marginTop: 4 }}>{hint}</div>}
       {campo && <_FaltaCampo campo={campo} />}
@@ -1887,6 +1894,9 @@ function TextAreaNV({ value, onChange, placeholder, rows, autoAlto, ...rest }) {
 // Grupo de opciones excluyentes. Antes cada opción era un <div onClick>:
 // sin foco, sin teclado y sin estado anunciado — en un control de captura de
 // datos primario. Ahora son <button role="radio"> dentro de un radiogroup.
+// Las flechas solo mueven el foco; elige Espacio, Enter o el toque. Varias
+// respuestas borran otras (licencia, suspensión, documento): pasar por una
+// opción con el teclado no puede cambiar datos (revisión 2026-12-30).
 function _Radio({ value, onChange, opciones, disabled, labelId }) {
   const values = opciones.map(o => typeof o === 'string' ? o : o.v);
   const enabled = values.map((_, i) => i).filter(i => !disabled && !opciones[i].disabled);
@@ -1901,7 +1911,6 @@ function _Radio({ value, onChange, opciones, disabled, labelId }) {
     if (enabled.length < 2) return;
     const next = enabled[(enabled.indexOf(index) + step + enabled.length) % enabled.length];
     event.currentTarget.parentElement.querySelectorAll('[role="radio"]')[next].focus();
-    onChange(values[next]);
   }
 
   return (
@@ -1930,7 +1939,7 @@ function _Radio({ value, onChange, opciones, disabled, labelId }) {
 // Soporta opción "Otro" que muestra campo de texto libre.
 // Marcado = clase `activo` + aria-pressed: la clase no se lee (auditoría de
 // diseño, F24). Los demás chips multi del formulario hacen lo mismo.
-function _ChipsMulti({ opciones, value, onChange, separador, otroLabel }) {
+function _ChipsMulti({ opciones, value, onChange, separador, otroLabel, labelId }) {
   const sep = separador || ' · ';
   // Parsear SIN trim para preservar espacios durante la escritura del campo "Otro"
   // eslint-disable-next-line react-hooks/rules-of-hooks -- falso positivo: función `_ChipsMulti`, convención guion bajo del archivo
@@ -1972,7 +1981,7 @@ function _ChipsMulti({ opciones, value, onChange, separador, otroLabel }) {
   }
 
   return (
-    <div>
+    <div role="group" aria-labelledby={labelId}>
       <div className="chips">
         {opciones.map(opt => {
           const marcado = opt === 'Otro' ? otroActivo : isActive(opt);
@@ -1990,6 +1999,7 @@ function _ChipsMulti({ opciones, value, onChange, separador, otroLabel }) {
           type="text"
           className="input-campo"
           style={{ marginTop: 8 }}
+          aria-label={otroLabel || '¿Cuál?'}
           placeholder={otroLabel || '¿Cuál?'}
           value={textoOtro}
           onChange={e => setTextoOtro(e.target.value)}
@@ -2087,7 +2097,7 @@ function _ChipsContravencion({ value, onChange, ofrecerIndeterminada }) {
 }
 
 // ── Select de barrio con optgroup por comuna ──────────────────
-function _SelectBarrio({ barrio, barrioOtro, comuna, onChangeBarrio, onChangeBarrioOtro, onChangeComuna }) {
+function _SelectBarrio({ id, barrio, barrioOtro, comuna, onChangeBarrio, onChangeBarrioOtro, onChangeComuna }) {
   const esOtro = barrio === '__otro__';
 
   function handleChange(val) {
@@ -2116,7 +2126,7 @@ function _SelectBarrio({ barrio, barrioOtro, comuna, onChangeBarrio, onChangeBar
 
   return (
     <div>
-      <select className="input-campo" aria-label="Barrio" value={valorSelect} onChange={e => handleChange(e.target.value)}>
+      <select id={id} className="input-campo" value={valorSelect} onChange={e => handleChange(e.target.value)}>
         <option value="">Seleccionar barrio...</option>
         {barriosAlfabetico().map(o => <option key={o.b} value={o.b}>{o.l}</option>)}
         {barrioHeredado && <option value={barrioHeredado}>{barrioHeredado}</option>}
@@ -2527,6 +2537,7 @@ function _MapaGPS({ lat, lon, onMove, direccion, terrenosDir, conflicto }) {
 function _TarjetaFichaCatastral({ r, onSeleccionar, expandida }) {
   // eslint-disable-next-line react-hooks/rules-of-hooks -- falso positivo: función `_TarjetaFichaCatastral`, convención guion bajo del archivo
   const [abierta, setAbierta] = React.useState(!!expandida);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- mismo falso positivo
   const detailId = useIdNV();
   const titular = r.propietario || '—';
   return (
@@ -7014,6 +7025,10 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
     }
     setGRF(false);
     _docOcupadoRef.current = false;
+    // Al cerrar la ventana el botón estaba apagado y no pudo recibir el foco: se le devuelve ahora, si nadie lo tomó.
+    setTimeout(function() {
+      if (document.activeElement === document.body && photoOpenerRef.current) photoOpenerRef.current.focus({ preventScroll: true });
+    }, 0);
   }
 
   // ── Render ─────────────────────────────────────────────────
@@ -7571,6 +7586,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
               type="text"
               className="input-campo"
               style={{ marginTop: 8 }}
+              aria-label="Especifique la relación"
               placeholder="Especifique la relación"
               value={d.atiendeRelacionOtro || ''}
               onChange={e => setCampo('atiendeRelacionOtro', e.target.value)}
@@ -7604,7 +7620,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
         {/* Sin huecos a la derecha con 4 columnas: Estado (2) + Altura +
             Destinaciones, y ¿Habitado? + Usos (resto del renglón). */}
         <_Campo label="Estado de la obra" campo="estadoObra" className="nv-span-2">
-          <_Radio value={d.estadoObra} onChange={v => setCampo('estadoObra', v)}
+          {/* Al dejar «Terminada» se quita el N/A que ella puso: si no, la suspensión quedaba respondida sin que nadie la respondiera. */}
+          <_Radio value={d.estadoObra} onChange={v => { setCampo('estadoObra', v); if (v !== 'Terminada' && d.suspension === 'N/A') setCampo('suspension', ''); }}
             opciones={['En proceso / iniciada', 'Terminada']} />
         </_Campo>
         <_Campo label="Altura en pisos" campo="alturaPisos" className="nv-medio">
@@ -7633,6 +7650,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
               <input
                 type="text"
                 className="input-campo"
+                aria-label="¿Qué funciona en el predio?"
                 placeholder="¿Qué funciona en el predio?"
                 value={d.queFunciona || ''}
                 onChange={function(e) { setCampo('queFunciona', e.target.value); }}
@@ -7982,7 +8000,7 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
           no se puede tocar, así que no vence la revisión. */}
       <_Seccion titulo={documentoVisita(d.documento) === 'ACTA' ? 'Conclusiones y revisión' : 'Revisión del texto'} color="gris">
         {documentoVisita(d.documento) === 'ACTA' && (
-          <_Campo label="Conclusiones" fullWidth>
+          <_Campo label="Conclusiones" fullWidth para="nv-conclusiones">
             {/* El párrafo determinativo (2026-11-05) abre la casilla A38: se
                 muestra tal cual saldrá en el acta y el inspector agrega debajo
                 lo suyo. Desde el 2026-11-11 (decisión del usuario) se puede
