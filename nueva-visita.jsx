@@ -4444,7 +4444,8 @@ function NuevaVisitaScreen({ usuario, sinVerificar, filaInicial, datosIniciales,
   // revisión abierta deja de valer y se cierra. Antes, pasar a informe sin
   // elegir las conclusiones dejaba «Aplicar» deshabilitado para siempre
   // (revisión DeepSeek 2026-10-17); a la inversa, sellaba conclusiones sin revisar.
-  function cambiarDocumento(v) { setRevisionPanel(null); setCampo('documento', v); }
+  // La revisión solo se descarta si el documento cambia de verdad: tocar el ya elegido borraba lo escrito.
+  function cambiarDocumento(v) { if (v !== documentoVisita(d.documento)) setRevisionPanel(null); setCampo('documento', v); }
 
   // Chips de licencia («Tipo de trámite» / «Modalidad»): el estado sigue
   // siendo el texto d.tipoLicencia (columna AL); cada toggle parsea, cambia
