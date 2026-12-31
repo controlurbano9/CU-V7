@@ -16,6 +16,9 @@ const { useState: useStateCN, useEffect: useEffectCN, useRef: useRefCN } = React
 const BELLO_BBOX = { latMin: 6.18, latMax: 6.55, lonMin: -75.75, lonMax: -75.40 };
 const BELLO_CENTRO = { lat: 6.337, lng: -75.557 };
 
+// El geocoder no conoce predios: el pin cae en la vía o en otra placa (31/12/2026: pedir la 60-20 mostraba la 47-60 sin decirlo).
+const AVISO_PIN_APROXIMADO = 'La ubicación es aproximada: toca el mapa sobre el predio correcto.';
+
 function dentroDeBello(lat, lon) {
   return lat >= BELLO_BBOX.latMin && lat <= BELLO_BBOX.latMax &&
          lon >= BELLO_BBOX.lonMin && lon <= BELLO_BBOX.lonMax;
@@ -523,6 +526,7 @@ function ConsultaNormaScreen() {
     try {
       var res = await geocodeConGoogle(txt);
       colocarPin(res.lat, res.lon, true);
+      setAviso(AVISO_PIN_APROXIMADO);
     } catch (e1) {
       try {
         var variantes = [
@@ -541,6 +545,7 @@ function ConsultaNormaScreen() {
         }
         if (encontrado) {
           colocarPin(encontrado.lat, encontrado.lon, true);
+          setAviso(AVISO_PIN_APROXIMADO);
         } else {
           setError('No se encontró dentro de Bello. Verifica la dirección (ej: CL 50 32-10) o pega coordenadas (ej: 6.337, -75.557).');
         }

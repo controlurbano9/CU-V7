@@ -92,7 +92,7 @@ function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
       if (ref.current && !ref.current.contains(e.target) && !e.target.closest('[aria-expanded]')) onCerrar();
     }
     document.addEventListener('mousedown', onClick);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick); };
+    return () => { document.removeEventListener('mousedown', onClick); };
   }, []);
 
   async function guardar() {
