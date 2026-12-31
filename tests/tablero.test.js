@@ -442,3 +442,11 @@ test('reunirInspectores: cada persona del equipo sale una vez; lo que no se sabe
 test('reunirInspectores: sin la lista del equipo, cada nombre queda como está', () => {
   assert.deepEqual([...reunirInspectores(['DANIEL', 'DANEL'], [])], [['DANIEL', 'DANIEL'], ['DANEL', 'DANEL']]);
 });
+
+test('reunirInspectores: la hoja puede traer más apellidos que el usuario', () => {
+  const equipo = ['DANIEL PEDRAZA', 'ALEJANDRO HERNANDEZ', 'DIEGO MUNERA'];
+  const casos = { 'DANIEL PEDRAZA ARANGO': 0, 'DANIEL PEDRAZA A.': 0, 'DANIEL': 0, 'ALEJANDRO HERNANDEZ MUÑOZ': 1, 'ALEJANDRO': 1,
+    'DIEGO ALEJANDRO': 2, 'DIEGO GOMEZ': -1, 'DIEGO': -1 };
+  const r = reunirInspectores(Object.keys(casos), equipo);
+  Object.keys(casos).forEach(n => assert.equal(r.get(n), casos[n] < 0 ? 'Otros' : equipo[casos[n]], n));
+});

@@ -4859,7 +4859,8 @@ select.login-input {
 .tb-panel { display: flex; flex-direction: column; gap: 12px; max-height: 720px; overflow: auto; container-type: inline-size; }
 .tb-vacio { color: var(--ink-4); font-size: var(--fs-0); }
 .tb-rank { display: grid; grid-template-columns: minmax(0, 1fr) 120px 34px; gap: 4px 8px; align-items: center; font-size: var(--fs-0); }
-.tb-rank.tres { grid-template-columns: minmax(0, 1fr) 110px 34px; }
+.tb-rank.tres { grid-template-columns: minmax(0, 1fr) 80px auto; }
+.tb-rank.tres .tb-rank-nm { white-space: normal; }
 .tb-rank-nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border: 0; background: none; padding: 0; margin: 0; text-align: left; font: inherit; color: inherit; }
 .tb-rank-nm:hover { text-decoration: underline; }
 .tb-rank-nm small { color: var(--ink-4); font-size: var(--fs-1); }
@@ -4947,9 +4948,10 @@ button.tb-det-n { cursor: pointer; }
 /* ── Enlace «Ver tablero» de Inicio: solo móvil (en escritorio ya hay pestaña) ── */
 
 /* ── Puntos de corte de la maqueta ── */
-@media (max-width: 1300px) {
-  .tb-fila-3 { grid-template-columns: 1fr 1fr; }
-  .tb-fila-3 > :last-child { grid-column: 1 / -1; }
+/* En un portátil el equipo va a lo ancho: su tabla no cabe en un tercio. */
+@media (max-width: 1599px) {
+  .tb-fila-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tb-fila-3 > .tb-tarj-eq { grid-column: 1 / -1; order: -1; }
 }
 @media (max-width: 1100px) {
   .tb-fila-mapa { grid-template-columns: 1fr; }
@@ -4963,6 +4965,7 @@ button.tb-det-n { cursor: pointer; }
   .tb-kpi { min-height: 100px; }
   .tb-kpi-v { font-size: var(--fs-4); }
   .tb-fila-3 { grid-template-columns: minmax(0, 1fr); }
+  .tb-eq .tb-barra-en i { display: none; }
   .tb-detenidas { grid-template-columns: 96px 1fr 44px 56px; }
   .tb-filtros { position: static; }
   .tb-stats { grid-template-columns: 1fr 1fr; }
@@ -7862,6 +7865,8 @@ button[aria-busy="true"]:disabled:not(:has(.spinner-btn, svg)):not(.nv-acciones 
 .av.ds .ds-cab .la-mas { flex: none; }
 .av .ds-barra .av-sel { width: auto; background: none; font: 400 var(--t-texto) var(--letra); color: var(--ink-3); }
 .av .ds-barra .av-sel:hover { background: var(--surface-2); }
+/* «Lista · Semana · Mes» no se encoge: si no cabe todo, los filtros bajan de renglón. */
+@media (min-width: 900px) { .av.ds .ds-barra { flex-wrap: wrap; } .av.ds .ds-barra > .ph-seg { flex: none; } }
 .av.ds .av-tit { font: var(--p-clave) var(--t-dato) var(--letra-fuerte); }
 .av.ds .av-hoja, .av.ds .av-por { box-shadow: none; }
 .av.ds .av-dh b { font: 500 var(--t-texto) var(--letra); }

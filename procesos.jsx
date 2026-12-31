@@ -186,10 +186,12 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const equipoAud = useEquipoAudiencias();
   const sustanciadores = useMemoPRC(() => PROC_SUSTANCIADORES.map(_prcProp), [equipoAud]);
   const alerts = useMemoPRC(() => new Map(vistas.map(v => [v.id, procSortedAlerts(v, hoy)])), [vistas, hoy]);
+  const lugares = useMemoPRC(() => procLugaresCarpeta(vistas, personasEquipo), [vistas, personasEquipo]);
+  const opcionesCarpeta = useMemoPRC(() => procOpcionesCarpeta(vistas.filter(v => v.tipo === filtro.tipo), lugares, personasEquipo), [vistas, lugares, personasEquipo, filtro.tipo]);
   const visibles = useMemoPRC(() => procOrdenar(
     // Al buscar no cuentan los filtros: quien escribe un expediente lo quiere encontrar esté como esté.
-    procFiltrar(vistas, q.trim() ? { q, tipo: filtro.tipo } : filtro, hoy), { q, orden, alerts }, hoy),
-    [vistas, q, filtro, orden, alerts, hoy]);
+    procFiltrar(vistas, q.trim() ? { q, tipo: filtro.tipo } : filtro, hoy, lugares), { q, orden, alerts }, hoy),
+    [vistas, q, filtro, orden, alerts, hoy, lugares]);
   const deLaVista = useMemoPRC(() => vistas.filter(v => v.tipo === filtro.tipo).length, [vistas, filtro.tipo]);
   // Al buscar en Procesos, lo que está en las otras consultas se ofrece al pie de la lista.
   const enOtras = useMemoPRC(() => (q.trim() && filtro.tipo === 'Proceso'
@@ -199,8 +201,6 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const actual = procVisibleCase(visibles, sel);
   const vistoRef = useSitioRef('prc_visto', null);   // el que se ve, para volver a él al recargar
   React.useEffect(() => { if (actual) vistoRef.current = actual.id; }, [actual, vistoRef]);
-  const locations = useMemoPRC(() => [...new Set(['Archivo', 'Apelación', 'No está en el archivo',
-    ...personasEquipo, ...vistas.map(v => v.carpetaEn).filter(Boolean)])], [personasEquipo, vistas]);
   const plans = useMemoPRC(() => {
     const result = new Map();
     for (const v of vistas) if (borr[v.id]) result.set(v.id, procPlan(v, borr[v.id], hoy));
@@ -442,8 +442,12 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
         <fieldset><legend>Mostrar solo</legend>
           {[['aviso', 'Con aviso'], ['audiencia', 'Audiencia sin resultado'], (porRevisar > 0 || filtro.revisar) && ['revisar', 'Con datos por revisar (' + porRevisar + ')']].filter(Boolean).map(([k, txt]) =>
             <label key={k} className="ds-op"><input type="checkbox" checked={!!filtro[k]} onChange={() => alternar(k, true)} />{txt}</label>)}</fieldset>
-        <fieldset><legend>Dónde está la carpeta</legend>
-          <div className="au-chips-per">{locations.map(n => <ChipAU key={n} on={filtro.carpeta === n} onClick={() => alternar('carpeta', n)}>{n}</ChipAU>)}</div></fieldset>
+        <div className="prc-campo"><label htmlFor="prc_fCarpeta">Dónde está la carpeta</label>
+          <select id="prc_fCarpeta" value={filtro.carpeta} onChange={e => { const carpeta = e.target.value; setFiltro(f => ({ ...f, carpeta })); }}>
+            <option value="">En cualquier parte</option>
+            {filtro.carpeta && !opcionesCarpeta.some(o => o.nombre === filtro.carpeta) && <option value={filtro.carpeta}>{filtro.carpeta}</option>}
+            {opcionesCarpeta.map(o => <option key={o.nombre} value={o.nombre}>{o.nombre} ({o.n.toLocaleString('es-CO')})</option>)}
+          </select></div>
         <div className="ds-pie">
           <button type="button" className="ds-btn suave" disabled={!nFiltros} onClick={() => setFiltro(f => ({ ...PRC_EMPTY_FILTERS, tipo: f.tipo }))}>Quitar filtros</button>
           <button type="button" className="btn-principal" onClick={() => setVerFiltros(false)}>Ver {visibles.length}</button>
@@ -1315,7 +1319,6 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
   const [enviando, setEnviando] = useStatePRC(false);
   useRetenerCapa(enviando);
   const [error, setError] = useStatePRC('');
-  const destinos = ['Archivo', 'Apelación'].concat(personas, ['No está en el archivo', 'Otro']);
   const lugar = dest === 'Otro' ? otro.trim() : dest;
   const motivo = !dest ? 'Elige a dónde va.' : lugar === v.carpetaEn ? 'La carpeta ya está ahí.' : dest === 'Otro' && !lugar ? 'Escribe quién la tiene o dónde está.' : '';
   const reporta = dest === 'No está en el archivo';
@@ -1334,13 +1337,19 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
   return <>
     <h2 className="prc-h-hoja" id={PRC_HOJA_T}>Mover carpeta</h2>
     <div className="prc-sub">Exp. {v.carpeta} · hoy: <b>{_prcDonde(v.carpetaEn)}</b></div>
-    <div className="prc-campo"><span className="lbl" id="prc_lDest">¿A dónde va?</span>
-      <div className="au-chips-per" role="group" aria-labelledby="prc_lDest">{destinos.map(d =>
-        <ChipAU key={d} on={dest === d} onClick={() => setDest(d)}>{d}</ChipAU>)}</div></div>
+    <div className="prc-campo"><label htmlFor="prc_mDest">¿A dónde va?</label>
+      <select id="prc_mDest" value={dest} onChange={e => setDest(e.target.value)}>
+        <option value="" disabled>Elegir…</option>
+        <optgroup label="Lugares">{['Archivo', 'Apelación', 'No está en el archivo'].map(d => <option key={d}>{d}</option>)}</optgroup>
+        <optgroup label="Personas">{personas.map(d => <option key={d}>{d}</option>)}</optgroup>
+        <option value="Otro">Otra persona o lugar</option>
+      </select></div>
     {dest === 'Otro' && <div className="prc-campo"><label htmlFor="prc_mOtro">¿Quién o dónde?</label><input id="prc_mOtro" value={otro} onChange={e => setOtro(e.target.value)} /></div>}
-    <div className="prc-campo"><span className="lbl" id="prc_lQuien">{reporta ? 'Lo reporta' : 'La entrega'}</span>
-      <div id="prc_mQuien" className="au-chips-per" role="group" aria-labelledby="prc_lQuien">{opsQuien.map(n =>
-        <ChipAU key={n} on={quien === n} onClick={() => setQuien(n)}>{n}</ChipAU>)}</div></div>
+    <div className="prc-campo"><label htmlFor="prc_mQuien">{reporta ? 'Lo reporta' : 'La entrega'}</label>
+      <select id="prc_mQuien" value={quien} onChange={e => setQuien(e.target.value)}>
+        {!quien && <option value="" disabled>Elegir…</option>}
+        {opsQuien.map(n => <option key={n}>{n}</option>)}
+      </select></div>
     {error && <p className="prc-err" role="alert">{error}</p>}
     <div className="prc-pie"><span className="motivo">{motivo}</span>
       <button type="button" className="prc-btn" disabled={enviando} onClick={onCerrar}>Cancelar</button>
