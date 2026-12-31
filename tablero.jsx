@@ -31,7 +31,7 @@ const TB_INFR = {
   A3: 'A3 · Bien de uso público o espacio público',
   A4: 'A4 · Sin licencia o caducada',
   NO: 'No se evidencia infracción',
-  X: 'Texto libre de V2 (sin tipificar)',
+  X: 'Escrito a mano, sin clasificar',
 };
 const TB_MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const TB_TOPE_LISTA = 400;
@@ -86,12 +86,12 @@ function _urlTB(S) {
 
 // Los filtros del tablero traducidos a los de Buscar (claves de
 // filtrosBuscarVacios, formato `#f=` de E5) para «Ver en Buscar».
-function _aBuscarTB(S, hoy, escritos) {
+function _aBuscarTB(S, hoy) {
   const d = filtrosBuscarVacios();
   if (S.com) d.comunas = [S.com];
   if (S.bar != null) d.barrios = [S.bar];
-  // Buscar compara con el nombre de la hoja: van todas las formas en que está escrita esa persona.
-  if (S.ins) d.visitador = escritos && escritos.length ? escritos : [S.ins];
+  // Buscar reúne los nombres igual: basta con el del equipo.
+  if (S.ins) d.visitador = [String(S.ins).toUpperCase().trim()];
   if (Array.isArray(S.est) && S.est.length < TB_EST_KEYS.length) {
     const EST = { P: 'PENDIENTE', A: 'ASIGNADO', I: 'INICIADO', C: 'COMPLETADO', X: 'CERRADO' };
     d.estados = S.est.map(e => EST[e]).filter(Boolean);
@@ -252,7 +252,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
     } else avisar('No se pudo copiar el enlace');
   }
   function verEnBuscar() {
-    onNavegar('buscar', { filtros: _aBuscarTB(S, hoy, [...personas.keys()].filter(k => personas.get(k) === S.ins)) });
+    onNavegar('buscar', { filtros: _aBuscarTB(S, hoy) });
   }
   function abrirLista(titulo, fs) {
     setCajon({ titulo, filas: fs });
@@ -305,7 +305,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
       filas: base.filter(f => _vivoTB(f) && f.est !== 'I' && f.edad != null && f.edad > 30),
       alerta: kpis.mas30 > 0 },
     { id: 'medvis', t: 'Radicado → visita (mediana)', v: _numTB(kpis.medVisita), sm: 'días',
-      c: <>{sparkTB(kpis.serieMedVisita)}<span>12 meses · n={_n0TB(base.filter(f => f.aVisita != null).length)}</span></>,
+      c: <>{sparkTB(kpis.serieMedVisita)}<span>Últimos 12 meses</span></>,
       filas: base.filter(f => f.aVisita != null) },
     { id: 'mes', t: 'Visitadas en ' + TB_MES_L[mesAct], v: _n0TB(kpis.visitadasMes),
       c: <>{TB_MES_L[mesAnt]} a esta fecha: <b>{_n0TB(kpis.visitadasMesAntAFecha)}</b> · mes completo {_n0TB(kpis.visitadasMesAnt)}</>,
@@ -469,7 +469,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
             <span><i className="tb-pt cuadrado" style={{ background: 'var(--info)' }} aria-hidden="true" />Radicadas (barras)</span>
             <span><i className="tb-pt" style={{ background: 'var(--green)' }} aria-hidden="true" />Visitadas (línea)</span>
           </div>
-          <div className="tb-ayuda-der">Arrastra sobre los meses para filtrar el periodo · doble clic para quitarlo · flechas para moverte y Mayús+flechas para el rango</div>
+          <div className="tb-ayuda-der">Arrastra sobre los meses para filtrar · doble clic para quitarlo</div>
         </div>
         <SerieTB filas={sinPer} S={S} parchar={parchar} hoy={hoy} />
       </section>
@@ -911,14 +911,14 @@ function RecorridoTB({ r, base, abrirLista }) {
       <div className="tb-h"><h2 className="tb-h2">Recorrido del caso</h2><span className="tb-nota">Dónde se detiene</span></div>
       <div className="tb-flujo">
         <div className="tb-nodo">Radicada<b>{_n0TB(base.filter(f => f.fr).length)}</b></div>
-        <div className="tb-flecha"><span className="tb-flecha-d">{r.radAsig.med == null ? '—' : r.radAsig.med + ' d'}</span><small>n={_n0TB(r.radAsig.n)}</small></div>
+        <div className="tb-flecha"><span className="tb-flecha-d">{r.radAsig.med == null ? '—' : r.radAsig.med + ' d'}</span></div>
         <div className="tb-nodo">Asignada</div>
-        <div className="tb-flecha"><span className="tb-flecha-d">{r.asigVis.med == null ? '—' : r.asigVis.med + ' d'}</span><small>n={_n0TB(r.asigVis.n)}</small></div>
+        <div className="tb-flecha"><span className="tb-flecha-d">{r.asigVis.med == null ? '—' : r.asigVis.med + ' d'}</span></div>
         <div className="tb-nodo">Visitada<b>{_n0TB(base.filter(f => f.est === 'C').length)}</b></div>
       </div>
       <p className="tb-ayuda-bloque">
-        De punta a punta: <b>{r.radVis.med == null ? '—' : r.radVis.med + ' días'}</b> (mediana). La fecha de
-        asignación solo existe desde la app (n pequeño); se excluyen las tomadas sin asignar, que copian la fecha de visita.
+        De radicada a visitada: <b>{r.radVis.med == null ? '—' : r.radVis.med + ' días'}</b> (mediana).
+        Los tramos de la asignación solo cuentan las asignadas desde la app.
       </p>
       <div className="tb-detenidas">
         <span className="tb-det-hd">Hoy detenidas en</span><span className="tb-det-hd" />
@@ -982,16 +982,16 @@ function EstadosTB({ elegidos, conteo, onCambio }) {
 function EquipoTB({ equipo, S, parchar, abrirLista, nombreIns, pendientesSinInspector }) {
   const maxV = Math.max(1, ...equipo.map(r => r.visitadas));
   return (
-    <section className="tb-tarj">
+    <section className="tb-tarj tb-tarj-eq">
       {/* Equipo compara a todos aunque haya un inspector elegido, y lo dice
           (F09): sin esto parecía contar solo la vista de la cabecera. */}
       <div className="tb-h"><h2 className="tb-h2">Equipo</h2><span className="tb-nota">{S.ins
-        ? 'Equipo completo · comparación entre inspectores · clic en el nombre para quitar el filtro'
-        : 'Carga actual y lo que falta · clic en el nombre para filtrar'}</span></div>
+        ? 'Todo el equipo, aunque haya un inspector elegido'
+        : 'Carga actual y lo que falta'}</span></div>
       <table className="tb-eq">
         <thead><tr>
           <th>Inspector</th><th className="num">En curso</th><th>Visitadas</th>
-          <th className="num">Rad. → visita</th><th className="num">Iniciadas con faltantes</th>
+          <th className="num">Días a visita</th><th className="num">Faltantes</th>
         </tr></thead>
         <tbody>
           {equipo.map(r => {
@@ -1054,9 +1054,9 @@ function HallazgosTB({ h, base, abrirLista }) {
       </div>
       <p className="tb-ayuda-bloque">{_n0TB(h.sinDato)} sin tipo de infracción registrado.</p>
       <div className="tb-stats">
-        <div className="tb-stat"><b>{pct(h.pctSusp.pct)}</b><span>con suspensión (n={_n0TB(h.pctSusp.n)})</span></div>
-        <div className="tb-stat"><b>{pct(h.pctLic.pct)}</b><span>aportó licencia (n={_n0TB(h.pctLic.n)})</span></div>
-        <div className="tb-stat"><b>{pct(h.pctObraProceso.pct)}</b><span>obra en proceso (n={_n0TB(h.pctObraProceso.n)})</span></div>
+        <div className="tb-stat"><b>{pct(h.pctSusp.pct)}</b><span>con suspensión, de {_n0TB(h.pctSusp.n)}</span></div>
+        <div className="tb-stat"><b>{pct(h.pctLic.pct)}</b><span>aportó licencia, de {_n0TB(h.pctLic.n)}</span></div>
+        <div className="tb-stat"><b>{pct(h.pctObraProceso.pct)}</b><span>obra en proceso, de {_n0TB(h.pctObraProceso.n)}</span></div>
       </div>
     </section>
   );

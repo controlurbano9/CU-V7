@@ -1479,7 +1479,36 @@ function procSelectedName(names, value) {
 // `revisar` (2026-12-21): solo los que tienen datos del Excel por revisar.
 // Una dirección escrita de otra forma («calle 45 23 10») o una orden sin ceros («2026-9-15»)
 // encuentran lo mismo que en Buscar y Nueva visita (2026-12-29).
-function procFiltrar(vistas, filtros, hoy) {
+// Dónde está la carpeta, reunido (2026-12-31): se escribió a mano y «Víctor», «victor» y «Víctor Marín» eran tres
+// opciones. Lo que no es del equipo solo se junta si dice lo mismo sin mirar tildes ni mayúsculas: «Archivo central»
+// no es «Archivo». `personas` = los nombres cortos del equipo. → Map(lo escrito → cómo se muestra).
+var _LUGARES_CARPETA = ['Archivo', 'Apelación', 'No está en el archivo'];
+function procLugaresCarpeta(vistas, personas) {
+  var veces = new Map(), out = new Map(), porClave = {};
+  (vistas || []).forEach(function (v) { if (v.carpetaEn) veces.set(v.carpetaEn, (veces.get(v.carpetaEn) || 0) + 1); });
+  var sinCon = function (s) { return _str(s).replace(/^(con|la tiene)\s+/i, ''); };
+  _LUGARES_CARPETA.concat(personas || []).forEach(function (n) { porClave[_norm(n)] = n; });
+  var escritos = Array.from(veces.keys()).sort(function (a, b) { return veces.get(b) - veces.get(a); });
+  var gente = (personas || []).length
+    ? _utils.reunirInspectores(escritos.map(sinCon).filter(function (s) { return !porClave[_norm(s)]; }), personas) : new Map();
+  escritos.forEach(function (raw) {
+    var s = sinCon(raw), k = _norm(s), persona = gente.get(s);
+    if (!porClave[k]) porClave[k] = persona && persona !== 'Otros' ? persona : s;
+    out.set(raw, porClave[k]);
+  });
+  return out;
+}
+// Las opciones del filtro, con cuántas hay: primero los lugares, luego el equipo y al final lo demás.
+function procOpcionesCarpeta(vistas, lugares, personas) {
+  var n = {}, orden = _LUGARES_CARPETA.concat(personas || []);
+  (vistas || []).forEach(function (v) { var l = lugares.get(v.carpetaEn); if (l) n[l] = (n[l] || 0) + 1; });
+  var pos = function (x) { var i = orden.indexOf(x); return i < 0 ? orden.length : i; };
+  return Object.keys(n).sort(function (a, b) { return pos(a) - pos(b) || a.localeCompare(b, 'es'); })
+    .map(function (k) { return { nombre: k, n: n[k] }; });
+}
+
+// `lugares` (procLugaresCarpeta) es opcional: sin él, la carpeta se compara como está escrita.
+function procFiltrar(vistas, filtros, hoy, lugares) {
   var o = filtros || {}, q = _norm(o.q), tipo = _str(o.tipo), estado = _str(o.estado), sus = _norm(o.sus), carp = _str(o.carpeta);
   // Dirección: la clave de lo escrito, solo si trae letras y números y llega a 4 caracteres.
   var kDir = /[a-z]/.test(q) && /\d/.test(q) ? _utils.claveBusquedaDireccion(o.q) : '';
@@ -1496,7 +1525,7 @@ function procFiltrar(vistas, filtros, hoy) {
     if (o.audiencia && !procAvisos(v, hoy).some(function (a) { return a.tipo === 'audienciaSinResultado'; })) return false;
     if (o.revisar && !(v.revisar > 0)) return false;
     if (sus && !procMismaPersona(v.sus, o.sus)) return false;
-    if (carp && v.carpetaEn !== carp) return false;
+    if (carp && ((lugares && lugares.get(v.carpetaEn)) || v.carpetaEn) !== ((lugares && lugares.get(carp)) || carp)) return false;
     if (q) {
       if (expQ) return _str(v.carpeta).toUpperCase().replace(/^0+/, '') === expQ;
       var h = [v.carpeta, v.numOrden, v.rad].concat(v.radAd || [], v.reits || [], [v.dir, v.barrio, v.quejoso, v.infractor], (v.rec || []).map(function (r) { return r.numero; })).join(' ');
@@ -2207,7 +2236,7 @@ var _procFront = {
   procTitulo: procTitulo, procTextoDec: procTextoDec, procDondeCarpeta: procDondeCarpeta, procNumerales: procNumerales,
   procAudienciasDecision: procAudienciasDecision, procAudienciaDecidio: procAudienciaDecidio, procRazonDecision: procRazonDecision,
   procMedidasProceso: procMedidasProceso, procApelacionPendiente: procApelacionPendiente, procMotivoNoDuplicidad: procMotivoNoDuplicidad,
-  procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar,
+  procOtrosQueAplican: procOtrosQueAplican, procAvisos: procAvisos, procMinutosHora: procMinutosHora, procPendientes: procPendientes, procFiltrar: procFiltrar, procLugaresCarpeta: procLugaresCarpeta, procOpcionesCarpeta: procOpcionesCarpeta,
   procAvisoLista: procAvisoLista, procOrdenar: procOrdenar, procETAPAS: procETAPAS, procActosEtapa: procActosEtapa, procDeNuevoAViejo: procDeNuevoAViejo, procResumenEtapas: procResumenEtapas,
   procEtiquetaCampo: procEtiquetaCampo, procPendientesVista: procPendientesVista,
   avisosSustanciador: avisosSustanciador,

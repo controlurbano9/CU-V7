@@ -3715,8 +3715,8 @@ var BUSCAR_PREDICADOS = {
     if (S.hasta && dia > _fechaISOaDate(S.hasta)) return false;
     return true;
   },
-  visitador: function (c, S) { return !S.visitador.length || S.visitador.some(function (v) { return c.vis.indexOf(v) !== -1; }); },
-  mias: function (c, S) { return !S.mias || !S.yo || c.vis.indexOf(S.yo) !== -1; },
+  visitador: function (c, S) { return !S.visitador.length || S.visitador.some(function (v) { return visitaDeBuscar(c, v); }); },
+  mias: function (c, S) { return !S.mias || !S.yo || visitaDeBuscar(c, S.yo); },
   tipo: function (c, S) { return !S.tipo.length || S.tipo.indexOf(c.tipo) !== -1; },
   nvis: function (c, S) { return !S.nvis.length || S.nvis.indexOf(c.nvis > 1 ? 'seg' : 'pri') !== -1; },
   reit: function (c, S) { return !S.reit || c.reit.length > 0; },
@@ -3762,6 +3762,22 @@ function activosBuscar(S) {
   };
   o.total = o.donde + o.cuando + o.quien + o.que + o.listas;
   return o;
+}
+// Buscar reúne los nombres como el Tablero (2026-12-31): en c.personas queda el del equipo, u «OTROS».
+// c.vis sigue como está en la hoja: de él dependen los permisos y lo que se muestra.
+function reunirVisitadoresBuscar(casos, activos) {
+  var nombres = [];
+  (casos || []).forEach(function (c) { c.vis.forEach(function (v) { nombres.push(v); }); });
+  var mapa = reunirInspectores(nombres, activos);
+  (casos || []).forEach(function (c) {
+    c.personas = c.vis.map(function (v) { return String(mapa.get(v) || v).toUpperCase().trim(); })
+      .filter(function (v, i, l) { return l.indexOf(v) === i; });
+  });
+  return (casos || []).slice();
+}
+// También vale el nombre de la hoja: así vienen los enlaces y las vistas guardadas de antes.
+function visitaDeBuscar(c, v) {
+  return c.vis.indexOf(v) !== -1 || (c.personas || []).indexOf(v) !== -1;
 }
 // El inspector ve lo suyo, las pendientes y lo terminado (completadas y
 // cerradas sin visita), como el historial que es.
@@ -11171,6 +11187,8 @@ var _cuUtilsExports = {
   recorridoTablero: recorridoTablero,
   equipoTablero: equipoTablero,
   reunirInspectores: reunirInspectores,
+  reunirVisitadoresBuscar: reunirVisitadoresBuscar,
+  visitaDeBuscar: visitaDeBuscar,
   hallazgosTablero: hallazgosTablero,
   calidadTablero: calidadTablero,
   fichaAreaTablero: fichaAreaTablero,
