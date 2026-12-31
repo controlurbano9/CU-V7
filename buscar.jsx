@@ -1789,7 +1789,7 @@ function ExportarBQ({ veTodo, casos, porVisita, resumenFiltros, onCerrar, toast,
         {error && <div className="bq-aviso bq-aviso-error" role="alert">{error}</div>}
         <div className="bq-export-pie">
           <span>La exportación queda registrada en la auditoría.</span>
-          <button type="button" className="vc-btn vc-btn-cta" onClick={descargar} disabled={!sel.size || ocupado || !casos.length}>
+          <button type="button" className="vc-btn vc-btn-cta" onClick={descargar} disabled={!sel.size || ocupado || !casos.length} aria-busy={ocupado || undefined}>
             {ocupado ? 'Preparando…' : 'Descargar ' + _n0BQ(casos.length) + ' filas · ' + colsExp.length + ' columnas'}
           </button>
         </div>
@@ -2410,7 +2410,7 @@ function RegistrarRadicadoBQ({ radicado, direccion, filas, usuario, onVerCaso, i
           </span>
           <div className="rr-botones">
             <button type="button" className="btn-neutro" onClick={onCancelar} disabled={guardando}>Cancelar</button>
-            <button type="submit" className="btn btn-primary" disabled={guardando || (buscando && !reiteradoDe)}>
+            <button type="submit" className="btn btn-primary" disabled={guardando || (buscando && !reiteradoDe)} aria-busy={guardando || undefined}>
               {guardando ? (reiteradoDe ? 'Anotando…' : 'Registrando…')
                 : reiteradoDe ? 'Anotar como reiterado' : 'Registrar radicado'}
             </button>

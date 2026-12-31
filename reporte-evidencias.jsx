@@ -179,7 +179,7 @@ function TabEvidencias({ visitas }) {
         </section>
       )}
       {cand.elegibles.length > 0 && (
-        <button type="button" className={'vc-btn' + (resultado ? '' : ' vc-btn-cta')} onClick={generar} disabled={generando || !histListo || !elegidasVivas.length}>
+        <button type="button" className={'vc-btn' + (resultado ? '' : ' vc-btn-cta')} onClick={generar} disabled={generando || !histListo || !elegidasVivas.length} aria-busy={generando || undefined}>
           {generando ? 'Generando… puede tardar un minuto' : (yaGenerado ? 'Reemplazar' : 'Generar') + ' carpeta de ' + nombreMes}</button>
       )}
       {(cand.noElegibles.length > 0 || porMes.length > 0) && (

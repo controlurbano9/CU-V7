@@ -34,6 +34,7 @@ function EditorResumenRA({ id, radicado, valor, rotulo = 'Resumen de la audienci
   const [base, setBase] = useStateRA(String((valor && valor.texto) || ''));   // lo que había al abrir
   const [texto, setTexto] = useStateRA(() => _raBorradores.has(id) ? _raBorradores.get(id) : base);
   const [guardando, setGuardando] = useStateRA(false);
+  useRetenerCapa(guardando);
   const [error, setError] = useStateRA('');
   const cambio = texto.trim() !== base.trim();
   function escribir(t) { setTexto(t); _raBorradores.set(id, t); }
@@ -73,7 +74,7 @@ function EditorResumenRA({ id, radicado, valor, rotulo = 'Resumen de la audienci
       <div className="ra-pie">
         {texto.length > RESUMEN_MAX - 500 && <small>{texto.length} de {RESUMEN_MAX}</small>}
         <button type="button" className="btn-neutro" disabled={guardando} onClick={() => { _raBorradores.delete(id); onCerrar(); }}>Cancelar</button>
-        <button type="button" className="btn-principal" disabled={guardando || !cambio} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className="btn-principal" disabled={guardando || !cambio} aria-busy={guardando || undefined} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
       </div>
     </div>
   );
@@ -99,7 +100,7 @@ function BotonActaRA({ id, texto = 'Abrir acta', clase = 'ra-enl' }) {
     try { await descargarActaRA(id); } catch (err) { await appAlert((err && err.message) || 'No se pudo abrir el acta.', { tono: 'error' }); }
     setEstado('');
   }
-  return <button type="button" className={clase} disabled={!!estado} onClick={abrir}>{estado ? 'Abriendo…' : texto}</button>;
+  return <button type="button" className={clase} disabled={!!estado} aria-busy={!!estado || undefined} onClick={abrir}>{estado ? 'Abriendo…' : texto}</button>;
 }
 
 // `acta` = { id, proceso, enlace, fecha } de la actuación; id = ACTUACIONES.ID.

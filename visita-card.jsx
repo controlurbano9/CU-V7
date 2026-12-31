@@ -351,7 +351,7 @@ function PanelSeleccionInspector({ f, busy, abierto, inspectores, rows, rules,
         const disabled = busy || !config || !!slot.reason;
         return (
         <button key={i.nombre} type="button" title={slot.reason}
-          className="psi-op" onClick={() => elegir(i.nombre)} disabled={disabled}>
+          className="psi-op" onClick={() => elegir(i.nombre)} disabled={disabled} aria-busy={(busy && elegido === i.nombre) || undefined}>
           <PersonDot name={i.nombre} />
           <span><b>{nombrePropio(i.nombre)}</b>{i.cargo && <small> · {i.cargo}</small>}</span>
           <small className="psi-cupo">
@@ -383,7 +383,8 @@ async function enviarAsignacionVisita(payload) {
 async function avisarErrorAsignacion(error, recargar) {
   const aviso = avisoConflictoAsignacion(error);
   invalidarCache('visitas');
-  await recargar();
+  const fin = avisosHaciendo.poner('Mirando cómo quedó la visita…');
+  try { await recargar(); } finally { fin(); }
   if (aviso) await appAlert(aviso, { tono: 'aviso', titulo: error.respuesta && error.respuesta.tope ? 'Día completo' : 'Visita modificada' });
   else await appAlert(error.message, { tono: 'error', titulo: tituloFallo('No se pudo cambiar la asignación', error) });
 }

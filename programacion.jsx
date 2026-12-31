@@ -92,7 +92,7 @@ function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
       if (ref.current && !ref.current.contains(e.target) && !e.target.closest('[aria-expanded]')) onCerrar();
     }
     document.addEventListener('mousedown', onClick);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick); };
+    return () => { document.removeEventListener('mousedown', onClick); };
   }, []);
 
   async function guardar() {
@@ -140,7 +140,7 @@ function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
       </div>
       {msg && <div className="ag-reglas-msg" role="alert">{msg}</div>}
       <div className="ag-reglas-pie">
-        <button type="button" className="ag-bar-btn" onClick={guardar} disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className="ag-bar-btn" onClick={guardar} disabled={busy} aria-busy={busy || undefined}>{busy ? 'Guardando…' : 'Guardar'}</button>
         <button type="button" className="vc-btn" onClick={onCerrar}>Cancelar</button>
       </div>
       </>}
@@ -1090,6 +1090,7 @@ function HojaVisitas({ usuario }) {
   const [panelMov, setPanelMov] = useStatePR(null);
   // Panel «Bloquear día» (admin) y el de un bloqueo ya puesto (ver / quitar).
   const [panelBloq, setPanelBloq] = useStatePR(null);
+  const bloqRetenido = useRetenerCapa(!!(panelBloq && panelBloq.enviando));
   // ⚙ Reglas (admin), «Registrar radicado» y «Programar inspección» desde el buscador.
   const [reglas, setReglas] = useStatePR(false);
   const [registrando, setRegistrando] = useStatePR(false);
@@ -1635,6 +1636,8 @@ function HojaVisitas({ usuario }) {
   function guardarFila(f, cambio, plan, silencioso, texto) {
     const item = plan.payload.accion === 'programarInspecciones' && plan.payload.items[0];
     const createsRow = item && item.modo === 'nueva';
+    // El panel ya se cerró y la fila puede quedar fuera de la vista: el aviso va aparte.
+    const fin = silencioso ? null : avisosHaciendo.poner(textoHaciendo(f, cambio));
     ponerOv(f._idx, Object.assign({}, cambio, { estado: 'guardando', createsRow }));
     return encolar(f._idx, async function () {
       try {
@@ -1667,8 +1670,14 @@ function HojaVisitas({ usuario }) {
             } });
         }
         return { ok: false, f: f, motivo: motivo };
-      }
+      } finally { if (fin) fin(); }
     });
+  }
+  function textoHaciendo(f, c) {
+    const antes = valoresDe(f), dir = dirDe(f);
+    if (!c.fecha) return 'Devolviendo ' + dir + '…';
+    if (!antes.fecha) return (esInspeccionHoja(f) ? 'Programando la inspección de ' : 'Agendando ') + dir + '…';
+    return (antes.fecha !== c.fecha ? 'Moviendo ' : 'Cambiando ') + dir + '…';
   }
   async function recargarConflicto(f, error) {
     // Una marca local de éxito también puede tapar lo vigente al deshacer.
@@ -2227,6 +2236,7 @@ function HojaVisitas({ usuario }) {
   }
   const MOTIVOS_BLOQ = ['Capacitación', 'Operativo', 'Vacaciones', 'Incapacidad'];
   function cerrarPanelBloq(foco) {
+    if (bloqRetenido.current) return;   // se perdería el error y se podría enviar otra vez
     const a = panelBloq && panelBloq.ancla;
     setPanelBloq(null);
     if (foco && a && document.body.contains(a)) a.focus();
@@ -2247,7 +2257,7 @@ function HojaVisitas({ usuario }) {
           {pb.error && <p className="ph-mov-aviso">{pb.error}</p>}
           <div className="ph-mov-pie"><span className="sp"></span>
             {canSetRules
-              ? <button type="button" className="btn-neutro btn-chico" disabled={pb.enviando} onClick={function () { quitarBloqueo(b); }}>{pb.enviando ? 'Quitando…' : 'Quitar el bloqueo'}</button>
+              ? <button type="button" className="btn-neutro btn-chico" disabled={pb.enviando} onClick={function () { quitarBloqueo(b); }} aria-busy={(pb.enviando) || undefined}>{pb.enviando ? 'Quitando…' : 'Quitar el bloqueo'}</button>
               : <button type="button" className="btn-neutro btn-chico" onClick={function () { cerrarPanelBloq(true); }}>Cerrar</button>}
           </div>
         </PopoverPR>
@@ -2302,7 +2312,7 @@ function HojaVisitas({ usuario }) {
         {malTramo && <p className="ph-mov-aviso">La fecha final no puede ser anterior a la de inicio.</p>}
         {pb.error && <p className="ph-mov-aviso">{pb.error}</p>}
         <div className="ph-mov-pie"><span className="sp"></span>
-          <button type="button" className="btn-principal btn-chico" disabled={!listo} onClick={enviarBloqueo}>{pb.enviando ? 'Bloqueando…' : 'Bloquear'}</button>
+          <button type="button" className="btn-principal btn-chico" disabled={!listo} onClick={enviarBloqueo} aria-busy={(pb.enviando) || undefined}>{pb.enviando ? 'Bloqueando…' : 'Bloquear'}</button>
         </div>
       </PopoverPR>
     );

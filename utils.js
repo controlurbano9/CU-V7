@@ -6,6 +6,24 @@
 // ── Formatear cualquier fecha a DD/MM/AAAA ────────────────────
 // Acepta: ISO (2025-06-15T05:00:00.000Z), YYYY-MM-DD, DD/MM/YYYY,
 //         DD/MM/YYYY · hora, Date objects, vacío/null.
+// Lo que la app está haciendo cuando ya no se ve donde se tocó (la hoja se cerró, la fila quedó lejos).
+// Lo pinta AvisoComprobando (app.jsx). Puede haber varios a la vez y terminar en otro orden: se ve el último
+// que siga en curso. `poner` devuelve la función que lo quita; va en un finally, y antes de mostrar un error.
+function crearAvisosHaciendo() {
+  var lista = [], subs = [];
+  function avisar() { subs.slice().forEach(function (f) { f(); }); }
+  return {
+    poner: function (texto) {
+      var a = { texto: texto };
+      lista.push(a); avisar();
+      return function () { var i = lista.indexOf(a); if (i >= 0) { lista.splice(i, 1); avisar(); } };
+    },
+    actual: function () { return lista.length ? lista[lista.length - 1].texto : ''; },
+    suscribir: function (f) { subs.push(f); return function () { subs = subs.filter(function (x) { return x !== f; }); }; }
+  };
+}
+var avisosHaciendo = crearAvisosHaciendo();
+
 function formatearFecha(valor) {
   if (!valor) return '';
   if (valor instanceof Date) {
@@ -1454,6 +1472,14 @@ function crearNavApp(h, confirmar, limpia) {
     reponer: function () { if (extra) h.replaceState(marca(entradas[pos]), ''); else h.pushState(marca(entradas[pos]), ''); extra = false; },
     // Algo abierto encima. `cerrar` lo cierra; `sucia` (opcional) dice si hay algo escrito sin guardar.
     // `vista`: un paso dentro de la pantalla (el mes del que se vino); Esc no lo deshace.
+    // Mientras se envía, la hoja de arriba no se cierra (×, velo, Esc ni atrás): se perdería el error.
+    // → la función que la suelta. Un paso de la pantalla (`vista`) no se retiene.
+    retener: function () {
+      var c = capas[capas.length - 1], suelta = false;
+      if (!c || c.vista) return function () {};
+      c.retenida = (c.retenida || 0) + 1;
+      return function () { if (!suelta) { suelta = true; c.retenida--; } };
+    },
     abrirCapa: function (cerrar, sucia, vista) {
       var c = { cerrar: cerrar, sucia: sucia, vista: vista };
       capas.push(c);
@@ -1462,6 +1488,7 @@ function crearNavApp(h, confirmar, limpia) {
         // Su ×: la cierra a ella y a lo que tenga encima, preguntando una sola vez.
         cerrar: async function () {
           var i = capas.indexOf(c);
+          if (capas.slice(Math.max(i, 0)).some(function (x) { return x.retenida; })) return;
           var hay = i >= 0 && capas.slice(i).some(function (x) { return x.sucia && x.sucia(); });
           if (i >= 0 && (!hay || await confirmar())) c.cerrar();
         },
@@ -1476,7 +1503,7 @@ function crearNavApp(h, confirmar, limpia) {
     cerrarCapa: async function () {
       var c = capas[capas.length - 1];
       if (!c) return;
-      if (!c.sucia || !c.sucia() || await confirmar()) { if (capas.indexOf(c) >= 0) c.cerrar(); }
+      if (!c.retenida && (!c.sucia || !c.sucia() || await confirmar())) { if (capas.indexOf(c) >= 0) c.cerrar(); }
       // Si debajo quedan más, «atrás» debe seguir cerrándolas.
       setTimeout(function () { if (capas.length) ponerExtra(); }, 0);
     },
@@ -10794,7 +10821,7 @@ var _cuUtilsExports = {
   valorCapaPOT: valorCapaPOT,
   candidatasAgenda: candidatasAgenda,
   ESPERA_PELDANOS: ESPERA_PELDANOS,
-  escalonEspera: escalonEspera, queVisita: queVisita, enviarPedidoCierto: enviarPedidoCierto, textoSinRespuesta: textoSinRespuesta,
+  escalonEspera: escalonEspera, crearAvisosHaciendo: crearAvisosHaciendo, avisosHaciendo: avisosHaciendo, queVisita: queVisita, enviarPedidoCierto: enviarPedidoCierto, textoSinRespuesta: textoSinRespuesta,
   // Reporte mensual de evidencias (Admin › Evidencias)
   EVIDENCIAS_POR_MES: EVIDENCIAS_POR_MES,
   EVIDENCIAS_MAX: EVIDENCIAS_MAX,

@@ -90,6 +90,29 @@ function useCapa(abierta, cerrar, opciones) {
   }, [!!abierta]);
   return useRefM({ cerrar: () => { if (r.capa) r.capa.cerrar(); } }).current;
 }
+// Lo llama quien envía desde una hoja. A los 30 s la suelta: los envíos no tienen límite de
+// tiempo y sin esto alguien podría quedar encerrado. → { current: retenida }, para lo que no es una
+// capa (el panel de la cita en escritorio) o se cierra por su cuenta (PopoverPR).
+const RETENER_MS = 30000;
+function useRetenerCapa(enviando) {
+  const retenida = useRefM(false);
+  useEffectM(() => {
+    if (!enviando) return undefined;
+    const suelta = AppNav.retener();
+    // La × que se apaga es la de esta hoja, no la de otra que se abra encima.
+    const hoja = [...document.querySelectorAll('.au-hoj-ovl, .prc-velo, .ph-panel.au-cita, .ph-mov')].pop();
+    const soltar = () => { suelta(); retenida.current = false; if (hoja) hoja.classList.remove('enviando'); };
+    retenida.current = true;
+    if (hoja) hoja.classList.add('enviando');
+    let fin = null;
+    const t = setTimeout(() => {
+      soltar();
+      fin = avisosHaciendo.poner('Sigue sin llegar la respuesta. Puedes cerrar; después revisa si quedó.');
+    }, RETENER_MS);
+    return () => { clearTimeout(t); soltar(); if (fin) fin(); };
+  }, [!!enviando]);
+  return retenida;
+}
 // Esc, para todas. El visor de fotos y el escáner tienen el suyo.
 window.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || window._cuVisorFotos || !AppNav.hayCapa()) return;

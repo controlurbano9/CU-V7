@@ -135,6 +135,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   const [hoja, setHoja] = useStatePRC(null);       // { tipo: 'abrir'|'suelto'|'mover', ... }
   const [aviso, setAviso] = useStatePRC('');
   const [guardando, setGuardando] = useStatePRC(false);
+  const [guardandoId, setGuardandoId] = useStatePRC('');
   const [team, setTeam] = useStatePRC([]);
   const personasEquipo = useMemoPRC(() => team.map(_prcNombre).filter(Boolean).map(_prcProp), [team]);
   // La copia del equipo se ve al instante mientras el servidor confirma. `copiaTs`:
@@ -292,7 +293,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
   // `seguir`: el proceso que se abre después, en Audiencias (una jornada de resultados sin buscar cada uno).
   async function guardar(plan, seguir) {
     if (!actual || guardando) return;
-    setGuardando(true);
+    setGuardando(seguir ? 'seguir' : 'aqui'); setGuardandoId(actual.id);
     try {
       const body = { procesoId: actual.id, conocido: b._base || actual.conocido, nuevas: plan.nuevas, datos: plan.datos };
       if (plan.personas) body.personas = plan.personas;
@@ -423,7 +424,7 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
                   onInspeccion={puede('inspecciones', usuario) ? (cita, insp) => setInspeccion({ idProceso: actual.id, cita, fila: insp.fila, suyas: insp.delCaso, visitas: visitas || [] }) : null}
                   inspNueva={inspNueva && inspNueva.id === actual.id ? inspNueva : null}
                   verAgenda={screenAccess(usuario).agenda ? p => window.dispatchEvent(new CustomEvent('cu-ir-agenda-inspeccion', { detail: { fecha: p.fecha, fila: p.fila._idx, radicado: p.fila['RADICADO'] } })) : null} key={actual.id} v={actual} b={b} plan={plans.get(actual.id) || procPlan(actual, b, hoy)} hoy={hoy} sheetOpen={!!hoja} tocados={tocados[actual.id] || new Set()}
-                  cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando}
+                  cambiarB={cambiarB} tocar={tocar} descartar={descartar} guardar={guardar} guardando={guardando} guardandoEste={guardandoId === actual.id && guardando}
                   citasError={!!(datos && datos.citasError)} onMover={canMove ? () => setHoja({ tipo: 'mover', v: actual }) : null}
                   pendientes={(datos.pendientes || {})[actual.id] || []} manage={manage} onRevisar={revisarPendiente}
                   base={visitas} onBase={() => { setVisitas(null); leerBase(); }} />
@@ -462,10 +463,11 @@ function ProcesosScreen({ usuario, target, desde, onNavegar }) {
         {hoja.tipo === 'preventiva' && <HojaPreventivaPRC visitas={visitas || []} onCerrar={() => setHoja(null)}
           onSeguir={ref => { setHoja(null); setPreventiva(ref); }} />}
         {hoja.tipo === 'mover' && <HojaMoverPRC v={hoja.v} personas={personasEquipo} usuario={usuario} onCerrar={() => setHoja(null)}
-          onHecho={async txt => { setHoja(null); await cargar(); setAviso(txt); }} />}
+          onHecho={async txt => { await cargar(); setHoja(h => h === hoja ? null : h); setAviso(txt); }} />}
         {hoja.tipo === 'abrir' && <HojaAbrirPRC vistas={vistas} sueltas={sueltas} hoy={hoy} sustanciadores={procOpcionesSustanciador('').map(_prcProp)} onCerrar={() => setHoja(null)}
           onVer={id => { setDestination({ id }); setHoja(null); }}
-          onHecho={(id, txt, confirmOrder) => { setHoja(null); setDestination({ id, confirmOrder }); setAviso(txt); cargar(); }} />}
+          onHecho={(id, txt, confirmOrder) => { setHoja(null); setDestination({ id, confirmOrder }); setAviso(txt);
+            const fin = avisosHaciendo.poner('Actualizando los procesos…'); cargar().finally(fin); }} />}
       </HojaPRC>}
       {aviso && <div className="prc-aviso-breve" role="status">{aviso}</div>}
     </div>
@@ -578,7 +580,7 @@ function RevisarPRC({ filas, manage, onRevisar }) {
             {x.motivo && <div className="prc-revisar-m">{x.motivo}</div>}
             {estado[x.id]?.error && <span className="prc-err" role="alert">{estado[x.id].error}</span>}
             {manage && <button type="button" className="prc-btn" disabled={!!estado[x.id]?.guardando}
-              aria-label={'Ya revisé ' + x.campo} onClick={() => revisar(x)}>{estado[x.id]?.guardando ? 'Guardando…' : 'Ya lo revisé'}</button>}
+              aria-label={'Ya revisé ' + x.campo} onClick={() => revisar(x)} aria-busy={(estado[x.id]?.guardando) || undefined}>{estado[x.id]?.guardando ? 'Guardando…' : 'Ya lo revisé'}</button>}
           </li>))}
       </ul></div>}
     </section>);
@@ -793,7 +795,7 @@ function ResultadoAudPRC({ c, r }) {
   </>;
 }
 
-function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspeccion, inspNueva, verAgenda, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, citasError, onMover, pendientes, manage, onRevisar, base, onBase }) {
+function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspeccion, inspNueva, verAgenda, v, b, plan, hoy, sheetOpen, tocados, cambiarB, tocar, descartar, guardar, guardando, guardandoEste, citasError, onMover, pendientes, manage, onRevisar, base, onBase }) {
   const [verFaltas, setVerFaltas] = useStatePRC(false);
   const scrollRef = useRefPRC(null);
   // Alto real de la cabecera fija del celular: el bloque que se abre queda debajo de ella (crece con la letra y la dirección).
@@ -1194,12 +1196,12 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
         </div>
       </div>
 
-      {conCambios && <div className="prc-guardar">
+      {(conCambios || guardandoEste) && <div className="prc-guardar">
         {verFaltas && faltas.length > 1 && <div className="prc-faltas"><p className="prc-faltas-t">Para guardar falta corregir:</p>
           <ol>{faltas.map((f, i) => <li key={i}><button type="button" className="prc-enl" onClick={() => irAFalta(f)}>{f.t}</button></li>)}</ol></div>}
         <span className={'motivo' + (faltas.length ? ' falta' : '')} role="status">
-          <b>Sin guardar</b>{' · '}
-          {faltas.length
+          <b>{guardandoEste ? 'Guardando' : 'Sin guardar'}</b>{' · '}
+          {guardandoEste && !plan.hay ? 'Actualizando el proceso…' : faltas.length
             ? <><span className="prc-falta-t">{faltas.length > 1 ? 'Faltan ' + faltas.length + ' cosas. ' : ''}{faltas[0].t}</span>{' '}
               <button type="button" className="prc-enl" onClick={() => irAFalta(faltas[0])}>{faltas[0].k ? 'Ir al campo' : 'Ir a la sección'}</button>
               {faltas.length > 1 && <> <button type="button" className="prc-enl" aria-expanded={verFaltas} onClick={() => setVerFaltas(x => !x)}>{verFaltas ? 'Ocultar' : 'Ver las ' + faltas.length}</button></>}</>
@@ -1208,10 +1210,10 @@ function FormularioPRC({ etapaInicial, siguiente, openSlot, onNuevaAud, onInspec
           {!!form.hidden.length && <span className="prc-hidden-note">Lo que ya no aplica no se guarda. Vuelve a la respuesta anterior para recuperarlo.</span>}
         </span>
         <button type="button" className="prc-btn" onClick={descartar} disabled={guardando}>Descartar</button>
-        <button type="button" className={sheetOpen || siguiente ? 'prc-btn tinte' : 'prc-btn lleno'} disabled={!!faltas.length || !plan.hay || guardando} onClick={() => guardar(plan)}>
-          {guardando ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className={sheetOpen || siguiente ? 'prc-btn tinte' : 'prc-btn lleno'} disabled={!!faltas.length || !plan.hay || guardando} onClick={() => guardar(plan)} aria-busy={(guardandoEste === 'aqui') || undefined}>
+          {guardandoEste === 'aqui' ? 'Guardando…' : 'Guardar'}</button>
         {siguiente && <button type="button" className={sheetOpen ? 'prc-btn tinte' : 'prc-btn lleno'} disabled={!!faltas.length || !plan.hay || guardando}
-          onClick={() => guardar(plan, siguiente.id)}>Guardar y seguir con {siguiente.carpeta || 'el siguiente'}</button>}
+          onClick={() => guardar(plan, siguiente.id)} aria-busy={(guardandoEste === 'seguir') || undefined}>{guardandoEste === 'seguir' ? 'Guardando…' : 'Guardar y seguir con ' + (siguiente.carpeta || 'el siguiente')}</button>}
       </div>}
     </div>
   );
@@ -1311,6 +1313,7 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
   const yo = _prcProp((usuario && usuario.usuario) || '');
   const [quien, setQuien] = useStatePRC(personas.indexOf(v.carpetaEn) >= 0 ? v.carpetaEn : yo);
   const [enviando, setEnviando] = useStatePRC(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStatePRC('');
   const destinos = ['Archivo', 'Apelación'].concat(personas, ['No está en el archivo', 'Otro']);
   const lugar = dest === 'Otro' ? otro.trim() : dest;
@@ -1322,9 +1325,9 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
     setEnviando(true); setError('');
     try {
       const r = await moverCarpeta({ procesoId: v.id, conocido: v.conocido, a: lugar, entregadaPor: quien });
-      if (r && r.conflicto) { onHecho('Otra persona cambió este proceso: la carpeta no se movió. Revisa dónde está e intenta de nuevo.'); return; }
+      if (r && r.conflicto) { await onHecho('Otra persona cambió este proceso: la carpeta no se movió. Revisa dónde está e intenta de nuevo.'); return; }
       if (!r || r.ok === false) setError((r && r.error) || 'No se pudo mover la carpeta.');
-      else onHecho(reporta ? 'Reportado: la carpeta no está en el archivo.' : 'Carpeta movida a ' + lugar + '.');
+      else await onHecho(reporta ? 'Reportado: la carpeta no está en el archivo.' : 'Carpeta movida a ' + lugar + '.');
     } catch (e) { setError(textoFallo('No se movió', e)); }
     setEnviando(false);
   }
@@ -1340,8 +1343,8 @@ function HojaMoverPRC({ v, personas, usuario, onCerrar, onHecho }) {
         <ChipAU key={n} on={quien === n} onClick={() => setQuien(n)}>{n}</ChipAU>)}</div></div>
     {error && <p className="prc-err" role="alert">{error}</p>}
     <div className="prc-pie"><span className="motivo">{motivo}</span>
-      <button type="button" className="prc-btn" onClick={onCerrar}>Cancelar</button>
-      <button type="button" className="prc-btn lleno" disabled={!!motivo || enviando} onClick={mover}>{enviando ? 'Guardando…' : reporta ? 'Reportar' : 'Mover'}</button></div>
+      <button type="button" className="prc-btn" disabled={enviando} onClick={onCerrar}>Cancelar</button>
+      <button type="button" className="prc-btn lleno" disabled={!!motivo || enviando} onClick={mover} aria-busy={enviando || undefined}>{enviando ? 'Guardando…' : reporta ? 'Reportar' : 'Mover'}</button></div>
   </>;
 }
 
@@ -1425,6 +1428,7 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
   const [fechaAud, setFechaAud] = useStatePRC(cita ? formatearFecha(cita.fecha) : '');
   const [visitas, setVisitas] = useStatePRC(null);
   const [enviando, setEnviando] = useStatePRC(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStatePRC('');
   const [failed, setFailed] = useStatePRC(false);
   async function loadVisits() {
@@ -1575,8 +1579,8 @@ function HojaAbrirPRC({ vistas, sueltas, hoy, sustanciadores, onCerrar, onVer, o
         <ChipAU key={s} on={sus === s} onClick={() => setSus(sus === s && tipo !== 'Proceso' ? '' : s)}>{s}</ChipAU>)}</div></div>
     {error && <p className="prc-err" role="alert">{error}</p>}
     <div className="prc-pie"><span className="motivo">{motivo}</span>
-      <button type="button" className="prc-btn" onClick={onCerrar}>Cancelar</button>
-      <button type="button" className="prc-btn lleno" disabled={!!motivo || enviando} onClick={abrir}>{enviando ? 'Guardando…' : ti[3]}</button></div>
+      <button type="button" className="prc-btn" disabled={enviando} onClick={onCerrar}>Cancelar</button>
+      <button type="button" className="prc-btn lleno" disabled={!!motivo || enviando} onClick={abrir} aria-busy={enviando || undefined}>{enviando ? 'Guardando…' : ti[3]}</button></div>
   </>;
 }
 

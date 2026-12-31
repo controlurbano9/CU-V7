@@ -784,7 +784,7 @@ function ConsultaNormaScreen() {
             aria-describedby="cn-busqueda-ayuda"
           />
         </label>
-        <button onClick={buscar} disabled={busyGeo} className="btn-principal cn-buscar-btn">
+        <button onClick={buscar} disabled={busyGeo} aria-busy={busyGeo || undefined} className="btn-principal cn-buscar-btn">
           {busyGeo ? 'Buscando…' : 'Buscar'}
         </button>
       </header>
@@ -1000,7 +1000,7 @@ function ConsultaNormaScreen() {
         {(consulta || punto || resultado || catastro) && (
           <div className="cn-pie">
             {punto && resultado && !busyPOT && (
-              <button type="button" onClick={imprimir} disabled={preparandoImp}
+              <button type="button" onClick={imprimir} disabled={preparandoImp} aria-busy={preparandoImp || undefined}
                 className="ds-btn suave cn-imprimir">
                 <Icon.Printer size={16} />{preparandoImp ? 'Preparando…' : 'Imprimir'}
               </button>

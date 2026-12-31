@@ -243,6 +243,7 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
   }, [modo]);
   const [elegido, setElegido] = useStateAU(null);
   const [enviando, setEnviando] = useStateAU(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStateAU('');
   // El servidor respondió con error al leer los cupos (no es «sin señal»,
   // auditoría de diseño, F30): se dice con «Reintentar».
@@ -683,7 +684,7 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
           <p className="au-res-nota">{pocosDiasParaCitar(pedido.fecha, hoyD) === 1 ? 'Queda 1 día hábil para citar.' : 'Quedan 2 días hábiles para citar.'}</p>)}
         <button type="button" className="btn-principal au-preservar"
           disabled={!!falta || enviando}
-          onClick={reservar}>{enviando ? (reprogramar ? 'Reprogramando…' : boton === 'Programar audiencia' ? 'Programando…' : 'Pidiendo…') : falta || boton}</button>
+          onClick={reservar} aria-busy={enviando || undefined}>{enviando ? (reprogramar ? 'Reprogramando…' : boton === 'Programar audiencia' ? 'Programando…' : 'Pidiendo…') : falta || boton}</button>
         {esOrden && <p className="au-res-nota au-noanula">El número queda a tu nombre y no se anula.</p>}
       </>)}
     </HojaAU>
@@ -726,6 +727,7 @@ function ReprogramarHoja({ cita, onCerrar, onListo }) {
   const [elegido, setElegido] = useStateAU(null);
   const [motivo, setMotivo] = useStateAU('');
   const [enviando, setEnviando] = useStateAU(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStateAU('');
   const [falloCupos, setFalloCupos] = useStateAU('');
   async function cargarCupos() {
@@ -779,7 +781,7 @@ function ReprogramarHoja({ cita, onCerrar, onListo }) {
           onChange={function (e) { setMotivo(e.target.value); }} />
       </div>
       {error && <p className="au-perror">{error}</p>}
-      <button type="button" className="btn-principal au-preservar" disabled={!elegido || enviando} onClick={confirmar}>
+      <button type="button" className="btn-principal au-preservar" disabled={!elegido || enviando} onClick={confirmar} aria-busy={enviando || undefined}>
         {enviando ? 'Reprogramando…' : 'Reprogramar'}
       </button>
     </HojaAU>
@@ -866,6 +868,7 @@ function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, 
   const [hora, setHora] = useStateAU('');
   const [expediente, setExpediente] = useStateAU(_auExpedienteDe(cita, fila));
   const [enviando, setEnviando] = useStateAU(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStateAU('');
   const [hecho, setHecho] = useStateAU(null);
   // Días bloqueados de la Agenda (2026-12-09): las fechas sugeridas los saltan.
@@ -994,7 +997,7 @@ function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, 
             onClick={async function () {
               setEnviando(true); setError('');
               try { await onSoloDecretar(); } catch (e) { setError(e.message || 'No se pudo guardar.'); setEnviando(false); }
-            }}>{enviando ? 'Enviando…' : 'Dejar en «Por programar»'}</button>}
+            }} aria-busy={enviando || undefined}>{enviando ? 'Enviando…' : 'Dejar en «Por programar»'}</button>}
           {error && <p className="au-perror">{error}</p>}
         </>
       ) : (
@@ -1058,7 +1061,7 @@ function DecretarHoja({ cita, fila, suyas, visitas, usuario, onCerrar, onListo, 
             <p className="au-dec-resumen">{_auMayus(fechaLargaConAnio(fecha))} a las {horaLargaInspeccion(hora)}, con {titleCaseNombre(inspector)}.</p>
           )}
           {error && <p className="au-perror" role="alert">{error}</p>}
-          <button type="button" className="btn-principal au-preservar" disabled={!completo || enviando} onClick={confirmar}>
+          <button type="button" className="btn-principal au-preservar" disabled={!completo || enviando} onClick={confirmar} aria-busy={enviando || undefined}>
             {enviando ? 'Programando…' : 'Programar inspección'}
           </button>
         </>
@@ -1106,6 +1109,8 @@ function useResultadoCitaAU(c, hoyTxt, activo) {
       .catch(function (e) { if (vivo) setDatos({ error: e.message || 'No se pudo leer Procesos.' }); });
     return function () { vivo = false; };
   }, [c.idCupo, activo, vuelta]);
+  const releyendo = activo && !datos && vuelta > 0;
+  useEffectAU(function () { return releyendo ? avisosHaciendo.poner('Actualizando la cita…') : undefined; }, [releyendo]);
   useEffectAU(function () { entrada.estado[borradorK] = b; }, [b]);
   // «Elegir numerales» va a Procesos y vuelve con esto puesto; cualquier otra salida pregunta.
   useEffectAU(function () {
@@ -1292,6 +1297,7 @@ function ResultadoAnotadoAU({ rec }) {
 function EditarPersonasAU({ cita, inicial, onCerrar, onGuardado }) {
   const [f, setF] = useStateAU({ accionado: inicial.accionado, documento: inicial.documento, accionante: inicial.accionante || '' });
   const [enviando, setEnviando] = useStateAU(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStateAU('');
   // Desde «Registrar» se entra directo al accionante (la hoja pone antes el foco en la ×).
   useEffectAU(() => { const q = inicial.enfoca && document.getElementById('au-ed-accionante'); if (q) q.focus(); }, []);
@@ -1322,7 +1328,7 @@ function EditarPersonasAU({ cita, inicial, onCerrar, onGuardado }) {
           {campo('accionante', 'Nombre', { id: 'au-ed-accionante' })}</fieldset>}
         <p className="au-res-nota">{cita.sinVisita ? '' : 'También cambia en la visita. '}El acta y las citaciones ya hechas quedan como están.</p>
         {error && <p className="au-perror" role="alert">{error}</p>}
-        <button type="submit" className="btn-principal au-preservar" disabled={enviando || (!x.cambios && !x.error)}>{enviando ? 'Guardando…' : 'Guardar'}</button>
+        <button type="submit" className="btn-principal au-preservar" disabled={enviando || (!x.cambios && !x.error)} aria-busy={enviando || undefined}>{enviando ? 'Guardando…' : 'Guardar'}</button>
       </form>
     </HojaAU>
   );
@@ -1374,6 +1380,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const R = useResultadoCitaAU(c, hoyTxt, verProc && (!c.manual ? !!c.idCupo : !!(c.idProceso && c.idAct)));
   const [resError, setResError] = useStateAU('');
   const [resGuardando, setResGuardando] = useStateAU(false);
+  const retenida = useRetenerCapa(resGuardando);
   const [abrirExp, setAbrirExp] = useStateAU(false);
   const [expTxt, setExpTxt] = useStateAU('');
   const [editaPer, setEditaPer] = useStateAU(null);   // con qué abrió «Editar»
@@ -1397,7 +1404,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const btnNueva = puedeNueva && <button type="button" className="ct-acc" onClick={function () { onNuevaAudiencia(c, R.vista, anota, expediente); }}>
     {Icon.Audiencia({ size: 18 })}<span>Programar nueva audiencia</span>{Icon.ChevronRight({ size: 16 })}</button>;
   const btnDecretar = onDecretar && !c.sinVisita && !prog && (
-    <button type="button" className="ct-acc" disabled={decreto === 'enviando'} onClick={decretar}>
+    <button type="button" className="ct-acc" disabled={decreto === 'enviando'} aria-busy={decreto === 'enviando' || undefined} onClick={decretar}>
       {Icon.Pin({ size: 18 })}<span>{decreto === 'enviando' ? 'Abriendo…' : 'Programar inspección'}</span>{Icon.ChevronRight({ size: 16 })}
     </button>);
   // El expediente se dice una vez; la carpeta de Procesos solo aparte si es otro número.
@@ -1423,7 +1430,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
   const acta = c.idAct ? { id: c.idAct, proceso: c.idProceso, enlace: c.enlace, fecha: c.fecha }
     : anotado || (R.estado === 'vieja' && !R.rec.deAgenda) ? { id: R.rec.id, proceso: R.vista.id, enlace: R.rec.enlace, fecha: R.rec.fecha } : null;
   return (
-    <Marco titulo="Cita" clase="au-cita ct ds" onCerrar={onCerrar}
+    <Marco titulo="Cita" clase="au-cita ct ds" onCerrar={function () { if (!retenida.current) onCerrar(); }}
       cabeza={<>
         <p className="ct-fecha">{esHoy && <span className="ct-hoy">Hoy</span>}{_auMayus(_auFechaLarga(c.fecha))}</p>
         {c.hora && <p className="ct-hora">{horaBonitaAudiencias(c.hora)}
@@ -1434,7 +1441,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
       <section className="ct-caso" aria-label="Caso">
         <div className="ct-lugar">
           <div><b>{casoC.direccion || idCaso || 'Caso sin datos'}</b>{barrio && <span>{barrio}</span>}</div>
-          {!c.sinVisita && <button type="button" className="ct-enl" disabled={!!abriendoVisita} onClick={onVerVisita}>{abriendoVisita ? 'Abriendo…' : 'Ver visita'}</button>}
+          {!c.sinVisita && <button type="button" className="ct-enl" disabled={!!abriendoVisita} onClick={onVerVisita} aria-busy={abriendoVisita || undefined}>{abriendoVisita ? 'Abriendo…' : 'Ver visita'}</button>}
         </div>
         <dl className="ct-datos">
           {(c.citado || infractor || atendio || editable) && <div className="per"><dt>{atendio ? 'Atendió' : 'Accionado'}</dt><dd>{c.citado || infractor || atendio || 'Sin registrar'}{doc && <small>{_auDocTxt(c)}</small>}{atendio && <small>Accionado por confirmar</small>}</dd>
@@ -1476,7 +1483,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
           {resError && <p className="au-perror" role="alert">{resError}</p>}
           {/* El botón sale al elegir: apagado no decía nada y pesaba más que las opciones. */}
           {R.val('res') && <button type="button" className="btn-principal ct-lleno" disabled={resGuardando}
-            onClick={guardarResultado}>{resGuardando ? 'Guardando…' : R.decide ? 'Guardar resultado y decisión' : 'Guardar resultado'}</button>}
+            onClick={guardarResultado} aria-busy={resGuardando || undefined}>{resGuardando ? 'Guardando…' : R.decide ? 'Guardar resultado y decisión' : 'Guardar resultado'}</button>}
         </section>
       )}
       {anotado && (
@@ -1495,7 +1502,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
           <h3>¿Qué se decidió en esta audiencia?</h3>
           <FormDecisionAU R={R} onNumerales={irNumerales} />
           {resError && <p className="au-perror" role="alert">{resError}</p>}
-          <button type="button" className="btn-principal ct-lleno" disabled={resGuardando} onClick={guardarResultado}>{resGuardando ? 'Guardando…' : 'Guardar la decisión'}</button>
+          <button type="button" className="btn-principal ct-lleno" disabled={resGuardando} onClick={guardarResultado} aria-busy={resGuardando || undefined}>{resGuardando ? 'Guardando…' : 'Guardar la decisión'}</button>
           <button type="button" className="ct-enl" disabled={resGuardando} onClick={function () { setResError(''); R.ponerDec('si', ''); }}>Cancelar</button>
         </section>
       )}
@@ -1596,6 +1603,7 @@ function AgregarCuposHoja({ existentes, sustanciadores, hoy, onCerrar, onListo }
   const [otraHora, setOtraHora] = useStateAU('10:30');
   const [susts, setSusts] = useStateAU(null);   // null = todos marcados
   const [enviando, setEnviando] = useStateAU(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStateAU('');
 
   const sustElegidos = susts === null
@@ -1715,9 +1723,9 @@ function AgregarCuposHoja({ existentes, sustanciadores, hoy, onCerrar, onListo }
       {error && <p className="au-hoj-cp-err">{error}</p>}
       {/* Pie: «Cancelar» a la izquierda de la acción llena; en celular queda fijo abajo. */}
       <div className="au-hoj-cp-pie">
-        <button type="button" className="btn-neutro btn-chico" onClick={onCerrar}>Cancelar</button>
+        <button type="button" className="btn-neutro btn-chico" disabled={enviando} onClick={onCerrar}>Cancelar</button>
         <button type="button" className="btn-principal btn-chico"
-          disabled={incompleto || !!exceso || !prev.crear.length || enviando} onClick={confirmar}>
+          disabled={incompleto || !!exceso || !prev.crear.length || enviando} onClick={confirmar} aria-busy={enviando || undefined}>
           {enviando ? 'Creando…' : (incompleto ? 'Crear cupos' : 'Crear ' + prev.crear.length + ' ' + _auPluralCupo(prev.crear.length))}
         </button>
       </div>
@@ -1736,6 +1744,7 @@ var _AU_MOTIVOS_BLOQUEO = ['Vacaciones', 'Comisión', 'Capacitación', 'Festivo 
 function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo }) {
   const [motivo, setMotivo] = useStateAU('');
   const [enviando, setEnviando] = useStateAU(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStateAU('');
   const deDia = !!fecha;
   const nada = !deDia && !cupos.length;
@@ -1786,9 +1795,9 @@ function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo })
         {error && <p className="au-hoj-cp-err">{error}</p>}
       </>)}
       <div className="au-hoj-cp-pie">
-        <button type="button" className="btn-neutro btn-chico" onClick={onCerrar}>Cancelar</button>
+        <button type="button" className="btn-neutro btn-chico" disabled={enviando} onClick={onCerrar}>Cancelar</button>
         {!nada && (
-          <button type="button" className="btn-principal btn-chico" disabled={!motivo.trim() || enviando} onClick={confirmar}>
+          <button type="button" className="btn-principal btn-chico" disabled={!motivo.trim() || enviando} onClick={confirmar} aria-busy={enviando || undefined}>
             {enviando ? 'Bloqueando…' : 'Bloquear'}
           </button>
         )}
@@ -1800,6 +1809,7 @@ function BloquearHoja({ cupos, fecha, citados, sinBloquear, onCerrar, onListo })
 // Hoja «Eliminar»: confirma.
 function EliminarCuposHoja({ cupos, onCerrar, onListo }) {
   const [enviando, setEnviando] = useStateAU(false);
+  useRetenerCapa(enviando);
   const [error, setError] = useStateAU('');
   async function confirmar() {
     if (enviando) return;
@@ -1822,8 +1832,8 @@ function EliminarCuposHoja({ cupos, onCerrar, onListo }) {
       </div>
       {error && <p className="au-hoj-cp-err">{error}</p>}
       <div className="au-hoj-cp-pie">
-        <button type="button" className="btn-neutro btn-chico" onClick={onCerrar}>Cancelar</button>
-        <button type="button" className="btn-principal btn-chico" disabled={enviando} onClick={confirmar}>
+        <button type="button" className="btn-neutro btn-chico" disabled={enviando} onClick={onCerrar}>Cancelar</button>
+        <button type="button" className="btn-principal btn-chico" disabled={enviando} onClick={confirmar} aria-busy={enviando || undefined}>
           {enviando ? 'Eliminando…' : 'Eliminar'}
         </button>
       </div>
@@ -1899,7 +1909,7 @@ function NovedadesHoja({ mias, esAdmin, usuario, sustanciadores, ocupado, onCerr
           <div><label htmlFor="au-nv-motivo">Motivo</label><input id="au-nv-motivo" type="text" placeholder="Vacaciones, jornada…" /></div>
           {/* Mismo pie que las hojas de cupos: «Cancelar» a la izquierda de la acción llena. */}
           <div className="au-hoj-cp-pie">
-            <button type="button" className="btn-neutro btn-chico" onClick={function () { setAbierto(false); }}>Cancelar</button>
+            <button type="button" className="btn-neutro btn-chico" disabled={ocupado} onClick={function () { setAbierto(false); }}>Cancelar</button>
             <button type="submit" className="btn-principal" disabled={ocupado}>Guardar novedad</button>
           </div>
         </form>
@@ -2062,7 +2072,7 @@ function VistaCupos({ datos, novedades, canManageSlots, hoyTxt, filtroSus, susta
       n + ' cupo' + (n === 1 ? '' : 's') + '.',
       { titulo: 'Desbloquear', btnOk: 'Sí, desbloquear', btnCancel: 'Cancelar' });
     if (!ok) return;
-    await escribir(function () { return desactivarNovedadAudiencias(nov.id); }, 'No se pudo quitar el bloqueo');
+    await escribir(function () { return desactivarNovedadAudiencias(nov.id); }, 'No se pudo quitar el bloqueo', 'Desbloqueando…');
   }
 
   // Lo que el servidor omitió al crear cupos (ya existían, festivo…).
@@ -2435,6 +2445,8 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   // conexión) | 'fallo' (el servidor no respondió) | 'vacio' (sin señal ni copia).
   const [sinConexion, setSinConexion] = useStateAU('');
   const [ocupado, setOcupado] = useStateAU(false); // escritura en curso
+  const [escribiendo, setEscribiendo] = useStateAU(false);   // el envío, sin la recarga: retiene la hoja
+  useRetenerCapa(escribiendo);
   const [cuposPedir, setCuposPedir] = useStateAU(null);    // precargados para «Pedir cita»
   const [reservables, setReservables] = useStateAU(null);  // todos los que puede reservar (reglaDiaAudiencia)
   const [pendientes, setPendientes] = useStateAU([]);      // citas pedidas sin señal
@@ -2580,17 +2592,26 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   // ── Escrituras ──
   // Todas las de un toque pasan por aquí: una a la vez (ocupado), el error en
   // un aviso y la agenda se vuelve a leer. Devuelve si salió bien.
-  async function escribir(fn, msgError) {
+  // `haciendo`: lo que dice el aviso mientras tanto.
+  async function escribir(fn, msgError, haciendo) {
     if (ocupado) return false;
-    setOcupado(true);
+    setOcupado(true); setEscribiendo(true);
     let ok = true;
-    try { await fn(); } catch (e) {
-      ok = false;
+    const fin = avisosHaciendo.poner(haciendo);
+    try { await fn(); fin(); } catch (e) {
+      ok = false; fin(); setEscribiendo(false);
       await appAlert(textoFallo(msgError, e), { tono: 'error' });
     }
-    await cargar({ fresca: true });
+    setEscribiendo(false);
+    await recargarAgenda();
     setOcupado(false);
     return ok;
+  }
+
+  // Vuelve a leer tras un cambio: hasta que llega, lo que se ve es lo de antes.
+  async function recargarAgenda() {
+    const fin = avisosHaciendo.poner('Actualizando la agenda…');
+    try { await cargar({ fresca: true }); } finally { fin(); }
   }
 
   async function liberarCupoDe(c) {
@@ -2602,8 +2623,8 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     if (!ok) return;
     await escribir(async function () {
       await liberarCupoAudiencias(c.idCupo, 'Liberado desde la pestaña Audiencias', c.reservadoEn);
-      setHoja(null);
-    }, 'No se pudo liberar el cupo');
+      setHoja(h => h && h.t === 'cita' && h.cita.idCupo === c.idCupo ? null : h);   // no otra que se haya abierto después
+    }, 'No se pudo liberar el cupo', 'Liberando la cita…');
   }
 
   // Los cupos nuevos nacen libres. Los creados antes del 2026-12-22 esperaban
@@ -2612,12 +2633,13 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     if (ocupado) return;
     const ids = ((datos && datos.cupos) || []).filter(function (c) { return c.estado === 'POR_APARTAR'; })
       .map(function (c) { return c.idCupo; });
+    let aviso = '';
     await escribir(async function () {
       const r = await confirmarCuposAudiencias(ids);
       const nc = (r.noConfirmados || []).length;
-      if (nc) await appAlert('No se ' + (nc === 1 ? 'habilitó 1 cupo: ya había' : 'habilitaron ' + nc + ' cupos: ya habían') +
-        ' cambiado.', { tono: 'error' });
-    }, 'No se pudieron habilitar los cupos');
+      if (nc) aviso = 'No se ' + (nc === 1 ? 'habilitó 1 cupo: ya había' : 'habilitaron ' + nc + ' cupos: ya habían') + ' cambiado.';
+    }, 'No se pudieron habilitar los cupos', 'Habilitando los cupos…');
+    if (aviso) await appAlert(aviso, { tono: 'error' });
   }
 
   async function quitarNovedad(n) {
@@ -2626,7 +2648,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
       (n.hasta !== n.desde ? ' – ' + n.hasta : '') + ')? Sus cupos vuelven a estar disponibles.',
       { titulo: 'Quitar novedad', btnOk: 'Quitar', btnCancel: 'Cancelar' });
     if (!ok) return;
-    await escribir(function () { return desactivarNovedadAudiencias(n.id); }, 'No se pudo quitar la novedad');
+    await escribir(function () { return desactivarNovedadAudiencias(n.id); }, 'No se pudo quitar la novedad', 'Quitando los días sin audiencias…');
   }
 
   async function guardarNovedad(payload) {
@@ -2634,7 +2656,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
     const ok = await escribir(async function () {
       const r = await guardarNovedadAudiencias(payload);
       afectadas = r.afectadas || [];
-    }, 'No se pudo guardar la novedad');
+    }, 'No se pudo guardar la novedad', 'Guardando los días sin audiencias…');
     return ok ? afectadas : null;
   }
 
@@ -2723,7 +2745,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
       setDecretando('');
     }
     return (
-      <button type="button" className="btn-neutro btn-chico au-dec-btn" disabled={!!decretando} onClick={decretar}>
+      <button type="button" className="btn-neutro btn-chico au-dec-btn" disabled={!!decretando} onClick={decretar} aria-busy={(decretando === k) || undefined}>
         {decretando === k ? 'Abriendo…' : 'Programar inspección'}
       </button>
     );
@@ -2826,7 +2848,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           onLiberar={function () { liberarCupoDe(citaAbierta.cita); }}
           onDecretar={canInspect ? function (c) { return abrirDecreto(c); } : null}
           inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, citaAbierta.cita), citaAbierta.cita.idCupo, citaAbierta.cita.direccion)}
-          onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
+          onReprogramada={function () { setHoja(null); recargarAgenda(); }}
           onPersonas={function (r) {
             setHoja(h => h && h.t === 'cita' ? { ...h, cita: { ...h.cita, citado: r.citado, documentoCitado: r.documentoCitado } } : h);
             cargar({ fresca: true });
@@ -2844,7 +2866,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
         <NovedadesHoja mias={novedadesVigentes} esAdmin={managesTeamDays} usuario={usuario} sustanciadores={sustanciadores}
           ocupado={ocupado} onCerrar={cerrarSobre}
           onQuitar={quitarNovedad} onGuardar={guardarNovedad}
-          onReprogramada={function () { cargar({ fresca: true }); }} />
+          onReprogramada={recargarAgenda} />
       )}
       {canBook && hoja && hoja.t === 'pedir' && (
         <PedirCitaHoja usuario={usuario} agenda={datos.cupos} novedades={novedades} cuposIniciales={hoja.dia ? null : cuposPedir} casoInicial={hoja.caso || null} diaInicial={hoja.dia || ''}
@@ -2876,7 +2898,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           cuposEl={(canManageSlots || overview) ? (
             <VistaCupos datos={datos} novedades={novedades} canManageSlots={canManageSlots} hoyTxt={hoyTxt}
               filtroSus="" sustanciadores={sustanciadores} ocupado={ocupado}
-              escribir={escribir} onCambio={function () { cargar({ fresca: true }); }} onAbrirCita={abrirCita}
+              escribir={escribir} onCambio={recargarAgenda} onAbrirCita={abrirCita}
               onHabilitar={habilitarCupos}
               onAbrirNovedades={managesTeamDays ? function () { setHoja({ t: 'novedades' }); } : null} />
           ) : null} />

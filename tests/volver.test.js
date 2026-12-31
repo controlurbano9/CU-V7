@@ -104,3 +104,31 @@ test('atrás sobre la pregunta de salida la cancela y no sale', async () => {
   assert.equal(preguntas, 1); assert.equal(nav.actual().k, 'formulario'); assert.equal(pila[i].cuId, nav.actual().id);
   h.back(); await tick(); assert.equal(preguntas, 2);
 });
+
+test('mientras se envía, la hoja no se cierra con atrás, Esc ni ×; al soltarla, sí', async () => {
+  const t = navegador(); t.nav.ir('audiencias');
+  let abierta = true;
+  const c = t.nav.abrirCapa(() => { abierta = false; c.fuera(); });
+  const suelta = t.nav.retener();
+  t.atras(); await tick(); await tick();
+  assert.equal(abierta, true); assert.equal(t.nav.actual().k, 'audiencias');
+  await t.nav.cerrarCapa(); await c.cerrar();
+  assert.equal(abierta, true);
+  suelta(); suelta();
+  t.atras(); await tick();
+  assert.equal(abierta, false); assert.equal(t.nav.actual().k, 'audiencias');
+});
+
+test('un diálogo encima de la hoja retenida se cierra; un paso de la pantalla no se retiene', async () => {
+  const t = navegador(); t.nav.ir('audiencias');
+  let hoja = true, dialogo = true;
+  const h = t.nav.abrirCapa(() => { hoja = false; h.fuera(); });
+  t.nav.retener();
+  const d = t.nav.abrirCapa(() => { dialogo = false; d.fuera(); });
+  await t.nav.cerrarCapa();
+  assert.deepEqual([hoja, dialogo], [true, false]);
+  const t2 = navegador(); let vista = true;
+  const v = t2.nav.abrirCapa(() => { vista = false; v.fuera(); }, null, true);
+  t2.nav.retener(); await t2.nav.cerrarCapa();
+  assert.equal(vista, false);
+});

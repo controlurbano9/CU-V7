@@ -64,13 +64,13 @@ function ResultadoFilaLA({ cupo, hoyTxt, onListo, onCerrar, onNavegar }) {
     </div>;
   }
   return (
-    <div className="la-form" onKeyDown={function (e) { if (e.key === 'Escape') { e.stopPropagation(); onCerrar(); } }}>
+    <div className="la-form" onKeyDown={function (e) { if (e.key === 'Escape') { e.stopPropagation(); if (!guardando) onCerrar(); } }}>
       <FormResultadoAU R={R} nombre={'la-res-' + cupo.idCupo} conDecision
         onNumerales={onNavegar && screenAccess(SESSION_V6.leer() || {}).procesos ? function () { onNavegar('procesos', R.vista.id); } : null} />
       {error && <p className="au-perror" role="alert">{error}</p>}
       <div className="la-form-pie">
-        <button type="button" className="btn-neutro" onClick={onCerrar}>Cancelar</button>
-        <button type="button" className="btn-principal" disabled={!R.val('res') || guardando} onClick={guardar}>
+        <button type="button" className="btn-neutro" disabled={guardando} onClick={onCerrar}>Cancelar</button>
+        <button type="button" className="btn-principal" disabled={!R.val('res') || guardando} aria-busy={guardando || undefined} onClick={guardar}>
           {guardando ? 'Guardando…' : R.decide ? 'Guardar resultado y decisión' : 'Guardar resultado'}</button>
       </div>
     </div>
