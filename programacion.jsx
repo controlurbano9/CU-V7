@@ -70,6 +70,9 @@ function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
   const [msg, setMsg] = useStatePR('');
   const ref = useRefPR(null);
   const vivoRef = useRefPR(true);
+  // Mientras guarda no se cierra: un rechazo quedaría sin verse (a los 30 segundos suelta).
+  const retenida = useRetenerCapa(busy);
+  function cerrar() { if (!retenida.current) onCerrar(); }
 
   async function leer() {
     setFallo(false);
@@ -89,7 +92,7 @@ function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
   }, []);
   useEffectPR(() => {
     function onClick(e) {
-      if (ref.current && !ref.current.contains(e.target) && !e.target.closest('[aria-expanded]')) onCerrar();
+      if (ref.current && !ref.current.contains(e.target) && !e.target.closest('[aria-expanded]')) cerrar();
     }
     document.addEventListener('mousedown', onClick);
     return () => { document.removeEventListener('mousedown', onClick); };
@@ -118,7 +121,7 @@ function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
           {fallo ? 'No se pudieron leer las reglas guardadas.' : 'Leyendo las reglas…'}</div>
         <div className="ag-reglas-pie">
           {fallo && <button type="button" className="ag-bar-btn" onClick={leer}>Reintentar</button>}
-          <button type="button" className="vc-btn" onClick={onCerrar}>Cancelar</button>
+          <button type="button" className="vc-btn" onClick={cerrar}>Cancelar</button>
         </div>
       </> : <>
       <div className="ag-reglas-t">Quién recibe visitas de la agenda</div>
@@ -141,7 +144,7 @@ function PanelReglasAgenda({ activos, onCerrar, onGuardado }) {
       {msg && <div className="ag-reglas-msg" role="alert">{msg}</div>}
       <div className="ag-reglas-pie">
         <button type="button" className="ag-bar-btn" onClick={guardar} disabled={busy} aria-busy={busy || undefined}>{busy ? 'Guardando…' : 'Guardar'}</button>
-        <button type="button" className="vc-btn" onClick={onCerrar}>Cancelar</button>
+        <button type="button" className="vc-btn" onClick={cerrar}>Cancelar</button>
       </div>
       </>}
     </div>

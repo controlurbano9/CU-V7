@@ -14,4 +14,8 @@ jobs:
           node-version: 22
       # Tres pruebas de pantalla transpilan el JSX con esbuild.
       - run: npm ci
-      - run: node --test tests/*.test.js
+      # Si algo falla, su nombre queda como aviso de la corrida: el registro completo pide entrar con la cuenta.
+      - shell: bash
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap tests/*.test.js | tee salida.tap || { grep -E '^ *not ok|^ +error:' salida.tap | head -8 | sed 's/^ */::error::/'; exit 1; }

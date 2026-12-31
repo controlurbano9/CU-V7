@@ -1523,17 +1523,25 @@ async function desactivarNovedadAudiencias(id) {
   return gasPost({ accion: 'desactivarNovedad', id });
 }
 
+// Mover o liberar una cita cambia qué citaciones escritas en las visitas siguen siendo audiencia (CITA_LIBERADA,
+// que llega con las visitas): sin releerlas, la que se acaba de liberar seguía en la lista como «Sin sustanciador».
+// También si falló: la respuesta pudo perderse con el cambio ya hecho.
+async function _moviendoCita(cuerpo) {
+  try { return await gasPost(cuerpo); }
+  finally { invalidarCache('visitas'); leerVisitas({ forzar: true }).catch(function () {}); }
+}
+
 async function liberarCupoAudiencias(idCupo, motivo, reservadoEn) {
   const p = { accion: 'liberarCupo', idCupo, motivo: motivo || '' };
   // Cuál reserva vio quien libera: el servidor no toca otra que haya tomado el mismo cupo.
   if (typeof reservadoEn === 'string') p.reservadoEn = reservadoEn;
-  return gasPost(p);
+  return _moviendoCita(p);
 }
 
 // Reprogramar (2026-11-04, solo admin): la cita `idCupo` pasa al cupo
 // `idCupoNuevo` en un solo paso del servidor, bajo un solo lock.
 async function reprogramarCupoAudiencias(idCupo, idCupoNuevo, motivo) {
-  return gasPost({ accion: 'reprogramarCupo', idCupo, idCupoNuevo, motivo: motivo || '' });
+  return _moviendoCita({ accion: 'reprogramarCupo', idCupo, idCupoNuevo, motivo: motivo || '' });
 }
 
 // Observación de una audiencia (2026-12-03; admin y supervisores). Texto vacío la borra.
@@ -1681,7 +1689,7 @@ async function reservarCupoAudiencias(caso, cupo, originSlotId, opts) {
   if (caso.expediente) body.expediente = caso.expediente; // puede estar solo en Procesos
   const quien = _conCredencialesCola({}); // antes de enviar: es de quien la pidió
   try {
-    return await gasPost(body);
+    return await (originSlotId ? _moviendoCita(body) : gasPost(body));
   } catch (e) {
     // Una audiencia posterior requiere verificar el resultado en el servidor.
     if (originSlotId) throw e;
