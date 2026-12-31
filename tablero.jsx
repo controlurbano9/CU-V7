@@ -86,11 +86,12 @@ function _urlTB(S) {
 
 // Los filtros del tablero traducidos a los de Buscar (claves de
 // filtrosBuscarVacios, formato `#f=` de E5) para «Ver en Buscar».
-function _aBuscarTB(S, hoy) {
+function _aBuscarTB(S, hoy, escritos) {
   const d = filtrosBuscarVacios();
   if (S.com) d.comunas = [S.com];
   if (S.bar != null) d.barrios = [S.bar];
-  if (S.ins) d.visitador = [S.ins];
+  // Buscar compara con el nombre de la hoja: van todas las formas en que está escrita esa persona.
+  if (S.ins) d.visitador = escritos && escritos.length ? escritos : [S.ins];
   if (Array.isArray(S.est) && S.est.length < TB_EST_KEYS.length) {
     const EST = { P: 'PENDIENTE', A: 'ASIGNADO', I: 'INICIADO', C: 'COMPLETADO', X: 'CERRADO' };
     d.estados = S.est.map(e => EST[e]).filter(Boolean);
@@ -183,9 +184,17 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
   }
 
   // ── Filas preparadas (una vez por versión de datos) ──
-  const filas = useMemoTB(() => datos
+  const filasHoja = useMemoTB(() => datos
     .filter(f => String(f['RADICADO'] || '').trim())
     .map(f => prepararFilaTablero(f, idxBarrios, hoy)), [datos, idxBarrios, hoy]);
+  // Cada persona, una sola vez: `insHoja` conserva el nombre como está escrito en la hoja.
+  const personas = useMemoTB(() => reunirInspectores(filasHoja.map(f => f.ins), inspectores), [filasHoja, inspectores]);
+  const filas = useMemoTB(() => filasHoja.map(f => (f.ins
+    ? Object.assign({}, f, { ins: personas.get(f.ins), insHoja: f.ins }) : f)), [filasHoja, personas]);
+  // Un enlace guardado antes trae el nombre de la hoja: se pasa al de la persona.
+  useEffectTB(() => {
+    if (S.ins && personas.has(S.ins) && personas.get(S.ins) !== S.ins) parchar({ ins: personas.get(S.ins) });
+  }, [personas, S.ins]);
 
   const base = useMemoTB(() => filtrarTablero(filas, S, null, hoy), [filas, S, hoy]);
   // Cada faceta cuenta sobre los demás filtros, sin el suyo (§4).
@@ -243,7 +252,7 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
     } else avisar('No se pudo copiar el enlace');
   }
   function verEnBuscar() {
-    onNavegar('buscar', { filtros: _aBuscarTB(S, hoy) });
+    onNavegar('buscar', { filtros: _aBuscarTB(S, hoy, [...personas.keys()].filter(k => personas.get(k) === S.ins)) });
   }
   function abrirLista(titulo, fs) {
     setCajon({ titulo, filas: fs });
@@ -355,54 +364,37 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
         }}>Limpiar</button>}
       </div>
       <div id="tb-filters" className={'tb-filtros' + (filtersOpen ? ' tb-open' : '')} role="group" aria-label="Filtros del tablero">
-        <div className="tb-grupo"><span className="tb-lbl">Periodo por fecha de</span>
-          <div className="tb-seg" role="group" aria-label="Fecha del periodo">
-            {[['fr', 'radicado'], ['fv', 'visita']].map(([v, l]) => (
-              <button key={v} type="button" aria-pressed={S.dim === v} onClick={() => parchar({ dim: v })}>{l}</button>
-            ))}
-          </div>
-        </div>
-        <div className="tb-grupo">
-          <div className="tb-seg" role="group" aria-label="Periodo">
-            {[['todo', 'Todo'], ['2025', 'Desde 2025'], ['anio', String(hoy.getFullYear())], ['90', 'Últimos 90 días']].map(([v, l]) => (
-              <button key={v} type="button" aria-pressed={S.desde == null && S.per === v}
-                onClick={() => parchar({ per: v, desde: null, hasta: null })}>{l}</button>
-            ))}
-          </div>
-        </div>
-        <div className="tb-grupo"><span className="tb-lbl">Comuna</span>
-          {/* Lista y no botones: trece comunas ocupaban dos renglones (usuario, 2026-12-30). Las personas sí van con botones. */}
-          <select className="tb-select" value={S.com} aria-label="Comuna"
-            onChange={e => parchar({ com: e.target.value, bar: null })}>
-            <option value="">Todas</option>
-            {TB_COMUNAS.map(c => (
-              <option key={c} value={c}>{_comTB(c)} ({_n0TB(conteoCom.get(c) || 0)})</option>
-            ))}
-          </select>
-        </div>
-        <div className="tb-grupo"><span className="tb-lbl">Inspector</span>
-          <div className="au-chips-per" role="group" aria-label="Inspector">
-            <ChipAU on={!S.ins} onClick={() => { if (S.ins) parchar({ ins: '' }); }}>Todos</ChipAU>
-            {[...conteoIns.keys()].sort((a, b) => conteoIns.get(b) - conteoIns.get(a)).map(k => (
-              <ChipAU key={k} on={S.ins === k} onClick={() => { if (S.ins !== k) parchar({ ins: k }); }}>
-                {nombreIns.get(k) || k} ({_n0TB(conteoIns.get(k))})
-              </ChipAU>
-            ))}
-          </div>
-        </div>
-        <div className="tb-grupo">
-          {TB_EST_KEYS.map(k => (
-            <button key={k} type="button" className="tb-chip" aria-pressed={S.est.includes(k)}
-              onClick={() => {
-                const est = S.est.includes(k) ? S.est.filter(x => x !== k) : S.est.concat([k]);
-                parchar({ est: est.length ? est : [k] });
-              }}>
-              <i className="tb-pt" style={{ background: TB_ESTADOS[k].c }} aria-hidden="true" />
-              {TB_ESTADOS[k].n} <span className="tb-chip-n">{_n0TB(conteoEst.get(k) || 0)}</span>
-            </button>
+        {/* Cinco listas iguales en un renglón: cada una dice lo que tiene elegido, sin rótulo aparte. Con botones, la
+            barra llegó a cinco renglones (usuario, 2026-12-31). */}
+        <select className="tb-select" value={S.dim} aria-label="Fecha del periodo" onChange={e => parchar({ dim: e.target.value })}>
+          <option value="fr">Fecha de radicado</option>
+          <option value="fv">Fecha de visita</option>
+        </select>
+        <select className="tb-select" value={S.desde != null ? 'tramo' : S.per} aria-label="Periodo"
+          onChange={e => parchar({ per: e.target.value, desde: null, hasta: null })}>
+          {S.desde != null && <option value="tramo" disabled>Fechas elegidas</option>}
+          <option value="todo">Todo el periodo</option>
+          <option value="2025">Desde 2025</option>
+          <option value="anio">{hoy.getFullYear()}</option>
+          <option value="90">Últimos 90 días</option>
+        </select>
+        <select className="tb-select" value={S.com} aria-label="Comuna"
+          onChange={e => parchar({ com: e.target.value, bar: null })}>
+          <option value="">Todas las comunas</option>
+          {TB_COMUNAS.map(c => (
+            <option key={c} value={c}>{_comTB(c)} ({_n0TB(conteoCom.get(c) || 0)})</option>
           ))}
-        </div>
-        {(S.desde != null || S.com || S.bar != null || S.ins) && (
+        </select>
+        {/* Por nombre y no por cantidad: al filtrar, nadie cambia de sitio. */}
+        <select className="tb-select" value={S.ins} aria-label="Inspector" onChange={e => parchar({ ins: e.target.value })}>
+          <option value="">Todos los inspectores</option>
+          {[...conteoIns.keys()].sort((x, y) => (x === 'Otros') - (y === 'Otros') || x.localeCompare(y, 'es')).map(k => (
+            <option key={k} value={k}>{nombreIns.get(k) || titleCaseNombre(k)} ({_n0TB(conteoIns.get(k))})</option>
+          ))}
+        </select>
+        <EstadosTB elegidos={S.est} conteo={conteoEst} onCambio={est => parchar({ est })} />
+        {/* Solo lo que no se ve ya en los controles: el tramo de fechas y el barrio elegidos en las gráficas. */}
+        {(S.desde != null || S.bar != null) && (
           <div className="tb-activos">
             {S.desde != null && (
               <span className="tb-token">
@@ -411,19 +403,9 @@ function TableroScreen({ usuario, onNavegar, onContinuar }) {
                   onClick={() => parchar({ desde: null, hasta: null, per: 'todo' })}>×</button>
               </span>
             )}
-            {S.com && (
-              <span className="tb-token">{_comTB(S.com)}
-                <button type="button" aria-label={'Quitar ' + _comTB(S.com)} onClick={() => parchar({ com: '' })}>×</button>
-              </span>
-            )}
             {S.bar != null && (
               <span className="tb-token">Barrio {S.bar}
                 <button type="button" aria-label={'Quitar el barrio ' + S.bar} onClick={() => parchar({ bar: null })}>×</button>
-              </span>
-            )}
-            {S.ins && (
-              <span className="tb-token">{nombreIns.get(S.ins) || S.ins}
-                <button type="button" aria-label="Quitar el inspector" onClick={() => parchar({ ins: '' })}>×</button>
               </span>
             )}
           </div>
@@ -962,6 +944,40 @@ function RecorridoTB({ r, base, abrirLista }) {
   );
 }
 
+// ── Estados: varios a la vez, con el mismo aspecto de las listas de al lado ──
+function EstadosTB({ elegidos, conteo, onCambio }) {
+  const [abierto, setAbierto] = useStateTB(false);
+  const raiz = useRefTB(null);
+  useCapa(abierto, () => setAbierto(false));
+  useEffectTB(() => {
+    if (!abierto) return undefined;
+    const fuera = e => { if (raiz.current && !raiz.current.contains(e.target)) setAbierto(false); };
+    document.addEventListener('pointerdown', fuera);
+    return () => document.removeEventListener('pointerdown', fuera);
+  }, [abierto]);
+  const texto = elegidos.length === TB_EST_KEYS.length ? 'Todos los estados'
+    : elegidos.length === 1 ? TB_ESTADOS[elegidos[0]].n : elegidos.length + ' estados';
+  return (
+    <div className="tb-estados" ref={raiz}>
+      <button type="button" className="tb-select" aria-expanded={abierto} aria-label={'Estado: ' + texto}
+        onClick={() => setAbierto(!abierto)}>{texto}<Icon.Chevron size={14} /></button>
+      {abierto && (
+        <div className="tb-estados-lista" role="group" aria-label="Estados">
+          {TB_EST_KEYS.map(k => (
+            <label key={k}>
+              {/* Siempre queda al menos uno. */}
+              <input type="checkbox" checked={elegidos.includes(k)} disabled={elegidos.length === 1 && elegidos[0] === k}
+                onChange={() => onCambio(TB_EST_KEYS.filter(x => (x === k ? !elegidos.includes(k) : elegidos.includes(x))))} />
+              <i className="tb-pt" style={{ background: TB_ESTADOS[k].c }} aria-hidden="true" />
+              <span>{TB_ESTADOS[k].n}</span><b>{_n0TB(conteo.get(k) || 0)}</b>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Equipo (§6.7): carga y lo que falta, no un ranking ────────
 function EquipoTB({ equipo, S, parchar, abrirLista, nombreIns, pendientesSinInspector }) {
   const maxV = Math.max(1, ...equipo.map(r => r.visitadas));
@@ -1064,7 +1080,7 @@ function ListaTB({ filas, onElegir }) {
             <td>{f.rad}</td>
             <td>{f.bar || (f.rural && f.vereda ? 'Vda. ' + f.vereda : '') || '—'}</td>
             <td>{f.com === '12' ? 'R' : f.com || '—'}</td>
-            <td>{f.ins ? (titleCaseNombre(f.ins)) : '—'}</td>
+            <td>{f.ins ? titleCaseNombre(f.ins === 'Otros' ? f.insHoja : f.ins) : '—'}</td>
             <td className="num">{vivosSet[f.est] ? _numTB(f.edad) : _numTB(f.aVisita)}</td>
             <td className="num">{f.prio ?? ''}</td>
           </tr>

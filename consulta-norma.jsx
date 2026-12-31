@@ -15,11 +15,6 @@ const { useState: useStateCN, useEffect: useEffectCN, useRef: useRefCN } = React
 
 const BELLO_BBOX = { latMin: 6.18, latMax: 6.55, lonMin: -75.75, lonMax: -75.40 };
 const BELLO_CENTRO = { lat: 6.337, lng: -75.557 };
-// Ejemplos tocables del estado vacío: la Alcaldía, por dirección y por punto.
-const CN_EJEMPLOS = [
-  { tipo: 'Dirección', valor: 'CR 50 # 51-00' },
-  { tipo: 'Coordenadas', valor: '6.335529, -75.558507' },
-];
 
 function dentroDeBello(lat, lon) {
   return lat >= BELLO_BBOX.latMin && lat <= BELLO_BBOX.latMax &&
@@ -768,45 +763,53 @@ function ConsultaNormaScreen() {
     };
   }, [hojaImp]);
 
+  // Antes de la primera consulta no hay nada que mostrar al lado: el mapa ocupa todo el ancho.
+  const enInicio = !punto && !candidatos && !catastro && !resultado && !busyCat && !busyPOT && !falloCat && !falloPOT;
+
   return (
-    <div className="pantalla activa pad-bottom cn-pantalla ds cn">
-      {/* Lenguaje de Procesos y Audiencias: cabecera con el buscador; dos
-          columnas ≥1440 (ver .cn-pantalla en styles.css), mapa a la
-          izquierda y resultados a la derecha. Estilos en norma.css. */}
-      <header className="ds-cab"><h1>Consultar norma POT</h1>
+    <div className={'pantalla activa pad-bottom cn-pantalla ds cn' + (enInicio ? ' cn-inicio' : '')}>
+      {/* Título, una sola barra de búsqueda y el mapa. Dos columnas ≥1200 (ver .cn-pantalla en styles.css): mapa a
+          la izquierda y resultados a la derecha. Sin instrucciones a la vista: lo que se puede escribir lo dice el campo. */}
+      <header className="ds-cab"><h1>Consultar norma POT</h1></header>
+      <div className="cn-busca" role="search">
         <label className="ds-buscar"><Icon.Search size={18} />
           <input
             id="cn-direccion-coordenadas"
             value={consulta}
             onChange={e => setConsulta(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') buscar(); }}
-            placeholder="CL 50 32-10, ficha o matrícula"
+            placeholder="Dirección, matrícula o coordenadas"
+            aria-label="Dirección, coordenadas o dato catastral"
             aria-describedby="cn-busqueda-ayuda"
           />
         </label>
-        <button onClick={buscar} disabled={busyGeo} aria-busy={busyGeo || undefined} className="btn-principal cn-buscar-btn">
+        <button onClick={() => buscar()} disabled={busyGeo} aria-busy={busyGeo || undefined} className="btn-principal cn-buscar-btn">
           {busyGeo ? 'Buscando…' : 'Buscar'}
         </button>
-      </header>
-      {/* El rótulo del campo se conserva para el lector de pantalla. */}
-      <label className="cn-oculto" htmlFor="cn-direccion-coordenadas">Dirección, coordenadas o dato catastral</label>
-      <p className="cn-sub">Busca por dirección, coordenadas, ficha, matrícula o código catastral; captura tu ubicación GPS o toca el mapa.</p>
-      <div className="cn-acciones">
         <button type="button" onClick={capturarGPS} disabled={busyGPS} aria-busy={busyGPS || undefined} className="ds-btn suave cn-gps">
           {busyGPS
-            ? <><Icon.Clock size={16} /> Capturando ubicación…</>
-            : <><Icon.Pin size={16} /> Capturar mis coordenadas</>}
+            ? <><Icon.Clock size={16} /> Ubicando…</>
+            : <><Icon.Pin size={16} /> Mi ubicación</>}
         </button>
         {/* Precisión solo se muestra tras una captura exitosa */}
         {!busyGPS && gpsAccCN != null && (
           <span className={'cn-gps-prec ' + (gpsAccCN <= 10 ? 'ok' : gpsAccCN <= 25 ? 'media' : 'alta')}>Precisión: ±{gpsAccCN}m</span>
         )}
       </div>
-      <p id="cn-busqueda-ayuda" className="cn-ayuda">
-        Catastro: ficha, matrícula (con o sin 01N-) o código de 30 dígitos. Coordenadas: decimales, DMS, DMM o link de Google Maps.
+      {/* Los formatos, para el lector de pantalla. */}
+      <p id="cn-busqueda-ayuda" className="cn-oculto">
+        Catastro: ficha, matrícula (con o sin 01N-) o código de 30 dígitos. Coordenadas: decimales, grados o enlace de Google Maps.
       </p>
 
       <div className="cn-col">
+
+      {/* Antes del mapa: debajo quedaban fuera de la vista. */}
+      {aviso && !error && (
+        <div className="cn-aviso">{aviso}</div>
+      )}
+      {error && (
+        <div className="cn-aviso cn-aviso-error">{error}</div>
+      )}
 
       {/* El dato catastral está en varios predios: se elige uno. La lista se
           queda a la vista para poder pasar de uno a otro sin volver a buscar. */}
@@ -840,6 +843,7 @@ function ConsultaNormaScreen() {
       {/* Mapa Google Maps: el contenedor y su alto (.mapa-norma) se conservan */}
       <section className="cn-mapa">
         <div ref={mapDivRef} className="mapa-norma"></div>
+        {enInicio && <p className="cn-pista">Toca un predio para ver su norma</p>}
         {punto && leyendaPOT.length > 0 && (
           <div className="mapa-leyenda cn-mapa-leyenda" aria-hidden="true">
             <_LeyendaPOT items={leyendaPOT} />
@@ -854,12 +858,6 @@ function ConsultaNormaScreen() {
         )}
       </section>
 
-      {aviso && !error && (
-        <div className="cn-aviso">{aviso}</div>
-      )}
-      {error && (
-        <div className="cn-aviso cn-aviso-error">{error}</div>
-      )}
       </div>{/* .cn-col */}
 
       {/* Alerta predio municipal: fuera del panel de catastro, justo después del mapa */}
@@ -934,17 +932,7 @@ function ConsultaNormaScreen() {
         {!resultado && !busyPOT && !falloPOT && (
           catastro && catastro.length > 0 && !punto
             ? <div className="cn-vacio">Sin punto en el mapa — toca el mapa sobre el predio para ver su norma.</div>
-            : <div className="cn-vacio">
-                Busca un predio, toca el mapa o prueba un ejemplo:
-                <div className="cn-ejemplos">
-                  {CN_EJEMPLOS.map(ej => (
-                    <button key={ej.valor} type="button" className="cn-ejemplo"
-                      onClick={() => { setConsulta(ej.valor); buscar(ej.valor); }}>
-                      <span className="cn-ejemplo-tipo">{ej.tipo}</span>{ej.valor}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            : <div className="cn-vacio">Busca un predio o toca el mapa.</div>
         )}
         {busyPOT && (
           <EsperaCN que="Consultando la norma del POT…" />
