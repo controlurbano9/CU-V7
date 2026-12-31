@@ -210,6 +210,9 @@ function _auCasoConVisita(base, f) {
 // `reprogramar` (con `origen` por venir, desde la ficha): ya se sabe qué pasa con ella; solo pide la fecha nueva.
 // `modo` (2026-12-28, un botón para cada cosa): 'cita' solo reserva la audiencia; 'orden' solo da el N° de la
 // orden de campo, que se escribe en el papel.
+// Pedidos de orden sin respuesta, por persona y caso: { llave: id }. Fuera de la hoja: cerrarla y volver a pedir
+// repetía el pedido con otro id y el servidor daba un segundo número.
+const _auPedidosOrden = {};
 function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoInicial, diaInicial, onCerrar, onReservada, originSlotId, origen, reprogramar }) {
   const [filas, setFilas] = useStateAU([]);
   const hoyTxtO = formatearFecha(_auHoy());
@@ -250,7 +253,6 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
   const [hecha, setHecha] = useStateAU(null);    // {cupo, caso, encolado} o {orden, aviso, oficio, caso}
   const esOrden = modo === 'orden';
   const [ordenesSV, setOrdenesSV] = useStateAU([]);   // de oficio, pedidas y sin visita guardada
-  const pedidoRef = React.useRef(null);               // {clave, id}: el mismo id si no llegó la respuesta
 
   async function cargarCupos(enSilencio, preserveError) {
     if (!enSilencio) setCupos(null);
@@ -420,12 +422,13 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
   // El mismo id mientras no llegue la respuesta: si el número ya se dio, el servidor devuelve ese.
   async function pedirNumero() {
     const clave = oficio ? 'oficio' : claveRadicado(casoFinal.radicado) + (casoFinal.direccion || '');
-    if (!pedidoRef.current || pedidoRef.current.clave !== clave) pedidoRef.current = { clave: clave, id: _nuevoRequestId() };
+    const llave = (usuario && usuario.usuario || '') + '|' + clave;
+    const id = _auPedidosOrden[llave] = _auPedidosOrden[llave] || _nuevoRequestId();
     const datos = oficio ? { oficio: true } : { radicado: casoFinal.radicado, direccion: (fijo && casoInicial.direccion) || casoFinal.direccion || '' };
-    datos.requestId = pedidoRef.current.id;
+    datos.requestId = id;
     try {
       const r = await pedirOrden(datos);
-      pedidoRef.current = null;
+      delete _auPedidosOrden[llave];
       setHecha({ orden: r.numero, aviso: avisoOrdenVisita(r), oficio: oficio,
         caso: Object.assign({}, casoFinal, { radicado: r.radicado, ordenPolicia: r.numero }) });
     } catch (e) {
@@ -434,7 +437,7 @@ function PedirCitaHoja({ modo, usuario, agenda, novedades, cuposIniciales, casoI
         setError('No llegó la respuesta. Toca otra vez el botón: si el número ya se dio, sale el mismo.');
         return;
       }
-      pedidoRef.current = null;
+      delete _auPedidosOrden[llave];
       setError(e.message || 'No se pudo pedir.');
     }
   }
@@ -1464,7 +1467,7 @@ function CitaHoja({ usuario, onNavegar, cita, observaciones, hoyTxt, canManageSl
         <button type="button" className={(futura ? 'btn-neutro' : 'btn-principal') + ' ct-lleno'} aria-haspopup="dialog" onClick={function () { setAbrirExp(true); }}>Crear expediente</button>}
       {expTxt && <p className="ct-hecho" role="status">{expTxt}</p>}
       {editaPer && <EditarPersonasAU cita={c} inicial={editaPer} onCerrar={() => setEditaPer(null)}
-        onGuardado={r => { setEditaPer(null); setExpTxt(['Datos corregidos.', r.aviso].filter(Boolean).join(' ')); onPersonas(r); }} />}
+        onGuardado={r => { setEditaPer(null); setExpTxt(['Datos corregidos.', r.aviso].filter(Boolean).join(' ')); onPersonas(r, c.idCupo); }} />}
       {abrirExp && <AbrirExpedienteCitaPRC cita={c} hoyTxt={hoyTxt} onCerrar={function () { setAbrirExp(false); }}
         onHecho={function (txt) { setAbrirExp(false); setExpTxt(txt); }} />}
 
@@ -2817,7 +2820,7 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
   const hojasModales = (
     <React.Fragment>
       {citaAbierta && (
-        <CitaHoja usuario={usuario} onNavegar={onNavegar} cita={citaAbierta.cita} observaciones={datos.observaciones} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
+        <CitaHoja key={citaAbierta.cita.idCupo || [citaAbierta.cita.fecha, citaAbierta.cita.hora, citaAbierta.cita.radicado].join('|')} usuario={usuario} onNavegar={onNavegar} cita={citaAbierta.cita} observaciones={datos.observaciones} hoyTxt={hoyTxt} canManageSlots={canManageSlots} ocupado={ocupado}
           fila={visitaDeCitaAudiencias(conExpedienteDelCaso(filas || []), citaAbierta.cita)}
           comoPanel={modo === 'hoja' && window.innerWidth >= 1200}
           onCerrar={function () { setHoja(null); }}
@@ -2827,8 +2830,9 @@ function AudienciasScreen({ usuario, modo, onNavegar, onHoja, target }) {
           onDecretar={canInspect ? function (c) { return abrirDecreto(c); } : null}
           inspeccion={inspeccionDe(claveCasoInspeccionCita(filas, citaAbierta.cita), citaAbierta.cita.idCupo, citaAbierta.cita.direccion)}
           onReprogramada={function () { setHoja(null); cargar({ fresca: true }); }}
-          onPersonas={function (r) {
-            setHoja(h => h && h.t === 'cita' ? { ...h, cita: { ...h.cita, citado: r.citado, documentoCitado: r.documentoCitado } } : h);
+          onPersonas={function (r, idCupo) {
+            // La respuesta puede llegar con otra cita ya abierta: no se le ponen las personas de esta.
+            setHoja(h => h && h.t === 'cita' && h.cita.idCupo === idCupo ? { ...h, cita: { ...h.cita, citado: r.citado, documentoCitado: r.documentoCitado } } : h);
             cargar({ fresca: true });
             leerVisitas({ forzar: true }).then(function (x) { setFilas((x && x.datos) || []); }).catch(function () {});
           }}
