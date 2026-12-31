@@ -8684,7 +8684,7 @@ button[aria-busy="true"]:disabled:not(:has(.spinner-btn, svg)):not(.nv-acciones 
 .cn .error-carga.compacto { margin: 0; padding: 8px 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .cn .error-carga.compacto .error-carga-txt { font: 400 var(--t-segundo) var(--letra); }
 .cn .error-carga-txt b { font-weight: 500; }
-.cn .ds-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cn .ds-btn:disabled:not([aria-busy="true"]) { opacity: .5; cursor: not-allowed; }
 .cn .cn-vacio { padding: 12px 0 4px; text-align: left; font: 400 var(--t-dato) var(--letra); color: var(--ink-3); }
 .cn .cn-ejemplos { justify-content: flex-start; margin-top: 8px; }
 .cn .cn-ejemplo { min-height: 44px; font: 500 var(--t-texto) var(--letra); color: var(--ink); }
