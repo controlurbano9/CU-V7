@@ -37,7 +37,8 @@ function montar(servidor, equipo) {
   const responder = async (u, o) => { const b = JSON.parse(o.body); enviados.push(b); const r = await servidor(b); return { ok: true, json: async () => r, text: async () => JSON.stringify(r) }; };
   const c = vm.createContext({ CU_WEBHOOK_URL: 'x', console: callado, indexedDB: db, localStorage: datos, sessionStorage: almacen(), structuredClone,
     navigator: { onLine: true }, addEventListener() {}, removeEventListener() {}, setInterval() {}, clearTimeout, AbortController, TextEncoder, crypto: require('node:crypto').webcrypto,
-    setTimeout: (f, ms) => setTimeout(f, ms >= 8000 ? 9000 : ms === 900 ? 30 : 0).unref(), CustomEvent: class { constructor(t) { this.type = t; } },
+    // Solo se sueltan los plazos largos: si se sueltan todos, Node 22 (GitHub) termina antes que la prueba.
+    setTimeout: (f, ms) => { const t = setTimeout(f, ms >= 8000 ? 9000 : ms === 900 ? 30 : 0); return ms >= 8000 ? t.unref() : t; }, CustomEvent: class { constructor(t) { this.type = t; } },
     dispatchEvent: e => { if (e.type === 'cu-sesion-cerrada') cierres.push(1); }, fetch: responder });
   c.window = c;
   vm.runInContext(leer('api.js'), c); vm.runInContext(leer('offline-queue.js'), c);
