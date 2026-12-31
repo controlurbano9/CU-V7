@@ -16,7 +16,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   prepararFilaTablero, filtrarTablero, kpisTablero, agregarPorArea, escalaMapa,
-  rankingBarrios, serieMensual, recorridoTablero, equipoTablero, hallazgosTablero,
+  rankingBarrios, serieMensual, recorridoTablero, equipoTablero, reunirInspectores, hallazgosTablero,
   calidadTablero, crearIndiceBarriosPot, _infraccionSoloCatalogo,
 } = require('../utils.js');
 
@@ -422,4 +422,23 @@ test('fichaAreaTablero: conteo por estado, vivos, medianas e inspectores por car
   assert.deepEqual(r.porInspector, [{ ins: 'ANA', vivos: 2 }, { ins: 'LUIS', vivos: 1 }],
     'solo casos vivos, ordenados por carga; sin inspector no cuenta');
   assert.equal(fichaAreaTablero([]).n, 0);
+});
+
+test('reunirInspectores: cada persona del equipo sale una vez; lo que no se sabe va en Otros', () => {
+  const equipo = ['ALEJANDRO HERNANDEZ MUÑOZ', 'MAURICIO HERRERA LOPERA', 'DANIEL PEDRAZA ARANGO', 'VICTOR HUGO QUIROZ PORTILLA',
+    'JUAN SEBASTIAN PINZON GAONA', 'CARLOS ANDRES MEJIA'];
+  const casos = {
+    'DANIEL': 2, 'DANEL': 2, 'DANIE': 2, 'DANEIL': 2, 'Daniel Pedraza': 2, 'DANIEL PEDRAZA A.': 2,
+    'ALEJANDRO': 0, 'ALEJANDRO HERNÁNDEZ': 0, 'ALEJANDRO HERNANDEZ MUNOZ': 0,
+    'MAURICIO': 1, 'MAURICIO HERRERRA': 1, 'MAURICIO. ALEJANDRO': 1, 'INSPECTOR VICTOR': 3,
+    'DIEGO ALEJANDRO': -1, 'DIEGO': -1, 'JUAN GUILLERMO': -1, 'CARLOS URAN': -1, 'URAN': -1, 'INSP CONTROL': -1, 'OPERATIVO CONTROL': -1,
+    // Hay otro Juan y otro Carlos en la hoja: el nombre solo no dice cuál.
+    'JUAN': -1, 'CARLOS': -1,
+  };
+  const r = reunirInspectores(Object.keys(casos).concat('', undefined), equipo);
+  Object.keys(casos).forEach(n => assert.equal(r.get(n), casos[n] < 0 ? 'Otros' : equipo[casos[n]], n));
+  assert.equal(r.size, Object.keys(casos).length);
+});
+test('reunirInspectores: sin la lista del equipo, cada nombre queda como está', () => {
+  assert.deepEqual([...reunirInspectores(['DANIEL', 'DANEL'], [])], [['DANIEL', 'DANIEL'], ['DANEL', 'DANEL']]);
 });

@@ -4316,6 +4316,52 @@ function recorridoTablero(filas) {
   };
 }
 
+// Los inspectores de la hoja, reunidos por persona del equipo (2026-12-31). La celda se escribió a mano durante años:
+// «Daniel», «Danel» y «DANIEL PEDRAZA» son la misma persona, y el filtro mostraba cuarenta nombres. Quien no es del
+// equipo de hoy, o no se sabe quién es, va en «Otros»: nunca se adivina.
+// `nombres` = los de las filas; `activos` = los del equipo. → Map(nombre de la hoja → nombre del equipo u 'Otros').
+// Sin la lista del equipo no hay con qué reunir: cada nombre queda como está.
+function reunirInspectores(nombres, activos) {
+  var partes = function (n) {
+    return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z]+/g, ' ').trim()
+      .replace(/^(INSPECTORA?|INSP|ING|ARQ|DRA?) (?=[A-Z])/, '').split(' ').filter(Boolean);
+  };
+  // Iguales, o con una sola letra de más, de menos, cambiada o corrida, en palabras de cinco letras o más.
+  var igual = function (a, b) {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+    var i = 0; while (i < a.length && a[i] === b[i]) i++;
+    var x = a.slice(i), y = b.slice(i);
+    if (x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1)) return true;
+    return x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2);
+  };
+  var equipo = (activos || []).map(function (n) { return { n: n, p: partes(n) }; }).filter(function (e) { return e.p.length; });
+  var out = new Map(), lista = [], solos = [];
+  (nombres || []).forEach(function (n) { if (n && !out.has(n)) { out.set(n, equipo.length ? 'Otros' : n); lista.push({ n: n, p: partes(n) }); } });
+  if (!equipo.length) return out;
+  var dePila = function (t) { return equipo.filter(function (e) { return igual(t, e.p[0]); }); };
+  var ajenos = [];   // nombres completos de otras personas: con ellos, el nombre de pila solo ya no basta
+  lista.forEach(function (x) {
+    if (!x.p.length) return;
+    if (x.p.length === 1) { solos.push(x); return; }
+    var suyo = equipo.filter(function (e) {
+      return igual(x.p[0], e.p[0]) && x.p.slice(1).every(function (t) {
+        return e.p.slice(1).some(function (r) { return t.length === 1 ? r[0] === t : igual(t, r); });
+      });
+    });
+    if (suyo.length === 1) { out.set(x.n, suyo[0].n); return; }
+    // «Mauricio. Alejandro»: dos personas del equipo; la primera es quien diligencia.
+    var varios = x.p.map(dePila);
+    if (varios.every(function (v) { return v.length === 1; }) && varios[0][0] !== varios[1][0]) { out.set(x.n, varios[0][0].n); return; }
+    ajenos.push(x.p[0]);
+  });
+  solos.forEach(function (x) {
+    var suyo = dePila(x.p[0]);
+    if (suyo.length === 1 && !ajenos.some(function (t) { return igual(t, x.p[0]); })) out.set(x.n, suyo[0].n);
+  });
+  return out;
+}
+
 // Carga por inspector. NO es un ranking: orden por carga actual (enCurso =
 // asignadas + iniciadas, como la maqueta), «Otros» siempre al final.
 // `activos` = nombres de listarInspectoresActivos(): lo que no calce va a
@@ -11116,6 +11162,7 @@ var _cuUtilsExports = {
   serieMensual: serieMensual,
   recorridoTablero: recorridoTablero,
   equipoTablero: equipoTablero,
+  reunirInspectores: reunirInspectores,
   hallazgosTablero: hallazgosTablero,
   calidadTablero: calidadTablero,
   fichaAreaTablero: fichaAreaTablero,
