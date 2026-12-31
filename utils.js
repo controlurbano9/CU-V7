@@ -4344,10 +4344,18 @@ function reunirInspectores(nombres, activos) {
   lista.forEach(function (x) {
     if (!x.p.length) return;
     if (x.p.length === 1) { solos.push(x); return; }
+    // Uno de los dos puede traer más apellidos: basta con que el más corto quepa en el otro, con un apellido entero.
     var suyo = equipo.filter(function (e) {
-      return igual(x.p[0], e.p[0]) && x.p.slice(1).every(function (t) {
-        return e.p.slice(1).some(function (r) { return t.length === 1 ? r[0] === t : igual(t, r); });
-      });
+      if (!igual(x.p[0], e.p[0])) return false;
+      var corto = x.p.slice(1), largo = e.p.slice(1), enteros = 0;
+      if (corto.length > largo.length) { var c = corto; corto = largo; largo = c; }
+      return corto.every(function (t) {
+        return largo.some(function (r) {
+          if (t.length === 1 || r.length === 1) return t[0] === r[0];
+          if (!igual(t, r)) return false;
+          enteros++; return true;
+        });
+      }) && (enteros > 0 || (corto.length > 0 && corto[0].length === 1));
     });
     if (suyo.length === 1) { out.set(x.n, suyo[0].n); return; }
     // «Mauricio. Alejandro»: dos personas del equipo; la primera es quien diligencia.
