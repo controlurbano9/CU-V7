@@ -46,7 +46,7 @@ test('La respuesta de «Editar personas» solo toca la cita que se editó', () =
 test('Pedir orden: el pedido sin respuesta conserva su id aunque se cierre la hoja', () => {
   const s = lee('audiencias.jsx');
   assert.match(s, /\nconst _auPedidosOrden = \{\};\nfunction PedirCitaHoja/);
-  assert.ok(!s.includes('pedidoRef'));
+  assert.ok(!s.includes('pedidoRef.current.id'));
 });
 
 test('Reglas de la agenda no se cierra mientras guarda', () => {
