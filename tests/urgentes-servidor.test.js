@@ -76,7 +76,8 @@ function mundo(extras) {
     insertSheet: (n) => (hojas[n] = hoja([])),
   };
   const cache = new Map(), logs = [], correos = [], locks = { tryLock: () => true, releaseLock() {} };
-  const props = Object.assign({}, e.props || {});
+  // El correo de avisos sale de una propiedad desde el 2027-01-02 (_correoAlertas).
+  const props = Object.assign({ CORREO_ALERTAS: 'avisos@prueba.test' }, e.props || {});
   const triggers = (e.triggers || []).slice();
   const ctx = vm.createContext({
     SpreadsheetApp: { openById: () => e.openById ? e.openById() : ss },
