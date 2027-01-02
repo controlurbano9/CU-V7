@@ -437,6 +437,12 @@ function personaDocVista(p, caso) {
   if (p.rol !== ROL_INFRACTOR || String(p.nombre || '').trim()) return p;
   return Object.assign({}, p, { documento: '', telefono: '', correo: '', direccion: p.direccion ? obraDelCaso(caso) : '' });
 }
+// La cédula que anotó la visita, si la persona guardada no tiene: se muestra, no se pone sola (pudo borrarse a propósito).
+function cedulaDeVisitaDoc(p, caso) {
+  if (!p.id || String(p.documento || '').trim()) return '';
+  const g = ((caso && caso.personas) || []).filter(function (x) { return x.id === p.id && x.nombre === p.nombre; })[0];
+  return (g && g.cedulaVisita) || '';
+}
 function faltaPersonaDoc(p) {
   return p.rol === ROL_QUEJOSO && !String(p.nombre || '').trim() ? 'Escribe el nombre del quejoso' : '';
 }
@@ -11165,7 +11171,7 @@ var _cuUtilsExports = {
   avisoOrdenVisita: avisoOrdenVisita,
   ordenSoloPorApp: ordenSoloPorApp,
   ordenAnteriorDelCaso: ordenAnteriorDelCaso,
-  ordenDelCaso: ordenDelCaso, faltaPedir: faltaPedir, ordenPreventivaDe: ordenPreventivaDe, esOrdenPreventiva: esOrdenPreventiva, preventivaDelCaso: preventivaDelCaso, ROL_INFRACTOR: ROL_INFRACTOR, ROL_QUEJOSO: ROL_QUEJOSO, CAMPOS_PERSONA_DOC: CAMPOS_PERSONA_DOC, personaDocVacia: personaDocVacia, personaDocInicial: personaDocInicial, faltaPersonaDoc: faltaPersonaDoc, faltaCitacion: faltaCitacion, personaParaServidor: personaParaServidor, unirPersonaDoc: unirPersonaDoc, separarPersonaDoc: separarPersonaDoc, personaDocVista: personaDocVista, refrescarPersonasDoc: refrescarPersonasDoc, datosOficioConOrden: datosOficioConOrden,
+  ordenDelCaso: ordenDelCaso, faltaPedir: faltaPedir, ordenPreventivaDe: ordenPreventivaDe, esOrdenPreventiva: esOrdenPreventiva, preventivaDelCaso: preventivaDelCaso, ROL_INFRACTOR: ROL_INFRACTOR, ROL_QUEJOSO: ROL_QUEJOSO, CAMPOS_PERSONA_DOC: CAMPOS_PERSONA_DOC, personaDocVacia: personaDocVacia, personaDocInicial: personaDocInicial, faltaPersonaDoc: faltaPersonaDoc, cedulaDeVisitaDoc: cedulaDeVisitaDoc, faltaCitacion: faltaCitacion, personaParaServidor: personaParaServidor, unirPersonaDoc: unirPersonaDoc, separarPersonaDoc: separarPersonaDoc, personaDocVista: personaDocVista, refrescarPersonasDoc: refrescarPersonasDoc, datosOficioConOrden: datosOficioConOrden,
   textoReiterados: textoReiterados,
   radicadosReiterados: radicadosReiterados,
   coincideReiterado: coincideReiterado,

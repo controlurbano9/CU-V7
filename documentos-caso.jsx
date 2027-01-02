@@ -143,7 +143,7 @@ function PersonaDC({ p, caso, campos, onCambio, conTitulo }) {
   const suyas = caso.personas.filter(x => x.rol === p.rol);
   const pon = (k, v) => onCambio(Object.assign({}, p, { [k]: v }, k === 'nombre' ? { misma: false } : null));
   const v = personaDocVista(p, caso), generico = v !== p;
-  const corto = _ROL_CORTO_DC[p.rol];
+  const corto = _ROL_CORTO_DC[p.rol], cedVisita = cedulaDeVisitaDoc(p, caso);
   return (
     <fieldset className="au-pgrupo dc-per">
       {conTitulo && <legend>{corto}</legend>}
@@ -163,6 +163,7 @@ function PersonaDC({ p, caso, campos, onCambio, conTitulo }) {
       {campos.map(([k, rotulo, modo]) => (
         <label className="au-res-campo" key={k}><span>{rotulo}{!(p.rol === ROL_QUEJOSO && k === 'nombre') && <em> · si se conoce</em>}</span>
           <input type="text" inputMode={modo} autoComplete="off" value={v[k]} disabled={generico && k !== 'nombre'} onChange={e => pon(k, e.target.value)} />
+          {k === 'documento' && cedVisita && <small>La visita dice {cedVisita}. Escríbela si es suya.</small>}
           {generico && k === 'nombre' &&
             <small>Sin nombre, va al propietario, poseedor, constructor o responsable de la obra.</small>}
         </label>

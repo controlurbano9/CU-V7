@@ -1079,6 +1079,11 @@ test('accionante de una cita sin visita: queda como persona del caso, se corrige
   assert.equal(ed('Pedro Ejemplo', 'Luz Marina Prueba').ok, true);
   assert.deepEqual(m.personas().filter(x => x.ROL === QUE).map(x => [x.NOMBRE, x.DOCUMENTO, x.TELEFONO]), [['Pedro Ejemplo', '', '']]);
   assert.equal(ed('Luz Marina Prueba', 'Pedro Ejemplo').ok, true);
+  // Tampoco si comparten un apellido, y se dice (2027-01-02).
+  P.find(f => f.includes('Luz Marina Prueba'))[P[0].indexOf('TELEFONO')] = '300';
+  assert.match(ed('Carlos Prueba', 'Luz Marina Prueba').aviso, /Se quitaron la cédula y el contacto/);
+  assert.deepEqual(m.personas().filter(x => x.ROL === QUE).map(x => [x.NOMBRE, x.TELEFONO]), [['Carlos Prueba', '']]);
+  assert.equal(ed('Luz Marina Prueba', 'Carlos Prueba').ok, true);
   assert.equal(JSON.stringify(bd), antes, 'BD VISITAS no se toca');
   const a = m.post({ accion: 'abrirProceso', tipo: 'Proceso', radicado: R1, carpeta: '9001', sustanciador: 'VICTOR QUIROZ', datosVisita: { quejosos: [{ NOMBRE: 'Luz Marina Prueba Gil' }] }, ...m.ses.sup });
   assert.equal(a.ok, true, a.error);

@@ -70,7 +70,7 @@ function sheetFalso() {
 const BD = ['ATENCION PQR', 'RADICADO', 'ID_VISITA', 'EXPEDIENTE', 'RADICADOS REITERADOS', 'ESTADO VISITA', 'N° ORDEN DE POLICIA', 'DIRECCION INFRACCION'];
 function ayudas() {
   const s = fs.readFileSync(PF.UNIFICADO, 'utf8');
-  return ['_colIndex', '_normRadicadoFila', '_esRadicadoCasoBD', '_tokensReiterados', '_expedienteValido', '_escribirExpediente', '_normOrdenPolicia', '_procMinutosHoraAud']
+  return ['_colIndex', '_normRadicadoFila', '_esRadicadoCasoBD', '_tokensReiterados', '_expedienteValido', '_escribirExpediente', '_normOrdenPolicia', '_procMinutosHoraAud', '_normNombre']
     .map(n => { const i = s.indexOf('\nfunction ' + n + '('); assert.ok(i > 0, n); return s.slice(i, s.indexOf('\n}', i) + 2); }).join('\n');
 }
 
@@ -599,6 +599,16 @@ T('abrir el expediente deja la carpeta en las visitas del caso que no la tienen,
   assert.equal(s.proceso.NUMERALES, '');
 });
 
+T('si la carpeta no se pudo escribir en una visita, no se dice que quedó', () => {
+  const { fn } = cargar({ visitas: [{ RADICADO: RA }] }), celda = falla => ({ getLastColumn: () => 1, getRange: () => ({
+    getValue: () => '', setNumberFormat() { return this; }, setValue() { if (falla) throw new Error('falla simulada'); } }) });
+  const escribir = (falla, v) => fn('_escribirExpediente')(celda(falla), ['EXPEDIENTE'], 2, v);
+  assert.deepEqual([escribir(false, '77'), escribir(true, '77'), escribir(false, '')], [true, false, false]);
+  const anotar = bien => { const c = cargar({ visitas: [{ RADICADO: RA }, { RADICADO: RA }] }); let n = 0;
+    c.fn('(function (f) { _escribirExpediente = f; })')(() => ++n <= bien); const p = { RADICADO: RA, CARPETA: '77', TIPO: 'Proceso' }; return c.fn('_procAnotarCarpetaEnVisitas')(p, [p]); };
+  assert.equal(anotar(2), 2); assert.equal(anotar(1), null); assert.equal(anotar(0), null);
+});
+
 T('un reiterado no abre expediente propio, salvo que tenga visitas suyas', () => {
   const abrir = visitas => json(cargar({ visitas }).fn('abrirProceso')({ radicado: RB, tipo: 'Sin infracción' }, AUTH));
   assert.match(abrir([{ RADICADO: RA, 'RADICADOS REITERADOS': RB }]).error, new RegExp('reiterado de ' + RA));
@@ -712,4 +722,14 @@ T('_procPlanCarpetas por dirección', () => {
   assert.deepEqual(plan([P('10', D1), P('11', D2)], [v(2, D1), v(3, D2), v(4, 'CL 1 # 2-3')]), [[[2, '10'], [3, '11']], 1]);
   assert.deepEqual(plan([P('10', D1)], [v(2, D1), v(3, D2)]), [[[2, '10']], 0], 'la visita de la otra dirección queda sin expediente');
   assert.deepEqual(plan([P('10', D1)], [v(2, 'CL 50 # 32-12')]), [[[2, '10']], 0], 'una sola dirección, escrita distinto');
+  // Dos fincas sin placa (2027-01-02): la carpeta de una no se anota en la otra; en la duda no se escribe.
+  const V1 = 'Vereda Tierradentro finca El Roble', V2 = 'Vereda Tierradentro finca La Palma';
+  assert.deepEqual(plan([P('10', V1)], [v(2, V1.toUpperCase()), v(3, V2)]), [[[2, '10']], 1]);
+  assert.deepEqual(plan([P('10', V1), P('11', V2)], [v(2, V1), v(3, V2)]), [[[2, '10'], [3, '11']], 0]);
+  assert.deepEqual(plan([P('10', '')], [v(2, V1), v(3, V2)]), [[], 1], 'el expediente no dice de cuál es');
+  assert.deepEqual(plan([P('10', 'CL 1 # 2-3')], [v(2, D1), v(3, D2)]), [[], 1], 'ninguna de las dos es la suya');
+  assert.deepEqual(plan([P('10', '')], [v(2, V1), v(3, V1)]), [[[2, '10'], [3, '10']], 0], 'dos visitas al mismo lugar');
+  assert.deepEqual(plan([P('10', V1)], [v(2, V1), v(3, '')]), [[[2, '10'], [3, '10']], 0], 'sin dirección, como hoy');
+  const conBarrio = { fila: 2, radicado: RA, expediente: '', direccion: 'Finca Sol - Centro', barrio: 'Centro' };
+  assert.deepEqual(plan([P('10', 'Finca Sol - Centro')], [conBarrio, v(3, 'Finca Luna')]), [[[2, '10']], 1], 'el barrio pegado a la dirección no estorba');
 });

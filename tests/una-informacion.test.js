@@ -194,6 +194,35 @@ T('en «Generar citación» manda el citado; quien atendió va marcado', () => {
   assert.equal(U.personaDocInicial({ personas: [{ ...p, porConfirmar: false }] }, p.rol).nombre, 'Ana Toro');
 });
 
+T('la cédula de alguien guardado no vuelve de la visita: se muestra aparte', () => {
+  const ctx = cargar(), INF = 'Presunto infractor';
+  const vis = (doc, tel) => ({ atiende: 'José Pérez', idAtiende: '', citado: 'José Pérez', citacion: '', documentoCitado: doc, denunciante: '', notificacion: '', telefono: tel || '', correo: '' });
+  const de = (personas, visitas) => json(ctx._dcPersonasParaHoja({ personas, visitas }))[0];
+  const g = { ID: 'g1', ROL: INF, NOMBRE: 'José Pérez', DOCUMENTO: '' };
+  const p = de([g], [vis('22222'), vis('33333', '300')]);
+  assert.deepEqual([p.documento, p.cedulaVisita, p.telefono], ['', '22222', ''], 'ni el teléfono de quien tiene otra cédula');
+  assert.equal(de([{ ...g, DOCUMENTO: '11111' }], [vis('11111')]).cedulaVisita, undefined);
+  assert.equal(de([], [vis('22222')]).documento, '22222', 'si no hay nadie guardado, sale la de la visita');
+  const caso = { personas: [p] }, x = U.personaDocInicial(caso, INF);
+  assert.equal(U.cedulaDeVisitaDoc(x, caso), '22222');
+  assert.equal(U.personaParaServidor(x, caso).documento, '', 'no viaja sola');
+  assert.equal(U.cedulaDeVisitaDoc({ ...x, documento: '1' }, caso), ''); assert.equal(U.cedulaDeVisitaDoc({ ...x, nombre: 'Otro' }, caso), '');
+});
+
+T('corregir el accionado desde la cita no le deja a uno la cédula del otro', () => {
+  const ctx = cargar(), INF = 'Presunto infractor', P = { ID: 'g1', ROL: INF, NOMBRE: 'José Pérez', DOCUMENTO: '22222', TELEFONO: '300' };
+  const de = (nombre, doc, x, antes = '22222', era = 'José Pérez') => json(ctx._dcCorregirPersona({ proceso: { ID: 'p1' }, personas: [{ ...P, ...x }] }, INF, era, nombre, doc, { quien: 'X', ahora: 'Y' }, antes));
+  const queda = r => r.persona && [r.persona.NOMBRE, r.persona.DOCUMENTO];
+  for (const doc of ['NO APORTA', '33333']) { const r = de('Carlos Pérez', doc); assert.equal(r.persona, undefined); assert.match(r.aviso, /sigue con José Pérez/); }
+  const misma = de('Carlos Pérez', '22222'); assert.deepEqual(queda(misma), ['Carlos Pérez', '22222']); assert.match(misma.aviso, /con la misma cédula/);
+  const completa = de('José Pérez Gómez', '22222'); assert.deepEqual(queda(completa), ['José Pérez Gómez', '22222']); assert.equal(completa.aviso, undefined);
+  assert.deepEqual(queda(de('José Pérez', '33333')), ['José Pérez', '33333'], 'corregir la cédula');
+  const borra = de('José Pérez', 'NO APORTA'); assert.equal(borra.persona, undefined); assert.match(borra.aviso, /conserva la cédula/);
+  assert.deepEqual(queda(de('José Pérez Gómez', '22222', { DOCUMENTO: '' })), ['José Pérez Gómez', ''], 'la borrada no vuelve');
+  assert.deepEqual(queda(de('Carlos Pérez', 'NO APORTA', { DOCUMENTO: '', TELEFONO: '' }, '')), ['Carlos Pérez', ''], 'sin datos que mezclar, se corrige');
+  assert.deepEqual(queda(de('José Pérez', '22222', { NOMBRE: 'No se atiende', DOCUMENTO: '' }, '', 'No se atiende')), ['José Pérez', '22222']);
+});
+
 T('la visita de una cita es la de su dirección, aunque guarde la de otra (servidor y pantalla)', () => {
   const ctx = cargar(), a = { direccion: A }, b = { direccion: B }, k = d => R + ' ' + ctx._procPlaca(d);
   const de = (c, lugares) => ctx._visitaDeCupo({ porIdVisita: { vb: b }, porLugar: lugares }, cita(c));
