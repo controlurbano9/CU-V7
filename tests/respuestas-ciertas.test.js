@@ -16,7 +16,8 @@ function montar(servidor, { enLinea = true } = {}) {
   const c = vm.createContext({
     console: { warn() {} }, Date, JSON, Math, Object, Error, Promise, String,
     navigator: { onLine: enLinea }, AbortController, clearTimeout,
-    setTimeout: (f, ms) => setTimeout(f, ms >= 15000 ? ms : 0).unref?.() || 0,
+    // Solo se sueltan los plazos largos, como en llave-app: si no, Node 22 (GitHub) termina antes que la prueba.
+    setTimeout: (f, ms) => { const t = setTimeout(f, ms >= 15000 ? ms : 0); return ms >= 15000 ? t.unref() : t; },
     window: { dispatchEvent: e => avisos.push(e.detail) }, CustomEvent: class { constructor(t, o) { this.detail = o && o.detail; } },
     sessionStorage: { getItem: k => guardado[k] || null, setItem: (k, v) => { guardado[k] = v; } },
     CFG: { webhook: 'x' }, _conCredencialesSesion: o => o, _persona: null, crypto: { randomUUID: () => 'ID' + (++n) },
