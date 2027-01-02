@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════════
 // espera.jsx — Las piezas con que la app espera (propuesta de esperas,
-// 2026-11-04; DESIGN.md §8d).
+// 2026-11-04; DESIGN.md §11).
 //
 // Cinco piezas en lugar de ocho indicadores sueltos:
-//   Esqueleto       calca la pieza que viene (tarjeta, placa, renglón,
+//   Esqueleto       calca la pieza que viene (caso, placa, renglón,
 //                   bloque), con su mismo alto: al llegar los datos nada salta.
 //   BarraActividad  3 px bajo la cabecera negra (papel sobre negro) o arriba
 //                   en escritorio (tinta sobre papel): abrir una visita, ↻.
@@ -65,7 +65,7 @@ function useEscalera(activo) {
 }
 
 // ── Esqueleto ──────────────────────────────────────────────────
-// Usa las cajas reales (.tv, .tv-tarjeta, .tv-renglon) para medir lo mismo.
+// Usa las cajas reales (.casos y .case-lista para un caso) para medir lo mismo.
 // Los anchos varían con el índice para que no parezca una rejilla de
 // rectángulos iguales.
 const _ESQ_ANCHOS = [78, 64, 86, 70, 58];
@@ -76,7 +76,9 @@ function EsqLineaES({ clase, ancho }) {
 
 // Antes de 0,4 s no pinta nada: la copia local responde en milisegundos y el
 // esqueleto solo parpadearía (escalonEspera, utils.js).
-function Esqueleto({ tipo, n }) {
+// `accion`, `persona` y `sinEstado`: lo que trae el renglón de verdad (Mis visitas: botón; Buscar: botón
+// y persona; una audiencia no lleva estado).
+function Esqueleto({ tipo, n, accion, persona, sinEstado }) {
   const escalon = useEscalera(true);
   if (escalon === 'nada') return null;
   const cuantos = n || 1;
@@ -110,21 +112,23 @@ function Esqueleto({ tipo, n }) {
         </div>
       );
     } else {
-      // 'tarjeta' (por defecto): la tarjeta de Mis visitas y Buscar.
+      // 'caso' (por defecto): el renglón de Inicio, Mis visitas y Buscar (CaseCard density="lista").
+      // El espacio duro da el alto de la letra de verdad, también con la letra grande.
       items.push(
-        <div key={i} className="tv tv-tarjeta esq-tv">
-          <div className="tv-txt">
-            <EsqLineaES clase="esq-linea" ancho={_esqAncho(i + 3, 30)} />
-            <EsqLineaES clase="esq-linea esq-dir" ancho={_esqAncho(i)} />
-            <EsqLineaES clase="esq-linea" ancho={_esqAncho(i + 1, 12)} />
-          </div>
-          <div className="tv-acc"><span className="esq esq-btn" /></div>
+        <div key={i} className="case-card case-lista esq-caso">
+          <span className="case-title"><span className="esq esq-texto" style={{ width: _esqAncho(i) }}>{'\u00a0'}</span></span>
+          <span className="case-meta"><span className="esq esq-texto" style={{ width: _esqAncho(i + 1, 12) }}>{'\u00a0'}</span></span>
+          <span className="case-foot">
+            {!sinEstado && <span className="case-status"><span className="esq esq-texto" style={{ width: '5rem' }}>{'\u00a0'}</span></span>}
+            {persona && <span className="case-person"><span className="esq esq-texto" style={{ width: '4rem' }}>{'\u00a0'}</span></span>}
+            {accion && <span className="case-move esq" />}
+          </span>
         </div>
       );
     }
   }
   // aria-hidden: lo que se lee en voz es el aria-busy y el texto del aviso.
-  return <div className={'esq-grupo esq-g-' + (tipo || 'tarjeta')} aria-hidden="true">{items}</div>;
+  return <div className={'esq-grupo esq-g-' + (tipo || 'caso') + (!tipo || tipo === 'caso' ? ' casos' : '')} aria-hidden="true">{items}</div>;
 }
 
 // ── Barra de actividad ─────────────────────────────────────────

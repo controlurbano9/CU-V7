@@ -136,8 +136,8 @@ function MisVisitasScreen({ usuario, onContinuar }) {
         <div className="mv-2col" aria-busy="true">
           <div className="mv-lista">
             <AvisoEspera escalon={escalon} que="tus visitas" />
-            <Esqueleto tipo={vista === 'pend' ? 'placa' : 'tarjeta'} />
-            <Esqueleto tipo="tarjeta" n={3} />
+            {vista === 'pend' && <Esqueleto tipo="placa" />}
+            <Esqueleto tipo="caso" n={vista === 'pend' ? 3 : 4} accion={vista === 'pend'} />
           </div>
         </div>
       )}

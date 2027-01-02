@@ -1154,7 +1154,7 @@ function BuscarScreen({ usuario, target, onContinuar, onNuevaVisita }) {
           {cargando && (
             <div aria-busy="true">
               <AvisoEspera escalon={escalon} que="los registros" />
-              <Esqueleto tipo="tarjeta" n={4} />
+              <Esqueleto tipo="caso" n={4} persona accion />
             </div>
           )}
           {error && <ErrorCarga titulo="No se pudieron cargar los registros." detalle={error} onReintentar={() => cargar(true)} />}

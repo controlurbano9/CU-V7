@@ -733,7 +733,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
         </div>
         <div className="sv-lista" ref={listaRef}>
           {diaAcc}
-          {cargandoVer && <Esqueleto tipo="renglon" n={3} />}
+          {cargandoVer && <Esqueleto tipo="caso" n={3} persona={aud} sinEstado={aud} />}
           {!cargandoVer && lista.length === 0 && <div className="sv-vacio">{vacioDia(dias[sel])}</div>}
           {aud ? lista.map((c, i) => (
             <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia} renglon
@@ -789,7 +789,7 @@ function SemanaInicio({ datos, esAdmin, puedeGestionar, miNombre, inspectores, o
   const listaDia = porDiaVer[sel];
   const renglones = (
     <div className="sv-lista svi-dia" ref={listaRef}>
-      {cargandoVer && <Esqueleto tipo="renglon" n={3} />}
+      {cargandoVer && <Esqueleto tipo="caso" n={3} persona={aud} sinEstado={aud} />}
       {!cargandoVer && listaDia.length === 0 && <div className="sv-vacio">{vacioDia(dias[sel])}</div>}
       {aud ? listaDia.map((c, i) => (
           <BloqueAudiencia key={hearingWeekKey(c, i)} cita={c} onAbrir={onAbrirAudiencia}

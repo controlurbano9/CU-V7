@@ -55,9 +55,9 @@
   --resp-4: #995DCF;
   --resp-5: #393939;
   /* El amarillo es la firma de la valla, no un color de estado. */
-  --valla:     #F2C200;   /* firma: placa de la siguiente visita, pestaña activa, selección */
+  --valla:     #F2C200;   /* firma: placa de la siguiente visita, raya de la pestaña activa (usos completos en DESIGN.md §3) */
   --valla-ink: #15140F;   /* texto sobre --valla */
-  --valla-bg:  #FFF4C2;   /* firma pálida: día de hoy, selección y foco — nunca un botón */
+  --valla-bg:  #FFF4C2;   /* firma pálida: coincidencia de búsqueda y aviso — nunca un botón, lo elegido ni «hoy» */
 
   /* ── Tablero (E7): rampa secuencial del mapa, la tinta gris claro→oscuro
      del mapa de Buscar (el café viejo se fue con la Valla) ── */
@@ -92,11 +92,12 @@
 
   /* ── Letra: Barlow para leer y su versión condensada para resaltar (2026-12-29) ──
      Tamaño / línea, en rem para que crezca con la que elija la persona.
-     600 solo en títulos · 500 en el dato principal, los botones y lo elegido · 400 en lo demás. */
+     700 (--p-clave) en títulos y en lo que identifica el renglón · 600 en la hora y el expediente ·
+     500 en los botones, los valores y lo elegido · 400 en lo demás. */
   --letra: 'Barlow', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
-  --t-pantalla: 1.625rem/2rem;    /* 26 · 600 */
-  --t-seccion:  1.125rem/1.5rem;  /* 18 · 600 */
-  --t-dato:     1rem/1.375rem;    /* 16 · 500 */
+  --t-pantalla: 1.625rem/2rem;    /* 26 · 700 */
+  --t-seccion:  1.125rem/1.5rem;  /* 18 · 700 */
+  --t-dato:     1rem/1.375rem;    /* 16 · 500; 700 si identifica */
   --t-texto:    .9375rem/1.375rem;/* 15 · 400 o 500 */
   --t-segundo:  .875rem/1.25rem;  /* 14 · 400 */
   --t-meta:     .8125rem/1.125rem;/* 13 · 400 */
@@ -776,10 +777,10 @@ textarea.input-campo { resize: vertical; min-height: 80px; line-height: 1.5; }
   transition: background .12s, color .12s, transform .08s;
 }
 .btn-icono:active { transform: scale(0.92); }
-.btn-icono.peligro { color: var(--red); }
+.btn-icono.peligro { color: var(--ink-3); }   /* abre o quita: el rojo queda para confirmar lo irreversible (DESIGN.md §3) */
 @media (hover: hover) and (pointer: fine) {
   .btn-icono:hover { background: var(--surface-2); color: var(--ink); }
-  .btn-icono.peligro:hover { background: var(--red-bg); color: var(--red); }
+  .btn-icono.peligro:hover { background: var(--surface-2); color: var(--ink); }
 }
 
 /* Checkbox con blanco táctil. El <input> nativo mide 16px y varios de los
@@ -788,7 +789,7 @@ textarea.input-campo { resize: vertical; min-height: 80px; line-height: 1.5; }
    viéndose de 18px; lo que crece es el área pulsable del <label>. */
 .check-tap {
   display: inline-flex; align-items: center; gap: 8px;
-  min-height: var(--tap-min);
+  min-height: var(--tap);
   padding: 4px 2px;
   cursor: pointer;
   font-size: var(--fs-1); color: var(--ink-3);
@@ -2812,7 +2813,7 @@ small .fv-lnk { min-height: 0; font-size: inherit; }
 .adm-enlace { border: 0; background: none; padding: 8px 2px; font: 500 var(--fs-2) var(--font-sans); color: var(--ink); text-align: left; cursor: pointer;
   text-decoration: none; }
 .adm-enlace:hover { text-decoration-color: currentColor; }
-.adm-rojo, .adm-enlace.adm-rojo { color: var(--red); }
+.adm-rojo { color: var(--red); }
 .adm-nota { font-size: var(--fs-1); color: var(--ink-3); margin: 4px 0 10px; }
 .adm-vacio { margin: 0; padding: 14px 0; color: var(--ink-3); }
 
@@ -3440,7 +3441,6 @@ html:has(.bq-filtros[open]) { overflow: hidden; }
 .anu-otro { margin: 2px 0 4px; }
 .anu-nota { margin: 6px 0 0; font-size: var(--fs-1); color: var(--ink-3); }
 .anu-botones { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.bq-gestion .vc-btn.anu-btn:not(.vc-btn-cta) { background: var(--red); color: var(--surface); border-color: var(--red); }
 @media (pointer: coarse) { .anu-op { min-height: 44px; } }
 .bq-campo .adm-tab.bq-campo-mas { flex: 0 0 auto; color: var(--ink-3); }
 @media (pointer: coarse) { .bq-gestion .vc-btn { min-height: 44px; } }
@@ -3702,7 +3702,7 @@ html:has(.bq-filtros[open]) { overflow: hidden; }
 .au-caja > h2 { font: var(--p-clave) var(--fs-2)/1.25 var(--letra-fuerte); }
 .au-x { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--r-ctl);
   background: none; color: var(--ink-3); font-size: var(--fs-4); cursor: pointer; }
-.au-x:hover { color: var(--red); }
+.au-x:hover { color: var(--ink); }
 .au-mas { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap-min); margin-top: 8px;
   padding: 0 14px; border: 0; border-radius: var(--r-ctl);
   background: var(--surface-2); font: 500 var(--fs-1) var(--font-sans); color: var(--ink-2); cursor: pointer; }
@@ -5212,7 +5212,7 @@ button.tb-det-n { cursor: pointer; }
 .au-pconf.pasada .est { color: var(--ink-3); }
 
 /* ╔════════════════════════════════════════════════════════════╗
-   ║ VALLA DE OBRA · ESPERA (2026-11-04, DESIGN.md §8d)           ║
+   ║ VALLA DE OBRA · ESPERA (2026-11-04, DESIGN.md §11)           ║
    ╚════════════════════════════════════════════════════════════╝
    Las piezas de espera.jsx. Esperar no es lo activo ni lo elegido:
    ni amarillo ni rojo. Tinta, papel y placa con filete de 1 px. */
@@ -5236,13 +5236,13 @@ button.tb-det-n { cursor: pointer; }
 /* Renglones con el alto del texto que reemplazan: 13 px × 1,4 = 18 px. */
 .esq-linea { height: 10px; margin: 4px 0; }
 .esq-dir { height: 14px; margin: 6px 0; }                  /* dirección 17 px de la tarjeta */
+/* El caso que viene: mide lo que mide la letra, y se pinta 3 px más bajo que el renglón. */
+.esq-texto { max-width: 100%; clip-path: inset(3px 0 round 4px); }
+.esq-caso .case-move { width: 64px; }
+.esq-caso { cursor: default; pointer-events: none; }
+.sv-lista > .esq-g-caso { border: 0; border-radius: 0; }
 .tv-renglon .esq-dir { height: 12px; margin: 4px 0; }      /* dirección 15 px del renglón */
 .esq-tv { cursor: default; }
-.esq-btn { width: 100%; height: 44px; border-radius: var(--r-ctl); }
-@media (min-width: 900px) {
-  .esq-btn { height: 36px; }
-  .tv-tarjeta .esq-dir { height: 12px; margin: 4px 0; }
-}
 .sv .esq-tv { min-height: 44px; }
 
 /* La placa de la siguiente visita espera en blanco con filete: el amarillo
@@ -5372,7 +5372,7 @@ body.abriendo-visita .mv-sig:not(.abriendo) { opacity: .5; pointer-events: none;
 @media (max-width: 899px) { .cola-offline-it-acc .btn-texto { min-height: 44px; } }
 .cola-offline-acc { display: flex; gap: 6px; }
 .cola-offline-acc .btn-neutro { flex: 1; min-height: 40px; padding: 0 10px; font-size: var(--fs-1); }
-.cola-offline-it-acc .cola-offline-borrar { color: var(--red); }
+.cola-offline-it-acc .cola-offline-borrar { color: var(--ink-3); }
 @media (max-width: 899px) { .cola-offline-acc .btn-neutro, .cola-offline-cab { min-height: 44px; } }
 /* ── Audiencias · «Citaciones visitas completadas» (2026-11-05) ──
    Se copia de a una: «Copiar» deja la citación marcada como copiada (marca
@@ -5878,7 +5878,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-estv.e-medias { color: var(--amber); }
 .ph-estv.e-error { color: var(--red); }
 .ph-estv.e-prop { color: var(--ink-2); }
-.ph-estv.e-prop i { background: var(--valla); box-shadow: 0 0 0 1px rgba(21,20,15,.25); }
+.ph-estv.e-prop i { background: var(--ink-4); }
 @keyframes phLatido { from { opacity: .3; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ph-estv.e-guarda i { animation: none; } }
 
@@ -6029,7 +6029,7 @@ button.au-ped-r { cursor: pointer; }
 .ph-mov-res.aviso { color: var(--amber); }
 .ph-mov-ok { width: 100%; }
 .ph-mov-mas { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; margin-top: 8px; }
-.ph-enlace-osc.ph-enlace-peligro { color: var(--red); margin-left: auto; }
+.ph-enlace-osc.ph-enlace-peligro { margin-left: auto; }
 .ph-enlace-osc { border: 0; background: none; padding: 4px 0; color: var(--ink-2); font: inherit; font-size: var(--fs-1); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ph-enlace-osc:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* «Por agendar» al lado de la Semana */
@@ -6959,7 +6959,6 @@ button.case-person:focus-visible { outline: 2px solid var(--ink); outline-offset
 .bq-mas-menu button { min-height: var(--tap); padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: transparent;
   text-align: left; font: 500 var(--fs-2)/1 var(--font-sans); color: var(--ink); cursor: pointer; }
 .bq-mas-menu button:hover, .bq-mas-menu button:focus-visible { background: var(--surface-2); }
-.bq-mas-menu button.peligro { color: var(--red); }
 /* «Más» despliega sus acciones en la misma barra: la barra del pie recorta
    cualquier menú flotante. */
 .bq-mas-gestion { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -7817,7 +7816,7 @@ button[aria-busy="true"]:disabled:not(:has(.spinner-btn, svg)):not(.nv-acciones 
   .fv-pie .bq-mas-gestion { position: static; }
   .fv-pie:has(> .fv-btn) .bq-mas-menu { left: auto; right: 0; }
 }
-.fv-pie .bq-mas-menu button.peligro { border-top: 1px solid var(--line); border-radius: 0; color: var(--red); }
+.fv-pie .bq-mas-menu button.peligro { border-top: 1px solid var(--line); border-radius: 0; }
 
 /* Editar y anular: su botón siempre a la vista; el rojo, solo en la confirmación. */
 .fv-pie .rr-botones, .fv-pie .anu-botones { position: sticky; bottom: 0; z-index: 1; padding-top: 10px; background: var(--surface); }

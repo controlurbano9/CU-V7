@@ -25,7 +25,7 @@ test('las llaves cierran y toda variable usada existe', () => {
   assert.deepEqual(faltan, []);
 });
 
-test('ningún texto pasa de 600: títulos 600, dato y botón 500, lo demás 400', () => {
+test('ningún peso escrito a mano pasa de 600: el 700 solo entra por --p-clave', () => {
   assert.deepEqual(fallan(r => /font(-weight)?:[^;]*\b(?!(?:400|500|600)\b)([1-9]\d0|bold(er)?)\b/.test(r.cuerpo)), []);
 });
 

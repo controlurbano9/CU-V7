@@ -806,7 +806,7 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
             <div>{u.activo ? 'Activa' : 'Inactiva'}
               {u.activo && abiertas > 0 && <small>Si la desactivas, {abiertas === 1 ? 'su visita abierta queda' : 'sus ' + abiertas + ' visitas abiertas quedan'} por reasignar.</small>}</div>
             {u.activo
-              ? <button type="button" className="adm-enlace adm-rojo" disabled={!!busy} aria-busy={busy === 'cuenta' || undefined} onClick={cambiarCuenta}>{busy === 'cuenta' ? 'Desactivando…' : 'Desactivar usuario'}</button>
+              ? <button type="button" className="adm-enlace" disabled={!!busy} aria-busy={busy === 'cuenta' || undefined} onClick={cambiarCuenta}>{busy === 'cuenta' ? 'Desactivando…' : 'Desactivar usuario'}</button>
               : <button type="button" className="vc-btn" disabled={!!busy} aria-busy={busy === 'cuenta' || undefined} onClick={cambiarCuenta}>{busy === 'cuenta' ? 'Activando…' : 'Activar usuario'}</button>}
           </div>
         )}
