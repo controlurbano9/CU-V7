@@ -205,7 +205,7 @@ function ReiteradosVD({ f, abrir }) {
 
   async function quitar(r) {
     const ok = await appConfirm('¿Quitar ' + r + ' de los reiterados de este caso?',
-      { titulo: 'Quitar reiterado', btnOk: 'Quitar', peligro: true });
+      { titulo: 'Quitar reiterado', btnOk: 'Quitar', cuidado: true });
     if (!ok) return;
     setOcupado(true); setQuitando(r); setMsg(null);
     try {

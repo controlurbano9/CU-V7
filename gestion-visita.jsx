@@ -95,7 +95,7 @@ function useGestionVisita({ datos, recargar }) {
       (estadoBuscarDe(f) === 'INICIADO'
         ? 'Vuelve a pendiente, sin inspector. Lo que se haya diligenciado queda guardado.'
         : 'Volverá a estado PENDIENTE.'),
-      { titulo: 'Desasignar', btnOk: 'Desasignar', peligro: true }
+      { titulo: 'Desasignar', btnOk: 'Desasignar', cuidado: true }
     );
     if (!ok) return;
     ocupar(fila, 'Desasignando…');

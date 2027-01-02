@@ -719,7 +719,7 @@ function FichaPersona({ u, c, porRol, catalogo, actividad, esYo, onActivity, onN
       ? `\n\nTiene ${abiertas} ${abiertas === 1 ? 'visita abierta' : 'visitas abiertas'}. Mientras esté inactivo nadie las verá en Mis visitas: reasígnalas desde Buscar.` : '';
     const cupos = u.activo && u.haceAudiencias === 'SI' ? '\n\nHace audiencias: sus cupos libres se siguen ofreciendo. Para quitarlos, pon antes «Hace audiencias» en No.' : '';
     if (!(await appConfirm(`¿${u.activo ? 'Desactivar' : 'Activar'} a ${nombre}?${extra}${cupos}`, {
-      titulo: u.activo ? 'Desactivar usuario' : 'Activar usuario', btnOk: u.activo ? 'Desactivar' : 'Activar', peligro: u.activo }))) return;
+      titulo: u.activo ? 'Desactivar usuario' : 'Activar usuario', btnOk: u.activo ? 'Desactivar' : 'Activar', cuidado: u.activo }))) return;
     setBusy('cuenta');
     try {
       await toggleActivo(u.fila, u.activo ? 'NO' : 'SI');

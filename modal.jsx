@@ -1,14 +1,16 @@
 // ═══════════════════════════════════════════════════════════════
 // v6/modal.jsx — Modal in-app + API Promise-based reemplazando
 // window.confirm/alert. Expone:
-//   await appConfirm(msg, {titulo, btnOk, btnCancel, btnAlt, peligro, tono}) → bool | 'alt'
+//   await appConfirm(msg, {titulo, btnOk, btnCancel, btnAlt, peligro, cuidado, tono}) → bool | 'alt'
 //   await appAlert(msg,   {titulo, btnOk, tono})                             → true
 //
 // `tono`: 'info' (defecto) | 'exito' | 'aviso' | 'error'
 //   El icono comunica QUÉ PASÓ; el botón comunica QUÉ VAS A HACER.
 //   Un aviso de error NO pinta el botón de rojo (el botón solo cierra);
 //   el rojo del botón queda reservado a `peligro: true`, donde la acción
-//   que se dispara sí destruye algo.
+//   que se dispara no se puede deshacer. Si se puede, pero conviene
+//   confirmarla con calma, `cuidado: true`: el mismo aviso y el mismo freno
+//   al Enter, con el botón en tinta.
 //
 // `btnAlt` (solo confirm): un tercer botón, entre «Cancelar» y el principal,
 //   que resuelve con el string 'alt'. Para cuando cerrar el aviso (Esc, el
@@ -240,26 +242,27 @@ function _DlgIcono({ tono }) {
   );
 }
 
-function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, btnAlt, peligro, tono, esUltimo, onResolver }) {
+function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, btnAlt, peligro, cuidado, tono, esUltimo, onResolver }) {
   const cardRef  = useRefM(null);
   const okRef    = useRefM(null);
   const previoRef = useRefM(null);
 
   const esConfirm = tipo === 'confirm';
-  // Un confirm destructivo se lee siempre como aviso, aunque no lo declaren.
-  const tonoFinal = tono || (peligro ? 'aviso' : 'info');
+  // Con `peligro` o `cuidado` se lee como aviso y no se confirma con un Enter reflejo.
+  const conFreno = esConfirm && !!(peligro || cuidado);
+  const tonoFinal = tono || (peligro || cuidado ? 'aviso' : 'info');
 
   // Esc y «atrás» cancelan (confirm) o cierran (alert).
   useCapa(true, () => onResolver(!esConfirm));
 
-  // Teclado: Enter acepta (salvo en un confirm destructivo: ahí solo con el foco en su botón); Tab
+  // Teclado: Enter acepta (salvo con freno: ahí solo con el foco en su botón); Tab
   // queda atrapado dentro del diálogo. Solo el modal superior escucha:
   // antes cada modal apilado registraba su propio listener y un Esc los
   // resolvía todos de golpe.
   useEffectM(function() {
     if (esUltimo === false) return;
     function onKey(e) {
-      if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (!(esConfirm && peligro)) onResolver(true); return; }
+      if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (!conFreno) onResolver(true); return; }
       if (e.key !== 'Tab') return;
       // Focus trap: sin esto, Tab saca el foco al formulario de atrás, que
       // sigue en el DOM y es operable con teclado bajo el overlay.
@@ -271,22 +274,22 @@ function ModalUI({ tipo, titulo, mensaje, btnOk, btnCancel, btnAlt, peligro, ton
     }
     window.addEventListener('keydown', onKey);
     return function() { window.removeEventListener('keydown', onKey); };
-  }, [onResolver, esConfirm, peligro, esUltimo]);
+  }, [onResolver, conFreno, esUltimo]);
 
   // Foco al abrir y devolución al cerrar.
-  // NO se autoenfoca el botón de acción en un confirm destructivo: un Enter
-  // reflejo (muy común tras teclear en el formulario) confirmaba el borrado.
+  // NO se autoenfoca el botón de acción en un confirm con freno: un Enter
+  // reflejo (muy común tras teclear en el formulario) confirmaba la acción.
   // En ese caso el foco arranca en la tarjeta, donde Enter no hace nada.
   useEffectM(function() {
     if (esUltimo === false) return;
     previoRef.current = document.activeElement;
-    const destino = (esConfirm && peligro) ? cardRef.current : okRef.current;
+    const destino = conFreno ? cardRef.current : okRef.current;
     if (destino) destino.focus();
     return function() {
       const p = previoRef.current;
       if (p && typeof p.focus === 'function' && document.contains(p)) p.focus();
     };
-  }, [esUltimo, esConfirm, peligro]);
+  }, [esUltimo, conFreno]);
 
   const clases = 'dlg dlg-' + tonoFinal + (peligro ? ' dlg-peligro' : '');
   const tituloId  = 'dlg-t-' + tonoFinal;

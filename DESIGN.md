@@ -157,7 +157,7 @@ Los alias legacy (`--texto`, `--verde`, `--azul`, `--slate-*`…) apuntan a esto
 
 ## 5. Botones
 
-- Lleno: `.btn-principal` y `.btn-primary`. Fondo `--brand`, texto `--surface`, 15 · 500, radio de control, relleno 14 × 18 (11 × 18 en `.btn-primary`), mínimo 44 de alto, sin sombra. Hover `--brand-ink`. Uno por pantalla. El rojo (`appConfirm` con `peligro: true`) es solo para confirmar lo que no se puede deshacer.
+- Lleno: `.btn-principal` y `.btn-primary`. Fondo `--brand`, texto `--surface`, 15 · 500, radio de control, relleno 14 × 18 (11 × 18 en `.btn-primary`), mínimo 44 de alto, sin sombra. Hover `--brand-ink`. Uno por pantalla. El rojo (`appConfirm` con `peligro: true`) es solo para confirmar lo que no se puede deshacer. Si se puede deshacer pero conviene pensarlo (desasignar, desactivar, quitar un reiterado), `cuidado: true`: botón en tinta y tampoco se confirma con un Enter reflejo.
 - Suave: `.btn-neutro`, `.btn-accion`, `.vc-btn`, `.ds-btn.suave`. Fondo `--surface-2`, texto `--ink` (o `--ink-2`), 14 o 15 · 500, radio de control, mínimo 44 (`.vc-btn`, 36 en escritorio). Hover `--surface-3`.
 - De texto: `.btn-texto`. Sin fondo ni borde, `--ink-3`, 14 · 500, relleno 10 × 12, mínimo 44. Hover `--surface-2` y `--ink-2`. Para «Cancelar», «Volver», escapes discretos. Dentro del formulario de la visita (`.nv-pantalla`) se ve como botón suave.
 - Solo icono: `.btn-icono`, cuadrado de 44, `--ink-3`, también el que quita o descarta.
